@@ -2,7 +2,7 @@
 <!-- One day's food, grouped by meal, with macros per entry, per meal and for the day. -->
 <script lang="ts">
   import { num, originLabel, time } from '../lib/format';
-  import { MAIN, MEALS, energySplit, mealOf, payloadOf, totals, type Meal } from '../lib/nutrition';
+  import { ALL_NUTRIENTS, MAIN, MEALS, MORE, energySplit, goalsFrom, mealOf, payloadOf, totals, type Meal } from '../lib/nutrition';
   import { ORIGIN_ANVILFIT, type MacroTargets, type SyncRecord } from '../lib/types';
 
   let { entries, tz, targetKcal, macroTargets = null, onopen, onadd }: {
@@ -20,13 +20,14 @@
   const remaining = $derived(targetKcal != null ? targetKcal - day.kcal : null);
   const g = (v: unknown) => (v == null ? '—' : num(v as number, 1));
 
-  /** Target for a nutrient column, if one is set. Sugar is a limit, the rest are goals. */
-  function goalFor(key: string): { value: number; limit: boolean } | null {
-    const m = macroTargets;
-    if (!m) return null;
-    const v = { proteinG: m.proteinG, carbsG: m.carbsG, fatG: m.fatG, fiberG: m.fiberG, sugarG: m.sugarMaxG }[key];
-    return v == null ? null : { value: v, limit: key === 'sugarG' };
-  }
+  const goals = $derived(goalsFrom(macroTargets));
+  const goalFor = (key: string) => goals[key] ?? null;
+  /** Beyond the main five: nutrients with a limit set, or with anything logged today. */
+  const extraTiles = $derived(MORE.filter((n) => goals[n.key] || (day[n.key] ?? 0) > 0)
+    .filter((n) => ['saturatedFatG', 'sodiumMg', 'cholesterolMg', 'caffeineMg', 'alcoholG'].includes(n.key)));
+  const logged = $derived(ALL_NUTRIENTS.filter((n) => day[n.key] != null));
+  const otherKeys = $derived(Object.keys(day).filter((k) => k.startsWith('other.')));
+  let showAll = $state(false);
   const pctOf = (key: string) =>
     split ? { proteinG: split.protein, carbsG: split.carbs, fatG: split.fat }[key] ?? null : null;
 </script>
@@ -41,25 +42,41 @@
       </div>
     {/if}
   </div>
-  {#each MAIN as n}
+  {#each [...MAIN, ...extraTiles] as n}
     {@const goal = goalFor(n.key)}
     {@const pct = pctOf(n.key)}
     <div>
       <div class="small muted">{n.label}</div>
-      <div class="mid">
-        {num(day[n.key], 0)}{#if goal}<span class="unit">{' / '}{goal.limit ? 'max ' : ''}{num(goal.value)}</span>{/if}
-        <span class="unit">{n.unit}</span>
-      </div>
+      <div class="mid">{num(day[n.key] ?? 0, 0)} <span class="unit">{n.unit}</span></div>
       {#if goal}
-        {@const ratio = goal.value > 0 ? day[n.key] / goal.value : 0}
+        {@const ratio = goal.value > 0 ? (day[n.key] ?? 0) / goal.value : 0}
         <div class="meter" role="img" aria-label={`${n.label}: ${num(day[n.key], 0)} of ${goal.limit ? 'a limit of ' : ''}${num(goal.value)} ${n.unit}`}>
           <div class:over={goal.limit && ratio > 1} style:width={`${Math.min(100, ratio * 100)}%`}></div>
         </div>
       {/if}
+      {#if goal}
+        <div class="small" class:muted={!(goal.limit && (day[n.key] ?? 0) > goal.value)} class:over={goal.limit && (day[n.key] ?? 0) > goal.value}>
+          {goal.limit ? ((day[n.key] ?? 0) > goal.value ? `Over limit of ${num(goal.value)}` : `Limit ${num(goal.value)}`) : `Goal ${num(goal.value)}`}
+        </div>
+      {/if}
       {#if pct != null}<div class="small muted">{num(pct)}% of energy</div>{/if}
-      {#if goal?.limit && day[n.key] > goal.value}<div class="small over">Over limit</div>{/if}
     </div>
   {/each}
+  <div class="all">
+    <button class="link small" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
+      {showAll ? 'Hide' : 'Show'} all nutrients
+    </button>
+    {#if showAll}
+      <dl>
+        {#each logged as n}
+          {@const goal = goalFor(n.key)}
+          <div><dt>{n.label}</dt><dd>{num(day[n.key], n.step < 1 ? 1 : 0)} {n.unit}{#if goal}<span class="muted"> / {goal.limit ? 'max ' : ''}{num(goal.value)}</span>{/if}</dd></div>
+        {/each}
+        {#each otherKeys as k}<div><dt>{k.slice(6)}</dt><dd>{num(day[k], 2)}</dd></div>{/each}
+      </dl>
+      <p class="small muted">Totals include only entries that report each nutrient.</p>
+    {/if}
+  </div>
 </section>
 
 {#each groups as m}
@@ -85,7 +102,7 @@
                 <td>
                   <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button>
                   <div class="small muted">
-                    {time(r.startTime, tz)} · {r.provenance.origin === ORIGIN_ANVILFIT ? 'AnvilFit' : originLabel(r.provenance.origin)}{p.note ? ' · has note' : ''}
+                    {time(r.startTime, tz)} · {r.provenance.origin === ORIGIN_ANVILFIT ? 'AnvilFit' : originLabel(r.provenance.origin)}{r.userEdited ? ' (edited)' : ''}{p.note ? ' · has note' : ''}
                   </div>
                 </td>
                 <td class="num strong">{num(p.kcal)}</td>
@@ -135,6 +152,12 @@
   .mid { font-size: 1.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .unit { font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); }
   .over { color: var(--danger); font-weight: 600; }
+  .all { grid-column: 1 / -1; }
+  .all dl { display: grid; gap: 8px 16px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 8px 0 0; }
+  .all dl div { display: grid; gap: 2px; }
+  .all dt { font-size: 0.8rem; color: var(--text-secondary); }
+  .all dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .link { border: 0; background: none; color: var(--accent); padding: 0; }
   .meter { height: 6px; border-radius: 3px; background: var(--surface-2); margin: 4px 0; overflow: hidden; max-width: 160px; }
   .meter div { height: 100%; background: var(--accent); border-radius: 3px; }
   .meter div.over { background: var(--danger); }

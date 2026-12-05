@@ -18,8 +18,13 @@ data class MacroSettings(
      */
     val proteinGPerKg: Double? = null,
     val fiberG: Double? = null,
-    /** An upper limit, not a goal to reach. */
+    /** Upper limits, not goals to reach. Null = no limit. */
     val sugarMaxG: Double? = null,
+    val saturatedFatMaxG: Double? = null,
+    val sodiumMaxMg: Double? = null,
+    val cholesterolMaxMg: Double? = null,
+    val caffeineMaxMg: Double? = null,
+    val alcoholMaxG: Double? = null,
 ) {
     fun validationError(): String? = when {
         listOf(proteinPct, carbsPct, fatPct).any { it !in 0..100 } -> "macro percentages must be between 0 and 100"
@@ -28,6 +33,11 @@ data class MacroSettings(
         proteinGPerKg != null && carbsPct + fatPct == 0 -> "carbs and fat percentages can't both be 0"
         fiberG != null && fiberG !in 0.0..150.0 -> "fibre goal must be between 0 and 150 g"
         sugarMaxG != null && sugarMaxG !in 0.0..500.0 -> "sugar limit must be between 0 and 500 g"
+        saturatedFatMaxG != null && saturatedFatMaxG !in 0.0..300.0 -> "saturated fat limit must be between 0 and 300 g"
+        sodiumMaxMg != null && sodiumMaxMg !in 0.0..20_000.0 -> "sodium limit must be between 0 and 20,000 mg"
+        cholesterolMaxMg != null && cholesterolMaxMg !in 0.0..5_000.0 -> "cholesterol limit must be between 0 and 5,000 mg"
+        caffeineMaxMg != null && caffeineMaxMg !in 0.0..2_000.0 -> "caffeine limit must be between 0 and 2,000 mg"
+        alcoholMaxG != null && alcoholMaxG !in 0.0..500.0 -> "alcohol limit must be between 0 and 500 g"
         else -> null
     }
 }
@@ -42,6 +52,11 @@ data class MacroTargets(
     val fatG: Int,
     val fiberG: Int? = null,
     val sugarMaxG: Int? = null,
+    val saturatedFatMaxG: Int? = null,
+    val sodiumMaxMg: Int? = null,
+    val cholesterolMaxMg: Int? = null,
+    val caffeineMaxMg: Int? = null,
+    val alcoholMaxG: Int? = null,
     /** How protein was worked out. PERCENT_NO_WEIGHT: g/kg was asked for but there's no weight yet. */
     val proteinBasis: ProteinBasis,
 )
@@ -75,6 +90,11 @@ object MacroGoal {
             fatG = (fatKcal / KCAL_PER_G_FAT).roundToInt(),
             fiberG = settings.fiberG?.roundToInt(),
             sugarMaxG = settings.sugarMaxG?.roundToInt(),
+            saturatedFatMaxG = settings.saturatedFatMaxG?.roundToInt(),
+            sodiumMaxMg = settings.sodiumMaxMg?.roundToInt(),
+            cholesterolMaxMg = settings.cholesterolMaxMg?.roundToInt(),
+            caffeineMaxMg = settings.caffeineMaxMg?.roundToInt(),
+            alcoholMaxG = settings.alcoholMaxG?.roundToInt(),
             proteinBasis = basis,
         )
     }

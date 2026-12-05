@@ -20,7 +20,7 @@ class RecordQueries(private val ds: DataSource) {
             c.prepareStatement(
                 """
                 SELECT id, kind, origin, hc_record_id, client_record_id, start_time, end_time, payload, version, seq,
-                       updated_at, updated_by
+                       updated_at, updated_by, user_edited
                 FROM records
                 WHERE user_id = ? AND NOT deleted AND kind = ANY (?)
                   AND start_time < ? AND COALESCE(end_time, start_time) >= ?
@@ -46,6 +46,7 @@ class RecordQueries(private val ds: DataSource) {
                             seq = rs.getLong("seq"),
                             updatedAt = rs.getTimestamp("updated_at").toKotlin(),
                             updatedBy = rs.getString("updated_by"),
+                            userEdited = rs.getBoolean("user_edited"),
                         )
                     }.toList()
                 }

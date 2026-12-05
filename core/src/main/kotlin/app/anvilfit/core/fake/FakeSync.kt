@@ -72,9 +72,11 @@ object FakeSync {
             out += SyncChange(id(), RecordKinds.NUTRITION, it.provenance.copy(hcRecordId = hcId("food")), it.time,
                 payload = Payloads.encode(Payloads.Nutrition.serializer(), Payloads.Nutrition(
                     it.kcal, it.proteinG, it.carbsG, it.fatG, name = it.name, mealType = it.mealType,
-                    fiberG = it.fiberG, sugarG = it.sugarG,
+                    fiberG = it.fiberG, sugarG = it.sugarG, saturatedFatG = it.saturatedFatG, sodiumMg = it.sodiumMg,
+                    caffeineMg = it.caffeineMg,
                 )))
         }
-        return out
+        // Everything here stands in for the phone's Health Connect importer.
+        return out.map { it.copy(fromSource = true) }
     }
 }

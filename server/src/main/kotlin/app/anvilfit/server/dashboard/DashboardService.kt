@@ -94,6 +94,8 @@ data class DaySummary(
     val intakeKcal: Double,
     val macros: Macros,
     val hydrationMl: Double,
+    /** Null when the water goal is off. */
+    val waterGoalMl: Int? = null,
     val steps: Long,
     val restingHr: Int?,
     val sleep: SleepSummary?,
@@ -208,6 +210,7 @@ class DashboardService(
                 food.sumOf { it.fiberG ?: 0.0 }, food.sumOf { it.sugarG ?: 0.0 },
             ),
             hydrationMl = water.sumOf { it.volumeMl },
+            waterGoalMl = settings.water.targetMl(trendKg ?: history.latestWeight(date)),
             steps = SessionMetrics.stepsBetween(dayStart, dayEnd, steps),
             restingHr = resting.maxByOrNull { it.time }?.bpm,
             sleep = sleep?.let { SleepSummary(it.start, it.end, (it.end - it.start).inWholeMinutes) },

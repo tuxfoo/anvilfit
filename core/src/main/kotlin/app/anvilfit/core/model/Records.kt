@@ -164,6 +164,9 @@ data class NutritionEntry(
     val mealType: MealType = MealType.UNKNOWN,
     val fiberG: Double? = null,
     val sugarG: Double? = null,
+    val saturatedFatG: Double? = null,
+    val sodiumMg: Double? = null,
+    val caffeineMg: Double? = null,
 )
 
 @Serializable

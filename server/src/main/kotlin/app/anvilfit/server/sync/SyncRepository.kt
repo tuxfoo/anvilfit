@@ -47,8 +47,10 @@ class SyncRepository(private val ds: DataSource) {
      * - Unknown kinds and malformed IDs are rejected.
      * - Health Connect records are matched on (origin, hcRecordId), so re-importing is idempotent and
      *   an unchanged re-import doesn't produce a new feed entry.
-     * - Records owned by another app (external provenance) are read-only: only a change carrying the
-     *   same origin and HC record ID (i.e. the HC importer relaying the origin app's edit) may modify them.
+     * - Records from another app (external provenance) can be edited or deleted by the user. That
+     *   marks them userEdited, and from then on changes relayed from the source app (fromSource) are
+     *   ignored, so a re-import never undoes the user's edit or brings back a deleted entry. Their
+     *   provenance never changes. A source change must carry the record's own origin and HC id.
      * - Otherwise last writer wins. If the client's baseVersion was behind, the change still applies
      *   and its ID is listed in staleBase so the client re-pulls.
      */
@@ -86,21 +88,32 @@ class SyncRepository(private val ds: DataSource) {
             val existing = byId?.second ?: ch.provenance.hcRecordId?.let { c.findByHc(userId, ch.provenance.origin, it) }
 
             if (existing == null) {
-                accepted += c.insert(userId, id, ch, actor)
+                accepted += c.insert(userId, id, ch, actor, userEdited = !ch.fromSource && ch.provenance.isExternal && ch.userEdited == true)
                 continue
             }
             val ex = existing.provenance
-            if (ex.isExternal && (ch.provenance.origin != ex.origin || ch.provenance.hcRecordId != ex.hcRecordId)) {
-                rejected += Rejection(ch.id, "read-only: this record belongs to ${ex.origin}"); continue
-            }
             if (existing.kind != ch.kind) {
                 rejected += Rejection(ch.id, "kind cannot change"); continue
             }
-            if (existing.sameContent(ch)) {
+            if (ch.fromSource && (ch.provenance.origin != ex.origin || ch.provenance.hcRecordId != ex.hcRecordId)) {
+                rejected += Rejection(ch.id, "source change does not match this record's origin"); continue
+            }
+            if (ch.fromSource && existing.userEdited) {
+                // The user's own edit (or deletion) wins over later changes in the source app.
                 accepted += existing; unchanged += existing.id; continue
             }
+            // Provenance belongs to the record: clients can't re-label another app's data as their own.
+            val change = if (ex.isExternal) ch.copy(provenance = ex) else ch
+            if (existing.sameContent(change)) {
+                accepted += existing; unchanged += existing.id; continue
+            }
+            val userEdited = when {
+                !ex.isExternal -> false
+                ch.fromSource -> false
+                else -> ch.userEdited ?: true
+            }
             if (ch.baseVersion != null && ch.baseVersion!! < existing.version) stale += existing.id
-            accepted += c.update(UUID.fromString(existing.id), ch, existing.version + 1, actor)
+            accepted += c.update(UUID.fromString(existing.id), change, existing.version + 1, actor, userEdited)
         }
         PushResponse(accepted, rejected, stale, unchanged)
     }
@@ -123,12 +136,12 @@ class SyncRepository(private val ds: DataSource) {
             st.executeQuery().use { rs -> if (rs.next()) rs.toRecord() else null }
         }
 
-    private fun Connection.insert(userId: UUID, id: UUID, ch: SyncChange, actor: String): SyncRecord =
+    private fun Connection.insert(userId: UUID, id: UUID, ch: SyncChange, actor: String, userEdited: Boolean): SyncRecord =
         prepareStatement(
             """
             INSERT INTO records (id, user_id, kind, origin, hc_record_id, client_record_id, start_time, end_time,
-                                 payload, deleted, version, updated_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, 1, ?)
+                                 payload, deleted, version, updated_by, user_edited)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, 1, ?, ?)
             RETURNING $COLUMNS
             """.trimIndent(),
         ).use { st ->
@@ -143,14 +156,16 @@ class SyncRepository(private val ds: DataSource) {
             st.setString(9, json.encodeToString(JsonObject.serializer(), ch.payload))
             st.setBoolean(10, ch.deleted)
             st.setString(11, actor)
+            st.setBoolean(12, userEdited)
             st.executeQuery().use { rs -> rs.next(); rs.toRecord() }
         }
 
-    private fun Connection.update(id: UUID, ch: SyncChange, version: Long, actor: String): SyncRecord =
+    private fun Connection.update(id: UUID, ch: SyncChange, version: Long, actor: String, userEdited: Boolean): SyncRecord =
         prepareStatement(
             """
             UPDATE records SET client_record_id = ?, start_time = ?, end_time = ?, payload = ?::jsonb,
-                   deleted = ?, version = ?, seq = nextval('record_seq'), updated_at = now(), updated_by = ?
+                   deleted = ?, version = ?, seq = nextval('record_seq'), updated_at = now(), updated_by = ?,
+                   user_edited = ?
             WHERE id = ?
             RETURNING $COLUMNS
             """.trimIndent(),
@@ -162,7 +177,8 @@ class SyncRepository(private val ds: DataSource) {
             st.setBoolean(5, ch.deleted)
             st.setLong(6, version)
             st.setString(7, actor)
-            st.setObject(8, id)
+            st.setBoolean(8, userEdited)
+            st.setObject(9, id)
             st.executeQuery().use { rs -> rs.next(); rs.toRecord() }
         }
 
@@ -178,12 +194,13 @@ class SyncRepository(private val ds: DataSource) {
         seq = getLong("seq"),
         updatedAt = getTimestamp("updated_at").toKotlin(),
         updatedBy = getString("updated_by"),
+        userEdited = getBoolean("user_edited"),
     )
 
     companion object {
         const val MAX_PAGE = 1000
         private const val COLUMNS =
-            "id, kind, origin, hc_record_id, client_record_id, start_time, end_time, payload, deleted, version, seq, updated_at, updated_by"
+            "id, kind, origin, hc_record_id, client_record_id, start_time, end_time, payload, deleted, version, seq, updated_at, updated_by, user_edited"
         private val json = Json
     }
 }

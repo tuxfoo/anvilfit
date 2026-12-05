@@ -82,6 +82,10 @@ object Payloads {
         val vitaminAUg: Double? = null,
         val vitaminCMg: Double? = null,
         val caffeineMg: Double? = null,
+        /** Not in Health Connect; entered in AnvilFit. */
+        val alcoholG: Double? = null,
+        /** Water contained in the food. Not in Health Connect; not counted as drinking water. */
+        val waterMl: Double? = null,
         val other: Map<String, Double> = emptyMap(),
         /** Free-text note from the person who logged it. */
         val note: String? = null,
@@ -119,7 +123,8 @@ object Payloads {
 
     private fun Nutrition.problem(): String? {
         val amounts = listOf(kcal, proteinG, carbsG, fatG, fiberG, sugarG, saturatedFatG, transFatG, monounsaturatedFatG,
-            polyunsaturatedFatG, cholesterolMg, sodiumMg, potassiumMg, calciumMg, ironMg, vitaminAUg, vitaminCMg, caffeineMg) + other.values
+            polyunsaturatedFatG, cholesterolMg, sodiumMg, potassiumMg, calciumMg, ironMg, vitaminAUg, vitaminCMg, caffeineMg, alcoholG, waterMl) +
+            other.values
         return when {
             amounts.any { it != null && (it < 0 || !it.isFinite()) } -> "nutrient amounts must be zero or more"
             kcal > 20_000 -> "kcal is too large for one entry"
@@ -161,7 +166,10 @@ object Payloads {
 
     fun nutrition(r: SyncRecord): NutritionEntry {
         val p = decode(Nutrition.serializer(), r)
-        return NutritionEntry(r.startTime, p.kcal, p.proteinG, p.carbsG, p.fatG, r.provenance, p.name, p.mealType, p.fiberG, p.sugarG)
+        return NutritionEntry(
+            r.startTime, p.kcal, p.proteinG, p.carbsG, p.fatG, r.provenance, p.name, p.mealType, p.fiberG, p.sugarG,
+            p.saturatedFatG, p.sodiumMg, p.caffeineMg,
+        )
     }
 
     fun hydration(r: SyncRecord) = HydrationEntry(r.startTime, decode(Hydration.serializer(), r).volumeMl, r.provenance)

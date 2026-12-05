@@ -42,6 +42,11 @@ data class SyncRecord(
     val seq: Long,
     val updatedAt: Instant,
     val updatedBy: String,
+    /**
+     * The user changed or deleted this record in AnvilFit although another app made it. Later
+     * changes from the source app (see [SyncChange.fromSource]) no longer overwrite it.
+     */
+    val userEdited: Boolean = false,
 )
 
 /**
@@ -58,6 +63,13 @@ data class SyncChange(
     val payload: JsonObject = JsonObject(emptyMap()),
     val deleted: Boolean = false,
     val baseVersion: Long? = null,
+    /**
+     * True when the change comes straight from the source app via Health Connect (the phone's
+     * importer relaying what it read), false when a person made it in an AnvilFit client.
+     */
+    val fromSource: Boolean = false,
+    /** Restores [SyncRecord.userEdited] when importing an account export. Ignored otherwise. */
+    val userEdited: Boolean? = null,
 )
 
 @Serializable

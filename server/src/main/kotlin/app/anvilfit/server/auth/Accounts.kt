@@ -17,13 +17,17 @@ import kotlin.time.Instant
 data class UserPrincipal(val userId: UUID, val email: String, val isAdmin: Boolean)
 
 @Serializable
+data class UserSummary(val id: String, val email: String, val displayName: String, val isAdmin: Boolean, val createdAt: Instant)
+
+@Serializable
 data class IssuedToken(val token: String, val expiresAt: Instant)
 
 class AccountException(message: String) : Exception(message)
 
 class Accounts(
     private val ds: DataSource,
-    private val registrationOpen: Boolean,
+    /** Read on every sign-up, so an admin's change applies immediately. */
+    private val registrationOpen: () -> Boolean,
     private val tokenLifetime: Duration,
     private val clock: Clock = Clock.System,
 ) {
@@ -39,7 +43,7 @@ class Accounts(
         val isFirst = c.createStatement().use { st ->
             st.executeQuery("SELECT NOT EXISTS (SELECT 1 FROM users)").use { it.next(); it.getBoolean(1) }
         }
-        if (!isFirst && !registrationOpen) throw AccountException("registration is closed")
+        if (!isFirst && !registrationOpen()) throw AccountException("registration is closed")
         val exists = c.prepareStatement("SELECT 1 FROM users WHERE lower(email) = lower(?)").use { st ->
             st.setString(1, normalized)
             st.executeQuery().use { it.next() }
@@ -57,6 +61,24 @@ class Accounts(
             st.executeUpdate()
         }
         id
+    }
+
+    /** True until the first account (the admin) exists. */
+    fun noUsersYet(): Boolean = ds.connection.use { c ->
+        c.createStatement().use { st -> st.executeQuery("SELECT NOT EXISTS (SELECT 1 FROM users)").use { it.next(); it.getBoolean(1) } }
+    }
+
+    fun listUsers(): List<UserSummary> = ds.connection.use { c ->
+        c.createStatement().use { st ->
+            st.executeQuery("SELECT id, email, display_name, is_admin, created_at FROM users ORDER BY created_at").use { rs ->
+                generateSequence {
+                    if (!rs.next()) null else UserSummary(
+                        rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3), rs.getBoolean(4),
+                        rs.getTimestamp(5).toInstant().let { Instant.fromEpochMilliseconds(it.toEpochMilli()) },
+                    )
+                }.toList()
+            }
+        }
     }
 
     /** Checks the password and issues a new bearer token, or returns null. */

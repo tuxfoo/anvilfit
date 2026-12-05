@@ -8,8 +8,10 @@ How each Health Connect record type is stored in AnvilFit. Every imported record
   `anvilfit:<uuid>` so they're recognised when read back.
 - `deviceType` / `deviceModel`, when present.
 
-Records imported from HC are **read-only** in AnvilFit, because the origin app owns them. Edits and
-deletes made in HC are picked up through HC change tokens (`getChanges`).
+Records imported from HC are editable in AnvilFit (decided 2026-12-06). Health Connect only lets the app that wrote a record change it, so the edit (or deletion) is kept in AnvilFit and the record is marked `userEdited`. The phone's importer sends what it reads from HC with `fromSource = true`; the server ignores source changes to a `userEdited` record, so a re-import never undoes the edit or brings back a deleted entry. Provenance never changes: the record still says which app it came from, and the UI shows "edited". (Later: a "revert to the source app's version" action, which needs the latest source payload kept alongside.)
+
+Edits and deletes made in HC by the origin app are picked up through HC change tokens (`getChanges`)
+and relayed with `fromSource = true`; they apply unless the user has edited that record in AnvilFit.
 
 | HC record | AnvilFit model (`core`) | Notes |
 |---|---|---|

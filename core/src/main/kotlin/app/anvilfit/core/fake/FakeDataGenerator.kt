@@ -195,7 +195,8 @@ class FakeDataGenerator(
                         proteinG = f.proteinG * scale, carbsG = f.carbsG * scale, fatG = f.fatG * scale,
                         provenance = Provenance(ORIGIN_FOOD), name = f.name,
                         mealType = if (unknownType) MealType.UNKNOWN else meal,
-                        fiberG = f.fiberG * scale, sugarG = f.sugarG * scale,
+                        fiberG = f.fiberG * scale, sugarG = f.sugarG * scale, saturatedFatG = f.fatG * f.satFatShare * scale,
+                        sodiumMg = f.sodiumMg * scale, caffeineMg = f.caffeineMg.takeIf { it > 0 }?.times(scale),
                     )
                 }
             }

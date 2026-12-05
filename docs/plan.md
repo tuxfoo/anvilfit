@@ -87,7 +87,10 @@ What Sparky's HR view does well, built our own way:
 - Nutrition: **decided: keep logging in Chompass for now** and ingest HC Nutrition.
   - **Food log by meal:** entries are grouped into Breakfast, Lunch, Dinner and Snacks using HC's `mealType`. Entries without one are grouped by time of day (`MealType.forTime`). Each entry shows kcal, protein, carbs, fat, fibre and sugar; each meal and the day show totals, and the day compares against the calorie target (and macro targets once added).
   - Entries keep every nutrient HC provides (name, fats breakdown, sodium, cholesterol, minerals, vitamins, caffeine; anything else in `other`). The detail view shows them all.
-  - Entries made in AnvilFit are editable (amounts, meal, time, note). Entries from other apps are read-only here; edit them in the app that made them.
+  - Every entry is editable (amounts, meal, time, note) and deletable, including ones from other apps. See "Came from another app via HC" in §4 for how those edits survive later syncs.
+  - **Nutrient limits:** optional daily limits for sugar, saturated fat, sodium, cholesterol, caffeine and alcohol, shown as "Over limit" in the day summary and the 14-day trends. Alcohol and water content can be entered by hand (HC has no fields for them); water in food isn't counted as drinking water.
+  - **14-day nutrition trends** on the Calories & weight page: one small chart per nutrient with the current goal or limit.
+- **Water goal:** a fixed daily amount or ml per kg of trend weight (falls back to the fixed amount until there's a weigh-in). Today shows progress with +/− buttons; "−" takes the step amount off the latest drink.
   - **Macro targets** (next): protein/carbs/fat goals as grams or % of the calorie target, with protein optionally in g/kg of trend weight. A native food diary (Open Food Facts and USDA, on-device barcode scanning with ZXing and no ML Kit, recipes, meal plans) is deferred.
 - **GPS exercises and routes:**
   - Routes are read from Health Connect (`ExerciseRoute` on exercise sessions, from whichever app recorded them). This needs HC's separate route-read consent.
@@ -106,7 +109,7 @@ What Sparky's HR view does well, built our own way:
 - **Check-in (body measurements):**
   - Log weight, body fat %, and tape measurements (neck, chest, waist, hips, arms, forearms, thighs, calves) plus custom measurements, with units the user chooses.
   - **Retroactive:** any check-in can be entered for a past date and time, from the web or the app, and edited later.
-  - **Automated check-ins from HC:** scale readings (weight, body fat, lean mass, bone mass, body water, BMR, e.g. from ScaleLauncher) become check-in entries automatically, including historical ones from the HC history import. They're read-only (the origin app owns them), but a manual measurement can be added to the same day.
+  - **Automated check-ins from HC:** scale readings (weight, body fat, lean mass, bone mass, body water, BMR, e.g. from ScaleLauncher) become check-in entries automatically, including historical ones from the HC history import. They can be deleted in AnvilFit (kept deleted on re-import) and a manual measurement can be added to the same day.
   - Trend charts per measurement. Weight feeds the adaptive TDEE trend.
   - **Coach-entered check-ins:** a coach can add check-ins for a member, including retroactive ones (e.g. measurements taken at the gym). See "Coach entries" under the gym portal.
 - **Progress photos:**
@@ -139,7 +142,7 @@ What Sparky's HR view does well, built our own way:
     - New comments trigger a notification (UnifiedPush or polling).
     - If the member stops sharing the session, the coach loses access to it and its thread. The member keeps the thread, along with anyone else they still share it with.
     - Members and coaches can edit and delete their own comments.
-- **Nutrition sharing and comments:** the member can share food and meal entries with their coach, in the same ways as sessions (a standing setting, e.g. "share all food", or per meal). Once shared, the member and the coach can both comment on a meal or food entry in a thread and attach images, e.g. a photo of the plate or a coach's suggested swap. Same rules as session comments: stored encrypted with image metadata stripped, notifications on new comments, access removed when unshared, own comments editable. Food logged in another app (e.g. Chompass, via HC) can still be shared and commented on; the comment thread is AnvilFit's, and the entry itself stays read-only.
+- **Nutrition sharing and comments:** the member can share food and meal entries with their coach, in the same ways as sessions (a standing setting, e.g. "share all food", or per meal). Once shared, the member and the coach can both comment on a meal or food entry in a thread and attach images, e.g. a photo of the plate or a coach's suggested swap. Same rules as session comments: stored encrypted with image metadata stripped, notifications on new comments, access removed when unshared, own comments editable. Food logged in another app (e.g. Chompass, via HC) can still be shared and commented on; the comment thread is AnvilFit's.
 - **Coach entries:** coaches can add **check-ins** (measurements) and **progress photos** for a member, for today or a past date, from the gym portal's web or the app.
   - Only with the member's permission: a separate inbound option in that gym account's share settings ("Coach may add check-ins" / "Coach may add progress photos").
   - Entries are marked "added by <coach>". The member is notified and can edit or delete them.
@@ -195,7 +198,7 @@ What Sparky's HR view does well, built our own way:
 - **Conflicts:** last-writer-wins per field for simple records such as water, notes, settings and goals. The server decides the order by version. Records that are added to (comment threads, diary entries) never conflict, because each entry is a separate record. Losing versions are kept briefly in a history table for debugging and undo.
 - **Who can edit what:**
   - **Created in AnvilFit** (water, manual entries, goals, settings, comments, notes, sharing choices) can be edited on any synced surface the share policy allows.
-  - **Came from another app via HC** (Iron runs, Forge sessions, Gravel HR, scale readings, Chompass food) is read-only in AnvilFit, because the origin app owns it. Members can still add notes, comments and sharing choices, which are stored as separate records linked to it. If the origin app edits or deletes the record in HC, the change is picked up through HC's change tokens and propagated.
+  - **Came from another app via HC** (Iron runs, Forge sessions, Gravel HR, scale readings, Chompass food) is editable in AnvilFit (decided 2026-12-06). Health Connect only lets the app that wrote a record change it, so the edit (or deletion) is kept in AnvilFit and the record is marked `userEdited`. The phone's importer sends what it reads from HC with `fromSource = true`; the server ignores source changes to a `userEdited` record, so a re-import never undoes the edit or brings back a deleted entry. Provenance never changes: the record still says which app it came from, and the UI shows "edited". (Later: a "revert to the source app's version" action, which needs the latest source payload kept alongside.) Notes, comments and sharing choices are separate records linked to it. If the origin app edits or deletes the record in HC, the change is picked up through HC's change tokens and propagated, unless the user has edited that record.
 - **Health Connect write-back (opt-in, per data type):** AnvilFit-created data such as hydration, manual weight or manual workouts can be written to HC so other apps see it. Records we write carry our own `clientRecordId`, so when we read them back from HC they're recognised as ours and not imported twice.
 
 - **Shared domain library (`core/`):** calorie engine, aggregation rules and the data model as a plain Kotlin/JVM library, used by both the server and the Android app (Android consumes JVM libraries directly). It can be converted to Kotlin Multiplatform later if a non-JVM client ever needs it.
@@ -251,6 +254,11 @@ We only build the Android app, but someone with an iPhone must be able to write 
 - **Self-host:** a single `docker compose up` (api + web + postgres, optional reverse proxy). Sensible defaults, one `.env`.
 - **Scalable:** Helm chart plus Terraform modules (managed Postgres, object storage for photos, horizontal API pods). The API is stateless, with sessions in the DB or Redis.
 - Backups: built-in scheduled `pg_dump` plus restore docs. Test the restore in CI.
+
+### Server admin (in the web app)
+- The first account on a server becomes its admin. Admins get a **Server admin** page.
+- **Sign-ups:** a switch to allow or refuse new accounts, stored in the database and applied immediately. `ANVILFIT_REGISTRATION_OPEN` only sets the starting value for a new server. When sign-ups are closed, the sign-in page hides "Create an account". In gym portals (Phase 3) the same page gains invites, so a closed gym can still add members by invitation.
+- Account list (email, name, role, created). Later: invites, roles (coach, gym admin), disabling accounts, password resets.
 
 ### One server, multi-tenant (decided 2026-12-05)
 Personal use, families and gyms all run on the same server and codebase. Gym features (orgs, coaches, groups, messaging) are a server setting that can be switched off.

@@ -47,7 +47,31 @@ export const MORE: Nutrient[] = [
   { key: 'vitaminAUg', label: 'Vitamin A', unit: 'µg', step: 1 },
   { key: 'vitaminCMg', label: 'Vitamin C', unit: 'mg', step: 0.1 },
   { key: 'caffeineMg', label: 'Caffeine', unit: 'mg', step: 1 },
+  { key: 'alcoholG', label: 'Alcohol', unit: 'g', step: 0.1 },
+  { key: 'waterMl', label: 'Water content', unit: 'ml', step: 1 },
 ];
+
+export const ALL_NUTRIENTS = [...MAIN, ...MORE];
+
+/**
+ * Daily goals (reach at least) and limits (stay under) for nutrients, from the macro targets.
+ * Keyed by payload field.
+ */
+export function goalsFrom(t: import('./types').MacroTargets | null | undefined): Record<string, { value: number; limit: boolean }> {
+  if (!t) return {};
+  const out: Record<string, { value: number; limit: boolean }> = {
+    proteinG: { value: t.proteinG, limit: false },
+    carbsG: { value: t.carbsG, limit: false },
+    fatG: { value: t.fatG, limit: false },
+  };
+  const opt: [string, number | null, boolean][] = [
+    ['fiberG', t.fiberG, false], ['sugarG', t.sugarMaxG, true], ['saturatedFatG', t.saturatedFatMaxG, true],
+    ['sodiumMg', t.sodiumMaxMg, true], ['cholesterolMg', t.cholesterolMaxMg, true],
+    ['caffeineMg', t.caffeineMaxMg, true], ['alcoholG', t.alcoholMaxG, true],
+  ];
+  for (const [k, v, limit] of opt) if (v != null) out[k] = { value: v, limit };
+  return out;
+}
 
 export const payloadOf = (r: SyncRecord) => r.payload as NutritionPayload;
 
@@ -66,13 +90,18 @@ export function mealOf(r: SyncRecord, tz: string): Meal {
 
 export type Totals = Record<string, number>;
 
+/** Sums every nutrient. Keys a nutrient was never logged for are left out (except kcal and MAIN). */
 export function totals(entries: SyncRecord[]): Totals {
   const out: Totals = { kcal: 0 };
   for (const n of MAIN) out[n.key] = 0;
   for (const r of entries) {
     const p = payloadOf(r);
     out.kcal += p.kcal ?? 0;
-    for (const n of MAIN) out[n.key] += (p[n.key] as number | undefined) ?? 0;
+    for (const n of ALL_NUTRIENTS) {
+      const v = p[n.key] as number | undefined;
+      if (v != null) out[n.key] = (out[n.key] ?? 0) + v;
+    }
+    for (const [k, v] of Object.entries(p.other ?? {})) out[`other.${k}`] = (out[`other.${k}`] ?? 0) + v;
   }
   return out;
 }

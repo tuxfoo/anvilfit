@@ -2,6 +2,8 @@
 package app.anvilfit.server
 
 import app.anvilfit.core.sync.PushRequest
+import app.anvilfit.server.admin.InstanceSettings
+import app.anvilfit.server.admin.InstanceSettingsRepository
 import app.anvilfit.server.auth.AccountException
 import app.anvilfit.server.auth.Accounts
 import app.anvilfit.server.auth.UserPrincipal
@@ -70,7 +72,8 @@ data class MeResponse(val userId: String, val email: String, val isAdmin: Boolea
 data class ErrorResponse(val error: String)
 
 fun Application.anvilfit(config: Config, dataSource: DataSource) {
-    val accounts = Accounts(dataSource, config.registrationOpen, config.tokenLifetime)
+    val instance = InstanceSettingsRepository(dataSource, InstanceSettings(registrationOpen = config.registrationOpen))
+    val accounts = Accounts(dataSource, { instance.get().registrationOpen }, config.tokenLifetime)
     val sync = SyncRepository(dataSource)
     val settingsRepo = SettingsRepository(dataSource)
     val queries = RecordQueries(dataSource)
@@ -85,6 +88,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<SerializationException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<ImportException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "import failed")) }
+        exception<ForbiddenException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "forbidden")) }
         exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "invalid request")) }
     }
     install(Authentication) {
@@ -107,6 +111,11 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 val id = accounts.register(req.email, req.password, req.displayName)
                 call.respond(HttpStatusCode.Created, RegisterResponse(id.toString()))
             }
+            // Lets the sign-in page show or hide "Create account".
+            get("/auth/registration") {
+                val noUsers = accounts.noUsersYet()
+                call.respond(RegistrationStatus(open = noUsers || instance.get().registrationOpen, firstUser = noUsers))
+            }
             post("/auth/login") {
                 val req = call.receive<LoginRequest>()
                 val token = accounts.login(req.email, req.password, req.deviceLabel)
@@ -118,6 +127,22 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 post("/auth/logout") {
                     call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")?.let(accounts::revoke)
                     call.respond(HttpStatusCode.NoContent)
+                }
+                route("/admin") {
+                    get("/settings") {
+                        call.requireAdmin()
+                        call.respond(instance.get())
+                    }
+                    put("/settings") {
+                        val p = call.requireAdmin()
+                        val s = call.receive<InstanceSettings>()
+                        instance.put(s, p.userId)
+                        call.respond(instance.get())
+                    }
+                    get("/users") {
+                        call.requireAdmin()
+                        call.respond(accounts.listUsers())
+                    }
                 }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
@@ -203,6 +228,17 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
             }
         }
     }
+}
+
+class ForbiddenException(message: String) : Exception(message)
+
+@Serializable
+data class RegistrationStatus(val open: Boolean, val firstUser: Boolean)
+
+private fun ApplicationCall.requireAdmin(): UserPrincipal {
+    val p = principal<UserPrincipal>()!!
+    if (!p.isAdmin) throw ForbiddenException("admins only")
+    return p
 }
 
 private fun ApplicationCall.requireParam(name: String): String =

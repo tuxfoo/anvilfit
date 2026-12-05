@@ -196,7 +196,7 @@ class AccountTransfer(
         }
         return records.map { r ->
             val id = if (r.id in owned) r.id else UUID.nameUUIDFromBytes("$userId/${r.id}".toByteArray()).toString()
-            SyncChange(id, r.kind, r.provenance, r.startTime, r.endTime, r.payload)
+            SyncChange(id, r.kind, r.provenance, r.startTime, r.endTime, r.payload, userEdited = r.userEdited)
         }
     }
 

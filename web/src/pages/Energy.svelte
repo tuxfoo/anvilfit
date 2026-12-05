@@ -6,6 +6,7 @@
   import EnergyChart from '../components/EnergyChart.svelte';
   import WeightChart from '../components/WeightChart.svelte';
   import StatTile from '../components/StatTile.svelte';
+  import NutritionTrends from '../components/NutritionTrends.svelte';
   import type { EnergyDay } from '../lib/types';
 
   let range = $state(30);
@@ -50,6 +51,10 @@
 <div class="card section">
   <h2>Calories</h2>
   <EnergyChart {days} />
+</div>
+<div class="card section">
+  <h2>Nutrition, last 14 days</h2>
+  <NutritionTrends tz={tz()} />
 </div>
 <div class="card section">
   <h2>Weight</h2>

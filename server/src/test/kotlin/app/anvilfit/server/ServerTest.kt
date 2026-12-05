@@ -7,7 +7,9 @@ import app.anvilfit.core.sync.PushRequest
 import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.server.admin.InstanceSettings
 import app.anvilfit.server.auth.IssuedToken
+import app.anvilfit.server.auth.UserSummary
 import app.anvilfit.server.db.Database
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -15,6 +17,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -25,6 +28,8 @@ import io.ktor.server.testing.testApplication
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -33,6 +38,7 @@ import org.junit.jupiter.api.TestInstance
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -117,6 +123,39 @@ class ServerTest {
     }
 
     @Test
+    fun `an admin can close and reopen sign-ups at runtime`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val status0 = client.get("/api/v1/auth/registration").body<RegistrationStatus>()
+        assertTrue(status0.open && status0.firstUser)
+        val admin = client.newUser("admin@example.com")
+        val member = client.newUser("member@example.com")
+
+        // Members can't see or change server settings.
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/admin/settings") { bearerAuth(member) }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/admin/settings") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(InstanceSettings(registrationOpen = false))
+        }.status)
+
+        // The admin closes sign-ups: takes effect immediately.
+        client.put("/api/v1/admin/settings") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(InstanceSettings(registrationOpen = false))
+        }
+        assertFalse(client.get("/api/v1/auth/registration").body<RegistrationStatus>().open)
+        val refused = client.post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json); setBody(RegisterRequest("late@example.com", "correct horse battery"))
+        }
+        assertEquals(HttpStatusCode.BadRequest, refused.status)
+
+        // Reopened.
+        client.put("/api/v1/admin/settings") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(InstanceSettings(registrationOpen = true))
+        }
+        client.newUser("late@example.com")
+        val users = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>()
+        assertEquals(listOf(true, false, false), users.map { it.isAdmin })
+    }
+
+    @Test
     fun `an edit made on one client reaches the other through the feed`() = testApplication {
         val client = setup()
         val token = client.newUser()
@@ -150,16 +189,17 @@ class ServerTest {
     }
 
     @Test
-    fun `health connect imports are idempotent and read-only to other writers`() = testApplication {
+    fun `health connect imports are idempotent and user edits win over the source`() = testApplication {
         val client = setup()
         val token = client.newUser()
         val hc = Provenance("example.fake.runner", hcRecordId = "hc-123")
         val session = SyncChange(
             id = UUID.randomUUID().toString(), kind = RecordKinds.EXERCISE_SESSION, provenance = hc,
             startTime = t, endTime = Instant.parse("2026-12-01T08:40:00Z"),
-            payload = buildJsonObject { put("type", "RUNNING"); put("activeKcal", 420.0) },
+            payload = buildJsonObject { put("type", "RUNNING"); put("activeKcal", 420.0) }, fromSource = true,
         )
         val first = client.push(token, session).accepted.single()
+        assertFalse(first.userEdited)
         // Re-import (new client-side UUID, same HC id): same record, no new feed entry.
         val again = client.push(token, session.copy(id = UUID.randomUUID().toString())).accepted.single()
         assertEquals(first.id, again.id)
@@ -170,9 +210,28 @@ class ServerTest {
         val relayed = client.push(token, session.copy(payload = buildJsonObject { put("type", "RUNNING"); put("activeKcal", 450.0) }))
         assertEquals(2, relayed.accepted.single().version)
 
-        // A web edit (AnvilFit origin) to the same record is refused.
-        val webEdit = client.push(token, session.copy(id = first.id, provenance = Provenance.anvilfit()))
-        assertTrue(webEdit.rejected.single().reason.startsWith("read-only"))
+        // The user edits it on the web. Provenance stays the source app's, even if the client sends another.
+        val webEdit = client.push(token, session.copy(
+            id = first.id, provenance = Provenance.anvilfit(), fromSource = false, baseVersion = 2,
+            payload = buildJsonObject { put("type", "RUNNING"); put("activeKcal", 380.0) },
+        )).accepted.single()
+        assertTrue(webEdit.userEdited)
+        assertEquals(hc, webEdit.provenance)
+        assertEquals(380.0, webEdit.payload["activeKcal"]!!.jsonPrimitive.double)
+
+        // A later change from the source no longer overwrites the user's edit.
+        val sourceAgain = client.push(token, session.copy(payload = buildJsonObject { put("type", "RUNNING"); put("activeKcal", 999.0) }))
+        assertEquals(listOf(first.id), sourceAgain.unchanged)
+        assertEquals(380.0, sourceAgain.accepted.single().payload["activeKcal"]!!.jsonPrimitive.double)
+
+        // Deleting it stays deleted when the importer sees the record in HC again.
+        client.push(token, webEdit.let { r -> SyncChange(r.id, r.kind, r.provenance, r.startTime, r.endTime, r.payload, deleted = true, baseVersion = r.version) })
+        val resurrect = client.push(token, session.copy(id = UUID.randomUUID().toString()))
+        assertTrue(resurrect.accepted.single().deleted)
+
+        // A source change claiming a different origin for the record is refused.
+        val wrongSource = client.push(token, session.copy(id = first.id, provenance = Provenance("other.app", "hc-123")))
+        assertTrue(wrongSource.rejected.single().reason.startsWith("source change"))
     }
 
     @Test

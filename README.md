@@ -40,7 +40,8 @@ docker compose up -d   # web dashboard and API on http://localhost:8080
 ```
 
 Open http://localhost:8080 and create an account. The first account becomes the admin; after
-that, sign-ups are closed unless `ANVILFIT_REGISTRATION_OPEN=true`. The API is under `/api/v1`.
+that, sign-ups are closed unless `ANVILFIT_REGISTRATION_OPEN=true` (the starting value; the admin can
+switch sign-ups on or off at any time on the **Server admin** page). The API is under `/api/v1`.
 
 To try it with fake data (never real health data):
 

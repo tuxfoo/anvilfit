@@ -80,7 +80,7 @@
 <div class="spread head">
   <div>
     <h1>Log</h1>
-    <p class="muted">Food, water and workouts for any day. Entries from other apps (via Health Connect) are read-only here.</p>
+    <p class="muted">Food, water and workouts for any day. You can change entries from other apps too; your changes are kept in AnvilFit.</p>
   </div>
   <div class="row">
     <button onclick={() => go('log', { date: addDays(date, -1) })} aria-label="Previous day">‹</button>
@@ -109,7 +109,7 @@
       {#each byKind(KINDS.hydration) as r}
         <li class="spread">
           <span>{num(p(r).volumeMl)} ml <span class="small muted">{time(r.startTime, tz())} · {originLabel(r.provenance.origin)}</span></span>
-          {#if r.provenance.origin === ORIGIN_ANVILFIT}<button class="danger small-btn" onclick={() => save(() => api.remove(r))}>Delete</button>{/if}
+          <button class="danger small-btn" onclick={() => save(() => api.remove(r))}>Delete</button>
         </li>
       {:else}<li class="muted small">No water logged this day.</li>{/each}
     </ul>
@@ -133,7 +133,7 @@
       {#each byKind(KINDS.session) as r}
         <li class="spread">
           <span>{p(r).title ?? exerciseLabel(p(r).type)} <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
-          {#if r.provenance.origin === ORIGIN_ANVILFIT}<button class="danger small-btn" onclick={() => save(() => api.remove(r))}>Delete</button>{/if}
+          <button class="danger small-btn" onclick={() => save(() => api.remove(r))}>Delete</button>
         </li>
       {:else}<li class="muted small">No workouts this day.</li>{/each}
     </ul>

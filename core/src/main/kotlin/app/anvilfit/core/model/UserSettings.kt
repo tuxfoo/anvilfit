@@ -3,6 +3,7 @@ package app.anvilfit.core.model
 
 import app.anvilfit.core.energy.GoalSettings
 import app.anvilfit.core.energy.MacroSettings
+import app.anvilfit.core.energy.WaterGoal
 import app.anvilfit.core.energy.Profile
 import app.anvilfit.core.energy.Sex
 import kotlinx.datetime.LocalDate
@@ -38,6 +39,7 @@ data class UserSettings(
     val units: UnitSystem = UnitSystem.METRIC,
     val goalWeightKg: Double? = null,
     val macros: MacroSettings = MacroSettings(),
+    val water: WaterGoal = WaterGoal(),
 ) {
     fun validationError(): String? = when {
         activityFactor !in 1.0..2.5 -> "activityFactor must be between 1.0 and 2.5"
@@ -45,6 +47,6 @@ data class UserSettings(
         profile != null && profile.heightCm !in 50.0..260.0 -> "height out of range"
         goals.weeklyChangeKg !in -1.5..1.0 -> "weekly change must be between -1.5 and +1.0 kg"
         runCatching { kotlinx.datetime.TimeZone.of(timeZone) }.isFailure -> "unknown time zone"
-        else -> macros.validationError()
+        else -> macros.validationError() ?: water.validationError()
     }
 }

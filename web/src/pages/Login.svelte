@@ -9,6 +9,11 @@
   let displayName = $state('');
   let error = $state('');
   let busy = $state(false);
+  // Whether "Create account" is offered. Assume open until the server says otherwise.
+  let registration = $state({ open: true, firstUser: false });
+  api.get<{ open: boolean; firstUser: boolean }>('/auth/registration')
+    .then((r) => { registration = r; if (r.firstUser) mode = 'register'; })
+    .catch(() => {});
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -30,7 +35,11 @@
 <div class="wrap">
   <form class="card" onsubmit={submit}>
     <h1>AnvilFit</h1>
-    <p class="muted small">{mode === 'signin' ? 'Sign in to your account.' : 'Create an account. The first account on a server becomes its admin.'}</p>
+    <p class="muted small">
+      {#if mode === 'signin'}Sign in to your account.
+      {:else if registration.firstUser}Create the first account. It becomes this server's admin.
+      {:else}Create an account.{/if}
+    </p>
     {#if mode === 'register'}
       <label>Name <input bind:value={displayName} autocomplete="name" /></label>
     {/if}
@@ -41,9 +50,13 @@
     </label>
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     <button class="primary" disabled={busy}>{mode === 'signin' ? 'Sign in' : 'Create account'}</button>
-    <button type="button" onclick={() => { mode = mode === 'signin' ? 'register' : 'signin'; error = ''; }}>
-      {mode === 'signin' ? 'Create an account' : 'I already have an account'}
-    </button>
+    {#if registration.open && !registration.firstUser}
+      <button type="button" onclick={() => { mode = mode === 'signin' ? 'register' : 'signin'; error = ''; }}>
+        {mode === 'signin' ? 'Create an account' : 'I already have an account'}
+      </button>
+    {:else if !registration.open}
+      <p class="small muted">New sign-ups are closed on this server. Ask its admin for an account.</p>
+    {/if}
   </form>
 </div>
 

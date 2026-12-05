@@ -6,6 +6,8 @@ export interface Provenance { origin: string; hcRecordId?: string | null; client
 export interface SyncRecord {
   id: string; kind: string; provenance: Provenance; startTime: string; endTime?: string | null;
   payload: Record<string, unknown>; deleted: boolean; version: number; seq: number; updatedAt: string; updatedBy: string;
+  /** Another app made it, and the user changed it in AnvilFit. */
+  userEdited?: boolean;
 }
 
 export interface SyncChange {
@@ -31,14 +33,21 @@ export interface UserSettings {
   units: 'METRIC' | 'IMPERIAL';
   goalWeightKg: number | null;
   macros: MacroSettings;
+  water: WaterGoal;
 }
+
+export interface WaterGoal { enabled: boolean; mode: 'FIXED' | 'BY_WEIGHT'; fixedMl: number; mlPerKg: number }
 
 export interface MacroSettings {
   enabled: boolean; proteinPct: number; carbsPct: number; fatPct: number;
   proteinGPerKg: number | null; fiberG: number | null; sugarMaxG: number | null;
+  saturatedFatMaxG: number | null; sodiumMaxMg: number | null; cholesterolMaxMg: number | null;
+  caffeineMaxMg: number | null; alcoholMaxG: number | null;
 }
 export interface MacroTargets {
   proteinG: number; carbsG: number; fatG: number; fiberG: number | null; sugarMaxG: number | null;
+  saturatedFatMaxG: number | null; sodiumMaxMg: number | null; cholesterolMaxMg: number | null;
+  caffeineMaxMg: number | null; alcoholMaxG: number | null;
   proteinBasis: 'PERCENT' | 'PER_KG' | 'PERCENT_NO_WEIGHT';
 }
 
@@ -60,7 +69,7 @@ export interface DaySummary {
     macroTargets: MacroTargets | null;
   } | null;
   intakeKcal: number; macros: { proteinG: number; carbsG: number; fatG: number; fiberG: number; sugarG: number };
-  hydrationMl: number; steps: number; restingHr: number | null;
+  hydrationMl: number; waterGoalMl: number | null; steps: number; restingHr: number | null;
   sleep: { start: string; end: string; minutes: number } | null;
   sessions: SessionSummary[];
   latestWeightKg: number | null; weightTrendKg: number | null; latestBodyFatPct: number | null;

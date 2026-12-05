@@ -48,6 +48,11 @@
         proteinGPerKg: proteinBasis === 'weight' ? Number((s.units === 'IMPERIAL' ? proteinPerWeight * LB_PER_KG : proteinPerWeight).toFixed(3)) : null,
         fiberG: s.macros.fiberG || null,
         sugarMaxG: s.macros.sugarMaxG || null,
+        saturatedFatMaxG: s.macros.saturatedFatMaxG || null,
+        sodiumMaxMg: s.macros.sodiumMaxMg || null,
+        cholesterolMaxMg: s.macros.cholesterolMaxMg || null,
+        caffeineMaxMg: s.macros.caffeineMaxMg || null,
+        alcoholMaxG: s.macros.alcoholMaxG || null,
       },
       maxHrOverride: s.maxHrOverride || null,
     };
@@ -110,8 +115,8 @@
   </fieldset>
 
   <fieldset class="card">
-    <legend>Macro targets</legend>
-    <label class="check"><input type="checkbox" bind:checked={s.macros.enabled} /> Set protein, carbs and fat targets</label>
+    <legend>Nutrition targets</legend>
+    <label class="check"><input type="checkbox" bind:checked={s.macros.enabled} /> Set macro targets and nutrient limits</label>
     {#if s.macros.enabled}
       <div class="form-grid">
         <label>Protein target
@@ -129,12 +134,42 @@
         <label>Carbs (% of calories) <input type="number" min="0" max="100" bind:value={s.macros.carbsPct} required /></label>
         <label>Fat (% of calories) <input type="number" min="0" max="100" bind:value={s.macros.fatPct} required /></label>
         <label>Fibre goal (g, optional) <input type="number" min="0" max="150" bind:value={s.macros.fiberG} /></label>
-        <label>Sugar limit (g, optional) <input type="number" min="0" max="500" bind:value={s.macros.sugarMaxG} /></label>
+      </div>
+      <h3>Daily limits <span class="small muted">(optional, leave blank for none)</span></h3>
+      <div class="form-grid">
+        <label>Sugar (g) <input type="number" min="0" max="500" bind:value={s.macros.sugarMaxG} /></label>
+        <label>Saturated fat (g) <input type="number" min="0" max="300" bind:value={s.macros.saturatedFatMaxG} /></label>
+        <label>Sodium (mg) <input type="number" min="0" max="20000" bind:value={s.macros.sodiumMaxMg} /></label>
+        <label>Cholesterol (mg) <input type="number" min="0" max="5000" bind:value={s.macros.cholesterolMaxMg} /></label>
+        <label>Caffeine (mg) <input type="number" min="0" max="2000" bind:value={s.macros.caffeineMaxMg} /></label>
+        <label>Alcohol (g) <input type="number" min="0" max="500" bind:value={s.macros.alcoholMaxG} /></label>
       </div>
       <p class="small" class:error={pctSum !== 100} class:muted={pctSum === 100}>
         Percentages add up to {pctSum}%{pctSum !== 100 ? ' (must be 100%)' : ''}.
         {#if proteinBasis === 'weight'}Protein uses your trend weight; the calories left over are split between carbs and fat in the ratio of their percentages (the protein % is used only until there's a weigh-in).{/if}
       </p>
+    {/if}
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>Water</legend>
+    <label class="check"><input type="checkbox" bind:checked={s.water.enabled} /> Daily water goal</label>
+    {#if s.water.enabled}
+      <div class="form-grid">
+        <label>Goal
+          <select bind:value={s.water.mode}>
+            <option value="FIXED">A fixed amount</option>
+            <option value="BY_WEIGHT">By body weight</option>
+          </select>
+        </label>
+        <label>{s.water.mode === 'BY_WEIGHT' ? 'Amount until there is a weigh-in (ml)' : 'Amount (ml)'}
+          <input type="number" min="250" max="10000" step="50" bind:value={s.water.fixedMl} required />
+        </label>
+        {#if s.water.mode === 'BY_WEIGHT'}
+          <label>ml per kg of trend weight <input type="number" min="10" max="80" step="1" bind:value={s.water.mlPerKg} required /></label>
+        {/if}
+      </div>
+      <p class="small muted">Counts drinks logged as water (from AnvilFit or other apps via Health Connect). Water inside food isn't counted.</p>
     {/if}
   </fieldset>
 
@@ -174,5 +209,6 @@
 <style>
   form { margin-top: 16px; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); margin-bottom: 10px; }
+  h3 { font-size: 0.95rem; margin: 16px 0 8px; }
   .small-btn { margin-top: 10px; padding: 4px 10px; font-size: 0.85rem; }
 </style>

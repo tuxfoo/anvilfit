@@ -11,11 +11,12 @@
   import CheckIns from './pages/CheckIns.svelte';
   import Settings from './pages/Settings.svelte';
   import Account from './pages/Account.svelte';
+  import Admin from './pages/Admin.svelte';
 
   setUnauthorizedHandler(signOut);
   loadSession();
 
-  const nav: { page: Page; label: string }[] = [
+  const baseNav: { page: Page; label: string }[] = [
     { page: 'today', label: 'Today' },
     { page: 'heart', label: 'Heart rate' },
     { page: 'energy', label: 'Calories & weight' },
@@ -24,6 +25,7 @@
     { page: 'settings', label: 'Settings' },
     { page: 'account', label: 'Account' },
   ];
+  const nav = $derived(session.me?.isAdmin ? [...baseNav, { page: 'admin' as Page, label: 'Server admin' }] : baseNav);
 </script>
 
 {#if !session.ready}
@@ -52,6 +54,7 @@
       {:else if route.page === 'checkins'}<CheckIns />
       {:else if route.page === 'settings'}<Settings />
       {:else if route.page === 'account'}<Account />
+      {:else if route.page === 'admin'}<Admin />
       {/if}
     </main>
   </div>

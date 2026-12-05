@@ -6,6 +6,7 @@
   import { go, route } from '../lib/router.svelte';
   import { session, tz, units } from '../lib/session.svelte';
   import StatTile from '../components/StatTile.svelte';
+  import WaterCard from '../components/WaterCard.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
@@ -25,11 +26,6 @@
 
   /** An instant on the viewed day: now if it's today, otherwise midday. */
   const entryTime = () => (isToday ? new Date().toISOString() : zonedToIso(`${date}T12:00`, tz()));
-
-  async function addWater(ml: number) {
-    await api.push([{ id: newId(), kind: KINDS.hydration, provenance: { origin: ORIGIN_ANVILFIT }, startTime: entryTime(), payload: { volumeMl: ml } }]);
-    await load();
-  }
 
   async function addFood(e: SubmitEvent) {
     e.preventDefault();
@@ -106,22 +102,17 @@
       <StatTile label="Eaten" value={`${num(day.intakeKcal)} kcal`} note={macroNote(day)} />
       <StatTile label="Active calories" value={`${num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0))} kcal`} note={`${day.sessions.length} workout${day.sessions.length === 1 ? '' : 's'}`} />
       <StatTile label="Steps" value={num(day.steps)} />
-      <StatTile label="Water" value={`${num(day.hydrationMl)} ml`} />
       <StatTile label="Resting HR" value={day.restingHr ? `${day.restingHr} bpm` : '—'} />
       <StatTile label="Sleep" value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}` : ''} />
       <StatTile label="Weight" value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? `trend ${weight(day.weightTrendKg, units())}` : ''} />
       <StatTile label="Body fat" value={day.latestBodyFatPct ? `${num(day.latestBodyFatPct, 1)} %` : '—'} />
     </div>
 
-    <div class="two-col">
+    <div class="three-col">
+      <WaterCard {date} tz={tz()} totalMl={day.hydrationMl} goalMl={day.waterGoalMl} {entryTime} onchange={load} />
       <div class="card">
-        <h2>Quick add</h2>
+        <h2>Quick add food</h2>
         <div class="grid">
-          <div class="row">
-            <span class="muted small">Water</span>
-            <button onclick={() => addWater(250)}>+250 ml</button>
-            <button onclick={() => addWater(500)}>+500 ml</button>
-          </div>
           <form class="row" onsubmit={addFood}>
             <input placeholder="Food (optional)" bind:value={quickName} aria-label="Food name" />
             <input type="number" min="1" max="10000" placeholder="kcal" bind:value={quickKcal} aria-label="Calories" style="width: 90px" />
@@ -150,7 +141,7 @@
                   {#if s.elevationGainM}<span>↑ {num(s.elevationGainM)} m</span>{/if}
                   {#if s.steps}<span>{num(s.steps)} steps</span>{/if}
                 </div>
-                <div class="small muted">From {originLabel(s.origin)}{s.readOnly ? ' (read-only)' : ''}{s.hasRoute ? ' · has route' : ''}</div>
+                <div class="small muted">From {originLabel(s.origin)}{s.hasRoute ? ' · has route' : ''}</div>
               </li>
             {/each}
           </ul>
@@ -165,6 +156,7 @@
 
 <style>
   .head { margin-bottom: 16px; }
+  .three-col { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 16px; }
   .hero .big { font-size: 2.6rem; font-weight: 700; line-height: 1.1; }
   .hero .big.over { color: var(--danger); }
   .meter { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 10px 0; }

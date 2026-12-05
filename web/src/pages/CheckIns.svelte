@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Check-ins: body measurements for any date and time (including the past). Scale readings from
-     Health Connect appear here automatically and are read-only. -->
+     Health Connect appear here automatically; deleting one removes it from AnvilFit only. -->
 <script lang="ts">
   import { api, newId } from '../lib/api';
   import { dateTime, fromKg, nowZoned, num, originLabel, toKg, weightUnit, zonedToIso } from '../lib/format';
@@ -121,9 +121,7 @@
       <div class="row small">
         {#each items as r}
           <span class="item">{show(r)}
-            {#if r.provenance.origin === ORIGIN_ANVILFIT}
-              <button class="link danger" aria-label="Delete measurement" onclick={async () => { await api.remove(r); await load(); }}>×</button>
-            {/if}
+            <button class="link danger" aria-label="Delete measurement" onclick={async () => { if (r.provenance.origin === ORIGIN_ANVILFIT || confirm('Delete this measurement from AnvilFit? It stays in the app that recorded it.')) { await api.remove(r); await load(); } }}>×</button>
           </span>
         {/each}
       </div>
