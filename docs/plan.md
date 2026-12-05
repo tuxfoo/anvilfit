@@ -1,0 +1,314 @@
+
+# AnvilFit (formerly the "Librefitness" working title)
+
+Goal:  Create a privacy first fitness and health app simular to SparkyFitness but with a less restrictive license - it should allow commercial use and respect the user's freedom and privacy.
+
+* Easy to self-host (docker) but also scalable (IaC/terraform deployment)
+* Nutrition, strength, sleep, fasting, cycle & meds in one place
+* Full history & custom date-range reports
+* Family sharing with granular permissions
+* CSV import & free data export
+* Meal plans
+* Secure
+
+* Have some of the same features as Everfit as long as they do not conflict with our goals(Everfit is what my Gym sometimes uses but I was less than impressed with it.)
+* Gym Portal - Setup admins, coaches, and users.
+
+Mobile App(Just Android for now):
+* The Android app should have no google play dependencies and work on a de-googled phone such as GrapheneOS
+* Should be able to connect to multiple portals - For example; the user might be self-hosting but then their Gym sends them an invite - we should give the user the option of sharing data to multiple portals but the user should be able to control what data is shared with each one.
+* Read data from Health Connect
+
+---
+
+# Planning (draft 1, 2026-12-05)
+
+## 0. Ground rules: licensing and clean-room
+
+- **SparkyFitness is not open source.** Its license is non-commercial only, and derivative works inherit that restriction. **No Sparky code, SQL migrations, UI assets or translations may be copied, ported or "adapted".** Use Sparky only as a *user* would: its public docs and its behaviour as a reference for which features we need. Formulas from published science (Mifflin-St Jeor, Katch-McArdle, energy balance) belong to nobody, but we write our own implementations and cite the papers, not Sparky.
+  - Keep a `docs/clean-room.md` that records where each feature's design came from (papers, HC docs, our own notes).
+  - Don't let AI agents read Sparky source while they write AnvilFit code. Docs only.
+- **wger is AGPL-3.0.** We can reuse its code only if our component is also AGPL. Its exercise database is CC-BY-SA, so we can import it with attribution whatever license we choose.
+- **License: AGPL-3.0 (decided 2026-12-05).** The options that were considered, all of which allow commercial use:
+  - **AGPL-3.0 (recommended for the server):** commercial use is allowed, but a gym or SaaS that modifies it must share its changes. This fits "respect the user's freedom", and it lets us borrow from wger and OpenVitals (both AGPL).
+  - **Apache-2.0:** the most permissive option. Anyone, including Everfit-style vendors, can ship closed forks.
+  - A middle path: AGPL server plus Apache-2.0 mobile app and API client/SDK, so others can build integrations freely.
+
+## 1. My data flow today (the primary use case to replace)
+
+| Source app | Device / input | Writes to Health Connect |
+|---|---|---|
+| ScaleLauncher | Smart scale | Weight, BodyFat, LeanBodyMass, BoneMass, BodyWaterMass, BMR |
+| Chompass | Food logging | Nutrition (and Hydration?) |
+| Gravel | Pebble Time 2 (all day) | HeartRate, Steps, RestingHeartRate, Sleep |
+| Iron | Daily runs, walks, hikes (GPS) | ExerciseSession (+route), HeartRate, ActiveCalories, Distance, Elevation. Steps writing is **disabled** |
+| Forge | Group fitness classes | ExerciseSession, HeartRate, ActiveCalories, TotalCalories |
+
+SparkyFitness then reads Health Connect and provides the dashboard and the **calorie goal**. I use Sparky's goal rather than Chompass's.
+
+### How sources combine
+- **Heart rate is one continuous timeline.** Gravel's all-day stream is the baseline. Workout sessions (Iron, Forge) and sleep sessions are **overlays on that timeline**, not separate HR series. If two apps happen to write a sample at the same timestamp, keep one. Zone colouring applies inside workout windows. (See §2a for the view.)
+- **Steps for an exercise** are taken from the day's step records that fall inside the session's time window (Gravel today). Iron doesn't write steps.
+- **Calories:** each session carries its own active and total calories, and sessions don't overlap. The only rule needed is at the *day* level: daily energy = BMR + the sessions' **active** calories. A session's *total* calories already include resting energy for its duration, so we don't add session totals on top of BMR.
+- Every ingested record keeps `data_origin` (the HC package name), the HC record id and `client_record_id`. That lets re-imports be idempotent and lets us show which app a number came from.
+
+## 2. Calorie goal engine (parity with what I use Sparky for)
+
+This is the feature that keeps me on Sparky, so it needs to be as good or better from day one. Our own implementation:
+
+- **BMR:** Mifflin-St Jeor by default. Use Katch-McArdle when a recent lean-mass reading exists (ScaleLauncher provides it). Use measured BMR if the user enters one.
+- **Adaptive TDEE:** estimate expenditure from logged intake plus the *trend* in weight, not raw daily weights. Smooth weight with an EWMA or Kalman filter to absorb water swings. Assume ~7,700 kcal per kg of tissue (configurable). Use rolling windows of 14 to 28 days. Before there's enough data, fall back to BMR × activity factor. Move gradually (cap the daily change) so the target doesn't jump around.
+  - Only use days marked "complete" (the food log was finished) so partial logging doesn't pull TDEE down. Offer a "complete day" toggle, and later infer it automatically.
+- **Goal modes:** maintain, lose or gain at a weekly rate (kg/week or % of body weight per week), and recomposition.
+- **Activity handling modes:** Adaptive (activity already sits in the TDEE, so don't add it back), Dynamic (add active calories back), Percentage earn-back (e.g. 50% to absorb device over-estimates), and Device projection (project today's TotalCalories to midnight).
+  - Active calories come from the sessions as described in §1.
+- **Safety floor:** never below max(estimated RMR, a configurable clinical minimum) unless the user explicitly disables it. Show why a target was clamped.
+- **Calorie cycling / weekly plans:** higher on training days, lower on rest days, with the weekly total kept the same.
+- **Explainability:** every target shows its breakdown (BMR → TDEE → goal adjustment → floor → cycling). That transparency is what makes the number trustworthy.
+- The engine is a **pure, deterministic library** (inputs: weight series, intake series, activity series, settings → output: targets plus a breakdown) with extensive unit tests and golden fixtures. It runs on both the server and the phone (see §4).
+- *Later:* publish the goal somewhere Chompass can read it. Health Connect has no "goal" record type, so this needs a small API or an intent. Low priority.
+
+## 2a. Heart rate analytics (Phase 1)
+
+What Sparky's HR view does well, built our own way:
+- **Timeline** with ranges 24H / 3D / 7D / All. Full detail for short ranges, downsampled (min/avg/max per bucket) for long ones.
+- **Stat cards:** resting HR (period average), peak HR, average HR, and the number of recorded workouts with HR.
+- **Overlays:** sleep sessions as shaded bands with start and end times. Workout sessions as bands labelled with type (Running, Strength, Yoga...), with the HR line coloured by zone inside them.
+- **Resting HR baseline** drawn as a dashed line.
+- **"Elevated outside exercise" markers:** HR spikes that don't fall inside any workout window.
+- **Zones:** 5 zones as % of max HR. Max HR comes from age by default, and the user can override it, or use HR reserve (Karvonen) zones with resting HR.
+- Tap a workout band to open that session (HR, zones, calories, distance, elevation, route map).
+
+## 3. Feature scope (from the goals above, grouped)
+
+**Personal tracking**
+- Dashboard: today (calories in, out and target, macros, steps, HR, resting HR, sleep, sessions) plus trend charts.
+- Nutrition: **decided: keep logging in Chompass for now** and ingest HC Nutrition. A native food diary (Open Food Facts and USDA, on-device barcode scanning with ZXing and no ML Kit, recipes, meal plans) is deferred.
+- **GPS exercises and routes:**
+  - Routes are read from Health Connect (`ExerciseRoute` on exercise sessions, from whichever app recorded them). This needs HC's separate route-read consent.
+  - **Route/activity import** (web and app): **GPX, KML, KMZ, TCX, FIT**, plus GeoJSON. Import creates an exercise session with its route, and any HR, cadence, elevation, distance and timing data the file contains (TCX and FIT carry HR; GPX may, via extensions). Multiple files can be imported at once, for retroactive history. If an imported activity overlaps an existing session in time, the user chooses to merge, keep both, or skip.
+  - Export any route as GPX.
+  - Maps use **OpenStreetMap** (MapLibre on Android and web). Never Google Maps.
+  - **Default: OSM's own tile servers** (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`).
+  - **Configurable:** the server admin can set a different tile source (an XYZ raster URL template or a MapLibre vector style URL, plus optional API key and attribution text). The portal hands this to the web app and the Android app. The app also has a local override in its settings.
+  - **Follow OSM's tile usage policy** when using the default:
+    - Send an identifying User-Agent (app name, version and project URL; never the user's details) and a Referer on the web.
+    - Show "© OpenStreetMap contributors" attribution on every map.
+    - Honour HTTP cache headers and keep an on-device tile cache.
+    - No bulk or prefetch downloading, and no offline area downloads against OSM's servers. Offline maps are available only with an alternative source that allows them.
+  - Admin docs say that busy deployments (e.g. a large gym SaaS) should switch to a hosted provider or their own tile server.
+- Strength: exercises (import the wger DB, CC-BY-SA), workouts, programs, history and PRs.
+- **Check-in (body measurements):**
+  - Log weight, body fat %, and tape measurements (neck, chest, waist, hips, arms, forearms, thighs, calves) plus custom measurements, with units the user chooses.
+  - **Retroactive:** any check-in can be entered for a past date and time, from the web or the app, and edited later.
+  - **Automated check-ins from HC:** scale readings (weight, body fat, lean mass, bone mass, body water, BMR, e.g. from ScaleLauncher) become check-in entries automatically, including historical ones from the HC history import. They're read-only (the origin app owns them), but a manual measurement can be added to the same day.
+  - Trend charts per measurement. Weight feeds the adaptive TDEE trend.
+  - **Coach-entered check-ins:** a coach can add check-ins for a member, including retroactive ones (e.g. measurements taken at the gym). See "Coach entries" under the gym portal.
+- **Progress photos:**
+  - Three standard poses, **front, side and back**, per check-in date. Extra or custom photos are optional.
+  - **Retroactive:** upload old photos and assign them to past dates. The date is suggested from the photo's EXIF capture date (read before metadata is stripped), and the user can change it.
+  - Taking a new photo in the app shows a translucent "ghost" of the previous photo for the same pose, to help line it up.
+  - Compare any two dates side by side or with a slider, and view a timeline per pose.
+  - **Coach-taken photos:** a coach can take or upload progress photos for a member, including retroactive ones. See "Coach entries" under the gym portal.
+  - Stored encrypted. EXIF and GPS metadata are stripped on upload. **Never shared by default:** each account's share settings has a separate opt-in for progress photos.
+- Sleep, fasting, cycle tracking, medications/supplements, mood, water.
+- Reports: any date range, export to CSV and JSON, printable/PDF.
+- Import: CSV (generic, with column mapping), a SparkyFitness export (to migrate my own history), Health Connect history backfill.
+- Export: everything, free, one click, documented format. Account deletion truly deletes.
+
+**Family sharing**
+- Granular per-category permissions (view or manage) for diary, body, health telemetry, meds, reports and libraries, with an optional expiry date. Cycle data and medications are never shared unless explicitly granted.
+
+**Gym portal (Everfit-like, minus the parts I disliked)**
+- Org model: organisation → admins → coaches → members. Invites by link or email.
+- Coaches: assign programs and workouts, view the data members choose to share, comments and check-ins, habit tasks.
+- **Exercise session sharing:** sessions are synced from Health Connect (Iron, Forge, anything else) to the member's own dashboard on the portal. The member decides whether to share them with their coach, either as a standing setting (e.g. "share all sessions" or "share by activity type") or per session. The coach then sees shared sessions (HR, zones, calories, distance, elevation, duration) on that member's page. There's no class scheduling or check-in system, and no manual linking of sessions to classes. GPS routes still follow the route privacy rule below.
+  - **Comments on shared sessions:** once a session is shared, the member and the coach can both comment on it in a thread on the session, and either can attach photos. Examples: a coach giving form feedback, or a member's post-run photo.
+    - Comment photos are stored encrypted like other attachments. Image metadata (EXIF, including GPS location) is stripped on upload.
+    - New comments trigger a notification (UnifiedPush or polling).
+    - If the member stops sharing the session, the coach loses access to it and its thread. The member keeps the thread, along with anyone else they still share it with.
+    - Members and coaches can edit and delete their own comments.
+- **Coach entries:** coaches can add **check-ins** (measurements) and **progress photos** for a member, for today or a past date, from the gym portal's web or the app.
+  - Only with the member's permission: a separate inbound option in that gym account's share settings ("Coach may add check-ins" / "Coach may add progress photos").
+  - Entries are marked "added by <coach>". The member is notified and can edit or delete them.
+  - They sync to the member's app like any other change from that account.
+  - Coach-taken photos follow the same privacy rules as the member's own: encrypted, metadata stripped. The coach and the gym can see only photos the member has shared with that account, or that the coach added.
+- **Messaging:** coach ↔ member direct messages, plus coach → group announcements.
+- **Groups:** coach- or admin-created groups that work like a small forum (threads, replies, pinned posts). Members join by invite.
+- **GPS route privacy:** for GPS exercises, the route is **never shared by default**. Coaches and portals still get everything else (HR, zones, calories, distance, elevation, pace, duration). The route is shared only when the member shares it explicitly, either for one activity or as a standing per-portal setting.
+
+### Lessons from Everfit (what not to do)
+- **No app-only lock-in:** members get a full **web portal** as well as the app, not just coaches.
+- **Responsive layouts:** the Android app supports rotation, landscape, tablets and foldables (adaptive Compose layouts, list-detail panes). Never a stretched phone column.
+- **Full Health Connect support:** read every relevant record type, so nothing has to be logged twice (e.g. food logged in Chompass shows up for the coach automatically).
+- **UX quality bar:** fast, clear and consistent. Usability-test the key flows (joining a gym, sharing settings, viewing a session) before Phase 3 ships.
+
+## 4. Architecture
+
+**Multiple accounts in the app, like an email app.** In the Android app I can add as many accounts as I like: my self-hosted server, Gym A, Gym B, and so on. Each one is an ordinary account on that portal, with its own login and its own **share settings**. The app syncs with each account separately, in both directions.
+
+**No phone required.** Every portal's web app is a complete client on its own. Someone without a phone just uses their gym's website (or their own server's) to log water, food, workouts and weight, comment, and see every dashboard and report. The Android app adds the Health Connect bridge, offline use, and the convenience of seeing all of a person's accounts in one place.
+
+```
+  Other apps ──▶ Health Connect ◀─▶ Android app (optional)
+                                     accounts: [Home] [Gym A] [Gym B]
+                                     local DB + per-account share settings
+                                       │▲            │▲            │▲
+                            two-way sync│      two-way│sync  two-way│sync
+                                       ▼│            ▼│            ▼│
+                              ┌────────────┐ ┌────────────┐ ┌────────────┐
+                              │ Home server │ │ Gym A       │ │ Gym B       │
+                              │ (self-host) │ │ portal      │ │ portal      │
+                              └────────────┘ └────────────┘ └────────────┘
+                                    ▲              ▲              ▲
+                              web browser    member + coach   member + coach
+                              (full client)  web              web
+```
+
+- **Portals are independent.** They never talk to each other, and a gym portal knows nothing about my other accounts.
+- **Each account gets only what its share settings allow** (see "Multiple accounts and share settings" below). Health Connect data and anything I log in the app is pushed to each account within those settings.
+- **Changes made on a portal's website come back to the app**, so the app and each portal stay in step.
+- **Coach-originated data** (programs, assigned workouts, comments, messages) syncs from that gym's account into the app, and appears under that account.
+
+### Sync protocol
+- **Record identity:** every record has a stable UUID created wherever it was first made (app or portal), plus `version`, `updated_at` and `updated_by`. Records imported from HC also keep `data_origin` and the HC record id.
+- **Change feed:** every write on a server appends to a per-user change log with a monotonically increasing sequence number. The app pulls with `GET /sync/changes?since=<cursor>` and pushes with `POST /sync/changes` (batched and idempotent). The app keeps one cursor and one OAuth token (authorization code + PKCE) per account. Web clients use the same feed for live updates.
+- **Deletes** are tombstones, so they sync like any other change and are purged after a retention period.
+- **When sync runs:**
+  - when the app opens or comes to the foreground
+  - on a WorkManager periodic job
+  - immediately after a local edit
+  - when the server sends a UnifiedPush "changes available" ping (if enabled), with polling as the fallback
+  - the web UI updates live (SSE or WebSocket) when the app pushes changes.
+- **Conflicts:** last-writer-wins per field for simple records such as water, notes, settings and goals. The server decides the order by version. Records that are added to (comment threads, diary entries) never conflict, because each entry is a separate record. Losing versions are kept briefly in a history table for debugging and undo.
+- **Who can edit what:**
+  - **Created in AnvilFit** (water, manual entries, goals, settings, comments, notes, sharing choices) can be edited on any synced surface the share policy allows.
+  - **Came from another app via HC** (Iron runs, Forge sessions, Gravel HR, scale readings, Chompass food) is read-only in AnvilFit, because the origin app owns it. Members can still add notes, comments and sharing choices, which are stored as separate records linked to it. If the origin app edits or deletes the record in HC, the change is picked up through HC's change tokens and propagated.
+- **Health Connect write-back (opt-in, per data type):** AnvilFit-created data such as hydration, manual weight or manual workouts can be written to HC so other apps see it. Records we write carry our own `clientRecordId`, so when we read them back from HC they're recognised as ours and not imported twice.
+
+- **Shared domain library (`core/`):** calorie engine, aggregation rules and the data model as a plain Kotlin/JVM library, used by both the server and the Android app (Android consumes JVM libraries directly). It can be converted to Kotlin Multiplatform later if a non-JVM client ever needs it.
+- **Stack (decided):**
+  - Server: Kotlin + Ktor (shares the KMP module).
+  - DB: PostgreSQL with row-level security for tenant and family isolation. Time-series health samples go in partitioned tables (TimescaleDB optional, not required).
+  - Web: SvelteKit or React (SPA served by the API container).
+  - Android: Kotlin + Jetpack Compose, minSdk with HC available (Android 14+ has HC built in; earlier versions use the HC APK).
+- **API:** versioned REST (OpenAPI spec as the source of truth) plus the two-way sync endpoints described above. HC imports are idempotent, keyed by `(origin, hc_record_id)`.
+
+### De-Googled Android requirements
+- No Google Play Services, Firebase, ML Kit or Google Maps. Use OSM maps (MapLibre) for exercise routes. Routes come from Health Connect (`ExerciseRoute`, from whichever app recorded the session) or from imported files.
+- Health Connect itself works on GrapheneOS (it's an AOSP module on 14+). Verify this with HC on GrapheneOS early in Phase 1.
+- Push notifications: **UnifiedPush** (ntfy) optional. Otherwise poll or use WorkManager periodic sync.
+- Distribute via F-Droid / Obtainium plus our own signed APK (same approach as the Gravel build).
+
+### Multiple accounts and share settings
+- **Add account:** in the app, choose **Add account** and either enter a portal URL or open an invite link. Then sign in or create the account.
+- **Sync Health Connect history (option during setup):** choose whether to send existing HC history to the new account, with an optional time limit (e.g. last 30 days, last year, all history, or none). It's limited to the categories in that account's share settings, and it can be run again later from the account's settings. Accounts can be added, removed or paused at any time. The web version of each portal works on its own and needs no app.
+- Each account has its own **share settings**:
+  - Categories: steps, HR, sessions, body comp, nutrition, sleep, cycle, meds...
+  - **Granularity:** raw samples, session summaries, or daily totals only. A gym might get "session HR + calories" but never my weight.
+  - **GPS routes:** never shared with gym accounts by default. Enabled per account or per activity. My own server can be set to receive everything.
+  - Inbound: can this account send me programs, workouts, comments and messages? Can its coaches add check-ins and progress photos for me?
+- Adding a gym account shows a clear consent screen listing exactly what the gym requests vs what I grant. The gym sees only what I grant, and the app shows "last shared X with Gym A".
+- Removing an account or revoking a category stops sync and *requests* deletion of already-shared data. The portal must honour that, and the protocol includes a delete call.
+- Audit log in the app and on each portal: what was sent, when, and to which account.
+- **No self-hosting needed:** a gym member can have only the gym account, used through the web, the app, or both.
+
+## 5. Security and privacy
+
+- Auth: OIDC (Authentik, Keycloak), local password + TOTP, passkeys (WebAuthn). Mobile uses OAuth2 + PKCE per portal.
+- RLS in Postgres as defence in depth beneath application authorisation.
+- Encryption: TLS everywhere; progress photos and attachments encrypted at rest; optional mTLS for self-hosters (I already run tuxserver).
+- No telemetry, no third-party SDKs, no analytics. Food database lookups are proxied through the server, or can be disabled.
+- Data protection by design: export, delete and an audit trail. Minimise what gym portals store.
+- Security CI: dependency scanning, SAST, container scanning, signed images and releases.
+
+## 6. Deployment
+
+- **Self-host:** a single `docker compose up` (api + web + postgres, optional reverse proxy). Sensible defaults, one `.env`.
+- **Scalable:** Helm chart plus Terraform modules (managed Postgres, object storage for photos, horizontal API pods). The API is stateless, with sessions in the DB or Redis.
+- Backups: built-in scheduled `pg_dump` plus restore docs. Test the restore in CI.
+
+### One server, multi-tenant (decided 2026-12-05)
+Personal use, families and gyms all run on the same server and codebase. Gym features (orgs, coaches, groups, messaging) are a server setting that can be switched off.
+
+**Why it scales:**
+- The API is stateless, so it scales horizontally behind a load balancer.
+- Every row carries `tenant_id` / `owner_id`, isolated by Postgres RLS on top of application checks.
+- Health samples go in time-partitioned tables.
+- Read replicas serve dashboards and reports. Heavy work (HC history imports, adaptive TDEE recalculation, exports) runs in a background job queue backed by Postgres, so no extra infrastructure is needed.
+- If it ever grows large enough: shard by tenant (e.g. Citus), or move a big gym to its own deployment. The same code supports both.
+
+**Domains:**
+- **Hosted / SaaS mode (subdomains):**
+  - `app.<domain>`: personal web app (members, families, self-tracking).
+  - `<gym-slug>.<domain>`: each gym's portal, with branding, coach and admin UI, and the member web view. Uses wildcard DNS and a wildcard TLS certificate (ACME DNS-01).
+  - `api.<domain>`: a single API host for the mobile app and integrations. The org comes from the token, not the hostname.
+  - Later: a gym's own custom domain (`portal.mygym.com`) via CNAME plus on-demand TLS (e.g. Caddy).
+  - Benefits: host-only cookies per gym (one portal's session can't be used on another), clear branding for members, and per-tenant rate limits and routing at the proxy.
+- **Self-host mode (default):** a single hostname with path-based routing (`/`, `/api`, `/o/<org-slug>`), so it works with one DNS record and one certificate. Subdomain mode can be enabled with a setting.
+- **Invite links** carry the portal's base URL, so the app knows where to connect. This works the same in both modes.
+
+## 7. Phased roadmap
+
+**Phase 0: decisions and skeleton (short)**
+- Pick the name (§9). License and stack are decided. Create the repo, CI, and the `docs/clean-room.md` policy.
+- Write the HC record → internal model mapping for every record type in §1.
+
+**Phase 1: replace Sparky for me (MVP)**
+- Web app as a full client: logging, dashboards and reports with no phone required.
+- Check-in: manual and retroactive measurements, plus automated check-ins from HC scale data.
+- Android app: HC read (the §1 types) with history import, local store, **two-way sync** with one account (change feed, tombstones, conflict rules from §4). The multi-account plumbing (account list, per-account tokens and cursors) goes in from the start, even though only one account is used in Phase 1.
+- Server: sync API (change feed), accounts (single user + admin), Postgres schema for samples, sessions, body comp and nutrition totals.
+- Calorie engine v1: BMR, adaptive TDEE, goal modes, safety floor, breakdown view.
+- Web dashboard: today plus trends, date-range reports, CSV/JSON export.
+- **Health Connect history import** on first connect, so the dashboard, HR timeline and adaptive TDEE are useful immediately with no waiting period. HC only lets apps read data older than 30 days with the `READ_HEALTH_DATA_HISTORY` permission, so request it and handle a refusal gracefully. Imports are idempotent, keyed by HC record id.
+- Optionally import my SparkyFitness history as well (via its export).
+- HR analytics view (§2a).
+- **Exit criteria:** after importing history, compare daily calorie targets with Sparky over the same past weeks. They must agree, or the difference must be explainable from the breakdown. Then retire Sparky.
+
+**Phase 2: complete personal and family**
+- Progress photos (front, side and back, retroactive, compare). Route/activity file import (GPX, KML, KMZ, TCX, FIT).
+- Native food diary (OFF/USDA, barcode), meal plans, strength workouts (wger DB), sleep, fasting, cycle, meds, water, mood.
+- Family sharing with granular permissions. Calorie cycling and weekly plans.
+- docker-compose polish, backups, OIDC, passkeys.
+
+**Phase 3: gym portal and multi-portal**
+- Orgs, roles and invites. Coach view limited by consent. Programs and assignments. Member-controlled exercise session sharing with the coach, with comment threads and photos on shared sessions.
+- Member web portal (not app-only). Coach ↔ member messaging and forum-style groups.
+- Multiple accounts in the app: Add account, per-account share settings (including GPS route privacy), consent screens, HC history sync on setup (optional time limit), revocation and deletion protocol.
+- Helm and Terraform.
+
+**Phase 4: extras**
+- Leaderboards, UnifiedPush, Home Assistant integration, MCP / bring-your-own-LLM (local first), iOS someday.
+
+## 8. Testing strategy
+- **Fake data generator and fake user:** a seeded generator that produces realistic months of HC-shaped data. That means all-day HR with sleep dips, runs with GPS routes, HR, elevation and calories, group classes, daily weigh-ins with composition, and Chompass-style nutrition. It's used for unit tests, dev databases, demos and screenshots. No real personal data goes into the repo.
+- Calorie engine: unit tests plus golden datasets from the generator, with known expected TDEE.
+- Android: tests with a fake HC client (it can also load generated data into the emulator's Health Connect). Screenshots come only from the emulator with fake data.
+- API: contract tests from the OpenAPI spec. Migration tests up and down.
+- E2E: compose stack + Playwright for web.
+
+## 9. Open questions (need my decision)
+Decided (2026-12-05):
+- **License:** AGPL-3.0.
+- **Stack:** Kotlin/Ktor server + KMP shared engine + Kotlin/Compose Android.
+- **Food logging:** keep Chompass for now; AnvilFit only ingests HC Nutrition.
+- **Everfit lessons:** captured in §3.
+
+- **Gym portal:** same server, multi-tenant, with subdomains in hosted mode (§6).
+- **Map tiles:** OSM's servers by default, with an alternative source configurable (§3).
+
+- **Name: AnvilFit** (decided 2026-12-05). It sits alongside Iron, Forge and Gravel.
+
+### AnvilFit: name notes
+- Checked on 2026-12-05:
+  - GitHub: 1 repo named anvilfit.
+  - F-Droid: no app by that name.
+  - Domains: `anvilfit.app`, `anvilfit.dev` and `anvilfit.fit` had no DNS records, so they are probably free. `anvilfit.com` and `anvil.fit` are taken.
+- Nearest existing product: "Anvil Workout", a small paid iOS strength app (developer IAMJARL). It's a different name and a different platform, but keep the branding distinct from it.
+- **To do before public launch:**
+  - Register the domains (at least `.app` and `.fit`).
+  - Do a trademark search (USPTO, EUIPO, CIPO).
+  - Reserve the GitHub org, the F-Droid package id (e.g. `fit.anvil.app` or `app.anvilfit`) and any social handles.
+
+No open questions remain from draft 1. The next step is Phase 0.
