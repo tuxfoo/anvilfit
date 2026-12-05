@@ -12,6 +12,8 @@ data class Config(
     /** When false, only the first account (the admin) can self-register. */
     val registrationOpen: Boolean = false,
     val tokenLifetime: Duration = 90.days,
+    /** Directory holding the built web app (web/dist). Not served when null or missing. */
+    val webDir: String? = null,
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config = Config(
@@ -20,6 +22,7 @@ data class Config(
             dbUser = env["ANVILFIT_DB_USER"] ?: "anvilfit",
             dbPassword = env["ANVILFIT_DB_PASSWORD"] ?: error("ANVILFIT_DB_PASSWORD is required"),
             registrationOpen = env["ANVILFIT_REGISTRATION_OPEN"]?.toBooleanStrict() ?: false,
+            webDir = env["ANVILFIT_WEB_DIR"] ?: "web/dist",
         )
     }
 }

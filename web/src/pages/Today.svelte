@@ -1,0 +1,168 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import { api, newId } from '../lib/api';
+  import { addDays, distance, duration, exerciseLabel, longDate, num, originLabel, time, todayIn, weight, zonedToIso } from '../lib/format';
+  import { go, route } from '../lib/router.svelte';
+  import { session, tz, units } from '../lib/session.svelte';
+  import StatTile from '../components/StatTile.svelte';
+  import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
+
+  const date = $derived(route.params.get('date') ?? todayIn(tz()));
+  const isToday = $derived(date === todayIn(tz()));
+
+  let day = $state<DaySummary | null>(null);
+  let error = $state('');
+  let quickKcal = $state<number | null>(null);
+  let quickName = $state('');
+
+  async function load() {
+    error = '';
+    try { day = await api.get<DaySummary>(`/dashboard/day?date=${date}`); }
+    catch (e) { error = e instanceof Error ? e.message : 'Could not load the day'; }
+  }
+  $effect(() => { void date; load(); });
+
+  /** An instant on the viewed day: now if it's today, otherwise midday. */
+  const entryTime = () => (isToday ? new Date().toISOString() : zonedToIso(`${date}T12:00`, tz()));
+
+  async function addWater(ml: number) {
+    await api.push([{ id: newId(), kind: KINDS.hydration, provenance: { origin: ORIGIN_ANVILFIT }, startTime: entryTime(), payload: { volumeMl: ml } }]);
+    await load();
+  }
+
+  async function addFood(e: SubmitEvent) {
+    e.preventDefault();
+    if (!quickKcal) return;
+    await api.push([{ id: newId(), kind: KINDS.nutrition, provenance: { origin: ORIGIN_ANVILFIT }, startTime: entryTime(), payload: { kcal: quickKcal, name: quickName || undefined } }]);
+    quickKcal = null; quickName = '';
+    await load();
+  }
+</script>
+
+<div class="spread head">
+  <div>
+    <h1>{isToday ? 'Today' : longDate(date)}</h1>
+    {#if isToday}<p class="muted">{longDate(date)}</p>{/if}
+  </div>
+  <div class="row">
+    <button onclick={() => go('today', { date: addDays(date, -1) })} aria-label="Previous day">‹</button>
+    <input type="date" value={date} max={todayIn(tz())} onchange={(e) => go('today', { date: e.currentTarget.value })} aria-label="Choose day" />
+    <button onclick={() => go('today', { date: addDays(date, 1) })} disabled={isToday} aria-label="Next day">›</button>
+    {#if !isToday}<button onclick={() => go('today')}>Today</button>{/if}
+  </div>
+</div>
+
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#if day}
+  {#if !day.profileComplete}
+    <div class="banner">Add your sex, birth date and height in <a href="#/settings">Settings</a> to get a calorie target.</div>
+  {/if}
+
+  <section class="grid">
+    {#if day.energy}
+      <div class="card hero">
+        {#if day.energy.remainingKcal >= 0}
+          <div class="small muted">Calories left {isToday ? 'today' : 'that day'}</div>
+          <div class="big">{num(day.energy.remainingKcal)}</div>
+        {:else}
+          <div class="small muted">Over target by</div>
+          <div class="big over">{num(-day.energy.remainingKcal)}</div>
+        {/if}
+        <div class="muted">{num(day.intakeKcal)} eaten of a {num(day.energy.target.targetKcal)} kcal target</div>
+        <div class="meter" role="meter" aria-valuemin="0" aria-valuemax={day.energy.target.targetKcal} aria-valuenow={day.intakeKcal} aria-label="Calories eaten">
+          <div style:width={`${Math.min(100, (day.intakeKcal / day.energy.target.targetKcal) * 100)}%`} class:over={day.intakeKcal > day.energy.target.targetKcal}></div>
+        </div>
+        <details>
+          <summary class="small">How this target was worked out</summary>
+          <table>
+            <tbody>
+              {#each day.energy.target.steps as s}
+                <tr><td>{s.label}</td><td class="num">{s.kcal >= 0 && s !== day.energy.target.steps[0] ? '+' : ''}{num(s.kcal)}</td></tr>
+              {/each}
+              <tr><th>Target</th><th class="num">{num(day.energy.target.targetKcal)}</th></tr>
+            </tbody>
+          </table>
+          <p class="small muted">
+            BMR {num(day.energy.bmr)} kcal ({day.energy.bmrMethod.replaceAll('_', ' ').toLowerCase()}).
+            TDEE {day.energy.tdee.source === 'ADAPTIVE'
+              ? `learned from ${day.energy.tdee.completeDaysInWindow} logged days and your weight trend`
+              : 'is an estimate (BMR × activity level) until there are enough logged days'}.
+          </p>
+        </details>
+      </div>
+    {/if}
+
+    <div class="tiles">
+      <StatTile label="Eaten" value={`${num(day.intakeKcal)} kcal`} note={`P ${num(day.macros.proteinG)} g · C ${num(day.macros.carbsG)} g · F ${num(day.macros.fatG)} g`} />
+      <StatTile label="Active calories" value={`${num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0))} kcal`} note={`${day.sessions.length} workout${day.sessions.length === 1 ? '' : 's'}`} />
+      <StatTile label="Steps" value={num(day.steps)} />
+      <StatTile label="Water" value={`${num(day.hydrationMl)} ml`} />
+      <StatTile label="Resting HR" value={day.restingHr ? `${day.restingHr} bpm` : '—'} />
+      <StatTile label="Sleep" value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}` : ''} />
+      <StatTile label="Weight" value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? `trend ${weight(day.weightTrendKg, units())}` : ''} />
+      <StatTile label="Body fat" value={day.latestBodyFatPct ? `${num(day.latestBodyFatPct, 1)} %` : '—'} />
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <h2>Quick add</h2>
+        <div class="grid">
+          <div class="row">
+            <span class="muted small">Water</span>
+            <button onclick={() => addWater(250)}>+250 ml</button>
+            <button onclick={() => addWater(500)}>+500 ml</button>
+          </div>
+          <form class="row" onsubmit={addFood}>
+            <input placeholder="Food (optional)" bind:value={quickName} aria-label="Food name" />
+            <input type="number" min="1" max="10000" placeholder="kcal" bind:value={quickKcal} aria-label="Calories" style="width: 90px" />
+            <button class="primary">Add food</button>
+          </form>
+          <p class="small muted">More options (macros, workouts, other days) on the <a href="#/log">Log</a> page. Check-ins and measurements are on <a href="#/checkins">Check-ins</a>.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Workouts</h2>
+        {#if !day.sessions.length}
+          <p class="muted small">No workouts{isToday ? ' yet today' : ''}.</p>
+        {:else}
+          <ul class="sessions">
+            {#each day.sessions as s}
+              <li>
+                <div class="spread">
+                  <strong>{s.title ?? exerciseLabel(s.type)}</strong>
+                  <span class="small muted">{time(s.start, tz())} · {duration(s.durationMin)}</span>
+                </div>
+                <div class="small row stats">
+                  {#if s.activeKcal}<span>{num(s.activeKcal)} kcal active</span>{/if}
+                  {#if s.avgHr}<span>HR avg {s.avgHr} / max {s.maxHr}</span>{/if}
+                  {#if s.distanceM}<span>{distance(s.distanceM, units())}</span>{/if}
+                  {#if s.elevationGainM}<span>↑ {num(s.elevationGainM)} m</span>{/if}
+                  {#if s.steps}<span>{num(s.steps)} steps</span>{/if}
+                </div>
+                <div class="small muted">From {originLabel(s.origin)}{s.readOnly ? ' (read-only)' : ''}{s.hasRoute ? ' · has route' : ''}</div>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <a class="small" href={`#/heart`}>See heart rate</a>
+      </div>
+    </div>
+  </section>
+{:else if !error}
+  <p class="muted">Loading…</p>
+{/if}
+
+<style>
+  .head { margin-bottom: 16px; }
+  .hero .big { font-size: 2.6rem; font-weight: 700; line-height: 1.1; }
+  .hero .big.over { color: var(--danger); }
+  .meter { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 10px 0; }
+  .meter div { height: 100%; background: var(--series-1); border-radius: 999px; }
+  .meter div.over { background: var(--danger); }
+  details table { margin-top: 8px; }
+  .sessions { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 12px; }
+  .sessions li { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .stats { gap: 4px 14px; }
+</style>

@@ -45,3 +45,11 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+tasks.register<JavaExec>("runDev") {
+    description = "Runs the API with an embedded PostgreSQL, a demo account and the built web app."
+    group = "application"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("app.anvilfit.server.DevServerKt")
+    workingDir = rootDir
+}

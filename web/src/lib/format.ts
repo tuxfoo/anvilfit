@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { UserSettings } from './types';
+import { tzOffsetMs } from './chart';
+
+type Units = UserSettings['units'];
+
+export const KG_PER_LB = 0.45359237;
+
+export const num = (v: number | null | undefined, digits = 0) =>
+  v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+
+export const weight = (kg: number | null | undefined, units: Units) =>
+  kg == null ? '—' : units === 'IMPERIAL' ? `${num(kg / KG_PER_LB, 1)} lb` : `${num(kg, 1)} kg`;
+
+export const weightUnit = (units: Units) => (units === 'IMPERIAL' ? 'lb' : 'kg');
+export const toKg = (v: number, units: Units) => (units === 'IMPERIAL' ? v * KG_PER_LB : v);
+export const fromKg = (kg: number, units: Units) => (units === 'IMPERIAL' ? kg / KG_PER_LB : kg);
+
+export const distance = (m: number | null | undefined, units: Units) =>
+  m == null ? '—' : units === 'IMPERIAL' ? `${num(m / 1609.344, 2)} mi` : `${num(m / 1000, 2)} km`;
+
+export const duration = (minutes: number) => {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return h ? `${h} h ${m} min` : `${m} min`;
+};
+
+export const time = (iso: string, tz: string) =>
+  new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: tz });
+
+export const dateTime = (iso: string, tz: string) =>
+  new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz });
+
+export const longDate = (isoDate: string) =>
+  new Date(`${isoDate}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+
+/** Today's date (YYYY-MM-DD) in a time zone. */
+export const todayIn = (tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+
+export const addDays = (isoDate: string, days: number) => {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * <input type="datetime-local"> values are wall-clock times in the ACCOUNT's time zone (not the
+ * browser's), so the dashboard agrees with itself when the browser is somewhere else.
+ */
+export function zonedToIso(local: string, tz: string): string {
+  const [d, t = '00:00'] = local.split('T');
+  const [y, mo, da] = d.split('-').map(Number);
+  const [h, mi] = t.split(':').map(Number);
+  const wall = Date.UTC(y, mo - 1, da, h, mi);
+  // Two passes settle the offset across DST transitions.
+  let at = wall - tzOffsetMs(tz, wall);
+  at = wall - tzOffsetMs(tz, at);
+  return new Date(at).toISOString();
+}
+
+/** An instant as a datetime-local value in the account's time zone. */
+export const isoToZoned = (iso: string | number | Date, tz: string) => {
+  const at = new Date(iso).getTime();
+  return new Date(at + tzOffsetMs(tz, at)).toISOString().slice(0, 16);
+};
+
+export const nowZoned = (tz: string) => isoToZoned(Date.now(), tz);
+
+export const exerciseLabel = (type: string) =>
+  ({
+    RUNNING: 'Running', WALKING: 'Walking', HIKING: 'Hiking', BIKING: 'Cycling', STRENGTH_TRAINING: 'Strength',
+    HIIT: 'HIIT', YOGA: 'Yoga', PILATES: 'Pilates', GROUP_FITNESS: 'Group fitness', SWIMMING: 'Swimming',
+    ROWING: 'Rowing', ELLIPTICAL: 'Elliptical', OTHER: 'Workout',
+  })[type] ?? type;
+
+/** Friendly name for a data origin (HC package name). */
+export const originLabel = (origin: string) =>
+  origin === 'anvilfit' ? 'AnvilFit' : origin.startsWith('import:') ? `Imported (${origin.slice(7)})` : origin;

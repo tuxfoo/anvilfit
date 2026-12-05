@@ -44,6 +44,8 @@ import io.ktor.server.response.respondOutputStream
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.ktor.server.http.content.staticFiles
+import java.io.File
 import kotlin.time.Instant
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
@@ -94,6 +96,11 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     routing {
         get("/health") { call.respond(mapOf("status" to "ok")) }
 
+        // The web app: a single-page app with hash routing, so only index.html and its assets are needed.
+        config.webDir?.let(::File)?.takeIf { it.isDirectory }?.let { dir ->
+            staticFiles("/", dir) { default("index.html") }
+        }
+
         route("/api/v1") {
             post("/auth/register") {
                 val req = call.receive<RegisterRequest>()
@@ -108,6 +115,10 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
             }
 
             authenticate("api") {
+                post("/auth/logout") {
+                    call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")?.let(accounts::revoke)
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
                     call.respond(MeResponse(p.userId.toString(), p.email, p.isAdmin))

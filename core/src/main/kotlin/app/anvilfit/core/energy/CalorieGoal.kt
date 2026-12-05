@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.energy
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
@@ -9,14 +10,17 @@ import kotlin.math.roundToInt
 sealed interface ActivityMode {
     /** Adaptive TDEE already includes typical activity, so nothing is added back. */
     @Serializable
+    @SerialName("adaptive")
     data object Adaptive : ActivityMode
 
     /** Sedentary baseline (BMR × 1.2) plus every active calorie burned today. */
     @Serializable
+    @SerialName("dynamic")
     data object Dynamic : ActivityMode
 
     /** Sedentary baseline plus a percentage of active calories (guards against device over-estimates). */
     @Serializable
+    @SerialName("earn_back")
     data class EarnBack(val percent: Int) : ActivityMode {
         init {
             require(percent in 0..100)
@@ -28,12 +32,15 @@ sealed interface ActivityMode {
 sealed interface SafetyFloor {
     /** The higher of estimated BMR and the clinical minimum for the user's sex. */
     @Serializable
+    @SerialName("standard")
     data object Standard : SafetyFloor
 
     @Serializable
+    @SerialName("custom")
     data class Custom(val kcal: Double) : SafetyFloor
 
     @Serializable
+    @SerialName("disabled")
     data object Disabled : SafetyFloor
 }
 

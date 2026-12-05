@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { PushResponse, SyncChange, SyncRecord } from './types';
+
+const TOKEN_KEY = 'anvilfit.token';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export const auth = {
+  get token(): string | null { return localStorage.getItem(TOKEN_KEY); },
+  set(token: string) { localStorage.setItem(TOKEN_KEY, token); },
+  clear() { localStorage.removeItem(TOKEN_KEY); },
+};
+
+/** Called when the server rejects the token, so the app can return to the sign-in screen. */
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
+
+async function request<T>(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(`/api/v1${path}`, {
+    method,
+    headers,
+    body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
+  });
+  if (res.status === 401 && auth.token && !path.startsWith('/auth/')) {
+    auth.clear();
+    onUnauthorized();
+  }
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { msg = (await res.json()).error ?? msg; } catch { /* not JSON */ }
+    throw new ApiError(res.status, msg);
+  }
+  if (res.status === 204) return undefined as T;
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>('GET', path),
+  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  upload: <T>(path: string, file: Blob) => request<T>('POST', path, undefined, file),
+
+  /** Pushes changes through the same two-way sync the phone uses. Throws if any change was rejected. */
+  async push(changes: SyncChange[]): Promise<SyncRecord[]> {
+    const res = await request<PushResponse>('POST', '/sync/changes', { changes });
+    if (res.rejected.length) throw new ApiError(400, res.rejected.map((r) => r.reason).join('; '));
+    return res.accepted;
+  },
+
+  /** Marks a record deleted (a tombstone that syncs to every device). */
+  async remove(r: SyncRecord): Promise<void> {
+    await api.push([{ id: r.id, kind: r.kind, provenance: r.provenance, startTime: r.startTime, endTime: r.endTime, payload: r.payload, deleted: true, baseVersion: r.version }]);
+  },
+
+  async download(path: string, fallbackName: string): Promise<void> {
+    const res = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    if (!res.ok) throw new ApiError(res.status, 'download failed');
+    const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
+    const url = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement('a'), { href: url, download: name });
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+};
+
+export const newId = () => crypto.randomUUID();

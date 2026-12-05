@@ -1,0 +1,120 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import { api } from '../lib/api';
+  import { addDays, num, todayIn } from '../lib/format';
+  import { loadSession, tz } from '../lib/session.svelte';
+  import type { ImportPreview, ImportResult } from '../lib/types';
+
+  let exporting = $state(false);
+  let file = $state<File | null>(null);
+  let preview = $state<ImportPreview | null>(null);
+  let chosen = $state<Record<string, boolean>>({});
+  let includeSettings = $state(false);
+  let since = $state<'all' | '30' | '90' | '365' | 'custom'>('all');
+  let customSince = $state(addDays(todayIn(tz()), -30));
+  let result = $state<ImportResult | null>(null);
+  let error = $state('');
+  let busy = $state(false);
+
+  async function doExport() {
+    exporting = true; error = '';
+    try { await api.download('/account/export', 'anvilfit-export.zip'); }
+    catch (e) { error = e instanceof Error ? e.message : 'Export failed'; }
+    finally { exporting = false; }
+  }
+
+  async function pick(e: Event) {
+    file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
+    preview = null; result = null; error = '';
+    if (!file) return;
+    busy = true;
+    try {
+      preview = await api.upload<ImportPreview>('/account/import/preview', file);
+      chosen = Object.fromEntries(preview.categories.map((c) => [c.kind, true]));
+      includeSettings = false;
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not read that file'; }
+    finally { busy = false; }
+  }
+
+  const sinceDate = $derived(
+    since === 'all' ? null : since === 'custom' ? customSince : addDays(todayIn(tz()), -Number(since)),
+  );
+  const kinds = $derived(Object.entries(chosen).filter(([, v]) => v).map(([k]) => k));
+
+  async function doImport() {
+    if (!file) return;
+    busy = true; error = ''; result = null;
+    const q = new URLSearchParams({ kinds: kinds.join(','), settings: String(includeSettings) });
+    if (sinceDate) q.set('since', sinceDate);
+    try {
+      result = await api.upload<ImportResult>(`/account/import?${q}`, file);
+      if (result.settingsImported) await loadSession();
+    } catch (err) { error = err instanceof Error ? err.message : 'Import failed'; }
+    finally { busy = false; }
+  }
+
+  const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+</script>
+
+<h1>Account</h1>
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+<div class="two-col section">
+  <section class="card">
+    <h2>Export</h2>
+    <p class="muted small">Download everything in this account (records, check-ins and settings) as one file. You can import it into any AnvilFit server.</p>
+    <button class="primary" onclick={doExport} disabled={exporting}>{exporting ? 'Preparing…' : 'Download export'}</button>
+  </section>
+
+  <section class="card">
+    <h2>Import</h2>
+    <p class="muted small">Import an AnvilFit export. You'll choose what to bring in and how far back before anything is imported. Importing the same file twice won't create duplicates.</p>
+    <input type="file" accept=".zip,application/zip" onchange={pick} aria-label="Export file" />
+
+    {#if preview}
+      <div class="grid preview">
+        <p class="small muted">Exported {fmt(preview.exportedAt)}.</p>
+        <fieldset>
+          <legend>What to import</legend>
+          <div class="row small">
+            <button type="button" class="small-btn" onclick={() => (chosen = Object.fromEntries(preview!.categories.map((c) => [c.kind, true])))}>All</button>
+            <button type="button" class="small-btn" onclick={() => (chosen = Object.fromEntries(preview!.categories.map((c) => [c.kind, false])))}>None</button>
+          </div>
+          {#each preview.categories as c}
+            <label class="check">
+              <input type="checkbox" bind:checked={chosen[c.kind]} />
+              <span><strong>{c.label}</strong> <span class="muted">{num(c.count)} records, {fmt(c.from)} – {fmt(c.to)}</span></span>
+            </label>
+          {/each}
+          {#if preview.hasSettings}
+            <label class="check"><input type="checkbox" bind:checked={includeSettings} /> <span><strong>Settings</strong> <span class="muted">(replaces this account's profile, goals and preferences)</span></span></label>
+          {/if}
+        </fieldset>
+        <fieldset>
+          <legend>How far back</legend>
+          <div class="row">
+            {#each [['all', 'All history'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['custom', 'From a date']] as [v, l]}
+              <label class="check"><input type="radio" name="since" value={v} bind:group={since} /> {l}</label>
+            {/each}
+          </div>
+          {#if since === 'custom'}<label class="date">From <input type="date" bind:value={customSince} /></label>{/if}
+        </fieldset>
+        <div><button class="primary" onclick={doImport} disabled={busy || (!kinds.length && !includeSettings)}>{busy ? 'Importing…' : 'Import'}</button></div>
+      </div>
+    {/if}
+
+    {#if result}
+      <p role="status" class="small">
+        Imported {num(result.imported)} records{result.unchanged ? `, ${num(result.unchanged)} were already here` : ''}{result.skipped ? `, ${num(result.skipped)} skipped by your choices` : ''}{result.rejected ? `, ${num(result.rejected)} could not be imported` : ''}{result.settingsImported ? '. Settings imported' : ''}.
+      </p>
+    {/if}
+  </section>
+</div>
+
+<style>
+  .section { margin-top: 16px; }
+  .preview { margin-top: 14px; }
+  .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); font-size: 0.9rem; margin: 6px 0; }
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .date { max-width: 200px; margin-top: 8px; }
+</style>

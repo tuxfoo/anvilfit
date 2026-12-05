@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Minimal hash router: #/page?key=value
+
+export type Page = 'today' | 'heart' | 'energy' | 'log' | 'checkins' | 'settings' | 'account';
+const PAGES: Page[] = ['today', 'heart', 'energy', 'log', 'checkins', 'settings', 'account'];
+
+function parse() {
+  const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
+  const page = (PAGES as string[]).includes(path) ? (path as Page) : 'today';
+  return { page, params: new URLSearchParams(query) };
+}
+
+export const route = $state(parse());
+
+window.addEventListener('hashchange', () => Object.assign(route, parse()));
+
+export function go(page: Page, params: Record<string, string> = {}) {
+  const q = new URLSearchParams(params).toString();
+  location.hash = `#/${page}${q ? `?${q}` : ''}`;
+}

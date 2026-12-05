@@ -1,0 +1,94 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import { setUnauthorizedHandler } from './lib/api';
+  import { route, type Page } from './lib/router.svelte';
+  import { loadSession, session, signOut } from './lib/session.svelte';
+  import Login from './pages/Login.svelte';
+  import Today from './pages/Today.svelte';
+  import HeartRate from './pages/HeartRate.svelte';
+  import Energy from './pages/Energy.svelte';
+  import Log from './pages/Log.svelte';
+  import CheckIns from './pages/CheckIns.svelte';
+  import Settings from './pages/Settings.svelte';
+  import Account from './pages/Account.svelte';
+
+  setUnauthorizedHandler(signOut);
+  loadSession();
+
+  const nav: { page: Page; label: string }[] = [
+    { page: 'today', label: 'Today' },
+    { page: 'heart', label: 'Heart rate' },
+    { page: 'energy', label: 'Calories & weight' },
+    { page: 'log', label: 'Log' },
+    { page: 'checkins', label: 'Check-ins' },
+    { page: 'settings', label: 'Settings' },
+    { page: 'account', label: 'Account' },
+  ];
+</script>
+
+{#if !session.ready}
+  <p class="muted loading">Loading…</p>
+{:else if !session.me}
+  <Login />
+{:else}
+  <div class="shell">
+    <nav aria-label="Main">
+      <div class="brand">AnvilFit</div>
+      <ul>
+        {#each nav as item}
+          <li><a href={`#/${item.page}`} aria-current={route.page === item.page ? 'page' : undefined}>{item.label}</a></li>
+        {/each}
+      </ul>
+      <div class="who small muted">
+        <span>{session.me.email}</span>
+        <button onclick={signOut}>Sign out</button>
+      </div>
+    </nav>
+    <main>
+      {#if route.page === 'today'}<Today />
+      {:else if route.page === 'heart'}<HeartRate />
+      {:else if route.page === 'energy'}<Energy />
+      {:else if route.page === 'log'}<Log />
+      {:else if route.page === 'checkins'}<CheckIns />
+      {:else if route.page === 'settings'}<Settings />
+      {:else if route.page === 'account'}<Account />
+      {/if}
+    </main>
+  </div>
+{/if}
+
+<style>
+  .loading { padding: 24px; }
+  .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  nav {
+    background: var(--surface-1);
+    border-right: 1px solid var(--border);
+    padding: 16px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .brand { font-weight: 700; font-size: 1.15rem; padding: 0 8px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  ul a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text-primary); text-decoration: none; }
+  ul a:hover { background: var(--surface-2); }
+  ul a[aria-current='page'] { background: var(--surface-2); font-weight: 600; }
+  .who { margin-top: auto; display: grid; gap: 6px; padding: 0 8px; word-break: break-all; }
+  main { padding: 24px; min-width: 0; max-width: 1400px; }
+
+  /* Phones and narrow windows: navigation becomes a scrollable bar on top. */
+  @media (max-width: 760px) {
+    .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    nav { position: sticky; height: auto; flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px; z-index: 10; overflow-x: auto; }
+    ul { display: flex; }
+    ul a { white-space: nowrap; }
+    .brand, .who span { display: none; }
+    nav > * { flex-shrink: 0; }
+    .who { margin: 0 0 0 auto; padding: 0; word-break: normal; }
+    .who button { white-space: nowrap; }
+    main { padding: 16px; }
+  }
+</style>

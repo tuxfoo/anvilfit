@@ -134,6 +134,7 @@ What Sparky's HR view does well, built our own way:
     - New comments trigger a notification (UnifiedPush or polling).
     - If the member stops sharing the session, the coach loses access to it and its thread. The member keeps the thread, along with anyone else they still share it with.
     - Members and coaches can edit and delete their own comments.
+- **Nutrition sharing and comments:** the member can share food and meal entries with their coach, in the same ways as sessions (a standing setting, e.g. "share all food", or per meal). Once shared, the member and the coach can both comment on a meal or food entry in a thread and attach images, e.g. a photo of the plate or a coach's suggested swap. Same rules as session comments: stored encrypted with image metadata stripped, notifications on new comments, access removed when unshared, own comments editable. Food logged in another app (e.g. Chompass, via HC) can still be shared and commented on; the comment thread is AnvilFit's, and the entry itself stays read-only.
 - **Coach entries:** coaches can add **check-ins** (measurements) and **progress photos** for a member, for today or a past date, from the gym portal's web or the app.
   - Only with the member's permission: a separate inbound option in that gym account's share settings ("Coach may add check-ins" / "Coach may add progress photos").
   - Entries are marked "added by <coach>". The member is notified and can edit or delete them.
@@ -279,7 +280,7 @@ Personal use, families and gyms all run on the same server and codebase. Gym fea
 - docker-compose polish, backups, OIDC, passkeys.
 
 **Phase 3: gym portal and multi-portal**
-- Orgs, roles and invites. Coach view limited by consent. Programs and assignments. Member-controlled exercise session sharing with the coach, with comment threads and photos on shared sessions.
+- Orgs, roles and invites. Coach view limited by consent. Programs and assignments. Member-controlled sharing of exercise sessions and food/meal entries with the coach, with comment threads and photos on anything shared.
 - Member web portal (not app-only). Coach ↔ member messaging and forum-style groups.
 - Multiple accounts in the app: Add account, per-account share settings (including GPS route privacy), consent screens, HC history sync on setup (optional time limit), revocation and deletion protocol.
 - Helm and Terraform.

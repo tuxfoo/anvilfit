@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Mirrors the server's JSON (core/.../sync, server/.../dashboard).
+
+export interface Provenance { origin: string; hcRecordId?: string | null; clientRecordId?: string | null }
+
+export interface SyncRecord {
+  id: string; kind: string; provenance: Provenance; startTime: string; endTime?: string | null;
+  payload: Record<string, unknown>; deleted: boolean; version: number; seq: number; updatedAt: string; updatedBy: string;
+}
+
+export interface SyncChange {
+  id: string; kind: string; provenance: Provenance; startTime: string; endTime?: string | null;
+  payload: Record<string, unknown>; deleted?: boolean; baseVersion?: number | null;
+}
+
+export interface PushResponse {
+  accepted: SyncRecord[]; rejected: { id: string; reason: string }[]; staleBase: string[]; unchanged: string[];
+}
+
+export type Sex = 'MALE' | 'FEMALE';
+export type ActivityMode = { type: 'adaptive' } | { type: 'dynamic' } | { type: 'earn_back'; percent: number };
+export type SafetyFloor = { type: 'standard' } | { type: 'custom'; kcal: number } | { type: 'disabled' };
+
+export interface UserSettings {
+  profile: { sex: Sex; birthDate: string; heightCm: number; measuredBmr?: number | null } | null;
+  goals: { weeklyChangeKg: number; activityMode: ActivityMode; floor: SafetyFloor; kcalPerKg: number };
+  activityFactor: number;
+  timeZone: string;
+  maxHrOverride: number | null;
+  zoneMethod: 'PERCENT_MAX_HR' | 'HEART_RATE_RESERVE';
+  units: 'METRIC' | 'IMPERIAL';
+  goalWeightKg: number | null;
+}
+
+export interface BreakdownStep { label: string; kcal: number }
+export interface CalorieTarget { targetKcal: number; steps: BreakdownStep[]; floorApplied: string | null }
+export interface TdeeEstimate { date: string; kcal: number; rawKcal: number | null; source: 'ADAPTIVE' | 'FALLBACK'; completeDaysInWindow: number }
+
+export interface SessionSummary {
+  id: string; type: string; title: string | null; start: string; end: string; durationMin: number;
+  activeKcal: number | null; totalKcal: number | null; distanceM: number | null; elevationGainM: number | null;
+  steps: number; avgHr: number | null; maxHr: number | null; hasRoute: boolean; origin: string; readOnly: boolean;
+}
+
+export interface DaySummary {
+  date: string; timeZone: string; profileComplete: boolean;
+  energy: {
+    bmr: number; bmrMethod: string; tdee: TdeeEstimate; target: CalorieTarget;
+    intakeKcal: number; remainingKcal: number; activeKcal: number; expenditureKcal: number;
+  } | null;
+  intakeKcal: number; macros: { proteinG: number; carbsG: number; fatG: number };
+  hydrationMl: number; steps: number; restingHr: number | null;
+  sleep: { start: string; end: string; minutes: number } | null;
+  sessions: SessionSummary[];
+  latestWeightKg: number | null; weightTrendKg: number | null; latestBodyFatPct: number | null;
+}
+
+export interface EnergyDay {
+  date: string; intakeKcal: number | null; weightKg: number | null; trendKg: number | null;
+  tdeeKcal: number | null; targetKcal: number | null;
+}
+
+export interface TimelinePoint { time: string; bpm: number; sessionId: string | null; zone: number }
+export interface HrBucket { start: string; min: number; avg: number; max: number }
+export interface HrZone { number: number; minBpm: number; maxBpm: number }
+
+export interface HrTimelineResponse {
+  from: string; to: string; points: TimelinePoint[]; buckets: HrBucket[] | null; bucketMinutes: number | null;
+  sessions: { id: string; type: string; title: string | null; start: string; end: string }[];
+  sleeps: { start: string; end: string }[];
+  stats: { restingAvg: number | null; peak: number | null; average: number | null; workoutsWithHr: number };
+  elevated: { time: string; bpm: number }[];
+  zones: HrZone[]; maxHr: number;
+}
+
+export interface ImportCategory { kind: string; label: string; count: number; from: string; to: string }
+export interface ImportPreview { exportedAt: string; categories: ImportCategory[]; hasSettings: boolean }
+export interface ImportResult { imported: number; unchanged: number; skipped: number; rejected: number; settingsImported: boolean }
+
+export const KINDS = {
+  heartRate: 'heart_rate_series',
+  restingHr: 'resting_heart_rate',
+  steps: 'steps',
+  session: 'exercise_session',
+  sleep: 'sleep_session',
+  body: 'body_measurement',
+  nutrition: 'nutrition',
+  hydration: 'hydration',
+} as const;
+
+export const ORIGIN_ANVILFIT = 'anvilfit';

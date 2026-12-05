@@ -1,0 +1,53 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import { api, auth } from '../lib/api';
+  import { loadSession } from '../lib/session.svelte';
+
+  let mode = $state<'signin' | 'register'>('signin');
+  let email = $state('');
+  let password = $state('');
+  let displayName = $state('');
+  let error = $state('');
+  let busy = $state(false);
+
+  async function submit(e: SubmitEvent) {
+    e.preventDefault();
+    error = '';
+    busy = true;
+    try {
+      if (mode === 'register') await api.post('/auth/register', { email, password, displayName });
+      const res = await api.post<{ token: string }>('/auth/login', { email, password, deviceLabel: `Web (${navigator.userAgent.slice(0, 60)})` });
+      auth.set(res.token);
+      await loadSession();
+    } catch (err) {
+      error = err instanceof Error ? err.message : 'Something went wrong';
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<div class="wrap">
+  <form class="card" onsubmit={submit}>
+    <h1>AnvilFit</h1>
+    <p class="muted small">{mode === 'signin' ? 'Sign in to your account.' : 'Create an account. The first account on a server becomes its admin.'}</p>
+    {#if mode === 'register'}
+      <label>Name <input bind:value={displayName} autocomplete="name" /></label>
+    {/if}
+    <label>Email <input type="email" bind:value={email} required autocomplete="email" /></label>
+    <label>Password
+      <input type="password" bind:value={password} required minlength={mode === 'register' ? 10 : undefined}
+        autocomplete={mode === 'signin' ? 'current-password' : 'new-password'} />
+    </label>
+    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    <button class="primary" disabled={busy}>{mode === 'signin' ? 'Sign in' : 'Create account'}</button>
+    <button type="button" onclick={() => { mode = mode === 'signin' ? 'register' : 'signin'; error = ''; }}>
+      {mode === 'signin' ? 'Create an account' : 'I already have an account'}
+    </button>
+  </form>
+</div>
+
+<style>
+  .wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+  form { width: min(380px, 100%); display: grid; gap: 12px; }
+</style>

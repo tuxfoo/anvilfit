@@ -1,0 +1,196 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!--
+  One continuous heart-rate line. Sleep and workouts are bands on the same timeline;
+  inside workouts the line is coloured by HR zone. Long ranges show min–max with the average.
+-->
+<script lang="ts">
+  import { exerciseLabel, time } from '../lib/format';
+  import { linear, nearestIndex, niceTicks, timeTicks } from '../lib/chart';
+  import type { HrTimelineResponse } from '../lib/types';
+
+  let { data, tz }: { data: HrTimelineResponse; tz: string } = $props();
+
+  let width = $state(800);
+  const height = 300;
+  const m = { l: 40, r: 64, t: 26, b: 28 };
+
+  const from = $derived(Date.parse(data.from));
+  const to = $derived(Date.parse(data.to));
+  const innerW = $derived(Math.max(100, width - m.l - m.r));
+  const x = $derived(linear(from, to, m.l, m.l + innerW));
+  const yMax = $derived(Math.max(170, Math.ceil(((data.stats.peak ?? 160) + 8) / 10) * 10));
+  const y = $derived(linear(35, yMax, height - m.b, m.t));
+  const yTicks = $derived(niceTicks(40, yMax, 5));
+  const xTicks = $derived(timeTicks(from, to, innerW, tz));
+
+  const points = $derived(data.points.map((p) => ({ ...p, t: Date.parse(p.time) })));
+  const buckets = $derived((data.buckets ?? []).map((b) => ({ ...b, t: Date.parse(b.start) })));
+  const sessionsById = $derived(new Map(data.sessions.map((s) => [s.id, s])));
+  const GAP = 5 * 60_000;
+
+  /** Base line, broken where samples are missing for more than 5 minutes. */
+  const basePath = $derived.by(() => {
+    let d = '';
+    let prev = -Infinity;
+    for (const p of points) {
+      d += `${p.t - prev > GAP ? 'M' : 'L'}${x(p.t).toFixed(1)},${y(p.bpm).toFixed(1)}`;
+      prev = p.t;
+    }
+    return d;
+  });
+
+  /** Workout segments, one path per zone. */
+  const zonePaths = $derived.by(() => {
+    const paths = ['', '', '', '', '', ''];
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      if (!b.sessionId || a.sessionId !== b.sessionId || b.t - a.t > GAP || b.zone === 0) continue;
+      paths[b.zone] += `M${x(a.t).toFixed(1)},${y(a.bpm).toFixed(1)}L${x(b.t).toFixed(1)},${y(b.bpm).toFixed(1)}`;
+    }
+    return paths;
+  });
+
+  const bucketArea = $derived.by(() => {
+    if (!buckets.length) return { area: '', avg: '' };
+    const w = (data.bucketMinutes ?? 5) * 60_000;
+    const top = buckets.map((b) => `${x(b.t + w / 2).toFixed(1)},${y(b.max).toFixed(1)}`);
+    const bottom = buckets.map((b) => `${x(b.t + w / 2).toFixed(1)},${y(b.min).toFixed(1)}`).reverse();
+    return {
+      area: `M${top.join('L')}L${bottom.join('L')}Z`,
+      avg: 'M' + buckets.map((b) => `${x(b.t + w / 2).toFixed(1)},${y(b.avg).toFixed(1)}`).join('L'),
+    };
+  });
+
+  const sleepBands = $derived(data.sleeps.map((s) => ({ x0: x(Math.max(from, Date.parse(s.start))), x1: x(Math.min(to, Date.parse(s.end))), s })));
+  const workoutBands = $derived(data.sessions.map((s) => ({ x0: x(Math.max(from, Date.parse(s.start))), x1: x(Math.min(to, Date.parse(s.end))), s })));
+
+  // ---- hover ----
+  let hover = $state<{ px: number; py: number; lines: string[] } | null>(null);
+
+  function onMove(e: PointerEvent) {
+    const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    if (px < m.l || px > m.l + innerW) { hover = null; return; }
+    const t = from + ((px - m.l) / innerW) * (to - from);
+    if (points.length) {
+      const p = points[nearestIndex(points, (p) => p.t, t)];
+      const s = p.sessionId ? sessionsById.get(p.sessionId) : undefined;
+      hover = {
+        px: x(p.t), py: y(p.bpm),
+        lines: [
+          `${new Date(p.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: tz })} ${time(p.time, tz)}`,
+          `${p.bpm} bpm`,
+          ...(s ? [`${exerciseLabel(s.type)}${p.zone ? ` · Zone ${p.zone}` : ''}`] : []),
+        ],
+      };
+    } else if (buckets.length) {
+      const b = buckets[nearestIndex(buckets, (b) => b.t, t)];
+      hover = {
+        px: x(b.t), py: y(b.avg),
+        lines: [
+          new Date(b.t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz }),
+          `avg ${b.avg} bpm`, `range ${b.min}–${b.max} bpm`,
+        ],
+      };
+    }
+  }
+
+  const summary = $derived(
+    `Heart rate from ${new Date(from).toLocaleDateString()} to ${new Date(to).toLocaleDateString()}. ` +
+    `Average ${data.stats.average ?? 'unknown'} bpm, peak ${data.stats.peak ?? 'unknown'} bpm, ${data.sessions.length} workouts, ${data.sleeps.length} sleep periods.`,
+  );
+</script>
+
+<div class="chart" bind:clientWidth={width}>
+  <svg {width} {height} role="img" aria-label={summary} onpointermove={onMove} onpointerleave={() => (hover = null)}>
+    <!-- bands -->
+    {#each sleepBands as b}
+      <rect x={b.x0} y={m.t} width={Math.max(0, b.x1 - b.x0)} height={height - m.t - m.b} fill="var(--sleep-wash)" />
+      {#if b.x1 - b.x0 > 90}
+        <text x={b.x0 + 4} y={m.t + 12} class="band-label">Sleep {time(b.s.start, tz)}–{time(b.s.end, tz)}</text>
+      {/if}
+    {/each}
+    {#each workoutBands as b}
+      <rect x={b.x0} y={m.t} width={Math.max(1, b.x1 - b.x0)} height={height - m.t - m.b} fill="var(--workout-wash)" />
+      {#if b.x1 - b.x0 > 46}
+        <text x={b.x0 + 3} y={m.t - 6} class="band-label">{exerciseLabel(b.s.type)}</text>
+      {/if}
+    {/each}
+
+    <!-- grid & axes -->
+    {#each yTicks as v}
+      <line x1={m.l} x2={m.l + innerW} y1={y(v)} y2={y(v)} stroke="var(--grid)" />
+      <text x={m.l - 6} y={y(v) + 4} text-anchor="end" class="tick">{v}</text>
+    {/each}
+    <line x1={m.l} x2={m.l + innerW} y1={height - m.b} y2={height - m.b} stroke="var(--axis)" />
+    {#each xTicks as tk}
+      <text x={x(tk.t)} y={height - 8} text-anchor="middle" class="tick" class:major={tk.major}>{tk.label}</text>
+    {/each}
+
+    <!-- data -->
+    {#if buckets.length}
+      <path d={bucketArea.area} fill="var(--hr-line)" opacity="0.25" />
+      <path d={bucketArea.avg} fill="none" stroke="var(--hr-line)" stroke-width="2" stroke-linejoin="round" />
+    {:else}
+      <path d={basePath} fill="none" stroke="var(--hr-line)" stroke-width="1.5" stroke-linejoin="round" />
+      {#each zonePaths as d, zone}
+        {#if zone > 0 && d}
+          <path {d} fill="none" stroke={`var(--zone-${zone})`} stroke-width="2.5" stroke-linecap="round" />
+        {/if}
+      {/each}
+    {/if}
+
+    {#if data.stats.restingAvg}
+      <line x1={m.l} x2={m.l + innerW} y1={y(data.stats.restingAvg)} y2={y(data.stats.restingAvg)}
+        stroke="var(--series-3)" stroke-width="2" stroke-dasharray="5 4" />
+      <text x={m.l + innerW + 6} y={y(data.stats.restingAvg) + 4} class="direct">Resting {data.stats.restingAvg}</text>
+    {/if}
+
+    {#each data.elevated as ev}
+      <circle cx={x(Date.parse(ev.time))} cy={y(ev.bpm)} r="5" fill="var(--status-warning)" stroke="var(--surface-1)" stroke-width="2" />
+    {/each}
+
+    {#if hover}
+      <line x1={hover.px} x2={hover.px} y1={m.t} y2={height - m.b} stroke="var(--text-secondary)" stroke-width="1" />
+      <circle cx={hover.px} cy={hover.py} r="4" fill="var(--text-primary)" stroke="var(--surface-1)" stroke-width="2" />
+    {/if}
+  </svg>
+
+  {#if hover}
+    <div class="tooltip" style:left={`${Math.min(hover.px + 12, width - 170)}px`} style:top={`${Math.max(0, hover.py - 60)}px`}>
+      {#each hover.lines as line, i}<div class:strong={i === 1}>{line}</div>{/each}
+    </div>
+  {/if}
+
+  <div class="legend small">
+    <span><i class="sw" style:background="var(--sleep-wash)"></i>Sleep</span>
+    <span><i class="sw" style:background="var(--workout-wash)"></i>Workout</span>
+    <span><i class="dot" style:background="var(--status-warning)"></i>⚠ Elevated outside exercise</span>
+    <span><i class="dash"></i>Resting HR (period average)</span>
+  </div>
+  <div class="legend small">
+    {#each data.zones as z}
+      <span><i class="sw" style:background={`var(--zone-${z.number})`}></i>Zone {z.number} {z.minBpm}{z.number === 5 ? '+' : `–${z.maxBpm}`} bpm</span>
+    {/each}
+  </div>
+  <p class="small muted">Zones use a max heart rate of {data.maxHr} bpm. Change this in Settings.</p>
+</div>
+
+<style>
+  .chart { position: relative; width: 100%; }
+  svg { display: block; touch-action: pan-y; }
+  .tick { font-size: 11px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .tick.major { font-weight: 600; }
+  .band-label { font-size: 11px; fill: var(--text-secondary); }
+  .direct { font-size: 11px; fill: var(--text-secondary); }
+  .tooltip {
+    position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); min-width: 140px;
+  }
+  .strong { font-weight: 600; font-size: 0.95rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; color: var(--text-secondary); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .dash { display: inline-block; width: 16px; border-top: 2px dashed var(--series-3); }
+</style>

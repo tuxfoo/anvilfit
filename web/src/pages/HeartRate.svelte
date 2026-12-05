@@ -1,0 +1,86 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import { api } from '../lib/api';
+  import { tz } from '../lib/session.svelte';
+  import HrChart from '../components/HrChart.svelte';
+  import StatTile from '../components/StatTile.svelte';
+  import { exerciseLabel, dateTime } from '../lib/format';
+  import type { HrTimelineResponse } from '../lib/types';
+
+  const ranges = [
+    { key: '24H', hours: 24 },
+    { key: '3D', hours: 72 },
+    { key: '7D', hours: 168 },
+    { key: '30D', hours: 720 },
+  ];
+  let range = $state('3D');
+  let data = $state<HrTimelineResponse | null>(null);
+  let error = $state('');
+
+  async function load() {
+    error = '';
+    const hours = ranges.find((r) => r.key === range)!.hours;
+    const to = new Date();
+    const from = new Date(to.getTime() - hours * 3_600_000);
+    try {
+      data = await api.get<HrTimelineResponse>(`/hr/timeline?from=${from.toISOString()}&to=${to.toISOString()}`);
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Could not load heart rate';
+    }
+  }
+  $effect(() => { void range; load(); });
+</script>
+
+<div class="spread head">
+  <div>
+    <h1>Heart rate</h1>
+    <p class="muted">Continuous heart rate, workouts and sleep for the selected period.</p>
+  </div>
+  <div class="segmented" role="group" aria-label="Time range">
+    {#each ranges as r}
+      <button aria-pressed={range === r.key} onclick={() => (range = r.key)}>{r.key}</button>
+    {/each}
+  </div>
+</div>
+
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#if data}
+  <div class="tiles">
+    <StatTile label="Resting HR" value={data.stats.restingAvg ? `${data.stats.restingAvg} bpm` : '—'} note="Period average" />
+    <StatTile label="Peak HR" value={data.stats.peak ? `${data.stats.peak} bpm` : '—'} note="Highest reading" />
+    <StatTile label="Average HR" value={data.stats.average ? `${data.stats.average} bpm` : '—'} note="Across the period" />
+    <StatTile label="Recorded workouts" value={`${data.stats.workoutsWithHr}`} note="With heart rate" />
+  </div>
+  <div class="card chart-card">
+    {#if data.points.length || data.buckets?.length}
+      <HrChart {data} tz={tz()} />
+    {:else}
+      <p class="muted">No heart-rate data in this period. It arrives from Health Connect through the Android app, or from an import.</p>
+    {/if}
+  </div>
+  {#if data.sessions.length}
+    <div class="card">
+      <h2>Workouts in this period</h2>
+      <table>
+        <thead><tr><th>When</th><th>Type</th><th class="num">Minutes</th></tr></thead>
+        <tbody>
+          {#each [...data.sessions].reverse() as s}
+            <tr>
+              <td>{dateTime(s.start, tz())}</td>
+              <td>{s.title ?? exerciseLabel(s.type)}</td>
+              <td class="num">{Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
+{:else if !error}
+  <p class="muted">Loading…</p>
+{/if}
+
+<style>
+  .head { margin-bottom: 16px; }
+  .chart-card { margin: 16px 0; }
+</style>
