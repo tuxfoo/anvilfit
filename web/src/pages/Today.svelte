@@ -110,7 +110,7 @@
 
     <div class="three-col">
       <WaterCard {date} tz={tz()} totalMl={day.hydrationMl} goalMl={day.waterGoalMl} {entryTime} onchange={load} />
-      <div class="card">
+      <div class="card writes">
         <h2>Quick add food</h2>
         <div class="grid">
           <form class="row" onsubmit={addFood}>

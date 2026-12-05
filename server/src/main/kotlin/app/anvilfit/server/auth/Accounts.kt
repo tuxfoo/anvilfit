@@ -161,6 +161,11 @@ class Accounts(
             st.setObject(2, userId)
             st.executeUpdate()
         }
+        // A member coaches no one: their access to members' data ends with the role.
+        if (role == Role.MEMBER) c.prepareStatement("DELETE FROM coach_assignments WHERE coach_id = ?").use { st ->
+            st.setObject(1, userId)
+            st.executeUpdate()
+        }
     }
 
     fun revoke(token: String) {

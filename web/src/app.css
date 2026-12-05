@@ -118,3 +118,6 @@ legend { font-weight: 600; padding: 0 4px; }
 table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* A coach viewing a member's data: controls that would change it are hidden (the API refuses them too). */
+main[data-readonly] .writes { display: none !important; }

@@ -117,7 +117,7 @@
 
 <div class="spread food-head">
   <h2>Food</h2>
-  <button class="primary" onclick={() => addFood()}>Add food</button>
+  <button class="primary writes" onclick={() => addFood()}>Add food</button>
 </div>
 <FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} {macroTargets} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} />
 <FoodDialog bind:this={foodDialog} onsaved={load} />
@@ -125,7 +125,7 @@
 <div class="two-col lower">
   <section class="card">
     <h2>Water</h2>
-    <form class="form-grid" onsubmit={addWater}>
+    <form class="form-grid writes" onsubmit={addWater}>
       <label>Amount (ml) <input type="number" min="1" max="5000" bind:value={water.ml} required /></label>
       <label>When <input type="datetime-local" bind:value={water.at} required /></label>
       <div><button class="primary" disabled={busy}>Add water</button></div>
@@ -134,7 +134,7 @@
       {#each byKind(KINDS.hydration) as r}
         <li class="spread">
           <span>{num(p(r).volumeMl)} ml <span class="small muted">{time(r.startTime, tz())} · {originLabel(r.provenance.origin)}</span></span>
-          <button class="danger small-btn" onclick={() => save(() => api.remove(r))}>Delete</button>
+          <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>Delete</button>
         </li>
       {:else}<li class="muted small">No water logged this day.</li>{/each}
     </ul>
@@ -142,7 +142,7 @@
 
   <section class="card">
     <h2>Workout</h2>
-    <form class="form-grid" onsubmit={addWorkout}>
+    <form class="form-grid writes" onsubmit={addWorkout}>
       <label>Type
         <select bind:value={workout.type}>{#each types as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select>
       </label>
@@ -153,7 +153,7 @@
       <label>Distance ({units() === 'IMPERIAL' ? 'mi' : 'km'}) <input type="number" min="0" step="0.01" bind:value={workout.distanceKm} /></label>
       <div><button class="primary" disabled={busy}>Add workout</button></div>
     </form>
-    <div class="import">
+    <div class="import writes">
       <label class="filebtn" class:disabled={importing}>
         {importing ? 'Importing…' : 'Import from file'}
         <input type="file" accept=".gpx,.tcx,.fit,.kml,.kmz,.geojson,.json" onchange={importRoute} disabled={importing} />
@@ -165,7 +165,7 @@
       {#each byKind(KINDS.session) as r}
         <li class="spread">
           <span><button class="entry" onclick={() => workoutDialog.open(r)}>{p(r).title ?? exerciseLabel(p(r).type)}</button> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
-          <button class="danger small-btn" onclick={() => save(() => api.remove(r))}>Delete</button>
+          <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>Delete</button>
         </li>
       {:else}<li class="muted small">No workouts this day.</li>{/each}
     </ul>

@@ -5,6 +5,8 @@
   import { loadSession, tz } from '../lib/session.svelte';
   import type { ImportPreview, ImportResult } from '../lib/types';
 
+  let coaches = $state<{ id: string; email: string; displayName: string }[] | null>(null);
+  api.get<typeof coaches>('/me/coaches').then((c) => (coaches = c)).catch(() => {});
   let exporting = $state(false);
   let file = $state<File | null>(null);
   let preview = $state<ImportPreview | null>(null);
@@ -59,6 +61,16 @@
 <h1>Account</h1>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
+<section class="card section">
+  <h2>Who can see your data</h2>
+  {#if coaches == null}<p class="muted small">Loading…</p>
+  {:else if !coaches.length}<p class="small">Only you. No coach is assigned to you.</p>
+  {:else}
+    <p class="small">These coaches can view your data (read-only). They can't change it. Your gym's admin assigns coaches; ask them to remove one.</p>
+    <ul class="coaches">{#each coaches as c (c.id)}<li><strong>{c.displayName || c.email}</strong>{#if c.displayName} <span class="muted small">{c.email}</span>{/if}</li>{/each}</ul>
+  {/if}
+</section>
+
 <div class="two-col section">
   <section class="card">
     <h2>Export</h2>
@@ -112,6 +124,7 @@
 </div>
 
 <style>
+  .coaches { margin: 8px 0 0; padding-left: 18px; }
   .section { margin-top: 16px; }
   .preview { margin-top: 14px; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); font-size: 0.9rem; margin: 6px 0; }

@@ -182,6 +182,56 @@ class ServerTest {
     }
 
     @Test
+    fun `coaches see only the members assigned to them`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val other = client.newUser("other@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        client.push(member, water(ml = 300))
+        suspend fun read(token: String, who: String) =
+            client.get("/api/v1/records?kinds=${RecordKinds.HYDRATION}&from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&member=$who") { bearerAuth(token) }
+        suspend fun assign(coachId: String, memberId: String) = client.put("/api/v1/admin/assignments") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId))
+        }
+
+        // Not yet a coach: can't be assigned, can't read.
+        assertEquals(HttpStatusCode.BadRequest, assign(ids.getValue("coach@example.com"), memberId).status)
+        client.put("/api/v1/admin/users/${ids.getValue("coach@example.com")}/role") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH))
+        }
+        assertEquals(HttpStatusCode.Forbidden, read(coach, memberId).status, "coach, not assigned")
+        assertEquals(HttpStatusCode.Forbidden, read(admin, memberId).status, "admins need an assignment too")
+        assertEquals(HttpStatusCode.Forbidden, read(other, memberId).status, "members can't read others")
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/admin/assignments") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(AssignmentRequest(ids.getValue("coach@example.com"), memberId))
+        }.status, "coaches can't assign themselves")
+
+        assertEquals(HttpStatusCode.OK, assign(ids.getValue("coach@example.com"), memberId).status)
+        val seen = read(coach, memberId).body<List<app.anvilfit.core.sync.SyncRecord>>()
+        assertEquals(1, seen.size)
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/dashboard/day?member=$memberId") { bearerAuth(coach) }.status)
+        assertEquals(HttpStatusCode.Forbidden, read(coach, ids.getValue("other@example.com")).status, "only the assigned member")
+        assertEquals(listOf("member@example.com"), client.get("/api/v1/coach/members") { bearerAuth(coach) }.body<List<app.anvilfit.server.coach.PersonRef>>().map { it.email })
+        assertEquals(listOf("coach@example.com"), client.get("/api/v1/me/coaches") { bearerAuth(member) }.body<List<app.anvilfit.server.coach.PersonRef>>().map { it.email })
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/coach/members") { bearerAuth(member) }.status)
+        // Writes always go to the caller's own account, whatever ?member says.
+        client.post("/api/v1/sync/changes?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(PushRequest(listOf(water(ml = 999))))
+        }
+        assertEquals(1, read(coach, memberId).body<List<app.anvilfit.core.sync.SyncRecord>>().size)
+
+        // Demoted: access ends.
+        client.put("/api/v1/admin/users/${ids.getValue("coach@example.com")}/role") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.MEMBER))
+        }
+        assertEquals(HttpStatusCode.Forbidden, read(coach, memberId).status)
+        assertTrue(client.get("/api/v1/me/coaches") { bearerAuth(member) }.body<List<app.anvilfit.server.coach.PersonRef>>().isEmpty())
+    }
+
+    @Test
     fun `staff brand the portal and anyone can read it`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("admin@example.com")

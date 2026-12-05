@@ -56,7 +56,7 @@
   {:else}
     <div class="small muted">No water goal set (Settings).</div>
   {/if}
-  <div class="row controls">
+  <div class="row controls writes">
     <button onclick={takeBack} disabled={busy || totalMl <= 0} aria-label={`Remove ${amount} ml`}>−</button>
     <select bind:value={amount} aria-label="Amount per tap">
       {#each AMOUNTS as a}<option value={a}>{a} ml</option>{/each}

@@ -80,7 +80,7 @@
 <h1>Check-ins</h1>
 <p class="muted">Record measurements for now or any past date. Scale readings synced from Health Connect show up here automatically.</p>
 
-<form class="card form" onsubmit={submit}>
+<form class="card form writes" onsubmit={submit}>
   <label class="when">Date and time <input type="datetime-local" bind:value={at} max={nowZoned(tz())} required /></label>
   <fieldset>
     <legend>Body</legend>
@@ -121,7 +121,7 @@
       <div class="row small">
         {#each items as r}
           <span class="item">{show(r)}
-            <button class="link danger" aria-label="Delete measurement" onclick={async () => { if (r.provenance.origin === ORIGIN_ANVILFIT || confirm('Delete this measurement from AnvilFit? It stays in the app that recorded it.')) { await api.remove(r); await load(); } }}>×</button>
+            <button class="link danger writes" aria-label="Delete measurement" onclick={async () => { if (r.provenance.origin === ORIGIN_ANVILFIT || confirm('Delete this measurement from AnvilFit? It stays in the app that recorded it.')) { await api.remove(r); await load(); } }}>×</button>
           </span>
         {/each}
       </div>

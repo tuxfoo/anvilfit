@@ -218,7 +218,7 @@
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
-  <div><button class="primary">Save settings</button></div>
+  <div class="writes"><button class="primary">Save settings</button></div>
 </form>
 
 <style>

@@ -95,7 +95,7 @@
   <section class="card meal" aria-labelledby={`meal-${m.meal}`}>
     <div class="spread">
       <h2 id={`meal-${m.meal}`}>{m.label} <span class="muted kcal-sum">{num(m.total.kcal)} kcal</span></h2>
-      <button onclick={() => onadd(m.meal)} aria-label={`Add food to ${m.label}`}>+ Add</button>
+      <button class="writes" onclick={() => onadd(m.meal)} aria-label={`Add food to ${m.label}`}>+ Add</button>
     </div>
     {#if m.items.length}
       <div class="table-wrap">

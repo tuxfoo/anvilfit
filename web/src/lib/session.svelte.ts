@@ -1,14 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { api, auth } from './api';
+import { api, auth, viewAs } from './api';
 import type { Nutrient, UserSettings } from './types';
 
 export type Role = 'MEMBER' | 'COACH' | 'ADMIN';
 export interface Me { userId: string; email: string; role: Role; isAdmin: boolean; isStaff: boolean }
 
 /** App-wide state: who is signed in and their settings. */
-export const session = $state<{ me: Me | null; settings: UserSettings | null; nutrients: Nutrient[]; ready: boolean }>({
-  me: null, settings: null, nutrients: [], ready: false,
-});
+export interface PersonRef { id: string; email: string; displayName: string }
+
+export const session = $state<{
+  me: Me | null; settings: UserSettings | null; nutrients: Nutrient[]; ready: boolean;
+  /** The assigned member a coach is looking at (read-only), or null for their own data. */
+  viewing: PersonRef | null;
+}>({ me: null, settings: null, nutrients: [], ready: false, viewing: null });
+
+let ownSettings: UserSettings | null = null;
+
+/** Shows a member's data instead of your own (coaches, for members assigned to them). */
+export async function viewMember(m: PersonRef) {
+  if (!session.viewing) ownSettings = session.settings;
+  viewAs.memberId = m.id;
+  try {
+    session.settings = await api.get<UserSettings>('/settings'); // their time zone, units, zones
+    session.viewing = m;
+  } catch (e) {
+    viewAs.memberId = session.viewing?.id ?? null;
+    throw e;
+  }
+}
+
+export function stopViewing() {
+  viewAs.memberId = null;
+  session.viewing = null;
+  if (ownSettings) session.settings = ownSettings;
+  ownSettings = null;
+}
 
 export async function loadSession() {
   if (!auth.token) { session.ready = true; return; }
@@ -28,6 +54,7 @@ export async function loadSession() {
 }
 
 export function signOut() {
+  stopViewing();
   if (auth.token) api.post('/auth/logout').catch(() => {});
   auth.clear();
   session.me = null;

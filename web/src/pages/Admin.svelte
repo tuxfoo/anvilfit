@@ -12,6 +12,7 @@
 
   const OSM = { tileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap contributors', maxZoom: 19 };
   let mapForm = $state<MapSettings | null>(null);
+
   let mapMessage = $state('');
 
   interface InstanceSettings { registrationOpen: boolean; map: MapSettings }
@@ -38,11 +39,34 @@
   let bBusy = $state(false);
   let fileInput = $state<HTMLInputElement>();
 
+  interface Assignment { coach: { id: string; email: string }; member: { id: string; email: string }; createdAt: string }
+  let assignments = $state<Assignment[]>([]);
+  let aCoach = $state('');
+  let aMember = $state('');
+  const coaches = $derived(users.filter((u) => u.role !== 'MEMBER'));
+  const byCoach = $derived(coaches.map((c) => ({ coach: c, members: assignments.filter((a) => a.coach.id === c.id) })));
+
+  async function assign(e: SubmitEvent) {
+    e.preventDefault();
+    if (!aCoach || !aMember) return;
+    busy = true; error = ''; message = '';
+    try { assignments = await api.put<Assignment[]>('/admin/assignments', { coachId: aCoach, memberId: aMember }); aMember = ''; }
+    catch (err) { error = err instanceof Error ? err.message : 'Could not assign'; }
+    finally { busy = false; }
+  }
+  async function unassign(a: Assignment) {
+    busy = true; error = ''; message = '';
+    try { assignments = await api.del<Assignment[]>(`/admin/assignments?coachId=${a.coach.id}&memberId=${a.member.id}`); }
+    catch (err) { error = err instanceof Error ? err.message : 'Could not remove'; }
+    finally { busy = false; }
+  }
+
   async function load() {
     try {
-      [settings, users] = await Promise.all([
+      [settings, users, assignments] = await Promise.all([
         api.get<InstanceSettings>('/admin/settings'),
         api.get<UserSummary[]>('/admin/users'),
+        api.get<Assignment[]>('/admin/assignments'),
       ]);
       mapForm = { ...settings!.map };
     } catch (e) { error = e instanceof Error ? e.message : 'Could not load'; }
@@ -76,6 +100,7 @@
     busy = true; error = ''; message = '';
     try {
       users = await api.put<UserSummary[]>(`/admin/users/${u.id}/role`, { role });
+      if (role === 'MEMBER') assignments = await api.get<Assignment[]>('/admin/assignments');
       message = `${u.email} is now ${ROLES.find((r) => r.role === role)!.label.toLowerCase()}.`;
     } catch (e) {
       error = e instanceof Error ? e.message : 'Could not change the role';
@@ -217,9 +242,37 @@
             </table>
           </div>
           <p class="small muted">
-            Admins run the server. Coaches can change the portal's look; coaching members comes with the gym features.
+            Admins run the server. Coaches change the portal's look and view the members assigned to them (below).
             There is always at least one admin.
           </p>
+        </section>
+        <section class="card">
+          <h2>Coach assignments</h2>
+          <p class="small muted">A coach can view (read-only) only the members assigned here. Admins need an assignment too. Members see their coaches on their Account page.</p>
+          {#if coaches.length}
+            <form class="assign" onsubmit={assign}>
+              <label>Coach <select bind:value={aCoach} required>
+                <option value="" disabled>Choose…</option>
+                {#each coaches as c (c.id)}<option value={c.id}>{c.email}</option>{/each}
+              </select></label>
+              <label>Member <select bind:value={aMember} required>
+                <option value="" disabled>Choose…</option>
+                {#each users.filter((u) => u.id !== aCoach && !assignments.some((a) => a.coach.id === aCoach && a.member.id === u.id)) as u (u.id)}<option value={u.id}>{u.email}</option>{/each}
+              </select></label>
+              <button class="primary" disabled={busy || !aCoach || !aMember}>Assign</button>
+            </form>
+            {#each byCoach as g (g.coach.id)}
+              <div class="group">
+                <strong>{g.coach.email}</strong> <span class="small muted">{g.coach.role === 'ADMIN' ? 'admin' : 'coach'} · {g.members.length} member{g.members.length === 1 ? '' : 's'}</span>
+                {#if g.members.length}
+                  <ul>{#each g.members as a (a.member.id)}<li class="spread"><span>{a.member.email}</span>
+                    <button class="small-btn" disabled={busy} onclick={() => unassign(a)} aria-label={`Remove ${a.member.email} from ${g.coach.email}`}>Remove</button></li>{/each}</ul>
+                {/if}
+              </div>
+            {/each}
+          {:else}
+            <p class="small">No coaches yet: set an account's role to Coach in the table above.</p>
+          {/if}
         </section>
         {#if message}<p class="small" role="status">{message}</p>{/if}
       </div>
@@ -230,6 +283,11 @@
 <style>
   form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; min-width: 0; }
   .mapform { display: grid; gap: 10px; }
+  .assign { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin-bottom: 12px; }
+  .assign label { flex: 1; min-width: 160px; }
+  .group { border-top: 1px solid var(--border); padding: 8px 0; }
+  .group ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; }
   .mapform p { margin: 0; }
   .stack { display: grid; gap: 16px; align-content: start; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); }

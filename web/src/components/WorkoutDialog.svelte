@@ -170,7 +170,7 @@
           {#if fastest != null}<p class="small muted">Bold = fastest full {imperial ? 'mile' : 'kilometre'}.</p>{/if}
         </section>
       {/if}
-      <fieldset disabled={busy}>
+      <fieldset class="writes" disabled={busy}>
         <label>Type <select bind:value={type}>{#each types as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select></label>
         <label>Title <input bind:value={title} maxlength="200" placeholder={exerciseLabel(type)} /></label>
       </fieldset>
@@ -178,7 +178,7 @@
         <p class="small muted">Changes are kept in AnvilFit; later syncs from {originLabel(record.provenance.origin)} won't overwrite them.</p>
       {/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <div class="spread actions">
+      <div class="spread actions writes">
         <button type="button" class="danger" disabled={busy} onclick={remove}>Delete</button>
         <div class="row">
           <button type="button" onclick={() => dialog.close()}>Cancel</button>

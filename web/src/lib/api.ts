@@ -13,6 +13,19 @@ export const auth = {
   clear() { localStorage.removeItem(TOKEN_KEY); },
 };
 
+/**
+ * A coach viewing an assigned member: reads carry `member=<id>`, writes are refused here (the
+ * server would write to the coach's own account). Set via session.svelte.ts.
+ */
+export const viewAs: { memberId: string | null } = { memberId: null };
+const OWN_ONLY = ['/me', '/meta', '/branding', '/coach', '/admin', '/auth', '/sync', '/account'];
+
+/** Adds `member=` to a read path while viewing a member. */
+export function withMember(path: string): string {
+  if (!viewAs.memberId || OWN_ONLY.some((p) => path.startsWith(p))) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}member=${encodeURIComponent(viewAs.memberId)}`;
+}
+
 /** Called when the server rejects the token, so the app can return to the sign-in screen. */
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
@@ -20,6 +33,10 @@ export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
 async function request<T>(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<T> {
   const headers: Record<string, string> = {};
   if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
+  if (viewAs.memberId && method !== 'GET' && !path.startsWith('/auth')) {
+    throw new ApiError(403, "You're viewing a member's data, which is read-only. Go back to your own data to make changes.");
+  }
+  if (method === 'GET') path = withMember(path);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`/api/v1${path}`, {
     method,

@@ -252,7 +252,7 @@
 
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-    <div class="spread actions">
+    <div class="spread actions writes">
       <div>{#if record}<button type="button" class="danger" disabled={busy} onclick={remove}>Delete</button>{/if}</div>
       <div class="row">
         <button type="button" onclick={() => dialog.close()}>Cancel</button>

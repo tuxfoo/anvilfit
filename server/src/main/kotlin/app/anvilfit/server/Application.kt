@@ -19,6 +19,7 @@ import app.anvilfit.core.routes.RouteFiles
 import app.anvilfit.core.routes.RouteParseException
 import app.anvilfit.server.routes.RouteImportConflict
 import app.anvilfit.server.routes.RouteImporter
+import app.anvilfit.server.coach.CoachAssignments
 import kotlin.time.Duration.Companion.minutes
 import app.anvilfit.server.auth.AccountException
 import app.anvilfit.server.auth.Accounts
@@ -93,6 +94,12 @@ data class MeResponse(val userId: String, val email: String, val role: Role, val
 @Serializable
 data class RoleRequest(val role: Role)
 
+@Serializable
+data class AssignmentRequest(val coachId: String, val memberId: String) {
+    fun coachUuid(): UUID = runCatching { UUID.fromString(coachId) }.getOrNull() ?: throw IllegalArgumentException("bad coach id")
+    fun memberUuid(): UUID = runCatching { UUID.fromString(memberId) }.getOrNull() ?: throw IllegalArgumentException("bad member id")
+}
+
 /** What staff may change about the portal's look (the logo has its own upload endpoint). */
 @Serializable
 data class BrandingUpdate(val name: String? = null, val welcome: String? = null, val accentColor: String? = null)
@@ -109,6 +116,20 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val dashboard = DashboardService(queries, settingsRepo)
     val media = MediaStore(dataSource)
     val routeImporter = RouteImporter(dataSource, sync)
+    val coaching = CoachAssignments(dataSource)
+
+    /**
+     * Whose data a read is for: the caller's own, or with `?member=<id>`, a member the caller
+     * (a coach or admin) is assigned to. Anything else is refused, whatever the caller's role.
+     */
+    fun ApplicationCall.subjectId(): UUID {
+        val p = principal<UserPrincipal>()!!
+        val raw = request.queryParameters["member"]?.takeIf { it.isNotBlank() } ?: return p.userId
+        val member = runCatching { UUID.fromString(raw) }.getOrNull() ?: throw IllegalArgumentException("bad member id")
+        if (member == p.userId) return member
+        if (!p.isStaff || !coaching.isAssigned(p.userId, member)) throw ForbiddenException("you are not this member's coach")
+        return member
+    }
     val transfer = AccountTransfer(dataSource, sync, settingsRepo, media)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
     launch(Dispatchers.IO) {
@@ -197,6 +218,22 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         call.requireAdmin()
                         call.respond(accounts.listUsers())
                     }
+                    get("/assignments") {
+                        call.requireAdmin()
+                        call.respond(coaching.all())
+                    }
+                    put("/assignments") {
+                        val p = call.requireAdmin()
+                        val a = call.receive<AssignmentRequest>()
+                        coaching.assign(a.coachUuid(), a.memberUuid(), p.userId)
+                        call.respond(coaching.all())
+                    }
+                    delete("/assignments") {
+                        call.requireAdmin()
+                        val a = AssignmentRequest(call.requireParam("coachId"), call.requireParam("memberId"))
+                        coaching.unassign(a.coachUuid(), a.memberUuid())
+                        call.respond(coaching.all())
+                    }
                     put("/users/{id}/role") {
                         call.requireAdmin()
                         val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -243,7 +280,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 get("/media/{id}") {
                     val p = call.principal<UserPrincipal>()!!
                     val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                    val img = id?.let { media.getOwned(it, p.userId, thumb = call.request.queryParameters["size"] == "thumb") }
+                    val img = id?.let { media.getOwned(it, call.subjectId(), thumb = call.request.queryParameters["size"] == "thumb") }
                     if (img == null) { call.respond(HttpStatusCode.NotFound, ErrorResponse("no such photo")); return@get }
                     // Ids never change content, so the browser may keep it; "private" keeps shared caches out.
                     call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
@@ -251,6 +288,13 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     call.respondBytes(img.bytes, ContentType.parse(img.contentType))
                 }
                 get("/meta/map") { call.respond(instance.get().map) }
+                // Members a coach may view (read-only, with ?member=<id> on read endpoints).
+                get("/coach/members") {
+                    val p = call.requireStaff()
+                    call.respond(coaching.membersOf(p.userId))
+                }
+                // Who can see my data.
+                get("/me/coaches") { call.respond(coaching.coachesOf(call.principal<UserPrincipal>()!!.userId)) }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
                     call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff))
@@ -262,7 +306,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     call.respond(sync.pull(p.userId, since, limit))
                 }
                 get("/settings") {
-                    call.respond(settingsRepo.get(call.principal<UserPrincipal>()!!.userId))
+                    call.respond(settingsRepo.get(call.subjectId()))
                 }
                 put("/settings") {
                     val p = call.principal<UserPrincipal>()!!
@@ -272,35 +316,34 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     call.respond(settings)
                 }
                 get("/dashboard/day") {
-                    val p = call.principal<UserPrincipal>()!!
+                    val uid = call.subjectId()
                     val date = call.request.queryParameters["date"]?.let(LocalDate::parse)
-                        ?: Clock.System.now().toLocalDateTime(TimeZone.of(settingsRepo.get(p.userId).timeZone)).date
-                    call.respond(dashboard.day(p.userId, date))
+                        ?: Clock.System.now().toLocalDateTime(TimeZone.of(settingsRepo.get(uid).timeZone)).date
+                    call.respond(dashboard.day(uid, date))
                 }
                 get("/dashboard/workout") {
-                    val p = call.principal<UserPrincipal>()!!
-                    val detail = dashboard.workout(p.userId, call.requireParam("id"))
+                    val detail = dashboard.workout(call.subjectId(), call.requireParam("id"))
                     if (detail == null) call.respond(HttpStatusCode.NotFound, ErrorResponse("no such workout")) else call.respond(detail)
                 }
                 get("/energy/days") {
-                    val p = call.principal<UserPrincipal>()!!
+                    val uid = call.subjectId()
                     val from = LocalDate.parse(call.requireParam("from"))
                     val to = LocalDate.parse(call.requireParam("to"))
-                    call.respond(dashboard.energyDays(p.userId, from, to))
+                    call.respond(dashboard.energyDays(uid, from, to))
                 }
                 get("/hr/timeline") {
-                    val p = call.principal<UserPrincipal>()!!
+                    val uid = call.subjectId()
                     val from = Instant.parse(call.requireParam("from"))
                     val to = Instant.parse(call.requireParam("to"))
-                    call.respond(dashboard.hrTimeline(p.userId, from, to))
+                    call.respond(dashboard.hrTimeline(uid, from, to))
                 }
                 get("/records") {
-                    val p = call.principal<UserPrincipal>()!!
+                    val uid = call.subjectId()
                     val kinds = call.requireParam("kinds").split(',').map { it.trim() }
                     require(kinds.all { it in RecordKinds.ALL }) { "unknown kind" }
                     val from = Instant.parse(call.requireParam("from"))
                     val to = Instant.parse(call.requireParam("to"))
-                    call.respond(queries.inRange(p.userId, kinds, from, to, limit = 5000))
+                    call.respond(queries.inRange(uid, kinds, from, to, limit = 5000))
                 }
                 get("/account/export") {
                     val p = call.principal<UserPrincipal>()!!

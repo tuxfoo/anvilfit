@@ -2,7 +2,8 @@
 <script lang="ts">
   import { setUnauthorizedHandler } from './lib/api';
   import { route, type Page } from './lib/router.svelte';
-  import { loadSession, session, signOut } from './lib/session.svelte';
+  import { loadSession, session, signOut, stopViewing } from './lib/session.svelte';
+  import { go } from './lib/router.svelte';
   import Login from './pages/Login.svelte';
   import Today from './pages/Today.svelte';
   import HeartRate from './pages/HeartRate.svelte';
@@ -12,6 +13,7 @@
   import Settings from './pages/Settings.svelte';
   import Account from './pages/Account.svelte';
   import Admin from './pages/Admin.svelte';
+  import Members from './pages/Members.svelte';
   import BrandMark from './components/BrandMark.svelte';
   import { loadBranding } from './lib/branding.svelte';
 
@@ -28,8 +30,13 @@
     { page: 'settings', label: 'Settings' },
     { page: 'account', label: 'Account' },
   ];
-  const nav = $derived(session.me?.isStaff
-    ? [...baseNav, { page: 'admin' as Page, label: session.me.isAdmin ? 'Server admin' : 'Portal' }] : baseNav);
+  // While viewing a member: only their data pages. Staff also get Members and the admin/portal page.
+  const nav = $derived(session.viewing
+    ? baseNav.filter((n) => n.page !== 'account')
+    : session.me?.isStaff
+      ? [...baseNav, { page: 'members' as Page, label: 'Members' }, { page: 'admin' as Page, label: session.me.isAdmin ? 'Server admin' : 'Portal' }]
+      : baseNav);
+  const backToMine = () => { stopViewing(); go('members'); };
 </script>
 
 {#if !session.ready}
@@ -50,22 +57,35 @@
         <button onclick={signOut}>Sign out</button>
       </div>
     </nav>
-    <main>
+    <main data-readonly={session.viewing ? '' : undefined}>
+      {#if session.viewing}
+        <div class="viewing" role="status">
+          <span>Viewing <strong>{session.viewing.displayName || session.viewing.email}</strong>'s data · read-only</span>
+          <button onclick={backToMine}>Back to my data</button>
+        </div>
+      {/if}
+      {#key session.viewing?.id}
       {#if route.page === 'today'}<Today />
       {:else if route.page === 'heart'}<HeartRate />
       {:else if route.page === 'energy'}<Energy />
       {:else if route.page === 'log'}<Log />
       {:else if route.page === 'checkins'}<CheckIns />
       {:else if route.page === 'settings'}<Settings />
-      {:else if route.page === 'account'}<Account />
-      {:else if route.page === 'admin'}<Admin />
+      {:else if route.page === 'admin' && !session.viewing}<Admin />
+      {:else if route.page === 'members' && !session.viewing}<Members />
+      {:else if route.page === 'account' && !session.viewing}<Account />
       {/if}
+      {/key}
     </main>
   </div>
 {/if}
 
 <style>
   .loading { padding: 24px; }
+  .viewing {
+    display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    background: var(--surface-2); border: 1px solid var(--accent); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 16px;
+  }
   .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
   nav {
     background: var(--surface-1);
