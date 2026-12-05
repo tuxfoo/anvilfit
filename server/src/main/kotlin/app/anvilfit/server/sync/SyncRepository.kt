@@ -62,6 +62,7 @@ class SyncRepository(private val ds: DataSource) {
         val accepted = ArrayList<SyncRecord>()
         val rejected = ArrayList<Rejection>()
         val stale = ArrayList<String>()
+        val unchanged = ArrayList<String>()
         for (ch in changes) {
             if (ch.kind !in RecordKinds.ALL) {
                 rejected += Rejection(ch.id, "unknown kind '${ch.kind}'"); continue
@@ -96,12 +97,12 @@ class SyncRepository(private val ds: DataSource) {
                 rejected += Rejection(ch.id, "kind cannot change"); continue
             }
             if (existing.sameContent(ch)) {
-                accepted += existing; continue
+                accepted += existing; unchanged += existing.id; continue
             }
             if (ch.baseVersion != null && ch.baseVersion!! < existing.version) stale += existing.id
             accepted += c.update(UUID.fromString(existing.id), ch, existing.version + 1, actor)
         }
-        PushResponse(accepted, rejected, stale)
+        PushResponse(accepted, rejected, stale, unchanged)
     }
 
     private fun SyncRecord.sameContent(ch: SyncChange) =

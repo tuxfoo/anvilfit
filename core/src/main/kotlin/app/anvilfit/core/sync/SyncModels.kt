@@ -73,6 +73,8 @@ data class PushResponse(
     val rejected: List<Rejection>,
     /** Set when a change's baseVersion was behind the server: last writer won, but the client should re-pull. */
     val staleBase: List<String> = emptyList(),
+    /** IDs of accepted changes that matched what was already stored (nothing written). */
+    val unchanged: List<String> = emptyList(),
 )
 
 @Serializable

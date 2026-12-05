@@ -115,6 +115,12 @@ What Sparky's HR view does well, built our own way:
 - Reports: any date range, export to CSV and JSON, printable/PDF.
 - Import: CSV (generic, with column mapping), a SparkyFitness export (to migrate my own history), Health Connect history backfill.
 - Export: everything, free, one click, documented format. Account deletion truly deletes.
+- **Account export and import** (web and app, no phone needed):
+  - **Export:** one file (`.anvilfit.zip`) holding all of an account's records, settings, check-ins and (later) photos, in a documented, versioned JSON format.
+  - **Import:** upload an export into any AnvilFit account (the same server or another). The import first shows a summary of what's in the file (categories, date range, record counts), then asks:
+    - **What to import:** a checkbox per category (heart rate, workouts, steps, sleep, body measurements, nutrition, water, settings...).
+    - **How far back:** all history, or from a chosen date (with quick options such as last 30 days or last year).
+  - Re-importing the same file is safe: records keep their IDs and HC provenance, so nothing is duplicated.
 
 **Family sharing**
 - Granular per-category permissions (view or manage) for diary, body, health telemetry, meds, reports and libraries, with an optional expiry date. Cycle data and medications are never shared unless explicitly granted.

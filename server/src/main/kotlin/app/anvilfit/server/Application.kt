@@ -32,6 +32,18 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import app.anvilfit.server.account.AccountTransfer
+import app.anvilfit.server.account.ImportException
+import app.anvilfit.server.account.ImportOptions
+import io.ktor.http.ContentDisposition
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.server.request.receiveChannel
+import io.ktor.server.response.header
+import io.ktor.server.response.respondOutputStream
+import io.ktor.utils.io.jvm.javaio.toInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.time.Instant
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
@@ -61,6 +73,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val settingsRepo = SettingsRepository(dataSource)
     val queries = RecordQueries(dataSource)
     val dashboard = DashboardService(queries, settingsRepo)
+    val transfer = AccountTransfer(dataSource, sync, settingsRepo)
 
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
@@ -69,6 +82,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<SerializationException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
+        exception<ImportException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "import failed")) }
         exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "invalid request")) }
     }
     install(Authentication) {
@@ -139,6 +153,32 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     val from = Instant.parse(call.requireParam("from"))
                     val to = Instant.parse(call.requireParam("to"))
                     call.respond(queries.inRange(p.userId, kinds, from, to, limit = 5000))
+                }
+                get("/account/export") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val date = Clock.System.now().toLocalDateTime(TimeZone.UTC).date
+                    call.response.header(
+                        HttpHeaders.ContentDisposition,
+                        ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, "anvilfit-export-$date.zip").toString(),
+                    )
+                    call.respondOutputStream(ContentType.Application.Zip) {
+                        withContext(Dispatchers.IO) { transfer.export(p.userId, this@respondOutputStream) }
+                    }
+                }
+                post("/account/import/preview") {
+                    val body = call.receiveChannel().toInputStream()
+                    call.respond(withContext(Dispatchers.IO) { transfer.preview(body) })
+                }
+                post("/account/import") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val q = call.request.queryParameters
+                    val options = ImportOptions(
+                        kinds = call.requireParam("kinds").split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                        since = q["since"]?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+                        includeSettings = q["settings"]?.toBooleanStrictOrNull() ?: false,
+                    )
+                    val body = call.receiveChannel().toInputStream()
+                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options) })
                 }
                 post("/sync/changes") {
                     val p = call.principal<UserPrincipal>()!!
