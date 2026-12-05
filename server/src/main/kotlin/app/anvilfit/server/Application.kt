@@ -20,6 +20,12 @@ import app.anvilfit.core.routes.RouteParseException
 import app.anvilfit.server.routes.RouteImportConflict
 import app.anvilfit.server.routes.RouteImporter
 import app.anvilfit.server.coach.CoachAssignments
+import app.anvilfit.core.model.Provenance
+import app.anvilfit.core.sync.Payloads
+import app.anvilfit.core.sync.PushResponse
+import app.anvilfit.core.sync.Rejection
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.time.Duration.Companion.minutes
 import app.anvilfit.server.auth.AccountException
 import app.anvilfit.server.auth.Accounts
@@ -273,14 +279,18 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 post("/media") {
                     val p = call.principal<UserPrincipal>()!!
                     val stored = withContext(Dispatchers.IO) {
-                        call.receiveChannel().toInputStream().use { media.putImage(p.userId, it, ImageKind.PHOTO) }
+                        // With ?member=, a coach's photo for an assigned member: the member owns it.
+                        call.receiveChannel().toInputStream().use { media.putImage(call.subjectId(), it, ImageKind.PHOTO) }
                     }
                     call.respond(HttpStatusCode.Created, stored)
                 }
                 get("/media/{id}") {
                     val p = call.principal<UserPrincipal>()!!
                     val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                    val img = id?.let { media.getOwned(it, call.subjectId(), thumb = call.request.queryParameters["size"] == "thumb") }
+                    val subject = call.subjectId()
+                    val visible = id != null && (subject == p.userId ||
+                        media.coachMayView(subject, id, Payloads.coachTag(p.userId.toString()), settingsRepo.get(subject).shareProgressPhotos))
+                    val img = if (visible) media.getOwned(id!!, subject, thumb = call.request.queryParameters["size"] == "thumb") else null
                     if (img == null) { call.respond(HttpStatusCode.NotFound, ErrorResponse("no such photo")); return@get }
                     // Ids never change content, so the browser may keep it; "private" keeps shared caches out.
                     call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
@@ -343,7 +353,14 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     require(kinds.all { it in RecordKinds.ALL }) { "unknown kind" }
                     val from = Instant.parse(call.requireParam("from"))
                     val to = Instant.parse(call.requireParam("to"))
-                    call.respond(queries.inRange(uid, kinds, from, to, limit = 5000))
+                    var recs = queries.inRange(uid, kinds, from, to, limit = 5000)
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    if (uid != me && !settingsRepo.get(uid).shareProgressPhotos) {
+                        // Progress photos are private unless the member shares them; a coach sees the ones they took.
+                        val tag = Payloads.coachTag(me.toString())
+                        recs = recs.filter { it.kind != RecordKinds.PROGRESS_PHOTO || (it.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content == tag }
+                    }
+                    call.respond(recs)
                 }
                 get("/account/export") {
                     val p = call.principal<UserPrincipal>()!!
@@ -397,12 +414,40 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         call.respond(HttpStatusCode.BadRequest, ErrorResponse("at most ${SyncRepository.MAX_PAGE} changes per push"))
                         return@post
                     }
-                    call.respond(sync.push(p.userId, "user:${p.userId}", req.changes))
+                    val subject = call.subjectId()
+                    if (subject == p.userId) {
+                        call.respond(sync.push(p.userId, "user:${p.userId}", req.changes))
+                        return@post
+                    }
+                    // A coach entering data for an assigned member: check-ins and progress photos only,
+                    // stamped as theirs; they can change or delete only what they entered.
+                    val tag = Payloads.coachTag(p.userId.toString())
+                    val rejected = ArrayList<Rejection>()
+                    val allowed = req.changes.mapNotNull { ch ->
+                        val existing = queries.byId(subject, ch.id, includeDeleted = true)
+                        val reason = when {
+                            ch.kind !in COACH_WRITABLE -> "coaches can add check-ins and progress photos only"
+                            existing != null && existing.kind != ch.kind -> "kind can't change"
+                            existing != null && (existing.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content != tag ->
+                                "you can only change entries you made"
+                            else -> null
+                        }
+                        if (reason != null) { rejected += Rejection(ch.id, reason); null }
+                        else ch.copy(
+                            provenance = Provenance.anvilfit(),
+                            payload = JsonObject(ch.payload + (Payloads.ENTERED_BY to JsonPrimitive(tag))),
+                        )
+                    }
+                    val res = if (allowed.isEmpty()) PushResponse(emptyList(), emptyList()) else sync.push(subject, tag, allowed)
+                    call.respond(res.copy(rejected = res.rejected + rejected))
                 }
             }
         }
     }
 }
+
+/** What a coach may write into an assigned member's account. */
+private val COACH_WRITABLE = setOf(RecordKinds.BODY_MEASUREMENT, RecordKinds.PROGRESS_PHOTO)
 
 class ForbiddenException(message: String) : Exception(message)
 

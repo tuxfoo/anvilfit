@@ -316,6 +316,7 @@ class AccountTransfer(
             RecordKinds.BODY_MEASUREMENT -> "Body measurements (check-ins)"
             RecordKinds.NUTRITION -> "Nutrition"
             RecordKinds.HYDRATION -> "Water"
+            RecordKinds.PROGRESS_PHOTO -> "Progress photos"
             else -> kind
         }
     }

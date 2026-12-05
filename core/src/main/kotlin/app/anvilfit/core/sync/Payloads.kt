@@ -172,6 +172,23 @@ object Payloads {
 
     @Serializable data class Hydration(val volumeMl: Double)
 
+    @Serializable enum class Pose { FRONT, SIDE, BACK, OTHER }
+
+    /**
+     * One progress photo: [photos] holds exactly one media id. startTime is when it was taken
+     * (suggested from the photo's EXIF date). [enteredBy] is `coach:<user id>` when a coach took it.
+     */
+    @Serializable
+    data class ProgressPhoto(
+        val pose: Pose,
+        val photos: List<String>,
+        val note: String? = null,
+        val enteredBy: String? = null,
+    )
+
+    const val ENTERED_BY = "enteredBy"
+    fun coachTag(coachId: String) = "coach:$coachId"
+
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
     fun <T> encode(serializer: KSerializer<T>, value: T): JsonObject = json.encodeToJsonElement(serializer, value).jsonObject
@@ -213,12 +230,18 @@ object Payloads {
             RecordKinds.BODY_MEASUREMENT -> Measurement.serializer()
             RecordKinds.NUTRITION -> Nutrition.serializer()
             RecordKinds.HYDRATION -> Hydration.serializer()
+            RecordKinds.PROGRESS_PHOTO -> ProgressPhoto.serializer()
             else -> return "unknown kind '$kind'"
         }
         val value = runCatching { json.decodeFromJsonElement(serializer, payload) }
             .getOrElse { return "invalid payload for $kind" }
         return when (value) {
             is Nutrition -> value.problem()
+            is ProgressPhoto -> when {
+                value.photos.size != 1 -> "a progress photo has exactly one photo"
+                (value.note?.length ?: 0) > 2000 -> "note is too long"
+                else -> null
+            }
             else -> null
         }
     }

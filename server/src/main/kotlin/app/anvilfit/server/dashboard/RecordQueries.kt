@@ -38,10 +38,10 @@ class RecordQueries(private val ds: DataSource) {
         }
 
     /** One live record of the user's, by id. */
-    fun byId(userId: UUID, id: String): SyncRecord? {
+    fun byId(userId: UUID, id: String, includeDeleted: Boolean = false): SyncRecord? {
         val uuid = runCatching { UUID.fromString(id) }.getOrNull() ?: return null
         return ds.connection.use { c ->
-            c.prepareStatement("SELECT $COLUMNS FROM records WHERE user_id = ? AND id = ? AND NOT deleted").use { st ->
+            c.prepareStatement("SELECT $COLUMNS FROM records WHERE user_id = ? AND id = ?${if (includeDeleted) "" else " AND NOT deleted"}").use { st ->
                 st.setObject(1, userId); st.setObject(2, uuid)
                 st.executeQuery().use { rs -> if (rs.next()) rs.toRecord() else null }
             }

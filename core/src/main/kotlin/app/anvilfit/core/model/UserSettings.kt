@@ -40,6 +40,8 @@ data class UserSettings(
     val goalWeightKg: Double? = null,
     val macros: MacroSettings = MacroSettings(),
     val water: WaterGoal = WaterGoal(),
+    /** Coaches assigned to me may see my progress photos (they always see the ones they took). */
+    val shareProgressPhotos: Boolean = false,
 ) {
     fun validationError(): String? = when {
         activityFactor !in 1.0..2.5 -> "activityFactor must be between 1.0 and 2.5"

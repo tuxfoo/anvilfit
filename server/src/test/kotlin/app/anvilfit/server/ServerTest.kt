@@ -217,11 +217,52 @@ class ServerTest {
         assertEquals(listOf("member@example.com"), client.get("/api/v1/coach/members") { bearerAuth(coach) }.body<List<app.anvilfit.server.coach.PersonRef>>().map { it.email })
         assertEquals(listOf("coach@example.com"), client.get("/api/v1/me/coaches") { bearerAuth(member) }.body<List<app.anvilfit.server.coach.PersonRef>>().map { it.email })
         assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/coach/members") { bearerAuth(member) }.status)
-        // Writes always go to the caller's own account, whatever ?member says.
-        client.post("/api/v1/sync/changes?member=$memberId") {
+        // A coach can't log food or water for a member…
+        val refused = client.post("/api/v1/sync/changes?member=$memberId") {
             bearerAuth(coach); contentType(ContentType.Application.Json); setBody(PushRequest(listOf(water(ml = 999))))
-        }
+        }.body<PushResponse>()
+        assertEquals(1, refused.rejected.size)
         assertEquals(1, read(coach, memberId).body<List<app.anvilfit.core.sync.SyncRecord>>().size)
+
+        // …but can do a check-in and take progress photos for them, stamped as the coach's.
+        val coachTag = "coach:${ids.getValue("coach@example.com")}"
+        val weigh = SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), Instant.parse("2026-11-01T09:00:00Z"),
+            payload = buildJsonObject { put("type", "WEIGHT"); put("value", 82.5) })
+        val pushed = client.post("/api/v1/sync/changes?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(PushRequest(listOf(weigh)))
+        }.body<PushResponse>().accepted.single()
+        assertEquals(JsonPrimitive(coachTag), pushed.payload["enteredBy"])
+        val jpeg = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(30, 60, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()
+        val photo = client.post("/api/v1/media?member=$memberId") { bearerAuth(coach); setBody(jpeg) }.body<app.anvilfit.server.media.StoredImage>()
+        fun progress(photoId: String) = SyncChange(UUID.randomUUID().toString(), RecordKinds.PROGRESS_PHOTO, Provenance.anvilfit(), Instant.parse("2026-11-01T09:05:00Z"),
+            payload = buildJsonObject { put("pose", "FRONT"); put("photos", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(photoId)))) })
+        assertEquals(1, client.post("/api/v1/sync/changes?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(PushRequest(listOf(progress(photo.id))))
+        }.body<PushResponse>().accepted.size)
+        // The member owns the photo and sees it.
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/${photo.id}") { bearerAuth(member) }.status)
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/${photo.id}?member=$memberId") { bearerAuth(coach) }.status)
+
+        // The member's own progress photo stays private until they share.
+        val own = client.post("/api/v1/media") { bearerAuth(member); setBody(jpeg) }.body<app.anvilfit.server.media.StoredImage>()
+        client.push(member, progress(own.id))
+        suspend fun photosSeenByCoach() = client.get("/api/v1/records?kinds=${RecordKinds.PROGRESS_PHOTO}&from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&member=$memberId") {
+            bearerAuth(coach)
+        }.body<List<app.anvilfit.core.sync.SyncRecord>>().size
+        assertEquals(1, photosSeenByCoach())
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${own.id}?member=$memberId") { bearerAuth(coach) }.status)
+        val s = client.get("/api/v1/settings") { bearerAuth(member) }.body<app.anvilfit.core.model.UserSettings>()
+        client.put("/api/v1/settings") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(s.copy(shareProgressPhotos = true)) }
+        assertEquals(2, photosSeenByCoach())
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/${own.id}?member=$memberId") { bearerAuth(coach) }.status)
+
+        // A coach can't change what the member entered.
+        val memberWeigh = client.push(member, weigh.copy(id = UUID.randomUUID().toString())).accepted.single()
+        val edit = client.post("/api/v1/sync/changes?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json)
+            setBody(PushRequest(listOf(weigh.copy(id = memberWeigh.id, payload = buildJsonObject { put("type", "WEIGHT"); put("value", 50.0) }, baseVersion = 1))))
+        }.body<PushResponse>()
+        assertEquals(1, edit.rejected.size)
 
         // Demoted: access ends.
         client.put("/api/v1/admin/users/${ids.getValue("coach@example.com")}/role") {

@@ -20,11 +20,13 @@ object RecordKinds {
     const val BODY_MEASUREMENT = "body_measurement"
     const val NUTRITION = "nutrition"
     const val HYDRATION = "hydration"
+    /** AnvilFit only (no Health Connect equivalent). */
+    const val PROGRESS_PHOTO = "progress_photo"
 
     val ALL = setOf(
         HEART_RATE_SERIES, RESTING_HEART_RATE, STEPS, EXERCISE_SESSION, ACTIVE_CALORIES,
         TOTAL_CALORIES, DISTANCE, ELEVATION_GAINED, SLEEP_SESSION, BODY_MEASUREMENT, NUTRITION,
-        HYDRATION,
+        HYDRATION, PROGRESS_PHOTO,
     )
 }
 

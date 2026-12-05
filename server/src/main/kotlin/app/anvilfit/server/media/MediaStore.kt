@@ -19,7 +19,11 @@ import kotlinx.serialization.Serializable
 class MediaException(message: String) : Exception(message)
 
 @Serializable
-data class StoredImage(val id: String, val width: Int, val height: Int)
+data class StoredImage(
+    val id: String, val width: Int, val height: Int,
+    /** When the photo was taken, from EXIF ("2026-11-01T07:30:00", camera local time, no zone), if known. */
+    val takenAt: String? = null,
+)
 
 class MediaBytes(val contentType: String, val bytes: ByteArray)
 
@@ -41,7 +45,8 @@ class MediaStore(private val ds: DataSource) {
     fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID()): StoredImage {
         val raw = readLimited(input, MAX_UPLOAD_BYTES)
         val image = decode(raw)
-        val scaled = orient(scaleDown(image, kind.maxSide, keepAlpha = kind == ImageKind.LOGO), exifOrientation(raw))
+        val exif = readExif(raw)
+        val scaled = orient(scaleDown(image, kind.maxSide, keepAlpha = kind == ImageKind.LOGO), exif.orientation)
         val bytes = encode(scaled, kind)
         val thumb = if (kind == ImageKind.PHOTO) encode(scaleDown(scaled, THUMB_SIDE, keepAlpha = false), kind) else null
         ds.connection.use { c ->
@@ -62,7 +67,7 @@ class MediaStore(private val ds: DataSource) {
                 st.executeUpdate()
             }
         }
-        return StoredImage(id.toString(), scaled.width, scaled.height)
+        return StoredImage(id.toString(), scaled.width, scaled.height, exif.takenAt)
     }
 
     /** Any image by id (the public portal logo). */
@@ -71,6 +76,24 @@ class MediaStore(private val ds: DataSource) {
     /** A photo, only for its owner. [thumb] gives the small version. */
     fun getOwned(id: UUID, owner: UUID, thumb: Boolean = false): MediaBytes? =
         fetch("SELECT content_type, ${if (thumb) "coalesce(thumb, bytes)" else "bytes"} FROM media WHERE id = ? AND owner_id = ?", id, owner)
+
+    /**
+     * A member's photo a coach may see: one used by a live record of the member's, except progress
+     * photos, which need the member's consent ([shared]) unless the coach took them ([coachTag]).
+     */
+    fun coachMayView(member: UUID, id: UUID, coachTag: String, shared: Boolean): Boolean = ds.connection.use { c ->
+        c.prepareStatement(
+            """
+            SELECT 1 FROM records r
+            WHERE r.user_id = ? AND NOT r.deleted AND r.payload -> 'photos' @> jsonb_build_array(?::text)
+              AND (r.kind <> 'progress_photo' OR ? OR r.payload ->> 'enteredBy' = ?)
+            LIMIT 1
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, member); st.setString(2, id.toString()); st.setBoolean(3, shared); st.setString(4, coachTag)
+            st.executeQuery().use { it.next() }
+        }
+    }
 
     /** The subset of [ids] that [owner] has. */
     fun owned(owner: UUID, ids: Collection<UUID>): Set<UUID> = if (ids.isEmpty()) emptySet() else ds.connection.use { c ->
@@ -215,9 +238,17 @@ class MediaStore(private val ds: DataSource) {
             return out
         }
 
-        /** The EXIF orientation tag of a JPEG (1 = upright, also when absent or unreadable). */
-        fun exifOrientation(b: ByteArray): Int = runCatching {
-            if (b.size < 4 || b.u8(0) != 0xFF || b.u8(1) != 0xD8) return 1
+        class Exif(val orientation: Int = 1, val takenAt: String? = null)
+
+        /** The EXIF orientation of a JPEG (1 = upright, also when absent or unreadable). */
+        fun exifOrientation(b: ByteArray): Int = readExif(b).orientation
+
+        /**
+         * Orientation and capture time from a JPEG's EXIF block (read before it's stripped).
+         * Capture time: DateTimeOriginal in the Exif sub-IFD, else DateTime in IFD0.
+         */
+        fun readExif(b: ByteArray): Exif = runCatching {
+            if (b.size < 4 || b.u8(0) != 0xFF || b.u8(1) != 0xD8) return Exif()
             var p = 2
             while (p + 4 <= b.size && b.u8(p) == 0xFF) {
                 val marker = b.u8(p + 1)
@@ -228,17 +259,36 @@ class MediaStore(private val ds: DataSource) {
                     val le = b.u8(t) == 'I'.code
                     fun u16(i: Int) = if (le) b.u8(i) or (b.u8(i + 1) shl 8) else (b.u8(i) shl 8) or b.u8(i + 1)
                     fun u32(i: Int) = if (le) u16(i) or (u16(i + 2) shl 16) else (u16(i) shl 16) or u16(i + 2)
-                    val ifd = t + u32(t + 4)
-                    for (e in 0 until u16(ifd)) {
-                        val entry = ifd + 2 + e * 12
-                        if (u16(entry) == 0x0112) return u16(entry + 8).takeIf { it in 1..8 } ?: 1
+                    fun entries(ifd: Int) = (0 until u16(ifd)).map { ifd + 2 + it * 12 }
+                    fun ascii(entry: Int): String? {
+                        val count = u32(entry + 4)
+                        val at = if (count <= 4) entry + 8 else t + u32(entry + 8)
+                        if (count < 19 || at + 19 > b.size) return null
+                        return String(b, at, 19, Charsets.ISO_8859_1)
                     }
-                    return 1
+                    val ifd0 = t + u32(t + 4)
+                    var orientation = 1
+                    var dateTime: String? = null
+                    var original: String? = null
+                    for (e in entries(ifd0)) when (u16(e)) {
+                        0x0112 -> orientation = u16(e + 8).takeIf { it in 1..8 } ?: 1
+                        0x0132 -> dateTime = ascii(e)
+                        0x8769 -> for (x in entries(t + u32(e + 8))) if (u16(x) == 0x9003) original = ascii(x)
+                    }
+                    return Exif(orientation, exifDate(original ?: dateTime))
                 }
                 p += 2 + len
             }
-            1
-        }.getOrDefault(1)
+            Exif()
+        }.getOrDefault(Exif())
+
+        /** "2026:11:01 07:30:00" → "2026-11-01T07:30:00"; null when blank or malformed. */
+        private fun exifDate(s: String?): String? {
+            val m = s?.let { Regex("^(\\d{4}):(\\d{2}):(\\d{2}) (\\d{2}):(\\d{2}):(\\d{2})$").matchEntire(it) } ?: return null
+            val (y, mo, d, h, mi, se) = m.destructured
+            if (y.toInt() < 1990 || mo.toInt() !in 1..12 || d.toInt() !in 1..31) return null
+            return "$y-$mo-${d}T$h:$mi:$se"
+        }
 
         private fun ByteArray.u8(i: Int) = this[i].toInt() and 0xFF
     }
