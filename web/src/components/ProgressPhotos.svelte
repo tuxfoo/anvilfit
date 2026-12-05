@@ -1,0 +1,222 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!--
+  Progress photos: front, side and back per date, retroactive (the date comes from the photo when it
+  says when it was taken), a gallery by date, and two dates side by side. A coach viewing an assigned
+  member can take them for the member; they're saved to the member's account, marked as the coach's.
+  Private by default: coaches see only the ones they took unless the member shares them (Account).
+-->
+<script lang="ts">
+  import { api, newId } from '../lib/api';
+  import { dateTime, isoToZoned, nowZoned, zonedToIso } from '../lib/format';
+  import { uploadPhoto } from '../lib/media';
+  import { enteredByLabel, myCoachTag, session, tz, type PersonRef } from '../lib/session.svelte';
+  import { KINDS, ORIGIN_ANVILFIT, type SyncChange, type SyncRecord } from '../lib/types';
+  import Photo from './Photo.svelte';
+
+  type Pose = 'FRONT' | 'SIDE' | 'BACK' | 'OTHER';
+  interface P { pose: Pose; photos: string[]; note?: string; enteredBy?: string }
+  const POSES: { pose: Pose; label: string }[] = [
+    { pose: 'FRONT', label: 'Front' }, { pose: 'SIDE', label: 'Side' }, { pose: 'BACK', label: 'Back' }, { pose: 'OTHER', label: 'Other' },
+  ];
+  const label = (p: Pose) => POSES.find((x) => x.pose === p)!.label;
+
+  let records = $state<SyncRecord[]>([]);
+  let coaches = $state<PersonRef[]>([]);
+  let error = $state('');
+  let saved = $state('');
+  let busy = $state(false);
+  const viewing = $derived(session.viewing);
+
+  // New set.
+  let at = $state(nowZoned(tz()));
+  let atFromPhoto = $state<string | null>(null);
+  let atTouched = $state(false);
+  let slots = $state<Record<Pose, string | null>>({ FRONT: null, SIDE: null, BACK: null, OTHER: null });
+  let uploading = $state<Pose | null>(null);
+  let note = $state('');
+
+  let viewer = $state<{ id: string; title: string } | null>(null);
+  let cmpA = $state('');
+  let cmpB = $state('');
+  let cmpPose = $state<Pose>('FRONT');
+
+  async function load() {
+    const to = new Date(Date.now() + 86_400_000).toISOString();
+    try {
+      records = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.progressPhoto}&from=2000-01-01T00:00:00Z&to=${to}`);
+      if (!viewing) coaches = await api.get<PersonRef[]>('/me/coaches').catch(() => []);
+    } catch (e) { error = e instanceof Error ? e.message : 'Could not load progress photos'; }
+  }
+  load();
+
+  const day = (r: SyncRecord) => dateTime(r.startTime, tz()).split(',')[0];
+  const dateKey = (r: SyncRecord) => isoToZoned(r.startTime, tz()).slice(0, 10);
+  const groups = $derived.by(() => {
+    const m = new Map<string, SyncRecord[]>();
+    for (const r of [...records].sort((a, b) => b.startTime.localeCompare(a.startTime))) {
+      const k = dateKey(r); m.set(k, [...(m.get(k) ?? []), r]);
+    }
+    return [...m.entries()];
+  });
+  $effect(() => { if (groups.length >= 2 && !cmpA) { cmpA = groups[groups.length - 1][0]; cmpB = groups[0][0]; } });
+  const pick = (k: string, pose: Pose) => groups.find(([d]) => d === k)?.[1].find((r) => (r.payload as unknown as P).pose === pose) ?? null;
+
+  async function choose(pose: Pose, e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    uploading = pose; error = ''; saved = '';
+    try {
+      const img = await uploadPhoto(file, { asMember: !!viewing });
+      slots[pose] = img.id;
+      // Retroactive photos: use the date the camera recorded, unless a date was typed in.
+      if (img.takenAt && !atTouched) { at = img.takenAt.slice(0, 16); atFromPhoto = at; }
+    } catch (err) { error = err instanceof Error ? err.message : 'Upload failed'; }
+    finally { uploading = null; }
+  }
+
+  async function save(e: SubmitEvent) {
+    e.preventDefault();
+    const filled = POSES.filter((p) => slots[p.pose]);
+    if (!filled.length) { error = 'Add at least one photo.'; return; }
+    busy = true; error = ''; saved = '';
+    const startTime = zonedToIso(at, tz());
+    const changes: SyncChange[] = filled.map((p) => ({
+      id: newId(), kind: KINDS.progressPhoto, provenance: { origin: ORIGIN_ANVILFIT }, startTime,
+      payload: JSON.parse(JSON.stringify({ pose: p.pose, photos: [slots[p.pose]], note: note.trim() || undefined })),
+    }));
+    try {
+      await api.push(changes, { asMember: !!viewing });
+      saved = `Saved ${changes.length} photo${changes.length > 1 ? 's' : ''}${viewing ? ` to ${viewing.displayName || viewing.email}'s account` : ''}.`;
+      slots = { FRONT: null, SIDE: null, BACK: null, OTHER: null }; note = ''; atTouched = false; atFromPhoto = null; at = nowZoned(tz());
+      await load();
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    finally { busy = false; }
+  }
+
+  const canDelete = (r: SyncRecord) => !viewing || (r.payload as unknown as P).enteredBy === myCoachTag();
+  async function remove(r: SyncRecord) {
+    if (!confirm('Delete this photo?')) return;
+    try { await api.remove(r, { asMember: !!viewing }); await load(); }
+    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+  }
+</script>
+
+<section class="card pp">
+  <h2>Progress photos</h2>
+  <p class="small muted">
+    {#if viewing}
+      Taking photos for <strong>{viewing.displayName || viewing.email}</strong>: they're saved to their account and marked as taken by you.
+      {#if !session.settings?.shareProgressPhotos}You see only the photos you took; the member can share the rest from their Account page.{/if}
+    {:else}
+      Front, side and back, for now or an earlier date. Private: {session.settings?.shareProgressPhotos ? 'your coaches can see them (Account page).' : 'coaches see only photos they took for you, unless you share them (Account page).'}
+      Location and camera details are removed from every photo.
+    {/if}
+  </p>
+
+  <form onsubmit={save}>
+    <div class="slots">
+      {#each POSES.slice(0, 3).concat(slots.OTHER ? [POSES[3]] : []) as p (p.pose)}
+        <div class="slot">
+          {#if slots[p.pose]}
+            <Photo id={slots[p.pose]!} thumb alt={`${p.label} photo`} size={100} height={150} />
+            <button type="button" class="small-btn" onclick={() => (slots[p.pose] = null)}>Remove</button>
+          {:else}
+            <label class="add" class:busy={uploading === p.pose}>
+              <span>{uploading === p.pose ? 'Uploading…' : `＋ ${p.label}`}</span>
+              <input type="file" accept="image/*" onchange={(e) => choose(p.pose, e)} disabled={uploading != null} />
+            </label>
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <div class="row wrap">
+      <label>Taken <input type="datetime-local" bind:value={at} max={nowZoned(tz())} required oninput={() => (atTouched = true)} /></label>
+      <label class="grow">Note <input bind:value={note} maxlength="2000" placeholder="optional, e.g. start of 12-week program" /></label>
+    </div>
+    {#if atFromPhoto && at === atFromPhoto}<p class="small muted">Date and time from the photo.</p>{/if}
+    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if saved}<p class="small" role="status">{saved}</p>{/if}
+    <div><button class="primary" disabled={busy || uploading != null}>Save photos</button></div>
+  </form>
+
+  {#if groups.length >= 2}
+    <h3>Compare</h3>
+    <div class="row wrap">
+      <label>From <select bind:value={cmpA}>{#each groups as [k, rs]}<option value={k}>{day(rs[0])}</option>{/each}</select></label>
+      <label>To <select bind:value={cmpB}>{#each groups as [k, rs]}<option value={k}>{day(rs[0])}</option>{/each}</select></label>
+      <label>Pose <select bind:value={cmpPose}>{#each POSES as p}<option value={p.pose}>{p.label}</option>{/each}</select></label>
+    </div>
+    <div class="compare">
+      {#each [cmpA, cmpB] as k, i (i)}
+        {@const r = pick(k, cmpPose)}
+        <figure>
+          {#if r}<Photo id={(r.payload as unknown as P).photos[0]} alt={`${label(cmpPose)} on ${day(r)}`} />
+          {:else}<div class="none small muted">No {label(cmpPose).toLowerCase()} photo that day</div>{/if}
+          <figcaption class="small">{groups.find(([d]) => d === k) ? day(groups.find(([d]) => d === k)![1][0]) : ''}</figcaption>
+        </figure>
+      {/each}
+    </div>
+  {/if}
+
+  <h3>All photos</h3>
+  {#each groups as [k, rs] (k)}
+    <div class="day">
+      <div class="small"><strong>{day(rs[0])}</strong>
+        {#if (rs[0].payload as unknown as P).note}<span class="muted"> · {(rs[0].payload as unknown as P).note}</span>{/if}
+        {#if enteredByLabel((rs[0].payload as unknown as P).enteredBy, coaches)}<span class="badge">{enteredByLabel((rs[0].payload as unknown as P).enteredBy, coaches)}</span>{/if}
+      </div>
+      <div class="thumbs">
+        {#each rs as r (r.id)}
+          {@const p = r.payload as unknown as P}
+          <div class="t">
+            <button type="button" class="open" onclick={() => (viewer = { id: p.photos[0], title: `${label(p.pose)} · ${day(r)}` })} aria-label={`Show ${label(p.pose)} photo from ${day(r)}`}>
+              <Photo id={p.photos[0]} thumb alt="" size={90} height={135} />
+            </button>
+            <span class="small muted">{label(p.pose)}</span>
+            {#if canDelete(r)}<button type="button" class="del" onclick={() => remove(r)} aria-label={`Delete ${label(p.pose)} photo`}>Delete</button>{/if}
+          </div>
+        {/each}
+      </div>
+    </div>
+  {:else}
+    <p class="small muted">No progress photos yet.</p>
+  {/each}
+
+  {#if viewer}
+    <div class="viewer" role="dialog" aria-label={viewer.title}>
+      <div class="spread"><strong>{viewer.title}</strong><button type="button" onclick={() => (viewer = null)}>Close</button></div>
+      <Photo id={viewer.id} alt={viewer.title} />
+    </div>
+  {/if}
+</section>
+
+<style>
+  .pp { display: grid; gap: 12px; margin: 16px 0; }
+  .pp h2, .pp p { margin: 0; }
+  h3 { font-size: 0.85rem; margin: 8px 0 0; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  form { display: grid; gap: 10px; }
+  .slots { display: flex; gap: 12px; flex-wrap: wrap; }
+  .slot { display: grid; gap: 6px; justify-items: start; }
+  .add { width: 100px; height: 150px; border: 1px dashed var(--border); border-radius: 8px; display: grid; place-items: center; cursor: pointer; color: var(--text-secondary); }
+  .add.busy { cursor: progress; }
+  .add:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .add input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .wrap { flex-wrap: wrap; gap: 12px; align-items: end; }
+  .grow { flex: 1; min-width: 200px; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  figure { margin: 0; display: grid; gap: 4px; }
+  figure :global(img) { max-height: 420px; object-fit: contain; width: 100%; background: var(--surface-2); }
+  .none { height: 200px; display: grid; place-items: center; background: var(--surface-2); border-radius: 8px; text-align: center; padding: 8px; }
+  .day { border-top: 1px solid var(--border); padding-top: 8px; display: grid; gap: 6px; }
+  .badge { margin-left: 8px; font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); }
+  .thumbs { display: flex; gap: 10px; flex-wrap: wrap; }
+  .t { display: grid; justify-items: center; gap: 2px; }
+  .del { border: 0; background: none; padding: 0; color: var(--danger); font-size: 0.8rem; }
+  .del:hover { text-decoration: underline; }
+  .open { border: 0; padding: 0; background: none; cursor: zoom-in; }
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .viewer { position: fixed; inset: 16px; z-index: 50; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: grid; grid-template-rows: auto 1fr; gap: 8px; overflow: auto; }
+  .viewer :global(img) { max-height: calc(100vh - 110px); margin: 0 auto; object-fit: contain; }
+</style>

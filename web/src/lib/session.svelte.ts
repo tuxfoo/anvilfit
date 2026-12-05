@@ -29,6 +29,17 @@ export async function viewMember(m: PersonRef) {
   }
 }
 
+/** How the server marks entries a coach made: `coach:<their user id>`. */
+export const myCoachTag = () => `coach:${session.me?.userId ?? ''}`;
+
+/** "Entered by …" for a record's enteredBy, from the viewer's point of view. */
+export function enteredByLabel(enteredBy: string | undefined, coaches: PersonRef[] = []): string | null {
+  if (!enteredBy?.startsWith('coach:')) return null;
+  if (enteredBy === myCoachTag()) return 'Entered by you';
+  const c = coaches.find((x) => `coach:${x.id}` === enteredBy);
+  return `Entered by ${c ? c.displayName || c.email : 'a coach'}`;
+}
+
 export function stopViewing() {
   viewAs.memberId = null;
   session.viewing = null;

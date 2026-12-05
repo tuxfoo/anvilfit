@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Photos on records. They're private, so they're fetched with the sign-in token and shown from blob URLs.
-import { api, auth, withMember } from './api';
+import { api, auth, forMember, withMember } from './api';
 
-export interface StoredImage { id: string; width: number; height: number }
+export interface StoredImage { id: string; width: number; height: number; takenAt?: string | null }
 
 export const MAX_PHOTOS = 10;
 const cache = new Map<string, Promise<string>>();
@@ -26,6 +26,6 @@ export function photoUrl(id: string, thumb = false): Promise<string> {
 }
 
 /** Uploads a photo. The server turns it upright, shrinks it and strips its metadata (including location). */
-export function uploadPhoto(file: Blob) {
-  return api.upload<StoredImage>('/media', file);
+export function uploadPhoto(file: Blob, opts: { asMember?: boolean } = {}) {
+  return api.upload<StoredImage>(opts.asMember ? forMember('/media') : '/media', file);
 }

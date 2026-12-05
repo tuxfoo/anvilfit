@@ -26,6 +26,12 @@ export function withMember(path: string): string {
   return `${path}${path.includes('?') ? '&' : '?'}member=${encodeURIComponent(viewAs.memberId)}`;
 }
 
+/** The path with `member=` when a coach is entering data for the member being viewed. */
+export function forMember(path: string): string {
+  if (!viewAs.memberId) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}member=${encodeURIComponent(viewAs.memberId)}`;
+}
+
 /** Called when the server rejects the token, so the app can return to the sign-in screen. */
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
@@ -33,7 +39,8 @@ export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
 async function request<T>(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<T> {
   const headers: Record<string, string> = {};
   if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
-  if (viewAs.memberId && method !== 'GET' && !path.startsWith('/auth')) {
+  // Writes for a member are explicit (`member=` in the path: check-ins and progress photos only).
+  if (viewAs.memberId && method !== 'GET' && !path.startsWith('/auth') && !/[?&]member=/.test(path)) {
     throw new ApiError(403, "You're viewing a member's data, which is read-only. Go back to your own data to make changes.");
   }
   if (method === 'GET') path = withMember(path);
@@ -65,15 +72,16 @@ export const api = {
   del: <T>(path: string) => request<T>('DELETE', path),
 
   /** Pushes changes through the same two-way sync the phone uses. Throws if any change was rejected. */
-  async push(changes: SyncChange[]): Promise<SyncRecord[]> {
-    const res = await request<PushResponse>('POST', '/sync/changes', { changes });
+  /** With `asMember`, a coach's entry into the viewed member's account (check-ins, progress photos). */
+  async push(changes: SyncChange[], opts: { asMember?: boolean } = {}): Promise<SyncRecord[]> {
+    const res = await request<PushResponse>('POST', opts.asMember ? forMember('/sync/changes') : '/sync/changes', { changes });
     if (res.rejected.length) throw new ApiError(400, res.rejected.map((r) => r.reason).join('; '));
     return res.accepted;
   },
 
   /** Marks a record deleted (a tombstone that syncs to every device). */
-  async remove(r: SyncRecord): Promise<void> {
-    await api.push([{ id: r.id, kind: r.kind, provenance: r.provenance, startTime: r.startTime, endTime: r.endTime, payload: r.payload, deleted: true, baseVersion: r.version }]);
+  async remove(r: SyncRecord, opts: { asMember?: boolean } = {}): Promise<void> {
+    await api.push([{ id: r.id, kind: r.kind, provenance: r.provenance, startTime: r.startTime, endTime: r.endTime, payload: r.payload, deleted: true, baseVersion: r.version }], opts);
   },
 
   async download(path: string, fallbackName: string): Promise<void> {

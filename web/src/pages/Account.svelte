@@ -2,11 +2,19 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { addDays, num, todayIn } from '../lib/format';
-  import { loadSession, tz } from '../lib/session.svelte';
-  import type { ImportPreview, ImportResult } from '../lib/types';
+  import { loadSession, session, tz } from '../lib/session.svelte';
+  import type { ImportPreview, ImportResult, UserSettings } from '../lib/types';
 
   let coaches = $state<{ id: string; email: string; displayName: string }[] | null>(null);
   api.get<typeof coaches>('/me/coaches').then((c) => (coaches = c)).catch(() => {});
+  let sharingBusy = $state(false);
+  async function setSharing(on: boolean) {
+    if (!session.settings) return;
+    sharingBusy = true; error = '';
+    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, shareProgressPhotos: on }); }
+    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    finally { sharingBusy = false; }
+  }
   let exporting = $state(false);
   let file = $state<File | null>(null);
   let preview = $state<ImportPreview | null>(null);
@@ -68,6 +76,13 @@
   {:else}
     <p class="small">These coaches can view your data (read-only). They can't change it. Your gym's admin assigns coaches; ask them to remove one.</p>
     <ul class="coaches">{#each coaches as c (c.id)}<li><strong>{c.displayName || c.email}</strong>{#if c.displayName} <span class="muted small">{c.email}</span>{/if}</li>{/each}</ul>
+    {#if session.settings}
+      <label class="check">
+        <input type="checkbox" checked={session.settings.shareProgressPhotos} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget.checked)} />
+        Let my coaches see all my progress photos
+      </label>
+      <p class="small muted">Off: coaches see only the progress photos they took for you. Check-ins, food, workouts and other data are visible to them either way.</p>
+    {/if}
   {/if}
 </section>
 
@@ -124,7 +139,8 @@
 </div>
 
 <style>
-  .coaches { margin: 8px 0 0; padding-left: 18px; }
+  .coaches { margin: 8px 0; padding-left: 18px; }
+  .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); }
   .section { margin-top: 16px; }
   .preview { margin-top: 14px; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); font-size: 0.9rem; margin: 6px 0; }

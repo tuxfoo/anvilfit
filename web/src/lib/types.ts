@@ -34,6 +34,8 @@ export interface UserSettings {
   goalWeightKg: number | null;
   macros: MacroSettings;
   water: WaterGoal;
+  /** Coaches assigned to me may see my progress photos (they always see the ones they took). */
+  shareProgressPhotos: boolean;
 }
 
 export interface WaterGoal { enabled: boolean; mode: 'FIXED' | 'BY_WEIGHT'; fixedMl: number; mlPerKg: number }
@@ -107,6 +109,7 @@ export const KINDS = {
   body: 'body_measurement',
   nutrition: 'nutrition',
   hydration: 'hydration',
+  progressPhoto: 'progress_photo',
 } as const;
 
 export const ORIGIN_ANVILFIT = 'anvilfit';

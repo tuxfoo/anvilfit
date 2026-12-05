@@ -4,7 +4,8 @@
 <script lang="ts">
   import { api, newId } from '../lib/api';
   import { dateTime, fromKg, nowZoned, num, originLabel, toKg, weightUnit, zonedToIso } from '../lib/format';
-  import { tz, units } from '../lib/session.svelte';
+  import { enteredByLabel, myCoachTag, session, tz, units, type PersonRef } from '../lib/session.svelte';
+  import ProgressPhotos from '../components/ProgressPhotos.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type SyncChange, type SyncRecord } from '../lib/types';
 
   const tape = [
@@ -26,6 +27,11 @@
   let error = $state('');
   let saved = $state('');
   let busy = $state(false);
+
+  const viewing = $derived(session.viewing);
+  let coaches = $state<PersonRef[]>([]);
+  if (!session.viewing) api.get<PersonRef[]>('/me/coaches').then((c) => (coaches = c)).catch(() => {});
+  const canDelete = (r: SyncRecord) => !viewing || (r.payload as { enteredBy?: string }).enteredBy === myCoachTag();
 
   async function load() {
     const to = new Date(Date.now() + 86_400_000).toISOString();
@@ -49,8 +55,8 @@
     if (!changes.length) { error = 'Enter at least one measurement.'; return; }
     busy = true;
     try {
-      await api.push(changes);
-      saved = `Saved ${changes.length} measurement${changes.length > 1 ? 's' : ''}.`;
+      await api.push(changes, { asMember: !!viewing });
+      saved = `Saved ${changes.length} measurement${changes.length > 1 ? 's' : ''}${viewing ? ` to ${viewing.displayName || viewing.email}'s account` : ''}.`;
       weightVal = bodyFat = customVal = null; tapeVals = {}; customName = '';
       await load();
     } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
@@ -80,7 +86,10 @@
 <h1>Check-ins</h1>
 <p class="muted">Record measurements for now or any past date. Scale readings synced from Health Connect show up here automatically.</p>
 
-<form class="card form writes" onsubmit={submit}>
+{#if viewing}
+  <p class="small">You can do a check-in and take progress photos for <strong>{viewing.displayName || viewing.email}</strong>. They're saved to their account, marked as entered by you; you can change or delete only what you entered.</p>
+{/if}
+<form class="card form" onsubmit={submit}>
   <label class="when">Date and time <input type="datetime-local" bind:value={at} max={nowZoned(tz())} required /></label>
   <fieldset>
     <legend>Body</legend>
@@ -107,8 +116,9 @@
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
   {#if saved}<p class="small" role="status">{saved}</p>{/if}
   <div><button class="primary" disabled={busy}>Save check-in</button></div>
-  <p class="small muted">Progress photos (front, side, back) are coming next.</p>
 </form>
+
+<ProgressPhotos />
 
 <div class="card history">
   <h2>History</h2>
@@ -116,12 +126,12 @@
     <div class="entry">
       <div class="spread">
         <strong>{dateTime(when, tz())}</strong>
-        <span class="badge">{originLabel(items[0].provenance.origin)}{items[0].provenance.origin !== ORIGIN_ANVILFIT ? ' · automatic' : ''}</span>
+        <span class="badge">{enteredByLabel((items[0].payload as { enteredBy?: string }).enteredBy, coaches) ?? `${originLabel(items[0].provenance.origin)}${items[0].provenance.origin !== ORIGIN_ANVILFIT ? ' · automatic' : ''}`}</span>
       </div>
       <div class="row small">
         {#each items as r}
           <span class="item">{show(r)}
-            <button class="link danger writes" aria-label="Delete measurement" onclick={async () => { if (r.provenance.origin === ORIGIN_ANVILFIT || confirm('Delete this measurement from AnvilFit? It stays in the app that recorded it.')) { await api.remove(r); await load(); } }}>×</button>
+            {#if canDelete(r)}<button class="link danger" aria-label="Delete measurement" onclick={async () => { if (r.provenance.origin === ORIGIN_ANVILFIT || confirm('Delete this measurement from AnvilFit? It stays in the app that recorded it.')) { await api.remove(r, { asMember: !!viewing }); await load(); } }}>×</button>{/if}
           </span>
         {/each}
       </div>

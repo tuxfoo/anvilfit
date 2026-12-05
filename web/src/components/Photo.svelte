@@ -3,7 +3,8 @@
 <script lang="ts">
   import { photoUrl } from '../lib/media';
 
-  let { id, thumb = false, alt, size }: { id: string; thumb?: boolean; alt: string; size?: number } = $props();
+  /** size = square box; height (with size as width) = a portrait or landscape box. Photos are cropped to fill it. */
+  let { id, thumb = false, alt, size, height }: { id: string; thumb?: boolean; alt: string; size?: number; height?: number } = $props();
   let src = $state<string | null>(null);
   let failed = $state(false);
   $effect(() => {
@@ -13,9 +14,9 @@
 </script>
 
 {#if src}
-  <img {src} {alt} style:width={size ? `${size}px` : undefined} style:height={size ? `${size}px` : undefined} class:sq={!!size} />
+  <img {src} {alt} style:width={size ? `${size}px` : undefined} style:height={size ? `${height ?? size}px` : undefined} class:sq={!!size} />
 {:else}
-  <span class="ph" style:width={size ? `${size}px` : undefined} style:height={size ? `${size}px` : undefined} role="img" aria-label={failed ? `${alt} (not available)` : alt}></span>
+  <span class="ph" style:width={size ? `${size}px` : undefined} style:height={size ? `${height ?? size}px` : undefined} role="img" aria-label={failed ? `${alt} (not available)` : alt}></span>
 {/if}
 
 <style>
