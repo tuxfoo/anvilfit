@@ -9,6 +9,7 @@ import app.anvilfit.core.model.CaloriesKind
 import app.anvilfit.core.model.ExerciseSession
 import app.anvilfit.core.model.ExerciseType
 import app.anvilfit.core.model.HeartRateSample
+import app.anvilfit.core.model.MealType
 import app.anvilfit.core.model.MeasurementType
 import app.anvilfit.core.model.NutritionEntry
 import app.anvilfit.core.model.Provenance
@@ -177,15 +178,26 @@ class FakeDataGenerator(
                 steps += StepsInterval(start, start + 1.hours, count, Provenance(ORIGIN_WATCH))
             }
 
-            // Food: intake = true TDEE − deficit ± noise, split over 4 entries.
+            // Food: intake = true TDEE − deficit ± noise, split over the day's meals. Each meal is two
+            // made-up foods scaled to the meal's share; most carry a meal type, a few don't (like real apps).
             val intake = trueTdee - dailyDeficit + rnd.nextDouble(-200.0, 200.0)
-            listOf(8 to 0.25, 12 to 0.35, 16 to 0.1, 19 to 0.3).forEach { (h, share) ->
-                val kcal = intake * share
-                nutrition += NutritionEntry(
-                    at(h, 15), kcal,
-                    proteinG = kcal * 0.3 / 4, carbsG = kcal * 0.4 / 4, fatG = kcal * 0.3 / 9,
-                    provenance = Provenance(ORIGIN_FOOD),
-                )
+            listOf(
+                Triple(MealType.BREAKFAST, 7 to 45, 0.25), Triple(MealType.LUNCH, 12 to 30, 0.35),
+                Triple(MealType.SNACK, 15 to 50, 0.1), Triple(MealType.DINNER, 19 to 0, 0.3),
+            ).forEach { (meal, hm, share) ->
+                val menu = FakeFoods.byMeal.getValue(meal)
+                val picks = listOf(menu[rnd.nextInt(menu.size)], menu[rnd.nextInt(menu.size)]).distinct()
+                val scale = intake * share / picks.sumOf { it.kcal }
+                val unknownType = rnd.nextInt(10) == 0
+                picks.forEachIndexed { i, f ->
+                    nutrition += NutritionEntry(
+                        at(hm.first, hm.second + i * 2), f.kcal * scale,
+                        proteinG = f.proteinG * scale, carbsG = f.carbsG * scale, fatG = f.fatG * scale,
+                        provenance = Provenance(ORIGIN_FOOD), name = f.name,
+                        mealType = if (unknownType) MealType.UNKNOWN else meal,
+                        fiberG = f.fiberG * scale, sugarG = f.sugarG * scale,
+                    )
+                }
             }
 
             // Weight: true tissue change from energy balance + daily water noise.

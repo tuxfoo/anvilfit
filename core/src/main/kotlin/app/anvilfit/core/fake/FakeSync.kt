@@ -70,7 +70,10 @@ object FakeSync {
         }
         data.nutrition.forEach {
             out += SyncChange(id(), RecordKinds.NUTRITION, it.provenance.copy(hcRecordId = hcId("food")), it.time,
-                payload = Payloads.encode(Payloads.Nutrition.serializer(), Payloads.Nutrition(it.kcal, it.proteinG, it.carbsG, it.fatG)))
+                payload = Payloads.encode(Payloads.Nutrition.serializer(), Payloads.Nutrition(
+                    it.kcal, it.proteinG, it.carbsG, it.fatG, name = it.name, mealType = it.mealType,
+                    fiberG = it.fiberG, sugarG = it.sugarG,
+                )))
         }
         return out
     }

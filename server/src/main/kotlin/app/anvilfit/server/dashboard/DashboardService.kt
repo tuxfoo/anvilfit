@@ -79,7 +79,7 @@ data class EnergySummary(
 )
 
 @Serializable
-data class Macros(val proteinG: Double, val carbsG: Double, val fatG: Double)
+data class Macros(val proteinG: Double, val carbsG: Double, val fatG: Double, val fiberG: Double = 0.0, val sugarG: Double = 0.0)
 
 @Serializable
 data class DaySummary(
@@ -197,7 +197,10 @@ class DashboardService(
             profileComplete = settings.profile != null,
             energy = energy,
             intakeKcal = intake,
-            macros = Macros(food.sumOf { it.proteinG ?: 0.0 }, food.sumOf { it.carbsG ?: 0.0 }, food.sumOf { it.fatG ?: 0.0 }),
+            macros = Macros(
+                food.sumOf { it.proteinG ?: 0.0 }, food.sumOf { it.carbsG ?: 0.0 }, food.sumOf { it.fatG ?: 0.0 },
+                food.sumOf { it.fiberG ?: 0.0 }, food.sumOf { it.sugarG ?: 0.0 },
+            ),
             hydrationMl = water.sumOf { it.volumeMl },
             steps = SessionMetrics.stepsBetween(dayStart, dayEnd, steps),
             restingHr = resting.maxByOrNull { it.time }?.bpm,

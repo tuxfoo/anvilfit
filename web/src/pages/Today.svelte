@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { mealForTime } from '../lib/nutrition';
   import { api, newId } from '../lib/api';
-  import { addDays, distance, duration, exerciseLabel, longDate, num, originLabel, time, todayIn, weight, zonedToIso } from '../lib/format';
+  import { addDays, distance, duration, exerciseLabel, longDate, num, originLabel, time, todayIn, weight, zonedToIso, isoToZoned } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
   import { session, tz, units } from '../lib/session.svelte';
   import StatTile from '../components/StatTile.svelte';
@@ -33,7 +34,9 @@
   async function addFood(e: SubmitEvent) {
     e.preventDefault();
     if (!quickKcal) return;
-    await api.push([{ id: newId(), kind: KINDS.nutrition, provenance: { origin: ORIGIN_ANVILFIT }, startTime: entryTime(), payload: { kcal: quickKcal, name: quickName || undefined } }]);
+    const startTime = entryTime();
+    const mealType = mealForTime(isoToZoned(startTime, tz()).slice(11, 16));
+    await api.push([{ id: newId(), kind: KINDS.nutrition, provenance: { origin: ORIGIN_ANVILFIT }, startTime, payload: { kcal: quickKcal, name: quickName || undefined, mealType } }]);
     quickKcal = null; quickName = '';
     await load();
   }

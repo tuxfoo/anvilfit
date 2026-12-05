@@ -9,6 +9,7 @@ import app.anvilfit.core.model.ExerciseType
 import app.anvilfit.core.model.HeartRateSample
 import app.anvilfit.core.model.HydrationEntry
 import app.anvilfit.core.model.MeasurementType
+import app.anvilfit.core.model.MealType
 import app.anvilfit.core.model.NutritionEntry
 import app.anvilfit.core.model.RestingHeartRate
 import app.anvilfit.core.model.RoutePoint
@@ -54,6 +55,11 @@ object Payloads {
         val enteredBy: String? = null,
     )
 
+    /**
+     * One food entry. Mirrors Health Connect's NutritionRecord: everything except kcal is optional,
+     * because apps fill in different subsets. Nutrients without a field here go in [other], keyed by
+     * the HC field name (e.g. "zinc") with the value in the unit given in docs/hc-mapping.md.
+     */
     @Serializable
     data class Nutrition(
         val kcal: Double,
@@ -61,6 +67,24 @@ object Payloads {
         val carbsG: Double? = null,
         val fatG: Double? = null,
         val name: String? = null,
+        val mealType: MealType = MealType.UNKNOWN,
+        val fiberG: Double? = null,
+        val sugarG: Double? = null,
+        val saturatedFatG: Double? = null,
+        val transFatG: Double? = null,
+        val monounsaturatedFatG: Double? = null,
+        val polyunsaturatedFatG: Double? = null,
+        val cholesterolMg: Double? = null,
+        val sodiumMg: Double? = null,
+        val potassiumMg: Double? = null,
+        val calciumMg: Double? = null,
+        val ironMg: Double? = null,
+        val vitaminAUg: Double? = null,
+        val vitaminCMg: Double? = null,
+        val caffeineMg: Double? = null,
+        val other: Map<String, Double> = emptyMap(),
+        /** Free-text note from the person who logged it. */
+        val note: String? = null,
     )
 
     @Serializable data class Hydration(val volumeMl: Double)
@@ -85,8 +109,24 @@ object Payloads {
             RecordKinds.HYDRATION -> Hydration.serializer()
             else -> return "unknown kind '$kind'"
         }
-        return runCatching { json.decodeFromJsonElement(serializer, payload) }
-            .exceptionOrNull()?.let { "invalid payload for $kind" }
+        val value = runCatching { json.decodeFromJsonElement(serializer, payload) }
+            .getOrElse { return "invalid payload for $kind" }
+        return when (value) {
+            is Nutrition -> value.problem()
+            else -> null
+        }
+    }
+
+    private fun Nutrition.problem(): String? {
+        val amounts = listOf(kcal, proteinG, carbsG, fatG, fiberG, sugarG, saturatedFatG, transFatG, monounsaturatedFatG,
+            polyunsaturatedFatG, cholesterolMg, sodiumMg, potassiumMg, calciumMg, ironMg, vitaminAUg, vitaminCMg, caffeineMg) + other.values
+        return when {
+            amounts.any { it != null && (it < 0 || !it.isFinite()) } -> "nutrient amounts must be zero or more"
+            kcal > 20_000 -> "kcal is too large for one entry"
+            (name?.length ?: 0) > 200 -> "name is too long"
+            (note?.length ?: 0) > 4000 -> "note is too long"
+            else -> null
+        }
     }
 
     // ---- record → model ----
@@ -121,7 +161,7 @@ object Payloads {
 
     fun nutrition(r: SyncRecord): NutritionEntry {
         val p = decode(Nutrition.serializer(), r)
-        return NutritionEntry(r.startTime, p.kcal, p.proteinG, p.carbsG, p.fatG, r.provenance)
+        return NutritionEntry(r.startTime, p.kcal, p.proteinG, p.carbsG, p.fatG, r.provenance, p.name, p.mealType, p.fiberG, p.sugarG)
     }
 
     fun hydration(r: SyncRecord) = HydrationEntry(r.startTime, decode(Hydration.serializer(), r).volumeMl, r.provenance)

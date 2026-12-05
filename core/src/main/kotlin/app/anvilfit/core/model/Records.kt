@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.model
 
+import kotlinx.datetime.LocalTime
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
 
@@ -135,6 +136,22 @@ data class BodyMeasurement(
     val provenance: Provenance,
 )
 
+/** Health Connect's meal types. UNKNOWN entries are grouped by time of day for display ([forTime]). */
+@Serializable
+enum class MealType {
+    BREAKFAST, LUNCH, DINNER, SNACK, UNKNOWN;
+
+    companion object {
+        /** Display grouping for entries without a meal type, from the local time they were eaten. */
+        fun forTime(time: LocalTime): MealType = when {
+            time < LocalTime(10, 30) && time >= LocalTime(4, 0) -> BREAKFAST
+            time >= LocalTime(11, 0) && time < LocalTime(14, 30) -> LUNCH
+            time >= LocalTime(17, 0) && time < LocalTime(21, 30) -> DINNER
+            else -> SNACK
+        }
+    }
+}
+
 @Serializable
 data class NutritionEntry(
     val time: Instant,
@@ -143,6 +160,10 @@ data class NutritionEntry(
     val carbsG: Double? = null,
     val fatG: Double? = null,
     val provenance: Provenance,
+    val name: String? = null,
+    val mealType: MealType = MealType.UNKNOWN,
+    val fiberG: Double? = null,
+    val sugarG: Double? = null,
 )
 
 @Serializable

@@ -30,7 +30,7 @@ deletes made in HC are picked up through HC change tokens (`getChanges`).
 | `BoneMassRecord` | `BodyMeasurement(type = BONE_MASS)` | |
 | `BodyWaterMassRecord` | `BodyMeasurement(type = BODY_WATER_MASS)` | |
 | `BasalMetabolicRateRecord` | `BodyMeasurement(type = BMR)` | Shown, not used as "measured BMR" unless the user opts in. |
-| `NutritionRecord` | `NutritionEntry` | Energy, protein, carbs, fat (+ other nutrients when present). From Chompass today. |
+| `NutritionRecord` | `NutritionEntry` | Name, `mealType` (BREAKFAST/LUNCH/DINNER/SNACK/UNKNOWN), energy, protein, total carbohydrate, total fat, dietary fibre, sugar, saturated/trans/mono/polyunsaturated fat, cholesterol, sodium, potassium, calcium, iron, vitamin A (µg), vitamin C, caffeine. Any other HC nutrient goes in `other` keyed by its HC field name, in grams (energy fields in kcal). From Chompass today. |
 | `HydrationRecord` | `HydrationEntry` | Also writable back to HC (opt-in). |
 
 ## Import file formats (not HC)

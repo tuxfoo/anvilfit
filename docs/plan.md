@@ -18,6 +18,7 @@ Mobile App(Just Android for now):
 * The Android app should have no google play dependencies and work on a de-googled phone such as GrapheneOS
 * Should be able to connect to multiple portals - For example; the user might be self-hosting but then their Gym sends them an invite - we should give the user the option of sharing data to multiple portals but the user should be able to control what data is shared with each one.
 * Read data from Health Connect
+* Keep an iPhone app possible (Apple HealthKit). We won't build one now (no iPhone to test on), but nothing in the server, sync protocol or data model may assume Android. See §4 "iOS readiness".
 
 ---
 
@@ -83,7 +84,11 @@ What Sparky's HR view does well, built our own way:
 
 **Personal tracking**
 - Dashboard: today (calories in, out and target, macros, steps, HR, resting HR, sleep, sessions) plus trend charts.
-- Nutrition: **decided: keep logging in Chompass for now** and ingest HC Nutrition. A native food diary (Open Food Facts and USDA, on-device barcode scanning with ZXing and no ML Kit, recipes, meal plans) is deferred.
+- Nutrition: **decided: keep logging in Chompass for now** and ingest HC Nutrition.
+  - **Food log by meal:** entries are grouped into Breakfast, Lunch, Dinner and Snacks using HC's `mealType`. Entries without one are grouped by time of day (`MealType.forTime`). Each entry shows kcal, protein, carbs, fat, fibre and sugar; each meal and the day show totals, and the day compares against the calorie target (and macro targets once added).
+  - Entries keep every nutrient HC provides (name, fats breakdown, sodium, cholesterol, minerals, vitamins, caffeine; anything else in `other`). The detail view shows them all.
+  - Entries made in AnvilFit are editable (amounts, meal, time, note). Entries from other apps are read-only here; edit them in the app that made them.
+  - **Macro targets** (next): protein/carbs/fat goals as grams or % of the calorie target, with protein optionally in g/kg of trend weight. A native food diary (Open Food Facts and USDA, on-device barcode scanning with ZXing and no ML Kit, recipes, meal plans) is deferred.
 - **GPS exercises and routes:**
   - Routes are read from Health Connect (`ExerciseRoute` on exercise sessions, from whichever app recorded them). This needs HC's separate route-read consent.
   - **Route/activity import** (web and app): **GPX, KML, KMZ, TCX, FIT**, plus GeoJSON. Import creates an exercise session with its route, and any HR, cadence, elevation, distance and timing data the file contains (TCX and FIT carry HR; GPX may, via extensions). Multiple files can be imported at once, for retroactive history. If an imported activity overlaps an existing session in time, the user chooses to merge, keep both, or skip.
@@ -195,9 +200,9 @@ What Sparky's HR view does well, built our own way:
 
 - **Shared domain library (`core/`):** calorie engine, aggregation rules and the data model as a plain Kotlin/JVM library, used by both the server and the Android app (Android consumes JVM libraries directly). It can be converted to Kotlin Multiplatform later if a non-JVM client ever needs it.
 - **Stack (decided):**
-  - Server: Kotlin + Ktor (shares the KMP module).
+  - Server: Kotlin + Ktor (shares `core/`).
   - DB: PostgreSQL with row-level security for tenant and family isolation. Time-series health samples go in partitioned tables (TimescaleDB optional, not required).
-  - Web: SvelteKit or React (SPA served by the API container).
+  - Web: Svelte 5 + Vite SPA, served by the server (decided 2026-12-06).
   - Android: Kotlin + Jetpack Compose, minSdk with HC available (Android 14+ has HC built in; earlier versions use the HC APK).
 - **API:** versioned REST (OpenAPI spec as the source of truth) plus the two-way sync endpoints described above. HC imports are idempotent, keyed by `(origin, hc_record_id)`.
 
@@ -206,6 +211,18 @@ What Sparky's HR view does well, built our own way:
 - Health Connect itself works on GrapheneOS (it's an AOSP module on 14+). Verify this with HC on GrapheneOS early in Phase 1.
 - Push notifications: **UnifiedPush** (ntfy) optional. Otherwise poll or use WorkManager periodic sync.
 - Distribute via F-Droid / Obtainium plus our own signed APK (same approach as the Gravel build).
+
+### iOS readiness (not built by us)
+We only build the Android app, but someone with an iPhone must be able to write an iOS client without server changes:
+- **The sync API is the contract, not shared code.** An iOS app can be Swift talking to the REST and sync endpoints, or reuse `core/` after converting it to Kotlin Multiplatform (Kotlin/Native). `core/` stays free of JVM-only APIs where practical to keep that conversion cheap.
+- **Provenance is platform-neutral.** `origin` is the source app id (Android package name or iOS bundle id), `hcRecordId` holds the source platform's record id (HC record id or HealthKit sample UUID). The docs call it the "source record id"; the field name stays for compatibility.
+- **HealthKit mapping** (to be added to `docs/hc-mapping.md` as a second column when needed):
+  - Heart rate, resting HR, steps, active/basal energy, distance, flights/elevation, body mass, body fat %, lean mass, BMR, water → `HKQuantitySample` types; sleep → `HKCategoryTypeIdentifierSleepAnalysis`; workouts → `HKWorkout` (+ `HKWorkoutRoute` for GPS).
+  - Food: HealthKit stores one sample per nutrient, grouped by an `HKCorrelation` of type food. The client folds a correlation into one `nutrition` record. HealthKit has no standard meal type, so `mealType` is UNKNOWN unless the source app adds its own metadata, and the time-of-day grouping applies.
+  - Incremental reads and deletions: `HKAnchoredObjectQuery` gives new samples and deleted-object UUIDs, which map directly to our upserts and tombstones.
+  - HealthKit has no 30-day history limit, so the "sync history on account setup (optional time limit)" option works the same way.
+- **Notifications:** iOS has no UnifiedPush. An iOS client would poll/background-refresh, or a server could optionally be configured with APNs credentials. Never required.
+- Write-back to HealthKit follows the same opt-in rules as HC write-back.
 
 ### Multiple accounts and share settings
 - **Add account:** in the app, choose **Add account** and either enter a portal URL or open an invite link. Then sign in or create the account.
@@ -286,7 +303,7 @@ Personal use, families and gyms all run on the same server and codebase. Gym fea
 - Helm and Terraform.
 
 **Phase 4: extras**
-- Leaderboards, UnifiedPush, Home Assistant integration, MCP / bring-your-own-LLM (local first), iOS someday.
+- Leaderboards, UnifiedPush, Home Assistant integration, MCP / bring-your-own-LLM (local first). An iOS app is possible at any point (see §4 "iOS readiness") but needs someone with an iPhone.
 
 ## 8. Testing strategy
 - **Fake data generator and fake user:** a seeded generator that produces realistic months of HC-shaped data. That means all-day HR with sleep dips, runs with GPS routes, HR, elevation and calories, group classes, daily weigh-ins with composition, and Chompass-style nutrition. It's used for unit tests, dev databases, demos and screenshots. No real personal data goes into the repo.

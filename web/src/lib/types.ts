@@ -48,7 +48,7 @@ export interface DaySummary {
     bmr: number; bmrMethod: string; tdee: TdeeEstimate; target: CalorieTarget;
     intakeKcal: number; remainingKcal: number; activeKcal: number; expenditureKcal: number;
   } | null;
-  intakeKcal: number; macros: { proteinG: number; carbsG: number; fatG: number };
+  intakeKcal: number; macros: { proteinG: number; carbsG: number; fatG: number; fiberG: number; sugarG: number };
   hydrationMl: number; steps: number; restingHr: number | null;
   sleep: { start: string; end: string; minutes: number } | null;
   sessions: SessionSummary[];
