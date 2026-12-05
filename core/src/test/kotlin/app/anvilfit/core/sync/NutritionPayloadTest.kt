@@ -2,6 +2,7 @@
 package app.anvilfit.core.sync
 
 import app.anvilfit.core.model.MealType
+import app.anvilfit.core.model.NutrientCatalog
 import app.anvilfit.core.model.Provenance
 import kotlinx.datetime.LocalTime
 import kotlinx.serialization.json.Json
@@ -44,6 +45,17 @@ class NutritionPayloadTest {
     @Test
     fun `unknown meal type is rejected`() {
         assertNotNull(Payloads.validate(RecordKinds.NUTRITION, obj("""{"kcal":1,"mealType":"BRUNCH"}""")))
+    }
+
+    @Test
+    fun `every catalog nutrient is a payload field and vice versa`() {
+        assertEquals(NutrientCatalog.all.map { it.key }.toSet(), Payloads.Nutrition(0.0).amounts().keys)
+    }
+
+    @Test
+    fun `vitamins and minerals decode into micros`() {
+        val e = Payloads.nutrition(record("""{"kcal":88,"calciumMg":152,"ironMg":0.4,"vitaminDUg":1.1,"sodiumMg":95}"""))
+        assertEquals(mapOf("calciumMg" to 152.0, "ironMg" to 0.4, "vitaminDUg" to 1.1, "sodiumMg" to 95.0), e.micros)
     }
 
     @Test

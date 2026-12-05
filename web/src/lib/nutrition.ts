@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Food entries: meal grouping, nutrient fields and totals. Mirrors core's Payloads.Nutrition.
-import { isoToZoned } from './format';
-import type { SyncRecord } from './types';
+// Food entries: meal grouping, nutrients and totals. The nutrient list comes from the server
+// (core's NutrientCatalog via /meta/nutrients), so every client shows the same fields.
+import { isoToZoned, num } from './format';
+import { session } from './session.svelte';
+import type { MacroTargets, Nutrient, NutrientGroup, SyncRecord } from './types';
 
 export type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK' | 'UNKNOWN';
 export type Meal = Exclude<MealType, 'UNKNOWN'>;
@@ -18,58 +20,49 @@ export interface NutritionPayload {
   name?: string;
   mealType?: MealType;
   note?: string;
+  servings?: number;
+  servingSize?: string;
   other?: Record<string, number>;
   [nutrient: string]: unknown;
 }
 
-export interface Nutrient { key: string; label: string; unit: string; step: number }
+export const GROUP_LABELS: Record<NutrientGroup, string> = {
+  MACROS: 'Macros', FATS: 'Fats', MINERALS: 'Minerals', VITAMINS: 'Vitamins', OTHER: 'Other',
+};
 
-/** Shown on every entry row and in the totals. */
-export const MAIN: Nutrient[] = [
-  { key: 'proteinG', label: 'Protein', unit: 'g', step: 0.1 },
-  { key: 'carbsG', label: 'Carbs', unit: 'g', step: 0.1 },
-  { key: 'fatG', label: 'Fat', unit: 'g', step: 0.1 },
-  { key: 'fiberG', label: 'Fibre', unit: 'g', step: 0.1 },
-  { key: 'sugarG', label: 'Sugar', unit: 'g', step: 0.1 },
-];
+/** Shown on every food row and in the day totals, with shorter labels for table headers. */
+export const MAIN_KEYS = ['proteinG', 'carbsG', 'fatG', 'fiberG', 'sugarG'];
+const SHORT: Record<string, string> = { proteinG: 'Protein', carbsG: 'Carbs', fatG: 'Fat', fiberG: 'Fibre', sugarG: 'Sugar' };
 
-/** Shown in the entry details and the "more nutrients" part of the form. */
-export const MORE: Nutrient[] = [
-  { key: 'saturatedFatG', label: 'Saturated fat', unit: 'g', step: 0.1 },
-  { key: 'transFatG', label: 'Trans fat', unit: 'g', step: 0.1 },
-  { key: 'monounsaturatedFatG', label: 'Monounsaturated fat', unit: 'g', step: 0.1 },
-  { key: 'polyunsaturatedFatG', label: 'Polyunsaturated fat', unit: 'g', step: 0.1 },
-  { key: 'cholesterolMg', label: 'Cholesterol', unit: 'mg', step: 1 },
-  { key: 'sodiumMg', label: 'Sodium', unit: 'mg', step: 1 },
-  { key: 'potassiumMg', label: 'Potassium', unit: 'mg', step: 1 },
-  { key: 'calciumMg', label: 'Calcium', unit: 'mg', step: 1 },
-  { key: 'ironMg', label: 'Iron', unit: 'mg', step: 0.1 },
-  { key: 'vitaminAUg', label: 'Vitamin A', unit: 'µg', step: 1 },
-  { key: 'vitaminCMg', label: 'Vitamin C', unit: 'mg', step: 0.1 },
-  { key: 'caffeineMg', label: 'Caffeine', unit: 'mg', step: 1 },
-  { key: 'alcoholG', label: 'Alcohol', unit: 'g', step: 0.1 },
-  { key: 'waterMl', label: 'Water content', unit: 'ml', step: 1 },
-];
+export const allNutrients = (): Nutrient[] => session.nutrients;
+export const nutrient = (key: string) => session.nutrients.find((n) => n.key === key);
+export const shortLabel = (n: Nutrient) => SHORT[n.key] ?? n.label;
+export const mainNutrients = (): Nutrient[] => MAIN_KEYS.map(nutrient).filter((n): n is Nutrient => !!n);
 
-export const ALL_NUTRIENTS = [...MAIN, ...MORE];
+/** Everything except the main five, grouped for forms and detail lists. */
+export function moreByGroup(): { group: NutrientGroup; label: string; items: Nutrient[] }[] {
+  const groups: NutrientGroup[] = ['MACROS', 'FATS', 'MINERALS', 'VITAMINS', 'OTHER'];
+  return groups
+    .map((g) => ({ group: g, label: GROUP_LABELS[g], items: session.nutrients.filter((n) => n.group === g && !MAIN_KEYS.includes(n.key)) }))
+    .filter((g) => g.items.length);
+}
 
-/**
- * Daily goals (reach at least) and limits (stay under) for nutrients, from the macro targets.
- * Keyed by payload field.
- */
-export function goalsFrom(t: import('./types').MacroTargets | null | undefined): Record<string, { value: number; limit: boolean }> {
+/** Formats an amount with sensible precision: 152, 13.2, 0.45. */
+export const amount = (v: number | null | undefined) =>
+  v == null ? '—' : num(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 2);
+
+export type Goal = { value: number; limit: boolean };
+
+/** Daily goals (reach at least) and limits (stay under) by nutrient key, from the macro targets. */
+export function goalsFrom(t: MacroTargets | null | undefined): Record<string, Goal> {
   if (!t) return {};
-  const out: Record<string, { value: number; limit: boolean }> = {
+  const out: Record<string, Goal> = {
     proteinG: { value: t.proteinG, limit: false },
     carbsG: { value: t.carbsG, limit: false },
     fatG: { value: t.fatG, limit: false },
   };
-  const opt: [string, number | null, boolean][] = [
-    ['fiberG', t.fiberG, false], ['sugarG', t.sugarMaxG, true], ['saturatedFatG', t.saturatedFatMaxG, true],
-    ['sodiumMg', t.sodiumMaxMg, true], ['cholesterolMg', t.cholesterolMaxMg, true],
-    ['caffeineMg', t.caffeineMaxMg, true], ['alcoholG', t.alcoholMaxG, true],
-  ];
-  for (const [k, v, limit] of opt) if (v != null) out[k] = { value: v, limit };
+  for (const [k, v] of Object.entries(t.goals ?? {})) out[k] = { value: v, limit: false };
+  for (const [k, v] of Object.entries(t.limits ?? {})) out[k] = { value: v, limit: true };
   return out;
 }
 
@@ -90,14 +83,14 @@ export function mealOf(r: SyncRecord, tz: string): Meal {
 
 export type Totals = Record<string, number>;
 
-/** Sums every nutrient. Keys a nutrient was never logged for are left out (except kcal and MAIN). */
+/** Sums every nutrient. Nutrients no entry reported are left out (except kcal and the main five). */
 export function totals(entries: SyncRecord[]): Totals {
   const out: Totals = { kcal: 0 };
-  for (const n of MAIN) out[n.key] = 0;
+  for (const k of MAIN_KEYS) out[k] = 0;
   for (const r of entries) {
     const p = payloadOf(r);
     out.kcal += p.kcal ?? 0;
-    for (const n of ALL_NUTRIENTS) {
+    for (const n of session.nutrients) {
       const v = p[n.key] as number | undefined;
       if (v != null) out[n.key] = (out[n.key] ?? 0) + v;
     }

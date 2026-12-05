@@ -2,7 +2,7 @@
 <!-- One day's food, grouped by meal, with macros per entry, per meal and for the day. -->
 <script lang="ts">
   import { num, originLabel, time } from '../lib/format';
-  import { ALL_NUTRIENTS, MAIN, MEALS, MORE, energySplit, goalsFrom, mealOf, payloadOf, totals, type Meal } from '../lib/nutrition';
+  import { MEALS, amount, energySplit, goalsFrom, mainNutrients, mealOf, moreByGroup, payloadOf, shortLabel, totals, type Meal } from '../lib/nutrition';
   import { ORIGIN_ANVILFIT, type MacroTargets, type SyncRecord } from '../lib/types';
 
   let { entries, tz, targetKcal, macroTargets = null, onopen, onadd }: {
@@ -22,10 +22,9 @@
 
   const goals = $derived(goalsFrom(macroTargets));
   const goalFor = (key: string) => goals[key] ?? null;
-  /** Beyond the main five: nutrients with a limit set, or with anything logged today. */
-  const extraTiles = $derived(MORE.filter((n) => goals[n.key] || (day[n.key] ?? 0) > 0)
-    .filter((n) => ['saturatedFatG', 'sodiumMg', 'cholesterolMg', 'caffeineMg', 'alcoholG'].includes(n.key)));
-  const logged = $derived(ALL_NUTRIENTS.filter((n) => day[n.key] != null));
+  /** Beyond the main five: every nutrient with a goal or limit gets its own tile. */
+  const extraTiles = $derived(moreByGroup().flatMap((gr) => gr.items).filter((n) => goals[n.key]));
+  const groupsMore = $derived(moreByGroup());
   const otherKeys = $derived(Object.keys(day).filter((k) => k.startsWith('other.')));
   let showAll = $state(false);
   const pctOf = (key: string) =>
@@ -42,12 +41,12 @@
       </div>
     {/if}
   </div>
-  {#each [...MAIN, ...extraTiles] as n}
+  {#each [...mainNutrients(), ...extraTiles] as n}
     {@const goal = goalFor(n.key)}
     {@const pct = pctOf(n.key)}
     <div>
-      <div class="small muted">{n.label}</div>
-      <div class="mid">{num(day[n.key] ?? 0, 0)} <span class="unit">{n.unit}</span></div>
+      <div class="small muted">{shortLabel(n)}</div>
+      <div class="mid">{amount(day[n.key] ?? 0)} <span class="unit">{n.unit}</span></div>
       {#if goal}
         {@const ratio = goal.value > 0 ? (day[n.key] ?? 0) / goal.value : 0}
         <div class="meter" role="img" aria-label={`${n.label}: ${num(day[n.key], 0)} of ${goal.limit ? 'a limit of ' : ''}${num(goal.value)} ${n.unit}`}>
@@ -67,14 +66,24 @@
       {showAll ? 'Hide' : 'Show'} all nutrients
     </button>
     {#if showAll}
-      <dl>
-        {#each logged as n}
-          {@const goal = goalFor(n.key)}
-          <div><dt>{n.label}</dt><dd>{num(day[n.key], n.step < 1 ? 1 : 0)} {n.unit}{#if goal}<span class="muted"> / {goal.limit ? 'max ' : ''}{num(goal.value)}</span>{/if}</dd></div>
-        {/each}
-        {#each otherKeys as k}<div><dt>{k.slice(6)}</dt><dd>{num(day[k], 2)}</dd></div>{/each}
-      </dl>
-      <p class="small muted">Totals include only entries that report each nutrient.</p>
+      {#each groupsMore as gr}
+        <h3>{gr.label}</h3>
+        <dl>
+          {#each gr.items as n}
+            {@const goal = goalFor(n.key)}
+            {@const over = goal?.limit && (day[n.key] ?? 0) > goal.value}
+            <div>
+              <dt>{n.label}</dt>
+              <dd class:over>{day[n.key] != null ? `${amount(day[n.key])} ${n.unit}` : '—'}{#if goal}<span class="muted">{' / '}{goal.limit ? 'max ' : ''}{amount(goal.value)}</span>{/if}</dd>
+            </div>
+          {/each}
+        </dl>
+      {/each}
+      {#if otherKeys.length}
+        <h3>Other values from source apps</h3>
+        <dl>{#each otherKeys as k}<div><dt>{k.slice(6)}</dt><dd>{amount(day[k])}</dd></div>{/each}</dl>
+      {/if}
+      <p class="small muted">— means no entry today reported it. Totals include only the entries that do.</p>
     {/if}
   </div>
 </section>
@@ -92,7 +101,7 @@
             <tr>
               <th scope="col">Food</th>
               <th scope="col" class="num">kcal</th>
-              {#each MAIN as n}<th scope="col" class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{n.label} ({n.unit})</th>{/each}
+              {#each mainNutrients() as n}<th scope="col" class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{shortLabel(n)} ({n.unit})</th>{/each}
             </tr>
           </thead>
           <tbody>
@@ -106,7 +115,7 @@
                   </div>
                 </td>
                 <td class="num strong">{num(p.kcal)}</td>
-                {#each MAIN as n}<td class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{g(p[n.key])}</td>{/each}
+                {#each mainNutrients() as n}<td class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{g(p[n.key])}</td>{/each}
               </tr>
             {/each}
           </tbody>
@@ -115,7 +124,7 @@
               <tr>
                 <th scope="row">Total</th>
                 <td class="num strong">{num(m.total.kcal)}</td>
-                {#each MAIN as n}<td class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{num(m.total[n.key], 1)}</td>{/each}
+                {#each mainNutrients() as n}<td class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{num(m.total[n.key], 1)}</td>{/each}
               </tr>
             </tfoot>
           {/if}
@@ -153,6 +162,8 @@
   .unit { font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); }
   .over { color: var(--danger); font-weight: 600; }
   .all { grid-column: 1 / -1; }
+  .all h3 { font-size: 0.8rem; margin: 14px 0 4px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+  .all dd.over { color: var(--danger); font-weight: 600; }
   .all dl { display: grid; gap: 8px 16px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 8px 0 0; }
   .all dl div { display: grid; gap: 2px; }
   .all dt { font-size: 0.8rem; color: var(--text-secondary); }

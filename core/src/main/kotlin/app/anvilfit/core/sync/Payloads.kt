@@ -57,8 +57,8 @@ object Payloads {
 
     /**
      * One food entry. Mirrors Health Connect's NutritionRecord: everything except kcal is optional,
-     * because apps fill in different subsets. Nutrients without a field here go in [other], keyed by
-     * the HC field name (e.g. "zinc") with the value in the unit given in docs/hc-mapping.md.
+     * because apps fill in different subsets. Nutrient fields are listed in [NutrientCatalog] (field
+     * name = catalog key). Anything unknown goes in [other].
      */
     @Serializable
     data class Nutrition(
@@ -74,22 +74,95 @@ object Payloads {
         val transFatG: Double? = null,
         val monounsaturatedFatG: Double? = null,
         val polyunsaturatedFatG: Double? = null,
+        val unsaturatedFatG: Double? = null,
         val cholesterolMg: Double? = null,
+        val energyFromFatKcal: Double? = null,
         val sodiumMg: Double? = null,
         val potassiumMg: Double? = null,
         val calciumMg: Double? = null,
         val ironMg: Double? = null,
+        val magnesiumMg: Double? = null,
+        val phosphorusMg: Double? = null,
+        val zincMg: Double? = null,
+        val copperMg: Double? = null,
+        val manganeseMg: Double? = null,
+        val seleniumUg: Double? = null,
+        val chromiumUg: Double? = null,
+        val molybdenumUg: Double? = null,
+        val iodineUg: Double? = null,
+        val chlorideMg: Double? = null,
         val vitaminAUg: Double? = null,
+        val thiaminMg: Double? = null,
+        val riboflavinMg: Double? = null,
+        val niacinMg: Double? = null,
+        val pantothenicAcidMg: Double? = null,
+        val vitaminB6Mg: Double? = null,
+        val biotinUg: Double? = null,
+        val folateUg: Double? = null,
+        val folicAcidUg: Double? = null,
+        val vitaminB12Ug: Double? = null,
         val vitaminCMg: Double? = null,
+        val vitaminDUg: Double? = null,
+        val vitaminEMg: Double? = null,
+        val vitaminKUg: Double? = null,
         val caffeineMg: Double? = null,
-        /** Not in Health Connect; entered in AnvilFit. */
         val alcoholG: Double? = null,
-        /** Water contained in the food. Not in Health Connect; not counted as drinking water. */
         val waterMl: Double? = null,
         val other: Map<String, Double> = emptyMap(),
+        /** How many servings this entry is (amounts above are for the whole entry). */
+        val servings: Double? = null,
+        /** What one serving is, e.g. "1 cup" or "30 g". */
+        val servingSize: String? = null,
         /** Free-text note from the person who logged it. */
         val note: String? = null,
-    )
+    ) {
+        /** Every catalog nutrient's amount, keyed by catalog key (null = not reported). */
+        fun amounts(): Map<String, Double?> = mapOf(
+            "proteinG" to proteinG,
+            "carbsG" to carbsG,
+            "fatG" to fatG,
+            "fiberG" to fiberG,
+            "sugarG" to sugarG,
+            "saturatedFatG" to saturatedFatG,
+            "transFatG" to transFatG,
+            "monounsaturatedFatG" to monounsaturatedFatG,
+            "polyunsaturatedFatG" to polyunsaturatedFatG,
+            "unsaturatedFatG" to unsaturatedFatG,
+            "cholesterolMg" to cholesterolMg,
+            "energyFromFatKcal" to energyFromFatKcal,
+            "sodiumMg" to sodiumMg,
+            "potassiumMg" to potassiumMg,
+            "calciumMg" to calciumMg,
+            "ironMg" to ironMg,
+            "magnesiumMg" to magnesiumMg,
+            "phosphorusMg" to phosphorusMg,
+            "zincMg" to zincMg,
+            "copperMg" to copperMg,
+            "manganeseMg" to manganeseMg,
+            "seleniumUg" to seleniumUg,
+            "chromiumUg" to chromiumUg,
+            "molybdenumUg" to molybdenumUg,
+            "iodineUg" to iodineUg,
+            "chlorideMg" to chlorideMg,
+            "vitaminAUg" to vitaminAUg,
+            "thiaminMg" to thiaminMg,
+            "riboflavinMg" to riboflavinMg,
+            "niacinMg" to niacinMg,
+            "pantothenicAcidMg" to pantothenicAcidMg,
+            "vitaminB6Mg" to vitaminB6Mg,
+            "biotinUg" to biotinUg,
+            "folateUg" to folateUg,
+            "folicAcidUg" to folicAcidUg,
+            "vitaminB12Ug" to vitaminB12Ug,
+            "vitaminCMg" to vitaminCMg,
+            "vitaminDUg" to vitaminDUg,
+            "vitaminEMg" to vitaminEMg,
+            "vitaminKUg" to vitaminKUg,
+            "caffeineMg" to caffeineMg,
+            "alcoholG" to alcoholG,
+            "waterMl" to waterMl,
+        )
+    }
 
     @Serializable data class Hydration(val volumeMl: Double)
 
@@ -122,13 +195,13 @@ object Payloads {
     }
 
     private fun Nutrition.problem(): String? {
-        val amounts = listOf(kcal, proteinG, carbsG, fatG, fiberG, sugarG, saturatedFatG, transFatG, monounsaturatedFatG,
-            polyunsaturatedFatG, cholesterolMg, sodiumMg, potassiumMg, calciumMg, ironMg, vitaminAUg, vitaminCMg, caffeineMg, alcoholG, waterMl) +
-            other.values
+        val values = amounts().values + other.values + listOf(kcal, servings)
         return when {
-            amounts.any { it != null && (it < 0 || !it.isFinite()) } -> "nutrient amounts must be zero or more"
+            values.any { it != null && (it < 0 || !it.isFinite()) } -> "nutrient amounts must be zero or more"
             kcal > 20_000 -> "kcal is too large for one entry"
+            servings != null && servings == 0.0 -> "servings must be more than 0"
             (name?.length ?: 0) > 200 -> "name is too long"
+            (servingSize?.length ?: 0) > 100 -> "serving size is too long"
             (note?.length ?: 0) > 4000 -> "note is too long"
             else -> null
         }
@@ -166,10 +239,8 @@ object Payloads {
 
     fun nutrition(r: SyncRecord): NutritionEntry {
         val p = decode(Nutrition.serializer(), r)
-        return NutritionEntry(
-            r.startTime, p.kcal, p.proteinG, p.carbsG, p.fatG, r.provenance, p.name, p.mealType, p.fiberG, p.sugarG,
-            p.saturatedFatG, p.sodiumMg, p.caffeineMg,
-        )
+        val micros = p.amounts().filterKeys { it !in NutritionEntry.CORE_KEYS }.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
+        return NutritionEntry(r.startTime, p.kcal, p.proteinG, p.carbsG, p.fatG, r.provenance, p.name, p.mealType, p.fiberG, p.sugarG, micros)
     }
 
     fun hydration(r: SyncRecord) = HydrationEntry(r.startTime, decode(Hydration.serializer(), r).volumeMl, r.provenance)

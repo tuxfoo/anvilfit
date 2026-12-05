@@ -39,17 +39,18 @@ export interface UserSettings {
 export interface WaterGoal { enabled: boolean; mode: 'FIXED' | 'BY_WEIGHT'; fixedMl: number; mlPerKg: number }
 
 export interface MacroSettings {
-  enabled: boolean; proteinPct: number; carbsPct: number; fatPct: number;
-  proteinGPerKg: number | null; fiberG: number | null; sugarMaxG: number | null;
-  saturatedFatMaxG: number | null; sodiumMaxMg: number | null; cholesterolMaxMg: number | null;
-  caffeineMaxMg: number | null; alcoholMaxG: number | null;
+  enabled: boolean; proteinPct: number; carbsPct: number; fatPct: number; proteinGPerKg: number | null;
+  /** Daily amounts to reach / stay under, keyed by nutrient key. */
+  goals: Record<string, number>; limits: Record<string, number>;
 }
 export interface MacroTargets {
-  proteinG: number; carbsG: number; fatG: number; fiberG: number | null; sugarMaxG: number | null;
-  saturatedFatMaxG: number | null; sodiumMaxMg: number | null; cholesterolMaxMg: number | null;
-  caffeineMaxMg: number | null; alcoholMaxG: number | null;
+  proteinG: number; carbsG: number; fatG: number;
   proteinBasis: 'PERCENT' | 'PER_KG' | 'PERCENT_NO_WEIGHT';
+  goals: Record<string, number>; limits: Record<string, number>;
 }
+
+export type NutrientGroup = 'MACROS' | 'FATS' | 'MINERALS' | 'VITAMINS' | 'OTHER';
+export interface Nutrient { key: string; label: string; unit: string; group: NutrientGroup; hcField: string | null }
 
 export interface BreakdownStep { label: string; kcal: number }
 export interface CalorieTarget { targetKcal: number; steps: BreakdownStep[]; floorApplied: string | null }

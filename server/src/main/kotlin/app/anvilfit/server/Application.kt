@@ -25,6 +25,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.application.ApplicationCall
+import app.anvilfit.core.model.NutrientCatalog
 import app.anvilfit.core.model.UserSettings
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.server.dashboard.DashboardService
@@ -111,6 +112,8 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 val id = accounts.register(req.email, req.password, req.displayName)
                 call.respond(HttpStatusCode.Created, RegisterResponse(id.toString()))
             }
+            // The nutrient list clients use for forms and totals (one source: core's NutrientCatalog).
+            get("/meta/nutrients") { call.respond(NutrientCatalog.all) }
             // Lets the sign-in page show or hide "Create account".
             get("/auth/registration") {
                 val noUsers = accounts.noUsersYet()

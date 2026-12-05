@@ -86,9 +86,10 @@ What Sparky's HR view does well, built our own way:
 - Dashboard: today (calories in, out and target, macros, steps, HR, resting HR, sleep, sessions) plus trend charts.
 - Nutrition: **decided: keep logging in Chompass for now** and ingest HC Nutrition.
   - **Food log by meal:** entries are grouped into Breakfast, Lunch, Dinner and Snacks using HC's `mealType`. Entries without one are grouped by time of day (`MealType.forTime`). Each entry shows kcal, protein, carbs, fat, fibre and sugar; each meal and the day show totals, and the day compares against the calorie target (and macro targets once added).
-  - Entries keep every nutrient HC provides (name, fats breakdown, sodium, cholesterol, minerals, vitamins, caffeine; anything else in `other`). The detail view shows them all.
+  - Entries keep every nutrient HC provides (one catalog in `core`: macros, fats, 14 minerals, 14 vitamins, caffeine, plus alcohol and water content entered by hand). The entry form has them all, grouped, plus servings that scale every amount (with a per-serving line). The day summary's "Show all nutrients" lists the full catalog.
+  - **Goals and limits for any nutrient** (Settings): a daily goal to reach (e.g. calcium 1,000 mg) or a limit to stay under (e.g. sodium 2,300 mg). Each gets a tile with progress in the day summary and a row in the 14-day trends.
   - Every entry is editable (amounts, meal, time, note) and deletable, including ones from other apps. See "Came from another app via HC" in §4 for how those edits survive later syncs.
-  - **Nutrient limits:** optional daily limits for sugar, saturated fat, sodium, cholesterol, caffeine and alcohol, shown as "Over limit" in the day summary and the 14-day trends. Alcohol and water content can be entered by hand (HC has no fields for them); water in food isn't counted as drinking water.
+  - Water in food isn't counted as drinking water.
   - **14-day nutrition trends** on the Calories & weight page: one small chart per nutrient with the current goal or limit.
 - **Water goal:** a fixed daily amount or ml per kg of trend weight (falls back to the fixed amount until there's a weigh-in). Today shows progress with +/− buttons; "−" takes the step amount off the latest drink.
   - **Macro targets** (next): protein/carbs/fat goals as grams or % of the calorie target, with protein optionally in g/kg of trend weight. A native food diary (Open Food Facts and USDA, on-device barcode scanning with ZXing and no ML Kit, recipes, meal plans) is deferred.

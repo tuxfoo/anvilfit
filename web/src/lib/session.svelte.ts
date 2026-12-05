@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { api, auth } from './api';
-import type { UserSettings } from './types';
+import type { Nutrient, UserSettings } from './types';
 
 export interface Me { userId: string; email: string; isAdmin: boolean }
 
 /** App-wide state: who is signed in and their settings. */
-export const session = $state<{ me: Me | null; settings: UserSettings | null; ready: boolean }>({
-  me: null, settings: null, ready: false,
+export const session = $state<{ me: Me | null; settings: UserSettings | null; nutrients: Nutrient[]; ready: boolean }>({
+  me: null, settings: null, nutrients: [], ready: false,
 });
 
 export async function loadSession() {
   if (!auth.token) { session.ready = true; return; }
   try {
-    const [me, settings] = await Promise.all([api.get<Me>('/me'), api.get<UserSettings>('/settings')]);
+    const [me, settings, nutrients] = await Promise.all([
+      api.get<Me>('/me'), api.get<UserSettings>('/settings'), api.get<Nutrient[]>('/meta/nutrients'),
+    ]);
     session.me = me;
     session.settings = settings;
+    session.nutrients = nutrients;
   } catch {
     auth.clear();
     session.me = null;

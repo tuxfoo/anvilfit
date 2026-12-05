@@ -3,6 +3,7 @@
   import { api } from '../lib/api';
   import { fromKg, toKg, weightUnit } from '../lib/format';
   import { session } from '../lib/session.svelte';
+  import { GROUP_LABELS } from '../lib/nutrition';
   import type { UserSettings } from '../lib/types';
 
   const current = session.settings!;
@@ -19,6 +20,16 @@
   let proteinPerWeight = $state(s.macros.proteinGPerKg != null
     ? Number((s.units === 'IMPERIAL' ? s.macros.proteinGPerKg / LB_PER_KG : s.macros.proteinGPerKg).toFixed(2))
     : s.units === 'IMPERIAL' ? 0.8 : 1.8);
+  // Goals (reach at least) and limits (stay under) for any nutrient except the calorie-split macros.
+  let nutrientGoals = $state<Record<string, number | null>>({ ...(s.macros.goals ?? {}) });
+  let nutrientLimits = $state<Record<string, number | null>>({ ...(s.macros.limits ?? {}) });
+  const cleanMap = (m: Record<string, number | null>) =>
+    Object.fromEntries(Object.entries(m).filter(([, v]) => v != null && !Number.isNaN(v) && v > 0)) as Record<string, number>;
+  const goalGroups = $derived((['MACROS', 'FATS', 'MINERALS', 'VITAMINS', 'OTHER'] as const).map((g) => ({
+    group: g, label: GROUP_LABELS[g],
+    items: session.nutrients.filter((n) => n.group === g && !['proteinG', 'carbsG', 'fatG'].includes(n.key)),
+  })).filter((g) => g.items.length));
+  const setCount = (keys: string[]) => keys.filter((k) => nutrientGoals[k] || nutrientLimits[k]).length;
   const pctSum = $derived((s.macros.proteinPct ?? 0) + (s.macros.carbsPct ?? 0) + (s.macros.fatPct ?? 0));
   let goalWeight = $state(s.goalWeightKg != null ? Number(fromKg(s.goalWeightKg, s.units).toFixed(1)) : null);
   let message = $state('');
@@ -46,13 +57,8 @@
       macros: {
         ...$state.snapshot(s.macros),
         proteinGPerKg: proteinBasis === 'weight' ? Number((s.units === 'IMPERIAL' ? proteinPerWeight * LB_PER_KG : proteinPerWeight).toFixed(3)) : null,
-        fiberG: s.macros.fiberG || null,
-        sugarMaxG: s.macros.sugarMaxG || null,
-        saturatedFatMaxG: s.macros.saturatedFatMaxG || null,
-        sodiumMaxMg: s.macros.sodiumMaxMg || null,
-        cholesterolMaxMg: s.macros.cholesterolMaxMg || null,
-        caffeineMaxMg: s.macros.caffeineMaxMg || null,
-        alcoholMaxG: s.macros.alcoholMaxG || null,
+        goals: cleanMap(nutrientGoals),
+        limits: cleanMap(nutrientLimits),
       },
       maxHrOverride: s.maxHrOverride || null,
     };
@@ -133,17 +139,26 @@
         <label>Protein (% of calories) <input type="number" min="0" max="100" bind:value={s.macros.proteinPct} required /></label>
         <label>Carbs (% of calories) <input type="number" min="0" max="100" bind:value={s.macros.carbsPct} required /></label>
         <label>Fat (% of calories) <input type="number" min="0" max="100" bind:value={s.macros.fatPct} required /></label>
-        <label>Fibre goal (g, optional) <input type="number" min="0" max="150" bind:value={s.macros.fiberG} /></label>
       </div>
-      <h3>Daily limits <span class="small muted">(optional, leave blank for none)</span></h3>
-      <div class="form-grid">
-        <label>Sugar (g) <input type="number" min="0" max="500" bind:value={s.macros.sugarMaxG} /></label>
-        <label>Saturated fat (g) <input type="number" min="0" max="300" bind:value={s.macros.saturatedFatMaxG} /></label>
-        <label>Sodium (mg) <input type="number" min="0" max="20000" bind:value={s.macros.sodiumMaxMg} /></label>
-        <label>Cholesterol (mg) <input type="number" min="0" max="5000" bind:value={s.macros.cholesterolMaxMg} /></label>
-        <label>Caffeine (mg) <input type="number" min="0" max="2000" bind:value={s.macros.caffeineMaxMg} /></label>
-        <label>Alcohol (g) <input type="number" min="0" max="500" bind:value={s.macros.alcoholMaxG} /></label>
-      </div>
+      <h3>Other nutrients <span class="small muted">(optional: a daily goal to reach, a limit to stay under, or neither)</span></h3>
+      {#each goalGroups as g}
+        {@const n = setCount(g.items.map((i) => i.key))}
+        <details open={g.group === 'MACROS' || n > 0}>
+          <summary>{g.label}{n ? ` · ${n} set` : ''}</summary>
+          <table class="goals">
+            <thead><tr><th>Nutrient</th><th>Daily goal</th><th>Daily limit</th></tr></thead>
+            <tbody>
+              {#each g.items as item}
+                <tr>
+                  <td>{item.label} <span class="muted small">({item.unit})</span></td>
+                  <td><input type="number" min="0" step="any" bind:value={nutrientGoals[item.key]} aria-label={`${item.label} daily goal in ${item.unit}`} /></td>
+                  <td><input type="number" min="0" step="any" bind:value={nutrientLimits[item.key]} aria-label={`${item.label} daily limit in ${item.unit}`} /></td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </details>
+      {/each}
       <p class="small" class:error={pctSum !== 100} class:muted={pctSum === 100}>
         Percentages add up to {pctSum}%{pctSum !== 100 ? ' (must be 100%)' : ''}.
         {#if proteinBasis === 'weight'}Protein uses your trend weight; the calories left over are split between carbs and fat in the ratio of their percentages (the protein % is used only until there's a weigh-in).{/if}
@@ -210,5 +225,11 @@
   form { margin-top: 16px; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); margin-bottom: 10px; }
   h3 { font-size: 0.95rem; margin: 16px 0 8px; }
+  details { border-top: 1px solid var(--border); padding: 8px 0; }
+  summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+  table.goals { width: 100%; max-width: 560px; border-collapse: collapse; margin-top: 8px; font-size: 0.9rem; }
+  table.goals th { text-align: left; font-size: 0.75rem; font-weight: 500; color: var(--text-secondary); padding: 4px; }
+  table.goals td { padding: 3px 4px; }
+  table.goals input { width: 100%; max-width: 140px; }
   .small-btn { margin-top: 10px; padding: 4px 10px; font-size: 0.85rem; }
 </style>

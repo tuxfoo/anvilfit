@@ -51,6 +51,9 @@ class MacroGoalTest {
     fun `validation`() {
         assertNotNull(MacroSettings(proteinPct = 30, carbsPct = 30, fatPct = 30).validationError())
         assertNotNull(MacroSettings(proteinGPerKg = 9.0).validationError())
-        assertNull(MacroSettings(enabled = true, fiberG = 30.0, sugarMaxG = 50.0).validationError())
+        assertNull(MacroSettings(enabled = true, goals = mapOf("fiberG" to 30.0, "calciumMg" to 1000.0), limits = mapOf("sugarG" to 50.0)).validationError())
+        assertNotNull(MacroSettings(limits = mapOf("unobtainium" to 1.0)).validationError())
+        assertNotNull(MacroSettings(goals = mapOf("proteinG" to 150.0)).validationError())
+        assertNotNull(MacroSettings(limits = mapOf("sodiumMg" to -1.0)).validationError())
     }
 }

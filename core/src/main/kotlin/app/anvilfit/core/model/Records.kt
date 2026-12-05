@@ -164,10 +164,14 @@ data class NutritionEntry(
     val mealType: MealType = MealType.UNKNOWN,
     val fiberG: Double? = null,
     val sugarG: Double? = null,
-    val saturatedFatG: Double? = null,
-    val sodiumMg: Double? = null,
-    val caffeineMg: Double? = null,
-)
+    /** Every other reported nutrient, keyed by [NutrientCatalog] key. */
+    val micros: Map<String, Double> = emptyMap(),
+) {
+    companion object {
+        /** Nutrients that have their own field above. */
+        val CORE_KEYS = setOf("proteinG", "carbsG", "fatG", "fiberG", "sugarG")
+    }
+}
 
 @Serializable
 data class HydrationEntry(

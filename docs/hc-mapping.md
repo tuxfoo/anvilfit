@@ -32,7 +32,7 @@ and relayed with `fromSource = true`; they apply unless the user has edited that
 | `BoneMassRecord` | `BodyMeasurement(type = BONE_MASS)` | |
 | `BodyWaterMassRecord` | `BodyMeasurement(type = BODY_WATER_MASS)` | |
 | `BasalMetabolicRateRecord` | `BodyMeasurement(type = BMR)` | Shown, not used as "measured BMR" unless the user opts in. |
-| `NutritionRecord` | `NutritionEntry` | Name, `mealType` (BREAKFAST/LUNCH/DINNER/SNACK/UNKNOWN), energy, protein, total carbohydrate, total fat, dietary fibre, sugar, saturated/trans/mono/polyunsaturated fat, cholesterol, sodium, potassium, calcium, iron, vitamin A (µg), vitamin C, caffeine. Any other HC nutrient goes in `other` keyed by its HC field name, in grams (energy fields in kcal). From Chompass today. |
+| `NutritionRecord` | `NutritionEntry` | Name, `mealType` (BREAKFAST/LUNCH/DINNER/SNACK/UNKNOWN), energy, and every HC nutrient (macros, fats, minerals, vitamins, caffeine). The field list, units and HC property names are in `core/.../model/Nutrients.kt` (`NutrientCatalog`), also served at `GET /api/v1/meta/nutrients`. Unknown values go in `other`. From Chompass today. |
 | `HydrationRecord` | `HydrationEntry` | Also writable back to HC (opt-in). |
 
 ## Import file formats (not HC)

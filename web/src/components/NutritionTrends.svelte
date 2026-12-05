@@ -6,7 +6,7 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { addDays, isoToZoned, num, todayIn, zonedToIso } from '../lib/format';
-  import { ALL_NUTRIENTS, goalsFrom, totals } from '../lib/nutrition';
+  import { MAIN_KEYS, allNutrients, amount, goalsFrom, shortLabel, totals } from '../lib/nutrition';
   import { KINDS, type DaySummary, type SyncRecord } from '../lib/types';
 
   let { tz, days = 14 }: { tz: string; days?: number } = $props();
@@ -43,13 +43,12 @@
   const goals = $derived(goalsFrom(today?.energy?.macroTargets));
   const kcalGoal = $derived(today?.energy?.target.targetKcal ?? null);
 
-  // Calories and the main macros always; other nutrients only if something was logged or a limit is set.
+  // Calories and the main five always; any other nutrient once it has a goal or limit (Settings).
   const rows = $derived([
-    { key: 'kcal', label: 'Calories', unit: 'kcal', step: 1, goal: kcalGoal != null ? { value: kcalGoal, limit: false } : null },
-    ...ALL_NUTRIENTS
-      .filter((n) => ['proteinG', 'carbsG', 'fatG', 'fiberG', 'sugarG'].includes(n.key) || goals[n.key] || perDay.some((t) => (t?.[n.key] ?? 0) > 0))
-      .filter((n) => n.key !== 'waterMl')
-      .map((n) => ({ ...n, goal: goals[n.key] ?? null })),
+    { key: 'kcal', label: 'Calories', unit: 'kcal', goal: kcalGoal != null ? { value: kcalGoal, limit: false } : null },
+    ...allNutrients()
+      .filter((n) => MAIN_KEYS.includes(n.key) || goals[n.key])
+      .map((n) => ({ key: n.key, label: shortLabel(n), unit: n.unit, goal: goals[n.key] ?? null })),
   ]);
 
   let width = $state(600);
@@ -75,13 +74,12 @@
     hover = i >= 0 && i < days ? i : null;
   }
   const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  const digits = (step: number, unit: string) => (unit === 'g' && step < 1 ? 1 : 0);
 </script>
 
 <div class="trends">
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
   <p class="small muted head">
-    {hover != null ? fmtDate(dates[hover]) : `Last ${days} days, latest on the right`} · each row has its own scale · dashed line = current goal or limit
+    {hover != null ? fmtDate(dates[hover]) : `Last ${days} days, latest on the right`} · each row has its own scale · dashed line = current goal or limit · set more goals and limits in Settings
   </p>
   {#each rows as r}
     {@const vals = series(r.key)}
@@ -99,7 +97,7 @@
       <div class="label">{r.label}</div>
       <div class="plot" bind:clientWidth={width}>
         <svg width={width} height={h} role="img" onpointermove={onMove} onpointerleave={() => (hover = null)}
-          aria-label={`${r.label} per day for ${days} days. Average ${avg != null ? num(avg, digits(r.step, r.unit)) : 'none'} ${r.unit}${r.goal ? `, ${r.goal.limit ? 'limit' : 'goal'} ${num(r.goal.value)} ${r.unit}` : ''}.`}>
+          aria-label={`${r.label} per day for ${days} days. Average ${avg != null ? amount(avg) : 'none'} ${r.unit}${r.goal ? `, ${r.goal.limit ? 'limit' : 'goal'} ${amount(r.goal.value)} ${r.unit}` : ''}.`}>
           {#if r.goal}
             <line x1={pad} x2={width - pad} y1={y(r.goal.value)} y2={y(r.goal.value)} stroke="var(--text-secondary)" stroke-dasharray="3 3" />
           {/if}
@@ -113,8 +111,8 @@
         </svg>
       </div>
       <div class="value" class:over>
-        <strong>{shown != null ? num(shown, digits(r.step, r.unit)) : '—'}</strong> <span class="small muted">{r.unit}</span>
-        <div class="small muted">avg {avg != null ? num(avg, digits(r.step, r.unit)) : '—'}</div>
+        <strong>{shown != null ? amount(shown) : '—'}</strong> <span class="small muted">{r.unit}</span>
+        <div class="small muted">avg {avg != null ? amount(avg) : '—'}</div>
       </div>
     </div>
   {/each}

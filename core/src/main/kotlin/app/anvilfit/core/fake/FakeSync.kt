@@ -5,6 +5,8 @@ import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
 import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
 import kotlinx.datetime.toLocalDateTime
 import java.util.UUID
 
@@ -69,12 +71,12 @@ object FakeSync {
                 payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(it.type, it.value)))
         }
         data.nutrition.forEach {
-            out += SyncChange(id(), RecordKinds.NUTRITION, it.provenance.copy(hcRecordId = hcId("food")), it.time,
-                payload = Payloads.encode(Payloads.Nutrition.serializer(), Payloads.Nutrition(
-                    it.kcal, it.proteinG, it.carbsG, it.fatG, name = it.name, mealType = it.mealType,
-                    fiberG = it.fiberG, sugarG = it.sugarG, saturatedFatG = it.saturatedFatG, sodiumMg = it.sodiumMg,
-                    caffeineMg = it.caffeineMg,
-                )))
+            val core = Payloads.encode(Payloads.Nutrition.serializer(), Payloads.Nutrition(
+                it.kcal, it.proteinG, it.carbsG, it.fatG, name = it.name, mealType = it.mealType,
+                fiberG = it.fiberG, sugarG = it.sugarG,
+            ))
+            val payload = JsonObject(core + it.micros.mapValues { (_, v) -> JsonPrimitive(v) })
+            out += SyncChange(id(), RecordKinds.NUTRITION, it.provenance.copy(hcRecordId = hcId("food")), it.time, payload = payload)
         }
         // Everything here stands in for the phone's Health Connect importer.
         return out.map { it.copy(fromSource = true) }
