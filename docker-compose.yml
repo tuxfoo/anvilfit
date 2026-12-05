@@ -26,8 +26,13 @@ services:
       ANVILFIT_DB_USER: anvilfit
       ANVILFIT_DB_PASSWORD: ${ANVILFIT_DB_PASSWORD}
       ANVILFIT_REGISTRATION_OPEN: ${ANVILFIT_REGISTRATION_OPEN:-false}
+    volumes:
+      # Holds the photo encryption key (media.key). Kept apart from the database so a database
+      # backup alone can't show anyone's photos. Back it up too: without it photos can't be read.
+      - anvilfit-keys:/var/lib/anvilfit
     ports:
       - "8080:8080"
 
 volumes:
   db-data:
+  anvilfit-keys:

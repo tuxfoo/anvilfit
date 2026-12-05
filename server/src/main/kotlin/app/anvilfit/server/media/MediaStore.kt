@@ -39,7 +39,7 @@ enum class ImageKind(val maxSide: Int, val format: String, val contentType: Stri
  * Phone photos are turned upright first (EXIF orientation), since the tag is dropped with the rest.
  * Accepted input: PNG, JPEG, GIF, BMP (what the JDK decodes). SVG is refused (it can carry scripts).
  */
-class MediaStore(private val ds: DataSource) {
+class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = null) {
 
     /** Stores an image. With [id], does nothing if that id already exists (imports are idempotent). */
     fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID()): StoredImage {
@@ -52,8 +52,8 @@ class MediaStore(private val ds: DataSource) {
         ds.connection.use { c ->
             c.prepareStatement(
                 """
-                INSERT INTO media (id, owner_id, content_type, width, height, bytes, purpose, thumb)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING
+                INSERT INTO media (id, owner_id, content_type, width, height, bytes, purpose, thumb, encrypted)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING
                 """.trimIndent(),
             ).use { st ->
                 st.setObject(1, id)
@@ -61,9 +61,10 @@ class MediaStore(private val ds: DataSource) {
                 st.setString(3, kind.contentType)
                 st.setInt(4, scaled.width)
                 st.setInt(5, scaled.height)
-                st.setBytes(6, bytes)
+                st.setBytes(6, crypto?.encrypt(id, "full", bytes) ?: bytes)
                 st.setString(7, kind.purpose)
-                st.setBytes(8, thumb)
+                st.setBytes(8, thumb?.let { crypto?.encrypt(id, "thumb", it) ?: it })
+                st.setBoolean(9, crypto != null)
                 st.executeUpdate()
             }
         }
@@ -71,11 +72,10 @@ class MediaStore(private val ds: DataSource) {
     }
 
     /** Any image by id (the public portal logo). */
-    fun get(id: UUID): MediaBytes? = fetch("SELECT content_type, bytes FROM media WHERE id = ?", id, null)
+    fun get(id: UUID): MediaBytes? = fetch(id, null, thumb = false)
 
     /** A photo, only for its owner. [thumb] gives the small version. */
-    fun getOwned(id: UUID, owner: UUID, thumb: Boolean = false): MediaBytes? =
-        fetch("SELECT content_type, ${if (thumb) "coalesce(thumb, bytes)" else "bytes"} FROM media WHERE id = ? AND owner_id = ?", id, owner)
+    fun getOwned(id: UUID, owner: UUID, thumb: Boolean = false): MediaBytes? = fetch(id, owner, thumb)
 
     /**
      * A member's photo a coach may see: one used by a live record of the member's, except progress
@@ -137,11 +137,51 @@ class MediaStore(private val ds: DataSource) {
         ).use { st -> st.setInt(1, graceHours); st.executeUpdate() }
     }
 
-    private fun fetch(sql: String, id: UUID, owner: UUID?): MediaBytes? = ds.connection.use { c ->
-        c.prepareStatement(sql).use { st ->
+    private fun fetch(id: UUID, owner: UUID?, thumb: Boolean): MediaBytes? = ds.connection.use { c ->
+        c.prepareStatement(
+            "SELECT content_type, bytes, thumb, encrypted FROM media WHERE id = ?" + if (owner != null) " AND owner_id = ?" else "",
+        ).use { st ->
             st.setObject(1, id)
             if (owner != null) st.setObject(2, owner)
-            st.executeQuery().use { rs -> if (rs.next()) MediaBytes(rs.getString(1), rs.getBytes(2)) else null }
+            st.executeQuery().use { rs ->
+                if (!rs.next()) return@use null
+                val useThumb = thumb && rs.getBytes(3) != null
+                val blob = if (useThumb) rs.getBytes(3) else rs.getBytes(2)
+                val plain = if (rs.getBoolean(4)) {
+                    (crypto ?: error("media is encrypted but no media key is configured (ANVILFIT_MEDIA_KEY_FILE)"))
+                        .decrypt(id, if (useThumb) "thumb" else "full", blob)
+                } else blob
+                MediaBytes(rs.getString(1), plain)
+            }
+        }
+    }
+
+    /** Encrypts images stored before encryption was turned on. Returns how many were encrypted. */
+    fun encryptExisting(batch: Int = 50): Int {
+        val crypto = crypto ?: return 0
+        var total = 0
+        while (true) {
+            val rows = ds.connection.use { c ->
+                c.prepareStatement("SELECT id, bytes, thumb FROM media WHERE NOT encrypted LIMIT ?").use { st ->
+                    st.setInt(1, batch)
+                    st.executeQuery().use { rs ->
+                        generateSequence { if (rs.next()) Triple(rs.getObject(1, UUID::class.java), rs.getBytes(2), rs.getBytes(3)) else null }.toList()
+                    }
+                }
+            }
+            if (rows.isEmpty()) return total
+            ds.connection.use { c ->
+                c.prepareStatement("UPDATE media SET bytes = ?, thumb = ?, encrypted = TRUE WHERE id = ? AND NOT encrypted").use { st ->
+                    for ((id, bytes, thumb) in rows) {
+                        st.setBytes(1, crypto.encrypt(id, "full", bytes))
+                        st.setBytes(2, thumb?.let { crypto.encrypt(id, "thumb", it) })
+                        st.setObject(3, id)
+                        st.addBatch()
+                    }
+                    st.executeBatch()
+                }
+            }
+            total += rows.size
         }
     }
 

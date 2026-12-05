@@ -26,7 +26,10 @@ import kotlin.time.Duration.Companion.days
 object SeedFake {
     fun run(ds: DataSource, email: String, password: String, days: Int) {
         val accounts = Accounts(ds, registrationOpen = { true }, tokenLifetime = 1.days)
-        val userId = accounts.register(email, password, "Demo User")
+        // "coach@example.com" -> "Coach (fake)", so several fake accounts are told apart.
+        val name = email.substringBefore('@').replace(Regex("[._-]+"), " ").trim()
+            .replaceFirstChar { it.uppercase() }.ifEmpty { "Demo" } + " (fake)"
+        val userId = accounts.register(email, password, name)
         val today = Clock.System.now().toLocalDateTime(TimeZone.UTC).date
         val data = FakeDataGenerator().generate(today.minus(DatePeriod(days = days - 1)), days)
         SettingsRepository(ds).put(

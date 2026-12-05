@@ -43,6 +43,15 @@ Open http://localhost:8080 and create an account. The first account becomes the 
 that, sign-ups are closed unless `ANVILFIT_REGISTRATION_OPEN=true` (the starting value; the admin can
 switch sign-ups on or off at any time on the **Server admin** page). The API is under `/api/v1`.
 
+**Photos are encrypted at rest** with a key the server creates on first start in the `anvilfit-keys`
+volume (`/var/lib/anvilfit/media.key`), kept apart from the database. Back it up somewhere other than
+your database backups: a database backup alone can't show anyone's photos, and without the key the
+photos can't be read at all.
+
+```sh
+docker compose cp server:/var/lib/anvilfit/media.key ./media.key   # store this safely
+```
+
 To try it with fake data (never real health data):
 
 ```sh

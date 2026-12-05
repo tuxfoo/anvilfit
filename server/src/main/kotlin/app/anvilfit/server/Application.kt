@@ -10,6 +10,7 @@ import app.anvilfit.server.auth.Role
 import app.anvilfit.server.media.ImageKind
 import app.anvilfit.server.media.MediaException
 import app.anvilfit.server.media.MediaStore
+import app.anvilfit.server.media.MediaCrypto
 import io.ktor.http.CacheControl
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.delete
@@ -120,7 +121,13 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val settingsRepo = SettingsRepository(dataSource)
     val queries = RecordQueries(dataSource)
     val dashboard = DashboardService(queries, settingsRepo)
-    val media = MediaStore(dataSource)
+    val media = MediaStore(dataSource, config.mediaKeyFile?.let(MediaCrypto::fromKeyFile))
+    if (config.mediaKeyFile == null) log.warn("ANVILFIT_MEDIA_KEY_FILE is not set: photos are stored unencrypted")
+    else launch(Dispatchers.IO) {
+        runCatching { media.encryptExisting() }
+            .onSuccess { if (it > 0) log.info("encrypted $it stored images") }
+            .onFailure { log.error("encrypting stored images failed", it) }
+    }
     val routeImporter = RouteImporter(dataSource, sync)
     val coaching = CoachAssignments(dataSource)
 
