@@ -24,14 +24,29 @@ Requires JDK 17+.
 ./gradlew :core:test # core library tests only
 ```
 
+Web dashboard development (needs Node 22+):
+
+```sh
+(cd web && npm install && npm run build)
+./gradlew :server:runDev   # embedded PostgreSQL, demo@example.com / "demo password", http://localhost:8080
+(cd web && npm run dev)    # optional: hot reload on http://localhost:5173, proxies the API to :8080
+```
+
 ## Self-hosting (early)
 
 ```sh
 cp .env.example .env   # set ANVILFIT_DB_PASSWORD
-docker compose up -d   # API on http://localhost:8080
+docker compose up -d   # web dashboard and API on http://localhost:8080
 ```
 
-The first account to register becomes the admin. There is no web UI yet. The API is under `/api/v1`.
+Open http://localhost:8080 and create an account. The first account becomes the admin; after
+that, sign-ups are closed unless `ANVILFIT_REGISTRATION_OPEN=true`. The API is under `/api/v1`.
+
+To try it with fake data (never real health data):
+
+```sh
+docker compose run --rm server seed-fake demo@example.com 'demo password' 120
+```
 
 ## License
 
