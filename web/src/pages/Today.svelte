@@ -40,6 +40,12 @@
     quickKcal = null; quickName = '';
     await load();
   }
+  /** "P 114/170 g · C 261/217 g · F 73/72 g" when targets are set, otherwise just the grams. */
+  function macroNote(d: DaySummary): string {
+    const mt = d.energy?.macroTargets;
+    const part = (l: string, v: number, goal?: number) => `${l} ${num(v)}${goal != null ? `/${num(goal)}` : ''} g`;
+    return [part('P', d.macros.proteinG, mt?.proteinG), part('C', d.macros.carbsG, mt?.carbsG), part('F', d.macros.fatG, mt?.fatG)].join(' · ');
+  }
 </script>
 
 <div class="spread head">
@@ -97,7 +103,7 @@
     {/if}
 
     <div class="tiles">
-      <StatTile label="Eaten" value={`${num(day.intakeKcal)} kcal`} note={`P ${num(day.macros.proteinG)} g · C ${num(day.macros.carbsG)} g · F ${num(day.macros.fatG)} g`} />
+      <StatTile label="Eaten" value={`${num(day.intakeKcal)} kcal`} note={macroNote(day)} />
       <StatTile label="Active calories" value={`${num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0))} kcal`} note={`${day.sessions.length} workout${day.sessions.length === 1 ? '' : 's'}`} />
       <StatTile label="Steps" value={num(day.steps)} />
       <StatTile label="Water" value={`${num(day.hydrationMl)} ml`} />

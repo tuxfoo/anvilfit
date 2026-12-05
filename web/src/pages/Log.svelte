@@ -5,7 +5,7 @@
   import { addDays, exerciseLabel, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
   import { tz, units } from '../lib/session.svelte';
-  import { KINDS, ORIGIN_ANVILFIT, type DaySummary, type SyncRecord } from '../lib/types';
+  import { KINDS, ORIGIN_ANVILFIT, type DaySummary, type MacroTargets, type SyncRecord } from '../lib/types';
   import FoodDiary from '../components/FoodDiary.svelte';
   import FoodDialog from '../components/FoodDialog.svelte';
   import { mealForTime, type Meal } from '../lib/nutrition';
@@ -19,6 +19,7 @@
   const defaultTime = () => (date !== todayIn(tz()) ? `${date}T12:00` : nowZoned(tz()));
 
   let targetKcal = $state<number | null>(null);
+  let macroTargets = $state<MacroTargets | null>(null);
   let foodDialog: FoodDialog;
 
   /** New food defaults to now on today; on other days, to a typical time for the chosen meal. */
@@ -45,6 +46,7 @@
       ]);
       records = recs;
       targetKcal = day.energy?.target.targetKcal ?? null;
+      macroTargets = day.energy?.macroTargets ?? null;
     } catch (e) { error = e instanceof Error ? e.message : 'Could not load entries'; }
   }
   $effect(() => { void date; load(); });
@@ -92,7 +94,7 @@
   <h2>Food</h2>
   <button class="primary" onclick={() => addFood()}>Add food</button>
 </div>
-<FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} />
+<FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} {macroTargets} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} />
 <FoodDialog bind:this={foodDialog} onsaved={load} />
 
 <div class="two-col lower">

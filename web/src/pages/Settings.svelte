@@ -13,6 +13,13 @@
   let earnBack = $state(s.goals.activityMode.type === 'earn_back' ? s.goals.activityMode.percent : 50);
   let floorType = $state(s.goals.floor.type);
   let floorKcal = $state(s.goals.floor.type === 'custom' ? s.goals.floor.kcal : 1500);
+  // Protein per body weight is stored as g/kg; imperial users enter g/lb.
+  const LB_PER_KG = 2.20462;
+  let proteinBasis = $state<'percent' | 'weight'>(s.macros.proteinGPerKg != null ? 'weight' : 'percent');
+  let proteinPerWeight = $state(s.macros.proteinGPerKg != null
+    ? Number((s.units === 'IMPERIAL' ? s.macros.proteinGPerKg / LB_PER_KG : s.macros.proteinGPerKg).toFixed(2))
+    : s.units === 'IMPERIAL' ? 0.8 : 1.8);
+  const pctSum = $derived((s.macros.proteinPct ?? 0) + (s.macros.carbsPct ?? 0) + (s.macros.fatPct ?? 0));
   let goalWeight = $state(s.goalWeightKg != null ? Number(fromKg(s.goalWeightKg, s.units).toFixed(1)) : null);
   let message = $state('');
   let error = $state('');
@@ -36,6 +43,12 @@
         floor: floorType === 'custom' ? { type: 'custom', kcal: floorKcal } : { type: floorType } as UserSettings['goals']['floor'],
       },
       goalWeightKg: goalWeight != null ? toKg(goalWeight, s.units) : null,
+      macros: {
+        ...$state.snapshot(s.macros),
+        proteinGPerKg: proteinBasis === 'weight' ? Number((s.units === 'IMPERIAL' ? proteinPerWeight * LB_PER_KG : proteinPerWeight).toFixed(3)) : null,
+        fiberG: s.macros.fiberG || null,
+        sugarMaxG: s.macros.sugarMaxG || null,
+      },
       maxHrOverride: s.maxHrOverride || null,
     };
     try {
@@ -94,6 +107,35 @@
       {/if}
     </div>
     <p class="small muted">Negative weekly change means losing weight. Very low targets can be unsafe without medical supervision.</p>
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>Macro targets</legend>
+    <label class="check"><input type="checkbox" bind:checked={s.macros.enabled} /> Set protein, carbs and fat targets</label>
+    {#if s.macros.enabled}
+      <div class="form-grid">
+        <label>Protein target
+          <select bind:value={proteinBasis}>
+            <option value="percent">% of calories</option>
+            <option value="weight">By body weight</option>
+          </select>
+        </label>
+        {#if proteinBasis === 'weight'}
+          <label>Protein (g per {s.units === 'IMPERIAL' ? 'lb' : 'kg'} of trend weight)
+            <input type="number" min={s.units === 'IMPERIAL' ? 0.23 : 0.5} max={s.units === 'IMPERIAL' ? 1.8 : 4} step="0.05" bind:value={proteinPerWeight} required />
+          </label>
+        {/if}
+        <label>Protein (% of calories) <input type="number" min="0" max="100" bind:value={s.macros.proteinPct} required /></label>
+        <label>Carbs (% of calories) <input type="number" min="0" max="100" bind:value={s.macros.carbsPct} required /></label>
+        <label>Fat (% of calories) <input type="number" min="0" max="100" bind:value={s.macros.fatPct} required /></label>
+        <label>Fibre goal (g, optional) <input type="number" min="0" max="150" bind:value={s.macros.fiberG} /></label>
+        <label>Sugar limit (g, optional) <input type="number" min="0" max="500" bind:value={s.macros.sugarMaxG} /></label>
+      </div>
+      <p class="small" class:error={pctSum !== 100} class:muted={pctSum === 100}>
+        Percentages add up to {pctSum}%{pctSum !== 100 ? ' (must be 100%)' : ''}.
+        {#if proteinBasis === 'weight'}Protein uses your trend weight; the calories left over are split between carbs and fat in the ratio of their percentages (the protein % is used only until there's a weigh-in).{/if}
+      </p>
+    {/if}
   </fieldset>
 
   <fieldset class="card">

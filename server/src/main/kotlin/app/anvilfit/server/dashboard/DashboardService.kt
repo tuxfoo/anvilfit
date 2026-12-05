@@ -6,6 +6,8 @@ import app.anvilfit.core.activity.SessionMetrics
 import app.anvilfit.core.energy.AdaptiveTdee
 import app.anvilfit.core.energy.BmrMethod
 import app.anvilfit.core.energy.CalorieGoal
+import app.anvilfit.core.energy.MacroGoal
+import app.anvilfit.core.energy.MacroTargets
 import app.anvilfit.core.energy.CalorieTarget
 import app.anvilfit.core.energy.IntakeDay
 import app.anvilfit.core.energy.TdeeEstimate
@@ -76,6 +78,8 @@ data class EnergySummary(
     val activeKcal: Double,
     /** BMR + today's session active calories (what's been burned so far, roughly). */
     val expenditureKcal: Double,
+    /** Null when macro targets are turned off. */
+    val macroTargets: MacroTargets? = null,
 )
 
 @Serializable
@@ -183,11 +187,13 @@ class DashboardService(
 
         val history = energyHistory(userId, settings, date, date)
         val today = history.days.lastOrNull()
+        val trendKg = today?.trendKg ?: history.trend.filterKeys { it <= date }.maxByOrNull { it.key }?.value
         val energy = history.computeTarget(date, activeKcal)?.let { (bmr, method, tdee, target) ->
             EnergySummary(
                 bmr = bmr, bmrMethod = method, tdee = tdee, target = target,
                 intakeKcal = intake, remainingKcal = target.targetKcal - intake,
                 activeKcal = activeKcal, expenditureKcal = DailyEnergy.expenditure(bmr, sessionSummaries.map { it.activeKcal ?: 0.0 }),
+                macroTargets = MacroGoal.targets(settings.macros, target.targetKcal, trendKg ?: history.latestWeight(date)),
             )
         }
         val sleep = sleepRecs.maxByOrNull { it.end - it.start }
@@ -207,7 +213,7 @@ class DashboardService(
             sleep = sleep?.let { SleepSummary(it.start, it.end, (it.end - it.start).inWholeMinutes) },
             sessions = sessionSummaries,
             latestWeightKg = history.latestWeight(date),
-            weightTrendKg = today?.trendKg ?: history.trend.filterKeys { it <= date }.maxByOrNull { it.key }?.value,
+            weightTrendKg = trendKg,
             latestBodyFatPct = history.measurements
                 .filter { it.type == MeasurementType.BODY_FAT_PCT && it.time < dayEnd }
                 .maxByOrNull { it.time }?.value,

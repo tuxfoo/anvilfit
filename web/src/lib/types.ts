@@ -30,6 +30,16 @@ export interface UserSettings {
   zoneMethod: 'PERCENT_MAX_HR' | 'HEART_RATE_RESERVE';
   units: 'METRIC' | 'IMPERIAL';
   goalWeightKg: number | null;
+  macros: MacroSettings;
+}
+
+export interface MacroSettings {
+  enabled: boolean; proteinPct: number; carbsPct: number; fatPct: number;
+  proteinGPerKg: number | null; fiberG: number | null; sugarMaxG: number | null;
+}
+export interface MacroTargets {
+  proteinG: number; carbsG: number; fatG: number; fiberG: number | null; sugarMaxG: number | null;
+  proteinBasis: 'PERCENT' | 'PER_KG' | 'PERCENT_NO_WEIGHT';
 }
 
 export interface BreakdownStep { label: string; kcal: number }
@@ -47,6 +57,7 @@ export interface DaySummary {
   energy: {
     bmr: number; bmrMethod: string; tdee: TdeeEstimate; target: CalorieTarget;
     intakeKcal: number; remainingKcal: number; activeKcal: number; expenditureKcal: number;
+    macroTargets: MacroTargets | null;
   } | null;
   intakeKcal: number; macros: { proteinG: number; carbsG: number; fatG: number; fiberG: number; sugarG: number };
   hydrationMl: number; steps: number; restingHr: number | null;

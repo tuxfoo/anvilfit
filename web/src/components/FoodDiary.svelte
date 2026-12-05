@@ -3,10 +3,10 @@
 <script lang="ts">
   import { num, originLabel, time } from '../lib/format';
   import { MAIN, MEALS, energySplit, mealOf, payloadOf, totals, type Meal } from '../lib/nutrition';
-  import { ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
+  import { ORIGIN_ANVILFIT, type MacroTargets, type SyncRecord } from '../lib/types';
 
-  let { entries, tz, targetKcal, onopen, onadd }: {
-    entries: SyncRecord[]; tz: string; targetKcal: number | null;
+  let { entries, tz, targetKcal, macroTargets = null, onopen, onadd }: {
+    entries: SyncRecord[]; tz: string; targetKcal: number | null; macroTargets?: MacroTargets | null;
     onopen: (r: SyncRecord) => void; onadd: (meal: Meal) => void;
   } = $props();
 
@@ -19,6 +19,16 @@
   const split = $derived(energySplit(day));
   const remaining = $derived(targetKcal != null ? targetKcal - day.kcal : null);
   const g = (v: unknown) => (v == null ? '—' : num(v as number, 1));
+
+  /** Target for a nutrient column, if one is set. Sugar is a limit, the rest are goals. */
+  function goalFor(key: string): { value: number; limit: boolean } | null {
+    const m = macroTargets;
+    if (!m) return null;
+    const v = { proteinG: m.proteinG, carbsG: m.carbsG, fatG: m.fatG, fiberG: m.fiberG, sugarG: m.sugarMaxG }[key];
+    return v == null ? null : { value: v, limit: key === 'sugarG' };
+  }
+  const pctOf = (key: string) =>
+    split ? { proteinG: split.protein, carbsG: split.carbs, fatG: split.fat }[key] ?? null : null;
 </script>
 
 <section class="card summary" aria-label="Day totals">
@@ -32,12 +42,22 @@
     {/if}
   </div>
   {#each MAIN as n}
+    {@const goal = goalFor(n.key)}
+    {@const pct = pctOf(n.key)}
     <div>
       <div class="small muted">{n.label}</div>
-      <div class="mid">{num(day[n.key], 0)} <span class="unit">{n.unit}</span></div>
-      {#if split && n.key === 'proteinG'}<div class="small muted">{num(split.protein)}% of energy</div>{/if}
-      {#if split && n.key === 'carbsG'}<div class="small muted">{num(split.carbs)}% of energy</div>{/if}
-      {#if split && n.key === 'fatG'}<div class="small muted">{num(split.fat)}% of energy</div>{/if}
+      <div class="mid">
+        {num(day[n.key], 0)}{#if goal}<span class="unit">{' / '}{goal.limit ? 'max ' : ''}{num(goal.value)}</span>{/if}
+        <span class="unit">{n.unit}</span>
+      </div>
+      {#if goal}
+        {@const ratio = goal.value > 0 ? day[n.key] / goal.value : 0}
+        <div class="meter" role="img" aria-label={`${n.label}: ${num(day[n.key], 0)} of ${goal.limit ? 'a limit of ' : ''}${num(goal.value)} ${n.unit}`}>
+          <div class:over={goal.limit && ratio > 1} style:width={`${Math.min(100, ratio * 100)}%`}></div>
+        </div>
+      {/if}
+      {#if pct != null}<div class="small muted">{num(pct)}% of energy</div>{/if}
+      {#if goal?.limit && day[n.key] > goal.value}<div class="small over">Over limit</div>{/if}
     </div>
   {/each}
 </section>
@@ -115,6 +135,9 @@
   .mid { font-size: 1.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .unit { font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); }
   .over { color: var(--danger); font-weight: 600; }
+  .meter { height: 6px; border-radius: 3px; background: var(--surface-2); margin: 4px 0; overflow: hidden; max-width: 160px; }
+  .meter div { height: 100%; background: var(--accent); border-radius: 3px; }
+  .meter div.over { background: var(--danger); }
   .meal { margin-bottom: 12px; container-type: inline-size; }
   .meal h2 { margin: 0; font-size: 1.05rem; }
   .kcal-sum { font-weight: 400; font-size: 0.9rem; margin-left: 6px; }
