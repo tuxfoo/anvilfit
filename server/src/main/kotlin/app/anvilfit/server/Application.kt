@@ -4,6 +4,16 @@ package app.anvilfit.server
 import app.anvilfit.core.sync.PushRequest
 import app.anvilfit.server.admin.InstanceSettings
 import app.anvilfit.server.admin.InstanceSettingsRepository
+import app.anvilfit.server.admin.Branding
+import app.anvilfit.server.admin.toPublic
+import app.anvilfit.server.auth.Role
+import app.anvilfit.server.media.ImageKind
+import app.anvilfit.server.media.MediaException
+import app.anvilfit.server.media.MediaStore
+import io.ktor.http.CacheControl
+import io.ktor.server.response.respondBytes
+import io.ktor.server.routing.delete
+import java.util.UUID
 import app.anvilfit.server.auth.AccountException
 import app.anvilfit.server.auth.Accounts
 import app.anvilfit.server.auth.UserPrincipal
@@ -67,7 +77,14 @@ data class RegisterResponse(val userId: String)
 data class LoginRequest(val email: String, val password: String, val deviceLabel: String = "unknown")
 
 @Serializable
-data class MeResponse(val userId: String, val email: String, val isAdmin: Boolean)
+data class MeResponse(val userId: String, val email: String, val role: Role, val isAdmin: Boolean, val isStaff: Boolean)
+
+@Serializable
+data class RoleRequest(val role: Role)
+
+/** What staff may change about the portal's look (the logo has its own upload endpoint). */
+@Serializable
+data class BrandingUpdate(val name: String? = null, val welcome: String? = null, val accentColor: String? = null)
 
 @Serializable
 data class ErrorResponse(val error: String)
@@ -80,6 +97,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val queries = RecordQueries(dataSource)
     val dashboard = DashboardService(queries, settingsRepo)
     val transfer = AccountTransfer(dataSource, sync, settingsRepo)
+    val media = MediaStore(dataSource)
 
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
@@ -89,6 +107,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<SerializationException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<ImportException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "import failed")) }
+        exception<MediaException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad image")) }
         exception<ForbiddenException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "forbidden")) }
         exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "invalid request")) }
     }
@@ -119,6 +138,16 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 val noUsers = accounts.noUsersYet()
                 call.respond(RegistrationStatus(open = noUsers || instance.get().registrationOpen, firstUser = noUsers))
             }
+            // The portal's look, for the sign-in page (no account needed).
+            get("/branding") { call.respond(instance.get().branding.toPublic()) }
+            get("/branding/logo") {
+                val img = instance.get().branding.logoId?.let { runCatching { UUID.fromString(it) }.getOrNull() }?.let(media::get)
+                if (img == null) { call.respond(HttpStatusCode.NotFound, ErrorResponse("no logo")); return@get }
+                // The URL carries the logo id (?v=), so a new logo gets a new URL and this one can be cached.
+                call.response.header(HttpHeaders.CacheControl, "public, max-age=86400")
+                call.response.header("X-Content-Type-Options", "nosniff")
+                call.respondBytes(img.bytes, ContentType.parse(img.contentType))
+            }
             post("/auth/login") {
                 val req = call.receive<LoginRequest>()
                 val token = accounts.login(req.email, req.password, req.deviceLabel)
@@ -138,18 +167,52 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     }
                     put("/settings") {
                         val p = call.requireAdmin()
+                        // Only the admin-only settings; branding has its own endpoints (coaches can change it too).
                         val s = call.receive<InstanceSettings>()
-                        instance.put(s, p.userId)
-                        call.respond(instance.get())
+                        call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen) })
                     }
                     get("/users") {
                         call.requireAdmin()
                         call.respond(accounts.listUsers())
                     }
+                    put("/users/{id}/role") {
+                        call.requireAdmin()
+                        val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            ?: throw IllegalArgumentException("bad user id")
+                        accounts.setRole(id, call.receive<RoleRequest>().role)
+                        call.respond(accounts.listUsers())
+                    }
+                }
+                route("/branding") {
+                    put {
+                        val p = call.requireStaff()
+                        val b = call.receive<BrandingUpdate>()
+                        val clean = { s: String? -> s?.trim()?.takeIf { it.isNotEmpty() } }
+                        val next = instance.get().branding.copy(name = clean(b.name), welcome = clean(b.welcome), accentColor = clean(b.accentColor))
+                        next.validationError()?.let { throw IllegalArgumentException(it) }
+                        call.respond(instance.update(p.userId) { it.copy(branding = next) }.branding.toPublic())
+                    }
+                    put("/logo") {
+                        val p = call.requireStaff()
+                        val stored = withContext(Dispatchers.IO) {
+                            call.receiveChannel().toInputStream().use { media.putImage(p.userId, it, ImageKind.LOGO) }
+                        }
+                        var old: String? = null
+                        val s = instance.update(p.userId) { old = it.branding.logoId; it.copy(branding = it.branding.copy(logoId = stored.id.toString())) }
+                        old?.let { runCatching { media.delete(UUID.fromString(it)) } }
+                        call.respond(s.branding.toPublic())
+                    }
+                    delete("/logo") {
+                        val p = call.requireStaff()
+                        var old: String? = null
+                        val s = instance.update(p.userId) { old = it.branding.logoId; it.copy(branding = it.branding.copy(logoId = null)) }
+                        old?.let { runCatching { media.delete(UUID.fromString(it)) } }
+                        call.respond(s.branding.toPublic())
+                    }
                 }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
-                    call.respond(MeResponse(p.userId.toString(), p.email, p.isAdmin))
+                    call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff))
                 }
                 get("/sync/changes") {
                     val p = call.principal<UserPrincipal>()!!
@@ -241,6 +304,12 @@ data class RegistrationStatus(val open: Boolean, val firstUser: Boolean)
 private fun ApplicationCall.requireAdmin(): UserPrincipal {
     val p = principal<UserPrincipal>()!!
     if (!p.isAdmin) throw ForbiddenException("admins only")
+    return p
+}
+
+private fun ApplicationCall.requireStaff(): UserPrincipal {
+    val p = principal<UserPrincipal>()!!
+    if (!p.isStaff) throw ForbiddenException("admins and coaches only")
     return p
 }
 

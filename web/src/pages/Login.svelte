@@ -2,6 +2,8 @@
 <script lang="ts">
   import { api, auth } from '../lib/api';
   import { loadSession } from '../lib/session.svelte';
+  import { branding } from '../lib/branding.svelte';
+  import BrandMark from '../components/BrandMark.svelte';
 
   let mode = $state<'signin' | 'register'>('signin');
   let email = $state('');
@@ -34,7 +36,8 @@
 
 <div class="wrap">
   <form class="card" onsubmit={submit}>
-    <h1>AnvilFit</h1>
+    <BrandMark size="login" />
+    {#if branding.welcome}<p class="welcome">{branding.welcome}</p>{/if}
     <p class="muted small">
       {#if mode === 'signin'}Sign in to your account.
       {:else if registration.firstUser}Create the first account. It becomes this server's admin.
@@ -63,4 +66,5 @@
 <style>
   .wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
   form { width: min(380px, 100%); display: grid; gap: 12px; }
+  .welcome { margin: 0; white-space: pre-line; text-align: center; }
 </style>

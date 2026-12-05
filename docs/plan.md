@@ -258,6 +258,8 @@ We only build the Android app, but someone with an iPhone must be able to write 
 
 ### Server admin (in the web app)
 - The first account on a server becomes its admin. Admins get a **Server admin** page.
+- **Roles:** member, coach, admin. Admins change roles in the accounts table; the last admin can't be demoted. Coaches see a **Portal** page (branding now; their members' shared data with the gym features).
+- **Branding (admins and coaches):** name, logo, accent colour and sign-in page text. Shown on the sign-in page and in the menu, with "Powered by AnvilFit" under it. Logos are decoded and re-encoded on the server (PNG/JPEG/GIF in, PNG out, max 512 px, metadata dropped, SVG refused) and stored in the database's `media` table, which progress and food photos will reuse.
 - **Sign-ups:** a switch to allow or refuse new accounts, stored in the database and applied immediately. `ANVILFIT_REGISTRATION_OPEN` only sets the starting value for a new server. When sign-ups are closed, the sign-in page hides "Create an account". In gym portals (Phase 3) the same page gains invites, so a closed gym can still add members by invitation.
 - Account list (email, name, role, created). Later: invites, roles (coach, gym admin), disabling accounts, password resets.
 

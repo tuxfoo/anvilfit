@@ -8,6 +8,7 @@ import io.ktor.server.netty.Netty
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
+    System.setProperty("java.awt.headless", "true")
     val config = Config.fromEnv()
     val ds = Database.connect(config.dbUrl, config.dbUser, config.dbPassword)
     Database.migrate(ds)

@@ -204,6 +204,6 @@
   .base { margin: -4px 0 0; }
   textarea { font: inherit; resize: vertical; }
   .icon { border: 0; background: none; font-size: 1rem; }
-  .link { justify-self: start; border: 0; background: none; color: var(--accent); padding: 0; }
+  .link { justify-self: start; border: 0; background: none; color: var(--accent-text); padding: 0; }
   .actions { margin-top: 16px; }
 </style>

@@ -2,7 +2,8 @@
 import { api, auth } from './api';
 import type { Nutrient, UserSettings } from './types';
 
-export interface Me { userId: string; email: string; isAdmin: boolean }
+export type Role = 'MEMBER' | 'COACH' | 'ADMIN';
+export interface Me { userId: string; email: string; role: Role; isAdmin: boolean; isStaff: boolean }
 
 /** App-wide state: who is signed in and their settings. */
 export const session = $state<{ me: Me | null; settings: UserSettings | null; nutrients: Nutrient[]; ready: boolean }>({

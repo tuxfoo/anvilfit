@@ -44,6 +44,8 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   upload: <T>(path: string, file: Blob) => request<T>('POST', path, undefined, file),
+  putFile: <T>(path: string, file: Blob) => request<T>('PUT', path, undefined, file),
+  del: <T>(path: string) => request<T>('DELETE', path),
 
   /** Pushes changes through the same two-way sync the phone uses. Throws if any change was rejected. */
   async push(changes: SyncChange[]): Promise<SyncRecord[]> {

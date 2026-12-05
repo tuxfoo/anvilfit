@@ -11,6 +11,8 @@
   --axis: #c2c2c2;
   --accent: #257de0;
   --accent-ink: #ffffff;
+  /* Accent as text (links): a branded colour is adjusted per theme to stay readable. */
+  --accent-text: var(--brand-text-light, #257de0);
   --danger: #c62f30;
   --good-text: #006c10;
   /* Chart roles (validated reference palette) */
@@ -41,6 +43,7 @@
     --grid: #303030;
     --axis: #474747;
     --accent: #338ced;
+    --accent-text: var(--brand-text-dark, #338ced);
     --danger: #eb6263;
     --good-text: #53c556;
     --series-1: #338ced;
@@ -58,7 +61,7 @@ body { margin: 0; }
 h1 { font-size: 1.5rem; margin: 0 0 4px; }
 h2 { font-size: 1.1rem; margin: 0 0 12px; }
 h3 { font-size: 0.95rem; margin: 0 0 8px; }
-a { color: var(--accent); }
+a { color: var(--accent-text); }
 .muted { color: var(--text-secondary); }
 .small { font-size: 0.85rem; }
 

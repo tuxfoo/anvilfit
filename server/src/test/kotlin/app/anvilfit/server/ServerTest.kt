@@ -8,7 +8,14 @@ import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.server.admin.InstanceSettings
+import app.anvilfit.server.admin.PublicBranding
 import app.anvilfit.server.auth.IssuedToken
+import app.anvilfit.server.auth.Role
+import io.ktor.client.request.delete
+import io.ktor.client.statement.readRawBytes
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import app.anvilfit.server.auth.UserSummary
 import app.anvilfit.server.db.Database
 import io.ktor.client.HttpClient
@@ -152,7 +159,67 @@ class ServerTest {
         }
         client.newUser("late@example.com")
         val users = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>()
-        assertEquals(listOf(true, false, false), users.map { it.isAdmin })
+        assertEquals(listOf(Role.ADMIN, Role.MEMBER, Role.MEMBER), users.map { it.role })
+    }
+
+    @Test
+    fun `admins set roles and the last admin can't be demoted`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val users = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>()
+        val (adminId, coachId) = users.map { it.id }
+        val setRole = { token: String, id: String, role: Role ->
+            kotlinx.coroutines.runBlocking {
+                client.put("/api/v1/admin/users/$id/role") { bearerAuth(token); contentType(ContentType.Application.Json); setBody(RoleRequest(role)) }.status
+            }
+        }
+        assertEquals(HttpStatusCode.Forbidden, setRole(coach, coachId, Role.ADMIN))
+        assertEquals(HttpStatusCode.OK, setRole(admin, coachId, Role.COACH))
+        val me = client.get("/api/v1/me") { bearerAuth(coach) }.body<MeResponse>()
+        assertTrue(me.isStaff && !me.isAdmin)
+        assertEquals(HttpStatusCode.BadRequest, setRole(admin, adminId, Role.MEMBER))
+    }
+
+    @Test
+    fun `staff brand the portal and anyone can read it`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val member = client.newUser("member@example.com")
+        assertEquals(PublicBranding(null, null, null, null), client.get("/api/v1/branding").body<PublicBranding>())
+
+        val update = BrandingUpdate(name = "Fake Gym", welcome = "Welcome, members.", accentColor = "#aa3300")
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/branding") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(update)
+        }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/branding") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(update.copy(accentColor = "red; background:url(x)"))
+        }.status)
+        client.put("/api/v1/branding") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(update) }
+
+        // Not an image: refused.
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/branding/logo") {
+            bearerAuth(admin); setBody("<svg onload=alert(1)></svg>".toByteArray())
+        }.status)
+        // A large PNG is accepted, scaled down and re-encoded.
+        val png = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(1200, 600, BufferedImage.TYPE_INT_ARGB), "png", it) }.toByteArray()
+        val withLogo = client.put("/api/v1/branding/logo") { bearerAuth(admin); setBody(png) }.body<PublicBranding>()
+        assertEquals("Fake Gym", withLogo.name)
+        val logo = client.get(withLogo.logoUrl!!)
+        assertEquals(HttpStatusCode.OK, logo.status)
+        val img = ImageIO.read(logo.readRawBytes().inputStream())
+        assertEquals(512, img.width)
+        assertEquals(256, img.height)
+
+        // Closing sign-ups keeps the branding.
+        client.put("/api/v1/admin/settings") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(InstanceSettings(registrationOpen = false))
+        }
+        assertEquals(withLogo, client.get("/api/v1/branding").body<PublicBranding>())
+
+        client.delete("/api/v1/branding/logo") { bearerAuth(admin) }
+        assertEquals(null, client.get("/api/v1/branding").body<PublicBranding>().logoUrl)
+        assertEquals(HttpStatusCode.NotFound, client.get(withLogo.logoUrl!!).status)
     }
 
     @Test

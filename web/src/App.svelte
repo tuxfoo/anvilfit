@@ -12,9 +12,12 @@
   import Settings from './pages/Settings.svelte';
   import Account from './pages/Account.svelte';
   import Admin from './pages/Admin.svelte';
+  import BrandMark from './components/BrandMark.svelte';
+  import { loadBranding } from './lib/branding.svelte';
 
   setUnauthorizedHandler(signOut);
   loadSession();
+  loadBranding();
 
   const baseNav: { page: Page; label: string }[] = [
     { page: 'today', label: 'Today' },
@@ -25,7 +28,8 @@
     { page: 'settings', label: 'Settings' },
     { page: 'account', label: 'Account' },
   ];
-  const nav = $derived(session.me?.isAdmin ? [...baseNav, { page: 'admin' as Page, label: 'Server admin' }] : baseNav);
+  const nav = $derived(session.me?.isStaff
+    ? [...baseNav, { page: 'admin' as Page, label: session.me.isAdmin ? 'Server admin' : 'Portal' }] : baseNav);
 </script>
 
 {#if !session.ready}
@@ -35,7 +39,7 @@
 {:else}
   <div class="shell">
     <nav aria-label="Main">
-      <div class="brand">AnvilFit</div>
+      <div class="brand"><BrandMark /></div>
       <ul>
         {#each nav as item}
           <li><a href={`#/${item.page}`} aria-current={route.page === item.page ? 'page' : undefined}>{item.label}</a></li>
@@ -74,7 +78,7 @@
     top: 0;
     height: 100vh;
   }
-  .brand { font-weight: 700; font-size: 1.15rem; padding: 0 8px; }
+  .brand { padding: 0 8px; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   ul a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text-primary); text-decoration: none; }
   ul a:hover { background: var(--surface-2); }
@@ -88,7 +92,10 @@
     nav { position: sticky; height: auto; flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px; z-index: 10; overflow-x: auto; }
     ul { display: flex; }
     ul a { white-space: nowrap; }
-    .brand, .who span { display: none; }
+    .who span { display: none; }
+    .brand :global(.powered) { display: none; }
+    .brand :global(img) { max-height: 32px; }
+    .brand :global(.name) { font-size: 1rem; white-space: nowrap; }
     nav > * { flex-shrink: 0; }
     .who { margin: 0 0 0 auto; padding: 0; word-break: normal; }
     .who button { white-space: nowrap; }

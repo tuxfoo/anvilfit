@@ -6,12 +6,40 @@ import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.sql.DataSource
 
-/** Server-wide settings, changed by an admin in the web app. */
+/** Server-wide settings, changed in the web app. */
 @Serializable
 data class InstanceSettings(
-    /** Anyone can create an account. The very first account (the admin) can always register. */
+    /** Anyone can create an account. The very first account (the admin) can always register. Admins only. */
     val registrationOpen: Boolean = false,
+    /** How the portal looks. Admins and coaches. */
+    val branding: Branding = Branding(),
 )
+
+/** The portal's own look: shown on the sign-in page and in the app, with "Powered by AnvilFit". */
+@Serializable
+data class Branding(
+    /** e.g. "Iron Gym". Null = "AnvilFit". */
+    val name: String? = null,
+    /** Short text on the sign-in page, e.g. "Members sign in with the email you gave at the front desk." */
+    val welcome: String? = null,
+    /** Main colour as #rrggbb. Null = AnvilFit blue. */
+    val accentColor: String? = null,
+    /** Media id of the uploaded logo. */
+    val logoId: String? = null,
+) {
+    fun validationError(): String? = when {
+        (name?.length ?: 0) > 60 -> "name is too long (60 characters max)"
+        (welcome?.length ?: 0) > 500 -> "welcome text is too long (500 characters max)"
+        accentColor != null && !Regex("^#[0-9a-fA-F]{6}$").matches(accentColor) -> "colour must look like #1a2b3c"
+        else -> null
+    }
+}
+
+/** What anyone (signed in or not) may read about the portal's look. */
+@Serializable
+data class PublicBranding(val name: String?, val welcome: String?, val accentColor: String?, val logoUrl: String?)
+
+fun Branding.toPublic() = PublicBranding(name, welcome, accentColor, logoId?.let { "/api/v1/branding/logo?v=$it" })
 
 /**
  * Stores [InstanceSettings] in the database. Until an admin saves them, [defaults] apply, which come
@@ -26,6 +54,14 @@ class InstanceSettingsRepository(private val ds: DataSource, private val default
                 if (rs.next()) json.decodeFromString(InstanceSettings.serializer(), rs.getString(1)) else defaults
             }
         }
+    }
+
+    /** Reads, changes and saves the settings in one go. */
+    @Synchronized
+    fun update(by: UUID, change: (InstanceSettings) -> InstanceSettings): InstanceSettings {
+        val next = change(get())
+        put(next, by)
+        return next
     }
 
     fun put(settings: InstanceSettings, by: UUID) {

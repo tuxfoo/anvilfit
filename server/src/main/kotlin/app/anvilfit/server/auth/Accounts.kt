@@ -14,10 +14,25 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Instant
 
-data class UserPrincipal(val userId: UUID, val email: String, val isAdmin: Boolean)
+@Serializable
+enum class Role {
+    MEMBER, COACH, ADMIN;
+
+    val db: String get() = name.lowercase()
+
+    companion object {
+        fun fromDb(s: String) = valueOf(s.uppercase())
+    }
+}
+
+data class UserPrincipal(val userId: UUID, val email: String, val role: Role) {
+    val isAdmin: Boolean get() = role == Role.ADMIN
+    /** Admins and coaches run the portal: branding now, members' shared data later. */
+    val isStaff: Boolean get() = role == Role.ADMIN || role == Role.COACH
+}
 
 @Serializable
-data class UserSummary(val id: String, val email: String, val displayName: String, val isAdmin: Boolean, val createdAt: Instant)
+data class UserSummary(val id: String, val email: String, val displayName: String, val role: Role, val createdAt: Instant)
 
 @Serializable
 data class IssuedToken(val token: String, val expiresAt: Instant)
@@ -51,13 +66,13 @@ class Accounts(
         if (exists) throw AccountException("email already registered")
         val id = UUID.randomUUID()
         c.prepareStatement(
-            "INSERT INTO users (id, email, display_name, password_hash, is_admin) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO users (id, email, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)",
         ).use { st ->
             st.setObject(1, id)
             st.setString(2, normalized)
             st.setString(3, displayName.trim().ifEmpty { normalized })
             st.setString(4, BCrypt.withDefaults().hashToString(12, password.toCharArray()))
-            st.setBoolean(5, isFirst)
+            st.setString(5, if (isFirst) Role.ADMIN.db else Role.MEMBER.db)
             st.executeUpdate()
         }
         id
@@ -70,10 +85,10 @@ class Accounts(
 
     fun listUsers(): List<UserSummary> = ds.connection.use { c ->
         c.createStatement().use { st ->
-            st.executeQuery("SELECT id, email, display_name, is_admin, created_at FROM users ORDER BY created_at").use { rs ->
+            st.executeQuery("SELECT id, email, display_name, role, created_at FROM users ORDER BY created_at").use { rs ->
                 generateSequence {
                     if (!rs.next()) null else UserSummary(
-                        rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3), rs.getBoolean(4),
+                        rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3), Role.fromDb(rs.getString(4)),
                         rs.getTimestamp(5).toInstant().let { Instant.fromEpochMilliseconds(it.toEpochMilli()) },
                     )
                 }.toList()
@@ -117,14 +132,34 @@ class Accounts(
             UPDATE api_tokens t SET last_used = now()
             FROM users u
             WHERE t.token_hash = ? AND t.user_id = u.id AND t.expires_at > ?
-            RETURNING u.id, u.email, u.is_admin
+            RETURNING u.id, u.email, u.role
             """.trimIndent(),
         ).use { st ->
             st.setBytes(1, sha256(token))
             st.setTimestamp(2, clock.now().toSql())
             st.executeQuery().use { rs ->
-                if (rs.next()) UserPrincipal(rs.getObject(1, UUID::class.java), rs.getString(2), rs.getBoolean(3)) else null
+                if (rs.next()) UserPrincipal(rs.getObject(1, UUID::class.java), rs.getString(2), Role.fromDb(rs.getString(3))) else null
             }
+        }
+    }
+
+    /** Changes a user's role. Refuses to remove the last admin, so a server can't lock itself out. */
+    fun setRole(userId: UUID, role: Role) = ds.transaction { c ->
+        c.createStatement().use { it.execute("LOCK TABLE users IN EXCLUSIVE MODE") }
+        val current = c.prepareStatement("SELECT role FROM users WHERE id = ?").use { st ->
+            st.setObject(1, userId)
+            st.executeQuery().use { if (it.next()) Role.fromDb(it.getString(1)) else null }
+        } ?: throw AccountException("no such user")
+        if (current == Role.ADMIN && role != Role.ADMIN) {
+            val admins = c.createStatement().use { st ->
+                st.executeQuery("SELECT count(*) FROM users WHERE role = 'admin'").use { it.next(); it.getInt(1) }
+            }
+            if (admins <= 1) throw AccountException("a server needs at least one admin")
+        }
+        c.prepareStatement("UPDATE users SET role = ? WHERE id = ?").use { st ->
+            st.setString(1, role.db)
+            st.setObject(2, userId)
+            st.executeUpdate()
         }
     }
 

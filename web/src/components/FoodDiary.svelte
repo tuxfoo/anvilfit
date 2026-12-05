@@ -168,7 +168,7 @@
   .all dl div { display: grid; gap: 2px; }
   .all dt { font-size: 0.8rem; color: var(--text-secondary); }
   .all dd { margin: 0; font-variant-numeric: tabular-nums; }
-  .link { border: 0; background: none; color: var(--accent); padding: 0; }
+  .link { border: 0; background: none; color: var(--accent-text); padding: 0; }
   .meter { height: 6px; border-radius: 3px; background: var(--surface-2); margin: 4px 0; overflow: hidden; max-width: 160px; }
   .meter div { height: 100%; background: var(--accent); border-radius: 3px; }
   .meter div.over { background: var(--danger); }
@@ -183,7 +183,7 @@
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .strong { font-weight: 600; }
   .entry { border: 0; background: none; padding: 0; color: var(--text-primary); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
-  .entry:hover { color: var(--accent); text-decoration: underline; }
+  .entry:hover { color: var(--accent-text); text-decoration: underline; }
   .compact { display: none; list-style: none; margin: 8px 0 0; padding: 0; }
   .compact li { border-top: 1px solid var(--border); padding: 8px 0; display: grid; gap: 2px; }
   .compact li.spread { display: flex; }
