@@ -19,3 +19,4 @@ dependencyResolutionManagement {
 rootProject.name = "anvilfit"
 
 include(":core")
+include(":server")

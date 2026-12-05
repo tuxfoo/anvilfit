@@ -24,6 +24,15 @@ Requires JDK 17+.
 ./gradlew :core:test # core library tests only
 ```
 
+## Self-hosting (early)
+
+```sh
+cp .env.example .env   # set ANVILFIT_DB_PASSWORD
+docker compose up -d   # API on http://localhost:8080
+```
+
+The first account to register becomes the admin. There is no web UI yet. The API is under `/api/v1`.
+
 ## License
 
 AnvilFit is free software under the [GNU Affero General Public License v3.0](LICENSE).

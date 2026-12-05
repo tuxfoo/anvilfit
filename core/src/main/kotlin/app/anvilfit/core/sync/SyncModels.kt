@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.core.sync
+
+import app.anvilfit.core.model.Provenance
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
+
+/** Record kinds the sync protocol accepts. Mirrors docs/hc-mapping.md. */
+object RecordKinds {
+    const val HEART_RATE_SERIES = "heart_rate_series"
+    const val RESTING_HEART_RATE = "resting_heart_rate"
+    const val STEPS = "steps"
+    const val EXERCISE_SESSION = "exercise_session"
+    const val ACTIVE_CALORIES = "active_calories"
+    const val TOTAL_CALORIES = "total_calories"
+    const val DISTANCE = "distance"
+    const val ELEVATION_GAINED = "elevation_gained"
+    const val SLEEP_SESSION = "sleep_session"
+    const val BODY_MEASUREMENT = "body_measurement"
+    const val NUTRITION = "nutrition"
+    const val HYDRATION = "hydration"
+
+    val ALL = setOf(
+        HEART_RATE_SERIES, RESTING_HEART_RATE, STEPS, EXERCISE_SESSION, ACTIVE_CALORIES,
+        TOTAL_CALORIES, DISTANCE, ELEVATION_GAINED, SLEEP_SESSION, BODY_MEASUREMENT, NUTRITION,
+        HYDRATION,
+    )
+}
+
+/** A record as stored on the server and sent in the change feed. */
+@Serializable
+data class SyncRecord(
+    val id: String,
+    val kind: String,
+    val provenance: Provenance,
+    val startTime: Instant,
+    val endTime: Instant? = null,
+    val payload: JsonObject,
+    val deleted: Boolean = false,
+    val version: Long,
+    val seq: Long,
+    val updatedAt: Instant,
+    val updatedBy: String,
+)
+
+/**
+ * A change pushed by a client. [id] is created by whoever first made the record.
+ * [baseVersion] is the version the client last saw (null for a new record).
+ */
+@Serializable
+data class SyncChange(
+    val id: String,
+    val kind: String,
+    val provenance: Provenance,
+    val startTime: Instant,
+    val endTime: Instant? = null,
+    val payload: JsonObject = JsonObject(emptyMap()),
+    val deleted: Boolean = false,
+    val baseVersion: Long? = null,
+)
+
+@Serializable
+data class PushRequest(val changes: List<SyncChange>)
+
+@Serializable
+data class Rejection(val id: String, val reason: String)
+
+@Serializable
+data class PushResponse(
+    /** The stored version of each accepted change (its id may differ for HC duplicates). */
+    val accepted: List<SyncRecord>,
+    val rejected: List<Rejection>,
+    /** Set when a change's baseVersion was behind the server: last writer won, but the client should re-pull. */
+    val staleBase: List<String> = emptyList(),
+)
+
+@Serializable
+data class ChangesResponse(
+    val records: List<SyncRecord>,
+    /** Pass this as `since` on the next pull. */
+    val cursor: Long,
+    val hasMore: Boolean,
+)
