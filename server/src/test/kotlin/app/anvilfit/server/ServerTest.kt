@@ -223,6 +223,30 @@ class ServerTest {
     }
 
     @Test
+    fun `route files become editable workouts, once`() = testApplication {
+        val client = setup()
+        val token = client.newUser()
+        val gpx = """<gpx><trk><name>Fake run</name><type>running</type><trkseg>
+            <trkpt lat="51.0" lon="-0.1"><ele>5</ele><time>2026-11-01T07:00:00Z</time><extensions><hr>130</hr></extensions></trkpt>
+            <trkpt lat="51.01" lon="-0.1"><ele>9</ele><time>2026-11-01T07:06:00Z</time><extensions><hr>150</hr></extensions></trkpt>
+            </trkseg></trk></gpx>""".toByteArray()
+        val res = client.post("/api/v1/import/route?filename=run.gpx") { bearerAuth(token); setBody(gpx) }
+        assertEquals(HttpStatusCode.Created, res.status)
+        val result = res.body<app.anvilfit.server.routes.RouteImportResult>()
+        assertEquals("import:gpx", result.workout.provenance.origin)
+        assertEquals(2, result.heartRateSamples)
+        assertEquals(JsonPrimitive("RUNNING"), result.workout.payload["type"])
+        assertEquals(HttpStatusCode.Conflict, client.post("/api/v1/import/route?filename=run.gpx") { bearerAuth(token); setBody(gpx) }.status)
+
+        val kml = """<kml><Placemark><LineString><coordinates>-0.1,51 -0.1,51.01</coordinates></LineString></Placemark></kml>""".toByteArray()
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/import/route?filename=a.kml") { bearerAuth(token); setBody(kml) }.status)
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/import/route?filename=a.kml&type=WALKING&start=2026-11-02T08:00:00Z&durationMin=15") {
+            bearerAuth(token); setBody(kml)
+        }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/import/route?filename=a.txt") { bearerAuth(token); setBody("nope".toByteArray()) }.status)
+    }
+
+    @Test
     fun `an edit made on one client reaches the other through the feed`() = testApplication {
         val client = setup()
         val token = client.newUser()

@@ -13,7 +13,31 @@ data class InstanceSettings(
     val registrationOpen: Boolean = false,
     /** How the portal looks. Admins and coaches. */
     val branding: Branding = Branding(),
+    /** Where route maps get their tiles. Admins only. */
+    val map: MapSettings = MapSettings(),
 )
+
+/**
+ * Route maps load tiles from this server, so it sees which areas members look at. The default is
+ * OpenStreetMap's own tile server, which is fine for small use (see its tile usage policy); bigger
+ * or more private servers should point this at their own or a paid tile server, or turn maps off.
+ */
+@Serializable
+data class MapSettings(
+    val enabled: Boolean = true,
+    /** {z}, {x} and {y} are replaced; {s} is not supported. */
+    val tileUrl: String = "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    val attribution: String = "© OpenStreetMap contributors",
+    val maxZoom: Int = 19,
+) {
+    fun validationError(): String? = when {
+        !Regex("^https?://[^\\s\"'<>]+$").matches(tileUrl) -> "tile URL must be an http(s) address"
+        listOf("{z}", "{x}", "{y}").any { it !in tileUrl } -> "tile URL must contain {z}, {x} and {y}"
+        attribution.isBlank() || attribution.length > 200 -> "attribution is required (200 characters max)"
+        maxZoom !in 1..22 -> "max zoom must be 1–22"
+        else -> null
+    }
+}
 
 /** The portal's own look: shown on the sign-in page and in the app, with "Powered by AnvilFit". */
 @Serializable

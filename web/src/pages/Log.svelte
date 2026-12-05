@@ -2,12 +2,13 @@
 <!-- Food diary (by meal), water and workouts for any day. Everything syncs to the phone like any other change. -->
 <script lang="ts">
   import { api, newId } from '../lib/api';
-  import { addDays, exerciseLabel, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance } from '../lib/format';
+  import { addDays, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
   import { tz, units } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary, type MacroTargets, type SyncRecord } from '../lib/types';
   import FoodDiary from '../components/FoodDiary.svelte';
   import FoodDialog from '../components/FoodDialog.svelte';
+  import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import { MEAL_TIMES, mealForTime, type Meal } from '../lib/nutrition';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
@@ -21,6 +22,31 @@
   let targetKcal = $state<number | null>(null);
   let macroTargets = $state<MacroTargets | null>(null);
   let foodDialog: FoodDialog;
+  let workoutDialog: WorkoutDialog;
+  let importMsg = $state('');
+  let importing = $state(false);
+
+  /**
+   * A workout from a route file. Files without times (plain KML/GeoJSON) use the Start and
+   * Duration above; files with times ignore them. Opens the day of the imported workout.
+   */
+  async function importRoute(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    importing = true; importMsg = ''; error = '';
+    try {
+      const q = new URLSearchParams({ filename: file.name, start: zonedToIso(workout.at, tz()), durationMin: String(workout.minutes ?? 30) });
+      const res = await api.upload<{ workout: SyncRecord; heartRateSamples: number }>(`/import/route?${q}`, file);
+      const w = res.workout;
+      const day = isoToZoned(w.startTime, tz()).slice(0, 10);
+      importMsg = `Imported ${(w.payload as any).title ?? exerciseLabel((w.payload as any).type)}${res.heartRateSamples ? ` with ${res.heartRateSamples} heart-rate readings` : ''}.`;
+      if (day !== date) go('log', { date: day }); else await load();
+      workoutDialog.open(w);
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not import the file'; }
+    finally { importing = false; }
+  }
 
   /** New food defaults to now on today; on other days, to a typical time for the chosen meal. */
   function addFood(meal?: Meal) {
@@ -127,17 +153,26 @@
       <label>Distance ({units() === 'IMPERIAL' ? 'mi' : 'km'}) <input type="number" min="0" step="0.01" bind:value={workout.distanceKm} /></label>
       <div><button class="primary" disabled={busy}>Add workout</button></div>
     </form>
-    <p class="small muted">GPS route files (GPX, TCX, FIT…) will be importable here soon.</p>
+    <div class="import">
+      <label class="filebtn" class:disabled={importing}>
+        {importing ? 'Importing…' : 'Import from file'}
+        <input type="file" accept=".gpx,.tcx,.fit,.kml,.kmz,.geojson,.json" onchange={importRoute} disabled={importing} />
+      </label>
+      <span class="small muted">GPX, TCX, FIT, KML, KMZ or GeoJSON from a watch or app. Routes without times use the start and duration above.</span>
+    </div>
+    {#if importMsg}<p class="small" role="status">{importMsg}</p>{/if}
     <ul class="entries">
       {#each byKind(KINDS.session) as r}
         <li class="spread">
-          <span>{p(r).title ?? exerciseLabel(p(r).type)} <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
+          <span><button class="entry" onclick={() => workoutDialog.open(r)}>{p(r).title ?? exerciseLabel(p(r).type)}</button> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
           <button class="danger small-btn" onclick={() => save(() => api.remove(r))}>Delete</button>
         </li>
       {:else}<li class="muted small">No workouts this day.</li>{/each}
     </ul>
   </section>
 </div>
+
+<WorkoutDialog bind:this={workoutDialog} onsaved={load} {types} />
 
 <style>
   .head { margin-bottom: 16px; }
@@ -146,5 +181,13 @@
   .lower { margin-top: 8px; }
   .entries { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 6px; }
   .entries li { border-top: 1px solid var(--border); padding-top: 6px; }
+  .entry { border: 0; background: none; padding: 0; color: var(--text-primary); font: inherit; font-weight: 500; cursor: pointer; text-align: left; }
+  .entry:hover { color: var(--accent-text); text-decoration: underline; }
+  .import { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .import span { flex: 1; min-width: 200px; }
+  .filebtn { display: inline-block; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; color: var(--text-primary); background: var(--surface-1); }
+  .filebtn.disabled { opacity: 0.6; cursor: progress; }
+  .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }
 </style>

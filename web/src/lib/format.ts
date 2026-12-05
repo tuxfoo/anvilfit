@@ -75,4 +75,4 @@ export const exerciseLabel = (type: string) =>
 
 /** Friendly name for a data origin (HC package name). */
 export const originLabel = (origin: string) =>
-  origin === 'anvilfit' ? 'AnvilFit' : origin.startsWith('import:') ? `Imported (${origin.slice(7)})` : origin;
+  origin === 'anvilfit' ? 'AnvilFit' : origin.startsWith('import:') ? `${origin.slice(7).toUpperCase()} file` : origin;

@@ -8,8 +8,13 @@
   import { applyBranding, branding, contrastOnWhite, setBranding, type Branding } from '../lib/branding.svelte';
   import { session, type Role } from '../lib/session.svelte';
   import BrandMark from '../components/BrandMark.svelte';
+  import { resetMapSettings, type MapSettings } from '../lib/map';
 
-  interface InstanceSettings { registrationOpen: boolean }
+  const OSM = { tileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap contributors', maxZoom: 19 };
+  let mapForm = $state<MapSettings | null>(null);
+  let mapMessage = $state('');
+
+  interface InstanceSettings { registrationOpen: boolean; map: MapSettings }
   interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string }
 
   const ROLES: { role: Role; label: string }[] = [
@@ -39,9 +44,23 @@
         api.get<InstanceSettings>('/admin/settings'),
         api.get<UserSummary[]>('/admin/users'),
       ]);
+      mapForm = { ...settings!.map };
     } catch (e) { error = e instanceof Error ? e.message : 'Could not load'; }
   }
   if (session.me?.isAdmin) load();
+
+  async function saveMap(e: SubmitEvent) {
+    e.preventDefault();
+    if (!settings || !mapForm) return;
+    busy = true; error = ''; mapMessage = '';
+    try {
+      settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, map: mapForm });
+      mapForm = { ...settings.map };
+      resetMapSettings();
+      mapMessage = 'Saved. Maps opened from now on use it.';
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    finally { busy = false; }
+  }
 
   async function setRegistration(open: boolean) {
     if (!settings) return;
@@ -154,6 +173,29 @@
         </section>
 
         <section class="card">
+          <h2>Maps</h2>
+          {#if mapForm}
+            <form class="mapform" onsubmit={saveMap}>
+              <label class="check"><input type="checkbox" bind:checked={mapForm.enabled} /> Show map tiles under routes</label>
+              <label>Tile URL <input bind:value={mapForm.tileUrl} required disabled={!mapForm.enabled} /></label>
+              <label>Attribution <input bind:value={mapForm.attribution} required maxlength="200" disabled={!mapForm.enabled} /></label>
+              <label>Max zoom <input type="number" min="1" max="22" bind:value={mapForm.maxZoom} disabled={!mapForm.enabled} /></label>
+              <p class="small muted">
+                Members' browsers load tiles from this address, so its operator sees which areas they look at.
+                OpenStreetMap's own server is fine for light use under its tile usage policy; for a busy or private server,
+                use your own tile server or a provider's URL with <code>{'{z}'}</code>, <code>{'{x}'}</code> and <code>{'{y}'}</code>.
+                With tiles off, routes are drawn without a map.
+              </p>
+              <div class="row">
+                <button class="primary" disabled={busy}>Save</button>
+                <button type="button" disabled={busy} onclick={() => (mapForm = { ...mapForm!, ...OSM })}>Use OpenStreetMap</button>
+              </div>
+              {#if mapMessage}<p class="small" role="status">{mapMessage}</p>{/if}
+            </form>
+          {/if}
+        </section>
+
+        <section class="card">
           <h2>Accounts <span class="muted small">({users.length})</span></h2>
           <div class="scroll">
             <table>
@@ -187,6 +229,8 @@
 
 <style>
   form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; min-width: 0; }
+  .mapform { display: grid; gap: 10px; }
+  .mapform p { margin: 0; }
   .stack { display: grid; gap: 16px; align-content: start; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); }
   .logo-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }

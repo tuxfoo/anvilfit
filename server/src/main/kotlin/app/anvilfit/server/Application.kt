@@ -14,6 +14,12 @@ import io.ktor.http.CacheControl
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.delete
 import java.util.UUID
+import app.anvilfit.core.model.ExerciseType
+import app.anvilfit.core.routes.RouteFiles
+import app.anvilfit.core.routes.RouteParseException
+import app.anvilfit.server.routes.RouteImportConflict
+import app.anvilfit.server.routes.RouteImporter
+import kotlin.time.Duration.Companion.minutes
 import app.anvilfit.server.auth.AccountException
 import app.anvilfit.server.auth.Accounts
 import app.anvilfit.server.auth.UserPrincipal
@@ -102,6 +108,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val queries = RecordQueries(dataSource)
     val dashboard = DashboardService(queries, settingsRepo)
     val media = MediaStore(dataSource)
+    val routeImporter = RouteImporter(dataSource, sync)
     val transfer = AccountTransfer(dataSource, sync, settingsRepo, media)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
     launch(Dispatchers.IO) {
@@ -119,6 +126,8 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<SerializationException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<ImportException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "import failed")) }
+        exception<RouteParseException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "could not read the file")) }
+        exception<RouteImportConflict> { call, e -> call.respond(HttpStatusCode.Conflict, ErrorResponse(e.message ?: "already imported")) }
         exception<MediaException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad image")) }
         exception<ForbiddenException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "forbidden")) }
         exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "invalid request")) }
@@ -181,7 +190,8 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         val p = call.requireAdmin()
                         // Only the admin-only settings; branding has its own endpoints (coaches can change it too).
                         val s = call.receive<InstanceSettings>()
-                        call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen) })
+                        s.map.validationError()?.let { throw IllegalArgumentException(it) }
+                        call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen, map = s.map) })
                     }
                     get("/users") {
                         call.requireAdmin()
@@ -240,6 +250,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     call.response.header("X-Content-Type-Options", "nosniff")
                     call.respondBytes(img.bytes, ContentType.parse(img.contentType))
                 }
+                get("/meta/map") { call.respond(instance.get().map) }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
                     call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff))
@@ -300,6 +311,25 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 post("/account/import/preview") {
                     val body = call.receiveChannel().toInputStream()
                     call.respond(withContext(Dispatchers.IO) { transfer.preview(body) })
+                }
+                // A workout from a GPX, TCX, KML, KMZ, FIT or GeoJSON file (raw bytes in the body).
+                post("/import/route") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val q = call.request.queryParameters
+                    val bytes = withContext(Dispatchers.IO) {
+                        call.receiveChannel().toInputStream().use { it.readNBytes(RouteFiles.MAX_BYTES + 1) }
+                    }
+                    if (bytes.size > RouteFiles.MAX_BYTES) throw RouteParseException("file is too large (max 50 MB)")
+                    val result = withContext(Dispatchers.Default) {
+                        routeImporter.import(
+                            p.userId, q["filename"], bytes,
+                            type = q["type"]?.takeIf { it.isNotBlank() }?.let { runCatching { ExerciseType.valueOf(it) }.getOrNull() ?: throw IllegalArgumentException("unknown workout type") },
+                            title = q["title"],
+                            start = q["start"]?.takeIf { it.isNotBlank() }?.let(Instant::parse),
+                            duration = q["durationMin"]?.toDoubleOrNull()?.takeIf { it > 0 && it < 7 * 24 * 60 }?.minutes,
+                        )
+                    }
+                    call.respond(HttpStatusCode.Created, result)
                 }
                 post("/account/import") {
                     val p = call.principal<UserPrincipal>()!!
