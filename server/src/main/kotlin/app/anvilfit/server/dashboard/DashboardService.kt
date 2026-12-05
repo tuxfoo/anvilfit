@@ -38,6 +38,8 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
+import app.anvilfit.core.hr.WorkoutAnalysis
+import app.anvilfit.core.hr.WorkoutDetail
 import java.util.UUID
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -264,6 +266,22 @@ class DashboardService(
             zones = zones.zones,
             maxHr = zones.maxHr,
         )
+    }
+
+    /** Charts and zone times for one workout, or null if the user has no such workout. */
+    fun workout(userId: UUID, id: String): WorkoutDetail? {
+        val rec = records.byId(userId, id)?.takeIf { it.kind == RecordKinds.EXERCISE_SESSION } ?: return null
+        val session = Payloads.session(rec)
+        val settings = settingsRepo.get(userId)
+        val recs = records.inRange(
+            userId, listOf(RecordKinds.HEART_RATE_SERIES, RecordKinds.STEPS, RecordKinds.RESTING_HEART_RATE),
+            session.start - 1.days, session.end,
+        )
+        val hr = recs.filter { it.kind == RecordKinds.HEART_RATE_SERIES && (it.endTime ?: it.startTime) >= session.start }.flatMap(Payloads::heartRate)
+        val steps = recs.filter { it.kind == RecordKinds.STEPS && (it.endTime ?: it.startTime) > session.start }.map(Payloads::steps)
+        val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE }.map { Payloads.restingHeartRate(it).bpm }
+        val zones = zonesFor(settings, resting.average().takeIf { !it.isNaN() }?.toInt())
+        return WorkoutAnalysis.analyze(session, hr, steps, zones)
     }
 
     private fun zonesFor(settings: UserSettings, restingAvg: Int?): HrZones {

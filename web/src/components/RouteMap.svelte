@@ -87,7 +87,7 @@
 </div>
 
 <style>
-  .map { position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); }
+  .map { min-width: 0; position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); }
   .pane { position: absolute; inset: 0; cursor: grab; touch-action: none; }
   .pane:active { cursor: grabbing; }
   img { position: absolute; width: 256px; height: 256px; user-select: none; pointer-events: none; }

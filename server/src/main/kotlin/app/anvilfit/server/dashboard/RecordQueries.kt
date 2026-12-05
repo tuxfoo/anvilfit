@@ -33,9 +33,24 @@ class RecordQueries(private val ds: DataSource) {
                 st.setTimestamp(3, to.toSql())
                 st.setTimestamp(4, from.toSql())
                 st.setInt(5, limit)
-                st.executeQuery().use { rs ->
-                    generateSequence {
-                        if (!rs.next()) null else SyncRecord(
+                st.executeQuery().use { rs -> generateSequence { if (!rs.next()) null else rs.toRecord() }.toList() }
+            }
+        }
+
+    /** One live record of the user's, by id. */
+    fun byId(userId: UUID, id: String): SyncRecord? {
+        val uuid = runCatching { UUID.fromString(id) }.getOrNull() ?: return null
+        return ds.connection.use { c ->
+            c.prepareStatement("SELECT $COLUMNS FROM records WHERE user_id = ? AND id = ? AND NOT deleted").use { st ->
+                st.setObject(1, userId); st.setObject(2, uuid)
+                st.executeQuery().use { rs -> if (rs.next()) rs.toRecord() else null }
+            }
+        }
+    }
+
+    private fun java.sql.ResultSet.toRecord(): SyncRecord {
+        val rs = this
+        return SyncRecord(
                             id = rs.getObject("id", UUID::class.java).toString(),
                             kind = rs.getString("kind"),
                             provenance = Provenance(rs.getString("origin"), rs.getString("hc_record_id"), rs.getString("client_record_id")),
@@ -48,8 +63,9 @@ class RecordQueries(private val ds: DataSource) {
                             updatedBy = rs.getString("updated_by"),
                             userEdited = rs.getBoolean("user_edited"),
                         )
-                    }.toList()
-                }
-            }
-        }
+    }
+
+    private companion object {
+        const val COLUMNS = "id, kind, origin, hc_record_id, client_record_id, start_time, end_time, payload, version, seq, updated_at, updated_by, user_edited"
+    }
 }

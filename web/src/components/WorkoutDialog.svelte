@@ -6,6 +6,14 @@
   import { tz, units } from '../lib/session.svelte';
   import { ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
   import RouteMap from './RouteMap.svelte';
+  import WorkoutCharts, { type Row, type SeriesPoint } from './WorkoutCharts.svelte';
+
+  interface ZoneTime { zone: number; minBpm: number; maxBpm: number; seconds: number }
+  interface Split { index: number; distanceM: number; seconds: number; climbM: number | null; avgHr: number | null }
+  interface Detail {
+    durationS: number; zones: ZoneTime[]; heartRate: SeriesPoint[]; elevation: SeriesPoint[]; speed: SeriesPoint[]; cadence: SeriesPoint[];
+    avgHr: number | null; maxHr: number | null; steps: number | null; maxSpeedMps: number | null; splitsKm: Split[]; splitsMi: Split[];
+  }
 
   let { onsaved, types }: { onsaved: () => void; types: string[] } = $props();
 
@@ -20,6 +28,8 @@
   let type = $state('OTHER');
   let busy = $state(false);
   let error = $state('');
+  let detail = $state<Detail | null>(null);
+  let detailError = $state('');
 
   const s = $derived((record?.payload ?? {}) as unknown as Session);
   const minutes = $derived(record?.endTime ? (Date.parse(record.endTime) - Date.parse(record.startTime)) / 60_000 : null);
@@ -36,7 +46,10 @@
     record = r; error = '';
     const p = r.payload as unknown as Session;
     title = p.title ?? ''; type = p.type;
+    detail = null; detailError = '';
     dialog.showModal();
+    api.get<Detail>(`/dashboard/workout?id=${r.id}`).then((d) => { if (record?.id === r.id) detail = d; })
+      .catch((e) => (detailError = e instanceof Error ? e.message : 'Could not load the charts'));
   }
 
   async function save(e: SubmitEvent) {
@@ -50,6 +63,34 @@
     } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
     finally { busy = false; }
   }
+
+  const imperial = $derived(units() === 'IMPERIAL');
+  const usePace = $derived(['RUNNING', 'WALKING', 'HIKING'].includes(s.type));
+  const paceStr = (secPerUnit: number) => {
+    if (!isFinite(secPerUnit) || secPerUnit <= 0) return '—';
+    const m = Math.floor(secPerUnit / 60); const sec = Math.round(secPerUnit % 60);
+    return `${m + (sec === 60 ? 1 : 0)}:${String(sec === 60 ? 0 : sec).padStart(2, '0')}`;
+  };
+  const unitM = $derived(imperial ? 1609.344 : 1000);
+  const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
+  const rows = $derived.by((): Row[] => {
+    if (!detail) return [];
+    const out: Row[] = [];
+    if (detail.heartRate.length > 1) out.push({ key: 'hr', label: 'Heart rate', unit: 'bpm', points: detail.heartRate, fmt: (v) => num(v), color: 'var(--series-2)' });
+    // Pace is shown as speed on the chart (up = faster); the value reads as pace for runs and walks.
+    const sp = detail.speed.filter((p) => p.v > 0.3);
+    if (sp.length > 1) out.push(usePace
+      ? { key: 'pace', label: 'Pace (speed)', unit: imperial ? 'min/mi' : 'min/km', points: sp, fmt: (v) => paceStr(unitM / v), color: 'var(--series-1)', higherFirst: true }
+      : { key: 'speed', label: 'Speed', unit: imperial ? 'mph' : 'km/h', points: sp, fmt: (v) => num(v * (imperial ? 2.236936 : 3.6), 1), color: 'var(--series-1)' });
+    if (detail.elevation.length > 1) out.push({ key: 'ele', label: 'Elevation', unit: imperial ? 'ft' : 'm', points: detail.elevation,
+      fmt: (v) => num(imperial ? v * 3.28084 : v), area: true, color: 'var(--series-3)' });
+    if (detail.cadence.length > 1) out.push({ key: 'cad', label: 'Cadence', unit: 'steps/min', points: detail.cadence, fmt: (v) => num(v), color: 'var(--text-secondary)' });
+    return out;
+  });
+  const zoneTotal = $derived(detail?.zones.reduce((a, z) => a + z.seconds, 0) ?? 0);
+  const splits = $derived(detail ? (imperial ? detail.splitsMi : detail.splitsKm) : []);
+  const fastest = $derived(splits.length > 1 ? Math.min(...splits.filter((x) => x.distanceM >= unitM * 0.99).map((x) => x.seconds)) : null);
 
   async function remove() {
     if (!record) return;
@@ -78,9 +119,56 @@
         {#if speed}<div><dt>Speed</dt><dd>{speed}</dd></div>{/if}
         {#if s.elevationGainM != null}<div><dt>Climb</dt><dd>{units() === 'IMPERIAL' ? `${num(s.elevationGainM * 3.28084)} ft` : `${num(s.elevationGainM)} m`}</dd></div>{/if}
         {#if s.activeKcal != null}<div><dt>Active calories</dt><dd>{num(s.activeKcal)} kcal</dd></div>{/if}
+        {#if detail?.avgHr}<div><dt>Heart rate</dt><dd>{detail.avgHr} <span class="sub">avg</span> · {detail.maxHr} <span class="sub">max</span></dd></div>{/if}
+        {#if detail?.steps}<div><dt>Steps</dt><dd>{num(detail.steps)}</dd></div>{/if}
       </dl>
       {#if s.route?.length}
         <RouteMap points={s.route} label={`Route of ${s.title ?? exerciseLabel(s.type)}, ${distance(s.distanceM, units())}`} />
+      {/if}
+      {#if detailError}<p class="small error">{detailError}</p>{/if}
+      {#if detail && zoneTotal > 0}
+        <section aria-labelledby="zones-h">
+          <h3 id="zones-h">Heart-rate zones</h3>
+          <ul class="zones">
+            {#each [...detail.zones].reverse() as z (z.zone)}
+              {@const pct = (z.seconds / zoneTotal) * 100}
+              <li>
+                <span class="zl">{z.zone ? `Zone ${z.zone}` : 'Below'} <span class="muted small">{z.zone === 5 ? `${z.minBpm}+` : z.zone ? `${z.minBpm}–${z.maxBpm}` : `< ${z.maxBpm + 1}`}</span></span>
+                <span class="bar" aria-hidden="true"><span style:width={`${pct}%`} style:background={z.zone ? `var(--zone-${z.zone})` : 'var(--axis)'}></span></span>
+                <span class="zt">{fmtClock(z.seconds)} <span class="muted small">{Math.round(pct)}%</span></span>
+              </li>
+            {/each}
+          </ul>
+          <p class="small muted">Zones from your max heart rate (Settings). Every reading counts until the next one; if readings stop for more than 2 minutes (strap lost contact, paused), only 2 minutes of the gap count.</p>
+        </section>
+      {/if}
+      {#if rows.length}
+        <section aria-labelledby="charts-h">
+          <h3 id="charts-h">Over the workout</h3>
+          <WorkoutCharts {rows} durationS={detail!.durationS} />
+        </section>
+      {:else if detail}
+        <p class="small muted">No heart rate, route or step data was recorded during this workout.</p>
+      {/if}
+      {#if splits.length > 1}
+        <section aria-labelledby="splits-h">
+          <h3 id="splits-h">Splits</h3>
+          <table class="splits">
+            <thead><tr><th>{imperial ? 'Mile' : 'Km'}</th><th class="n">Time</th><th class="n">Pace</th><th class="n">Climb</th><th class="n">Avg HR</th></tr></thead>
+            <tbody>
+              {#each splits as sp (sp.index)}
+                <tr class:best={sp.seconds === fastest && sp.distanceM >= unitM * 0.99}>
+                  <td>{sp.distanceM >= unitM * 0.99 ? sp.index : num(sp.distanceM / unitM, 2)}</td>
+                  <td class="n">{fmtClock(sp.seconds)}</td>
+                  <td class="n">{paceStr(sp.seconds / (sp.distanceM / unitM))}</td>
+                  <td class="n">{sp.climbM != null ? `${num(imperial ? sp.climbM * 3.28084 : sp.climbM)} ${imperial ? 'ft' : 'm'}` : '—'}</td>
+                  <td class="n">{sp.avgHr ?? '—'}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+          {#if fastest != null}<p class="small muted">Bold = fastest full {imperial ? 'mile' : 'kilometre'}.</p>{/if}
+        </section>
       {/if}
       <fieldset disabled={busy}>
         <label>Type <select bind:value={type}>{#each types as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select></label>
@@ -104,16 +192,31 @@
 <style>
   dialog {
     border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: min(760px, calc(100vw - 24px));
-    background: var(--surface-1); color: var(--text-primary); max-height: calc(100vh - 32px);
+    background: var(--surface-1); color: var(--text-primary); max-height: calc(100vh - 32px); overflow: auto;
   }
   dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
   h2 { margin: 0; }
-  form { display: grid; gap: 12px; }
+  form { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  form > * { min-width: 0; }
   form > p { margin: 0; }
   .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; margin: 0; }
   dt { font-size: 0.8rem; color: var(--text-secondary); }
   dd { margin: 0; font-size: 1.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: 1fr 2fr; min-width: 0; }
+  h3 { font-size: 0.85rem; margin: 4px 0 8px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  section p { margin: 6px 0 0; }
+  .sub { font-size: 0.75rem; font-weight: 400; color: var(--text-secondary); }
+  .zones { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  .zones li { display: grid; grid-template-columns: 140px 1fr 90px; gap: 10px; align-items: center; }
+  .bar { height: 12px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+  .bar span { display: block; height: 100%; border-radius: 0 4px 4px 0; min-width: 0; }
+  .zt { text-align: right; font-variant-numeric: tabular-nums; }
+  .splits { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .splits th, .splits td { padding: 4px 6px; border-top: 1px solid var(--border); text-align: left; }
+  .splits thead th { border-top: 0; font-size: 0.8rem; font-weight: 500; color: var(--text-secondary); }
+  .splits .n { text-align: right; font-variant-numeric: tabular-nums; }
+  .splits tr.best td { font-weight: 700; }
+  @media (max-width: 520px) { .zones li { grid-template-columns: 96px 1fr 76px; gap: 6px; } }
   .icon { border: 0; background: none; font-size: 1rem; }
   @media (max-width: 520px) { fieldset { grid-template-columns: 1fr; } }
 </style>

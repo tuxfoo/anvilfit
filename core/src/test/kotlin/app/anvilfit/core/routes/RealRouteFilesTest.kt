@@ -9,6 +9,8 @@ import kotlin.test.assertTrue
  * Opt-in check against real files from devices and apps: set ANVILFIT_ROUTE_SAMPLES to a folder.
  * Prints totals only (never coordinates), so the output is safe to share. No files are kept in the repo.
  */
+private fun app.anvilfit.core.model.HeartRateSample.t() = time
+
 class RealRouteFilesTest {
     @Test
     fun `real files parse`() {
@@ -27,6 +29,14 @@ class RealRouteFilesTest {
                 ),
             )
             assertTrue(r.points.size > 10)
+            val session = app.anvilfit.core.model.ExerciseSession(
+                "x", w.start, w.end, w.session.type, route = w.session.route.map { app.anvilfit.core.model.RoutePoint(it.t, it.lat, it.lon, it.alt) },
+                provenance = app.anvilfit.core.model.Provenance("test"),
+            )
+            val hrSamples = w.heartRate?.samples.orEmpty().map { app.anvilfit.core.model.HeartRateSample(it.t, it.bpm, session.provenance) }
+            val d = app.anvilfit.core.hr.WorkoutAnalysis.analyze(session, hrSamples, emptyList(), app.anvilfit.core.hr.HrZones(185))
+            val gaps = hrSamples.zipWithNext { a, b -> (b.t() - a.t()).inWholeSeconds }
+            println("      zones(s)=${d.zones.map { it.seconds }} total=${d.zones.sumOf { it.seconds }} of ${d.durationS}s  hr gap median=${gaps.sorted().getOrNull(gaps.size / 2)}s max=${gaps.maxOrNull()}s  avg=${d.avgHr} drawn=${d.heartRate.size}  splits=${d.splitsKm.map { it.seconds }}")
         }
     }
 }

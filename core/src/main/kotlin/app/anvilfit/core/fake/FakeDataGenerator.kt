@@ -119,7 +119,7 @@ class FakeDataGenerator(
                     activeKcal = active,
                     distanceM = minutes * 170.0,
                     elevationGainM = 20.0 + rnd.nextDouble(0.0, 40.0),
-                    route = fakeRoute(start, end),
+                    route = fakeRoute(start, end, minutes * 170.0),
                     provenance = Provenance(ORIGIN_RUNNER, hcRecordId = "run-$date"),
                 )
                 calories += CaloriesInterval(start, end, active, CaloriesKind.ACTIVE, Provenance(ORIGIN_RUNNER))
@@ -220,13 +220,20 @@ class FakeDataGenerator(
         )
     }
 
-    /** A loop of about 2 km around the fake start point, one point every 10 seconds. */
-    private fun fakeRoute(start: Instant, end: Instant): List<RoutePoint> {
+    /**
+     * Laps of a ~2.1 km loop around the fake start point, one point every 10 seconds, as many laps as
+     * [distanceM] needs. The pace drifts a little (warm-up, a faster middle, easing off) so charts have shape.
+     */
+    private fun fakeRoute(start: Instant, end: Instant, distanceM: Double): List<RoutePoint> {
         val points = ArrayList<RoutePoint>()
-        val total = (end - start).inWholeSeconds
+        val total = (end - start).inWholeSeconds.toDouble()
+        val lapM = 2 * PI * 333.0
+        val laps = distanceM / lapM
+        // Progress along the route: uniform plus a slow wave, so speed varies ±10 %.
+        fun progress(f: Double) = f - 0.1 / (2 * PI) * sin(2 * PI * f)
         var s = 0L
         while (s <= total) {
-            val angle = 2 * PI * (s.toDouble() / total) * 3 // three laps
+            val angle = 2 * PI * laps * progress(s / total)
             points += RoutePoint(
                 time = start + s.seconds,
                 latitude = ROUTE_LAT + 0.003 * sin(angle),

@@ -82,6 +82,20 @@ class DashboardTest {
     }
 
     @Test
+    fun `a workout's charts and heart-rate zones`() = app { client, token ->
+        val days = ArrayList<DaySummary>()
+        for (i in 0 until 7) days += client.get("/api/v1/dashboard/day?date=${yesterday.minus(DatePeriod(days = i))}") { bearerAuth(token) }.body<DaySummary>()
+        val session = days.flatMap { it.sessions }.first { it.hasRoute }
+        val d = client.get("/api/v1/dashboard/workout?id=${session.id}") { bearerAuth(token) }.body<app.anvilfit.core.hr.WorkoutDetail>()
+        assertEquals(session.durationMin * 60, d.durationS.toLong(), "duration")
+        assertTrue(abs(d.zones.sumOf { it.seconds } - d.durationS) <= 120, "zone time covers the workout")
+        assertEquals(session.avgHr!!.toDouble(), d.avgHr!!.toDouble(), 3.0)
+        assertTrue(d.heartRate.isNotEmpty() && d.elevation.isNotEmpty() && d.speed.isNotEmpty())
+        assertTrue(d.splitsKm.isNotEmpty())
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/dashboard/workout?id=${java.util.UUID.randomUUID()}") { bearerAuth(token) }.status)
+    }
+
+    @Test
     fun `hr timeline for three days uses full points and for a month uses buckets`() = app { client, token ->
         val tz = TimeZone.UTC
         val to = yesterday.atStartOfDayIn(tz)

@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.core.hr
+
+import app.anvilfit.core.model.ExerciseSession
+import app.anvilfit.core.model.HeartRateSample
+import app.anvilfit.core.model.StepsInterval
+import kotlinx.serialization.Serializable
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+/** One value at a moment, as seconds from the workout's start. */
+@Serializable
+data class SeriesPoint(val s: Int, val v: Double)
+
+@Serializable
+data class ZoneTime(val zone: Int, val minBpm: Int, val maxBpm: Int, val seconds: Int)
+
+/** One kilometre (or mile) of the route: how long it took, climb, average HR. */
+@Serializable
+data class Split(val index: Int, val distanceM: Double, val seconds: Int, val climbM: Double?, val avgHr: Int?)
+
+@Serializable
+data class WorkoutDetail(
+    val id: String,
+    val durationS: Int,
+    val maxHrSetting: Int,
+    /** Time in each zone; zone 0 = below zone 1. Empty without heart rate. */
+    val zones: List<ZoneTime>,
+    val heartRate: List<SeriesPoint>,
+    val elevation: List<SeriesPoint>,
+    /** Metres per second, smoothed. */
+    val speed: List<SeriesPoint>,
+    /** Steps per minute; only when step data is fine-grained enough to show it. */
+    val cadence: List<SeriesPoint>,
+    val avgHr: Int?,
+    val maxHr: Int?,
+    val steps: Long?,
+    val maxSpeedMps: Double?,
+    val splitsKm: List<Split>,
+    val splitsMi: List<Split>,
+)
+
+/** Turns a workout and the heart rate and steps recorded during it into charts and zone times. */
+object WorkoutAnalysis {
+    const val MAX_POINTS = 600
+    /** A gap longer than this (2 min) between HR samples isn't counted as time in a zone. */
+    private val HR_GAP = 120.seconds
+
+    fun analyze(
+        session: ExerciseSession,
+        hr: List<HeartRateSample>,
+        steps: List<StepsInterval>,
+        zones: HrZones,
+    ): WorkoutDetail {
+        val start = session.start
+        val end = session.end
+        fun sec(t: Instant) = (t - start).inWholeMilliseconds / 1000.0
+
+        val samples = hr.filter { it.time >= start && it.time <= end }.sortedBy { it.time }.distinctBy { it.time }
+        val zoneSecs = IntArray(6)
+        samples.zipWithNext { a, b ->
+            val d = (b.time - a.time).coerceAtMost(HR_GAP)
+            zoneSecs[zones.zoneOf(a.bpm)] += d.inWholeSeconds.toInt()
+        }
+        val zoneTimes = if (samples.size < 2) emptyList() else
+            listOf(ZoneTime(0, 0, zones.zones.first().minBpm - 1, zoneSecs[0])) +
+                zones.zones.map { ZoneTime(it.number, it.minBpm, it.maxBpm, zoneSecs[it.number]) }
+
+        val route = session.route.filter { it.time >= start && it.time <= end }.sortedBy { it.time }
+        val elevation = route.filter { it.altitudeM != null }.map { SeriesPoint(sec(it.time).roundToInt(), it.altitudeM!!) }
+
+        // Speed: distance over a ~30 s window around each point, so GPS jitter doesn't spike it.
+        val cum = DoubleArray(route.size)
+        for (i in 1 until route.size) cum[i] = cum[i - 1] + metres(route[i - 1].latitude, route[i - 1].longitude, route[i].latitude, route[i].longitude)
+        val speed = ArrayList<SeriesPoint>()
+        var lo = 0
+        var hi = 0
+        for (i in route.indices) {
+            val t = sec(route[i].time)
+            while (sec(route[lo].time) < t - 15) lo++
+            while (hi + 1 < route.size && sec(route[hi + 1].time) <= t + 15) hi++
+            val dt = sec(route[hi].time) - sec(route[lo].time)
+            if (dt >= 5) speed += SeriesPoint(t.roundToInt(), (cum[hi] - cum[lo]) / dt)
+        }
+
+        // Cadence only from short step intervals (watches log per-minute steps during workouts).
+        val fine = steps.filter { it.end > start && it.start < end && (it.end - it.start) <= 300.seconds && it.end > it.start }
+        val cadence = fine.sortedBy { it.start }.map {
+            val mins = (it.end - it.start).inWholeMilliseconds / 60_000.0
+            SeriesPoint(sec(it.start + (it.end - it.start) / 2).roundToInt(), it.count / mins)
+        }
+        val stepTotal = steps.filter { it.end > start && it.start < end }.sumOf { s ->
+            val len = (s.end - s.start).inWholeMilliseconds.toDouble()
+            if (len <= 0) s.count.toDouble()
+            else s.count * ((minOf(s.end, end) - maxOf(s.start, start)).inWholeMilliseconds / len)
+        }.roundToInt().toLong().takeIf { it > 0 }
+
+        val hrSeries = samples.map { SeriesPoint(sec(it.time).roundToInt(), it.bpm.toDouble()) }
+        return WorkoutDetail(
+            id = session.id,
+            durationS = (end - start).inWholeSeconds.toInt(),
+            maxHrSetting = zones.maxHr,
+            zones = zoneTimes,
+            heartRate = thin(hrSeries),
+            elevation = thin(elevation),
+            speed = thin(speed),
+            cadence = thin(cadence),
+            avgHr = timeWeightedAvg(samples),
+            maxHr = samples.maxOfOrNull { it.bpm },
+            steps = stepTotal,
+            maxSpeedMps = speed.maxOfOrNull { it.v },
+            splitsKm = splits(route.map { sec(it.time) }, cum, route.map { it.altitudeM }, samples.map { sec(it.time) to it.bpm }, 1000.0),
+            splitsMi = splits(route.map { sec(it.time) }, cum, route.map { it.altitudeM }, samples.map { sec(it.time) to it.bpm }, 1609.344),
+        )
+    }
+
+    private fun timeWeightedAvg(samples: List<HeartRateSample>): Int? {
+        if (samples.isEmpty()) return null
+        if (samples.size == 1) return samples[0].bpm
+        var sum = 0.0
+        var w = 0.0
+        samples.zipWithNext { a, b ->
+            val d = (b.time - a.time).coerceAtMost(HR_GAP).inWholeMilliseconds.toDouble()
+            sum += a.bpm * d; w += d
+        }
+        return if (w > 0) (sum / w).roundToInt() else samples.map { it.bpm }.average().roundToInt()
+    }
+
+    /** Splits at exact unit distances, with the crossing time interpolated between GPS points. */
+    private fun splits(t: List<Double>, cum: DoubleArray, alt: List<Double?>, hr: List<Pair<Double, Int>>, unit: Double): List<Split> {
+        if (cum.isEmpty() || cum.last() < unit * 0.1) return emptyList()
+        val out = ArrayList<Split>()
+        var fromT = t.first()
+        var fromD = 0.0
+        var fromIdx = 0
+        fun add(toT: Double, toD: Double, toIdx: Int) {
+            var climb = 0.0
+            var hasAlt = false
+            for (i in fromIdx + 1..toIdx) {
+                val a = alt[i - 1]; val b = alt[i]
+                if (a != null && b != null) { hasAlt = true; if (b > a) climb += b - a }
+            }
+            val inSplit = hr.filter { it.first in fromT..toT }.map { it.second }
+            out += Split(out.size + 1, toD - fromD, (toT - fromT).roundToInt(), if (hasAlt) climb else null,
+                inSplit.takeIf { it.isNotEmpty() }?.average()?.roundToInt())
+            fromT = toT; fromD = toD; fromIdx = toIdx
+        }
+        var mark = unit
+        for (i in 1 until cum.size) {
+            while (cum[i] >= mark) {
+                val f = (mark - cum[i - 1]) / (cum[i] - cum[i - 1])
+                add(t[i - 1] + f * (t[i] - t[i - 1]), mark, i)
+                mark += unit
+            }
+        }
+        if (cum.last() - fromD >= unit * 0.05) add(t.last(), cum.last(), cum.size - 1)
+        return out
+    }
+
+    /** At most [MAX_POINTS], averaging neighbours so peaks aren't lost entirely. */
+    fun thin(pts: List<SeriesPoint>, maxPoints: Int = MAX_POINTS): List<SeriesPoint> {
+        if (pts.size <= maxPoints) return pts
+        val per = pts.size.toDouble() / maxPoints
+        return (0 until maxPoints).map { i ->
+            val chunk = pts.subList((i * per).toInt(), min(pts.size, max((i * per).toInt() + 1, ((i + 1) * per).toInt())))
+            SeriesPoint(chunk[chunk.size / 2].s, chunk.sumOf { it.v } / chunk.size)
+        }
+    }
+
+    private fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2)
+        val h = sin((p2 - p1) / 2).pow(2) + cos(p1) * cos(p2) * sin(Math.toRadians(lon2 - lon1) / 2).pow(2)
+        return 2 * 6_371_008.8 * asin(sqrt(min(1.0, h)))
+    }
+}

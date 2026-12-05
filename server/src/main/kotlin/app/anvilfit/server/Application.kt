@@ -277,6 +277,11 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         ?: Clock.System.now().toLocalDateTime(TimeZone.of(settingsRepo.get(p.userId).timeZone)).date
                     call.respond(dashboard.day(p.userId, date))
                 }
+                get("/dashboard/workout") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val detail = dashboard.workout(p.userId, call.requireParam("id"))
+                    if (detail == null) call.respond(HttpStatusCode.NotFound, ErrorResponse("no such workout")) else call.respond(detail)
+                }
                 get("/energy/days") {
                     val p = call.principal<UserPrincipal>()!!
                     val from = LocalDate.parse(call.requireParam("from"))
