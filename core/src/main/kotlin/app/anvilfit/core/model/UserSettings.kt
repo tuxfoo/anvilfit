@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.core.model
+
+import app.anvilfit.core.energy.GoalSettings
+import app.anvilfit.core.energy.Profile
+import app.anvilfit.core.energy.Sex
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.yearsUntil
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ProfileSettings(
+    val sex: Sex,
+    val birthDate: LocalDate,
+    val heightCm: Double,
+    val measuredBmr: Double? = null,
+) {
+    fun toProfile(on: LocalDate) = Profile(sex, birthDate.yearsUntil(on).coerceAtLeast(1), heightCm, measuredBmr)
+}
+
+@Serializable
+enum class ZoneMethod { PERCENT_MAX_HR, HEART_RATE_RESERVE }
+
+@Serializable
+enum class UnitSystem { METRIC, IMPERIAL }
+
+@Serializable
+data class UserSettings(
+    val profile: ProfileSettings? = null,
+    val goals: GoalSettings = GoalSettings(),
+    /** Multiplier on BMR for the fallback TDEE before adaptive data exists (1.375 = lightly active). */
+    val activityFactor: Double = 1.375,
+    /** IANA time zone used to decide what "today" means. */
+    val timeZone: String = "UTC",
+    val maxHrOverride: Int? = null,
+    val zoneMethod: ZoneMethod = ZoneMethod.PERCENT_MAX_HR,
+    val units: UnitSystem = UnitSystem.METRIC,
+    val goalWeightKg: Double? = null,
+) {
+    fun validationError(): String? = when {
+        activityFactor !in 1.0..2.5 -> "activityFactor must be between 1.0 and 2.5"
+        maxHrOverride != null && maxHrOverride !in 100..240 -> "maxHrOverride must be between 100 and 240"
+        profile != null && profile.heightCm !in 50.0..260.0 -> "height out of range"
+        goals.weeklyChangeKg !in -1.5..1.0 -> "weekly change must be between -1.5 and +1.0 kg"
+        runCatching { kotlinx.datetime.TimeZone.of(timeZone) }.isFailure -> "unknown time zone"
+        else -> null
+    }
+}

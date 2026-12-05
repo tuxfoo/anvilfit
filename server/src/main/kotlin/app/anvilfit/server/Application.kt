@@ -21,6 +21,18 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import io.ktor.server.application.ApplicationCall
+import app.anvilfit.core.model.UserSettings
+import app.anvilfit.core.sync.RecordKinds
+import app.anvilfit.server.dashboard.DashboardService
+import app.anvilfit.server.dashboard.RecordQueries
+import app.anvilfit.server.settings.SettingsRepository
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
+import kotlin.time.Instant
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
@@ -46,6 +58,9 @@ data class ErrorResponse(val error: String)
 fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val accounts = Accounts(dataSource, config.registrationOpen, config.tokenLifetime)
     val sync = SyncRepository(dataSource)
+    val settingsRepo = SettingsRepository(dataSource)
+    val queries = RecordQueries(dataSource)
+    val dashboard = DashboardService(queries, settingsRepo)
 
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
@@ -54,6 +69,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<SerializationException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
+        exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "invalid request")) }
     }
     install(Authentication) {
         bearer("api") {
@@ -88,6 +104,42 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 500
                     call.respond(sync.pull(p.userId, since, limit))
                 }
+                get("/settings") {
+                    call.respond(settingsRepo.get(call.principal<UserPrincipal>()!!.userId))
+                }
+                put("/settings") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val settings = call.receive<UserSettings>()
+                    settings.validationError()?.let { throw IllegalArgumentException(it) }
+                    settingsRepo.put(p.userId, settings)
+                    call.respond(settings)
+                }
+                get("/dashboard/day") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val date = call.request.queryParameters["date"]?.let(LocalDate::parse)
+                        ?: Clock.System.now().toLocalDateTime(TimeZone.of(settingsRepo.get(p.userId).timeZone)).date
+                    call.respond(dashboard.day(p.userId, date))
+                }
+                get("/energy/days") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val from = LocalDate.parse(call.requireParam("from"))
+                    val to = LocalDate.parse(call.requireParam("to"))
+                    call.respond(dashboard.energyDays(p.userId, from, to))
+                }
+                get("/hr/timeline") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val from = Instant.parse(call.requireParam("from"))
+                    val to = Instant.parse(call.requireParam("to"))
+                    call.respond(dashboard.hrTimeline(p.userId, from, to))
+                }
+                get("/records") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val kinds = call.requireParam("kinds").split(',').map { it.trim() }
+                    require(kinds.all { it in RecordKinds.ALL }) { "unknown kind" }
+                    val from = Instant.parse(call.requireParam("from"))
+                    val to = Instant.parse(call.requireParam("to"))
+                    call.respond(queries.inRange(p.userId, kinds, from, to, limit = 5000))
+                }
                 post("/sync/changes") {
                     val p = call.principal<UserPrincipal>()!!
                     val req = call.receive<PushRequest>()
@@ -101,3 +153,6 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         }
     }
 }
+
+private fun ApplicationCall.requireParam(name: String): String =
+    request.queryParameters[name] ?: throw IllegalArgumentException("missing query parameter '$name'")

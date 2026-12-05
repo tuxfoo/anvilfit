@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.server
+
+import app.anvilfit.core.model.UserSettings
+import app.anvilfit.server.auth.IssuedToken
+import app.anvilfit.server.dashboard.DaySummary
+import app.anvilfit.server.dashboard.EnergyDay
+import app.anvilfit.server.dashboard.HrTimelineResponse
+import app.anvilfit.server.db.Database
+import app.anvilfit.server.tools.SeedFake
+import io.ktor.client.call.body
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.testing.testApplication
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.minus
+import kotlinx.datetime.toLocalDateTime
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.TestInstance
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class DashboardTest {
+    private lateinit var pg: EmbeddedPostgres
+    private val email = "demo@example.com"
+    private val password = "demo password 123"
+
+    @BeforeAll
+    fun setup() {
+        pg = EmbeddedPostgres.start()
+        Database.migrate(pg.postgresDatabase)
+        SeedFake.run(pg.postgresDatabase, email, password, days = 120)
+    }
+
+    @AfterAll
+    fun stop() = pg.close()
+
+    private fun app(block: suspend (io.ktor.client.HttpClient, String) -> Unit) = testApplication {
+        application { anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = ""), pg.postgresDatabase) }
+        val client = createClient { install(ContentNegotiation) { json() } }
+        val token = client.post("/api/v1/auth/login") {
+            contentType(ContentType.Application.Json)
+            setBody(LoginRequest(email, password, "test"))
+        }.body<IssuedToken>().token
+        block(client, token)
+    }
+
+    private val yesterday = Clock.System.now().toLocalDateTime(TimeZone.UTC).date.minus(DatePeriod(days = 1))
+
+    @Test
+    fun `day summary brings everything together`() = app { client, token ->
+        val day = client.get("/api/v1/dashboard/day?date=$yesterday") { bearerAuth(token) }.body<DaySummary>()
+        assertTrue(day.profileComplete)
+        val energy = assertNotNull(day.energy)
+        assertTrue(abs(energy.tdee.kcal - 2700) < 200, "tdee ${energy.tdee.kcal}")
+        // -0.4 kg/week ≈ -440 kcal/day below TDEE
+        assertTrue(abs(energy.target.targetKcal - (energy.tdee.kcal - 440)) < 2)
+        assertTrue(day.intakeKcal > 1500)
+        assertTrue(day.steps > 3000)
+        assertNotNull(day.sleep)
+        assertNotNull(day.restingHr)
+        assertTrue(day.sessions.all { it.readOnly && it.avgHr != null })
+        assertNotNull(day.latestWeightKg)
+    }
+
+    @Test
+    fun `hr timeline for three days uses full points and for a month uses buckets`() = app { client, token ->
+        val tz = TimeZone.UTC
+        val to = yesterday.atStartOfDayIn(tz)
+        val from3 = yesterday.minus(DatePeriod(days = 3)).atStartOfDayIn(tz)
+        val three = client.get("/api/v1/hr/timeline?from=$from3&to=$to") { bearerAuth(token) }.body<HrTimelineResponse>()
+        assertEquals(3 * 24 * 60, three.points.size)
+        assertNull(three.buckets)
+        assertTrue(three.sessions.isNotEmpty() && three.sleeps.isNotEmpty())
+        assertEquals(5, three.zones.size)
+
+        val from30 = yesterday.minus(DatePeriod(days = 30)).atStartOfDayIn(tz)
+        val month = client.get("/api/v1/hr/timeline?from=$from30&to=$to") { bearerAuth(token) }.body<HrTimelineResponse>()
+        assertTrue(month.points.isEmpty())
+        assertEquals(30 * 48, month.buckets!!.size)
+    }
+
+    @Test
+    fun `energy history has a value for each day`() = app { client, token ->
+        val from = yesterday.minus(DatePeriod(days = 13))
+        val days = client.get("/api/v1/energy/days?from=$from&to=$yesterday") { bearerAuth(token) }.body<List<EnergyDay>>()
+        assertEquals(14, days.size)
+        assertTrue(days.all { it.tdeeKcal != null && it.targetKcal != null && it.weightKg != null })
+    }
+
+    @Test
+    fun `settings round trip and validation`() = app { client, token ->
+        val s = client.get("/api/v1/settings") { bearerAuth(token) }.body<UserSettings>()
+        val bad = client.put("/api/v1/settings") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(s.copy(timeZone = "Mars/Olympus"))
+        }
+        assertEquals(HttpStatusCode.BadRequest, bad.status)
+        val ok = client.put("/api/v1/settings") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(s.copy(activityFactor = 1.5))
+        }
+        assertEquals(HttpStatusCode.OK, ok.status)
+        assertEquals(1.5, client.get("/api/v1/settings") { bearerAuth(token) }.body<UserSettings>().activityFactor)
+    }
+}

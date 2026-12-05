@@ -3,6 +3,7 @@ package app.anvilfit.server.sync
 
 import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.ChangesResponse
+import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.Rejection
@@ -68,6 +69,10 @@ class SyncRepository(private val ds: DataSource) {
             val id = runCatching { UUID.fromString(ch.id) }.getOrNull()
             if (id == null) {
                 rejected += Rejection(ch.id, "id must be a UUID"); continue
+            }
+            val payloadError = if (ch.deleted) null else Payloads.validate(ch.kind, ch.payload)
+            if (payloadError != null) {
+                rejected += Rejection(ch.id, payloadError); continue
             }
             if (ch.endTime != null && ch.endTime!! < ch.startTime) {
                 rejected += Rejection(ch.id, "endTime before startTime"); continue

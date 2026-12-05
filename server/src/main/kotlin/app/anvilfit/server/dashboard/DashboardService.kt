@@ -1,0 +1,341 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.server.dashboard
+
+import app.anvilfit.core.activity.DailyEnergy
+import app.anvilfit.core.activity.SessionMetrics
+import app.anvilfit.core.energy.AdaptiveTdee
+import app.anvilfit.core.energy.BmrMethod
+import app.anvilfit.core.energy.CalorieGoal
+import app.anvilfit.core.energy.CalorieTarget
+import app.anvilfit.core.energy.IntakeDay
+import app.anvilfit.core.energy.TdeeEstimate
+import app.anvilfit.core.energy.WeightTrend
+import app.anvilfit.core.energy.resolveBmr
+import app.anvilfit.core.hr.HrBucket
+import app.anvilfit.core.hr.HrStats
+import app.anvilfit.core.hr.HrTimelineBuilder
+import app.anvilfit.core.hr.HrZone
+import app.anvilfit.core.hr.HrZones
+import app.anvilfit.core.hr.ElevatedEvent
+import app.anvilfit.core.hr.TimelinePoint
+import app.anvilfit.core.model.BodyMeasurement
+import app.anvilfit.core.model.ExerciseSession
+import app.anvilfit.core.model.ExerciseType
+import app.anvilfit.core.model.MeasurementType
+import app.anvilfit.core.model.UserSettings
+import app.anvilfit.core.model.ZoneMethod
+import app.anvilfit.core.sync.Payloads
+import app.anvilfit.core.sync.RecordKinds
+import app.anvilfit.server.settings.SettingsRepository
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.Serializable
+import java.util.UUID
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+@Serializable
+data class SessionSummary(
+    val id: String,
+    val type: ExerciseType,
+    val title: String?,
+    val start: Instant,
+    val end: Instant,
+    val durationMin: Long,
+    val activeKcal: Double?,
+    val totalKcal: Double?,
+    val distanceM: Double?,
+    val elevationGainM: Double?,
+    val steps: Long,
+    val avgHr: Int?,
+    val maxHr: Int?,
+    val hasRoute: Boolean,
+    val origin: String,
+    val readOnly: Boolean,
+)
+
+@Serializable
+data class SleepSummary(val start: Instant, val end: Instant, val minutes: Long)
+
+@Serializable
+data class EnergySummary(
+    val bmr: Double,
+    val bmrMethod: BmrMethod,
+    val tdee: TdeeEstimate,
+    val target: CalorieTarget,
+    val intakeKcal: Double,
+    val remainingKcal: Double,
+    val activeKcal: Double,
+    /** BMR + today's session active calories (what's been burned so far, roughly). */
+    val expenditureKcal: Double,
+)
+
+@Serializable
+data class Macros(val proteinG: Double, val carbsG: Double, val fatG: Double)
+
+@Serializable
+data class DaySummary(
+    val date: LocalDate,
+    val timeZone: String,
+    val profileComplete: Boolean,
+    val energy: EnergySummary?,
+    val intakeKcal: Double,
+    val macros: Macros,
+    val hydrationMl: Double,
+    val steps: Long,
+    val restingHr: Int?,
+    val sleep: SleepSummary?,
+    val sessions: List<SessionSummary>,
+    val latestWeightKg: Double?,
+    val weightTrendKg: Double?,
+    val latestBodyFatPct: Double?,
+)
+
+@Serializable
+data class EnergyDay(
+    val date: LocalDate,
+    val intakeKcal: Double?,
+    val weightKg: Double?,
+    val trendKg: Double?,
+    val tdeeKcal: Double?,
+    val targetKcal: Int?,
+)
+
+@Serializable
+data class TimelineSession(val id: String, val type: ExerciseType, val title: String?, val start: Instant, val end: Instant)
+
+@Serializable
+data class TimelineSleep(val start: Instant, val end: Instant)
+
+@Serializable
+data class HrTimelineResponse(
+    val from: Instant,
+    val to: Instant,
+    /** Per-sample points for short ranges; empty when [buckets] is used. */
+    val points: List<TimelinePoint>,
+    /** Downsampled min/avg/max for long ranges, otherwise null. */
+    val buckets: List<HrBucket>?,
+    val bucketMinutes: Int?,
+    val sessions: List<TimelineSession>,
+    val sleeps: List<TimelineSleep>,
+    val stats: HrStats,
+    val elevated: List<ElevatedEvent>,
+    val zones: List<HrZone>,
+    val maxHr: Int,
+)
+
+class DashboardService(
+    private val records: RecordQueries,
+    private val settingsRepo: SettingsRepository,
+) {
+    private val tdeeEngine = AdaptiveTdee()
+
+    fun day(userId: UUID, date: LocalDate): DaySummary {
+        val settings = settingsRepo.get(userId)
+        val tz = TimeZone.of(settings.timeZone)
+        val dayStart = date.atStartOfDayIn(tz)
+        val dayEnd = date.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
+
+        val recs = records.inRange(
+            userId,
+            listOf(
+                RecordKinds.EXERCISE_SESSION, RecordKinds.STEPS, RecordKinds.NUTRITION, RecordKinds.HYDRATION,
+                RecordKinds.RESTING_HEART_RATE, RecordKinds.HEART_RATE_SERIES, RecordKinds.ACTIVE_CALORIES,
+            ),
+            dayStart, dayEnd,
+        )
+        // Sleep that ended this morning counts as last night's sleep for this day.
+        val sleepRecs = records.inRange(userId, listOf(RecordKinds.SLEEP_SESSION), dayStart - 12.hours, dayEnd)
+            .map(Payloads::sleep)
+            .filter { it.end in dayStart..<dayEnd }
+
+        val sessions = recs.filter { it.kind == RecordKinds.EXERCISE_SESSION && it.startTime >= dayStart }.map(Payloads::session)
+        val steps = recs.filter { it.kind == RecordKinds.STEPS }.map(Payloads::steps)
+        val calories = recs.filter { it.kind == RecordKinds.ACTIVE_CALORIES }.map(Payloads::calories)
+        val hr = recs.filter { it.kind == RecordKinds.HEART_RATE_SERIES }.flatMap(Payloads::heartRate)
+        val food = recs.filter { it.kind == RecordKinds.NUTRITION && it.startTime >= dayStart }.map(Payloads::nutrition)
+        val water = recs.filter { it.kind == RecordKinds.HYDRATION && it.startTime >= dayStart }.map(Payloads::hydration)
+        val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE && it.startTime >= dayStart }.map(Payloads::restingHeartRate)
+
+        val sessionSummaries = sessions.sortedBy { it.start }.map { s ->
+            val inSession = hr.filter { s.contains(it.time) }
+            SessionSummary(
+                id = s.id, type = s.type, title = s.title, start = s.start, end = s.end,
+                durationMin = (s.end - s.start).inWholeMinutes,
+                activeKcal = SessionMetrics.activeKcal(s, calories).takeIf { it > 0 } ?: s.activeKcal,
+                totalKcal = s.totalKcal, distanceM = s.distanceM, elevationGainM = s.elevationGainM,
+                steps = SessionMetrics.stepsDuring(s, steps),
+                avgHr = inSession.takeIf { it.isNotEmpty() }?.map { it.bpm }?.average()?.toInt(),
+                maxHr = inSession.maxOfOrNull { it.bpm },
+                hasRoute = s.route.isNotEmpty(), origin = s.provenance.origin, readOnly = s.provenance.isExternal,
+            )
+        }
+        val intake = food.sumOf { it.kcal }
+        val activeKcal = sessionSummaries.sumOf { it.activeKcal ?: 0.0 }
+
+        val history = energyHistory(userId, settings, date, date)
+        val today = history.days.lastOrNull()
+        val energy = history.computeTarget(date, activeKcal)?.let { (bmr, method, tdee, target) ->
+            EnergySummary(
+                bmr = bmr, bmrMethod = method, tdee = tdee, target = target,
+                intakeKcal = intake, remainingKcal = target.targetKcal - intake,
+                activeKcal = activeKcal, expenditureKcal = DailyEnergy.expenditure(bmr, sessionSummaries.map { it.activeKcal ?: 0.0 }),
+            )
+        }
+        val sleep = sleepRecs.maxByOrNull { it.end - it.start }
+
+        return DaySummary(
+            date = date, timeZone = settings.timeZone,
+            profileComplete = settings.profile != null,
+            energy = energy,
+            intakeKcal = intake,
+            macros = Macros(food.sumOf { it.proteinG ?: 0.0 }, food.sumOf { it.carbsG ?: 0.0 }, food.sumOf { it.fatG ?: 0.0 }),
+            hydrationMl = water.sumOf { it.volumeMl },
+            steps = SessionMetrics.stepsBetween(dayStart, dayEnd, steps),
+            restingHr = resting.maxByOrNull { it.time }?.bpm,
+            sleep = sleep?.let { SleepSummary(it.start, it.end, (it.end - it.start).inWholeMinutes) },
+            sessions = sessionSummaries,
+            latestWeightKg = history.latestWeight(date),
+            weightTrendKg = today?.trendKg ?: history.trend.filterKeys { it <= date }.maxByOrNull { it.key }?.value,
+            latestBodyFatPct = history.measurements
+                .filter { it.type == MeasurementType.BODY_FAT_PCT && it.time < dayEnd }
+                .maxByOrNull { it.time }?.value,
+        )
+    }
+
+    /** Daily intake, weight, trend, TDEE and target for a date range (for the energy chart). */
+    fun energyDays(userId: UUID, from: LocalDate, to: LocalDate): List<EnergyDay> {
+        val settings = settingsRepo.get(userId)
+        return energyHistory(userId, settings, from, to).days
+    }
+
+    fun hrTimeline(userId: UUID, from: Instant, to: Instant): HrTimelineResponse {
+        require(to > from && to - from <= 400.days) { "invalid range" }
+        val settings = settingsRepo.get(userId)
+        val recs = records.inRange(
+            userId,
+            listOf(RecordKinds.HEART_RATE_SERIES, RecordKinds.EXERCISE_SESSION, RecordKinds.SLEEP_SESSION, RecordKinds.RESTING_HEART_RATE),
+            from, to,
+        )
+        val samples = recs.filter { it.kind == RecordKinds.HEART_RATE_SERIES }.flatMap(Payloads::heartRate)
+            .filter { it.time >= from && it.time < to }
+        val sessions = recs.filter { it.kind == RecordKinds.EXERCISE_SESSION }.map(Payloads::session)
+        val sleeps = recs.filter { it.kind == RecordKinds.SLEEP_SESSION }.map(Payloads::sleep)
+        val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE }.map(Payloads::restingHeartRate)
+        val zones = zonesFor(settings, resting.map { it.bpm }.average().takeIf { !it.isNaN() }?.toInt())
+        val timeline = HrTimelineBuilder.build(samples, sessions, sleeps, resting, zones)
+
+        val span = to - from
+        val bucketMinutes = when {
+            span <= 3.days -> null
+            span <= 8.days -> 5
+            span <= 35.days -> 30
+            else -> 240
+        }
+        return HrTimelineResponse(
+            from = from, to = to,
+            points = if (bucketMinutes == null) timeline.points else emptyList(),
+            buckets = bucketMinutes?.let { HrTimelineBuilder.downsample(timeline.points, it.minutes) },
+            bucketMinutes = bucketMinutes,
+            sessions = sessions.map { TimelineSession(it.id, it.type, it.title, it.start, it.end) },
+            sleeps = sleeps.map { TimelineSleep(it.start, it.end) },
+            stats = timeline.stats,
+            elevated = timeline.elevated,
+            zones = zones.zones,
+            maxHr = zones.maxHr,
+        )
+    }
+
+    private fun zonesFor(settings: UserSettings, restingAvg: Int?): HrZones {
+        val age = settings.profile?.toProfile(today(settings))?.ageYears ?: 40
+        val maxHr = settings.maxHrOverride ?: HrZones.estimatedMaxHr(age)
+        val resting = if (settings.zoneMethod == ZoneMethod.HEART_RATE_RESERVE) restingAvg else null
+        return HrZones(maxHr, resting)
+    }
+
+    private fun today(settings: UserSettings): LocalDate =
+        kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.of(settings.timeZone)).date
+
+    // ---- energy pipeline ----
+
+    private inner class History(
+        val settings: UserSettings,
+        val trend: Map<LocalDate, Double>,
+        val measurements: List<BodyMeasurement>,
+        val tdee: Map<LocalDate, TdeeEstimate>,
+        val days: List<EnergyDay>,
+        val tz: TimeZone,
+    ) {
+        fun latestWeight(date: LocalDate): Double? {
+            val end = date.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
+            return measurements.filter { it.type == MeasurementType.WEIGHT && it.time < end }.maxByOrNull { it.time }?.value
+        }
+
+        fun bmrOn(date: LocalDate): Pair<Double, BmrMethod>? {
+            val profile = settings.profile ?: return null
+            val weight = trend.filterKeys { it <= date }.maxByOrNull { it.key }?.value ?: latestWeight(date) ?: return null
+            val end = date.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
+            val lean = measurements
+                .filter { it.type == MeasurementType.LEAN_MASS && it.time < end && end - it.time <= 14.days }
+                .maxByOrNull { it.time }?.value
+            val r = resolveBmr(profile.toProfile(date), weight, lean)
+            return r.kcal to r.method
+        }
+
+        fun computeTarget(date: LocalDate, activeKcal: Double): Quad? {
+            val profile = settings.profile ?: return null
+            val (bmr, method) = bmrOn(date) ?: return null
+            val tdee = tdee[date] ?: return null
+            val target = CalorieGoal.target(settings.goals, profile.sex, tdee.kcal, bmr, activeKcal)
+            return Quad(bmr, method, tdee, target)
+        }
+    }
+
+    private data class Quad(val bmr: Double, val method: BmrMethod, val tdee: TdeeEstimate, val target: CalorieTarget)
+
+    private fun energyHistory(userId: UUID, settings: UserSettings, from: LocalDate, to: LocalDate): History {
+        require(from <= to && from.daysUntil(to) <= 800) { "invalid range" }
+        val tz = TimeZone.of(settings.timeZone)
+        // Enough lead-in for the weight trend to settle and the TDEE to converge.
+        val leadIn = from.minus(DatePeriod(days = 90))
+        val start = leadIn.atStartOfDayIn(tz)
+        val end = to.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
+        val recs = records.inRange(userId, listOf(RecordKinds.NUTRITION, RecordKinds.BODY_MEASUREMENT), start, end)
+        val measurements = recs.filter { it.kind == RecordKinds.BODY_MEASUREMENT }.map(Payloads::measurement)
+        val intakeByDay = recs.filter { it.kind == RecordKinds.NUTRITION }.map(Payloads::nutrition)
+            .groupBy { it.time.toLocalDateTime(tz).date }
+            .mapValues { (_, v) -> v.sumOf { it.kcal } }
+        val weights = measurements.filter { it.type == MeasurementType.WEIGHT }
+            .groupBy { it.time.toLocalDateTime(tz).date }
+            .mapValues { (_, v) -> v.map { it.value }.average() }
+        val trend = WeightTrend().compute(weights)
+
+        val partial = History(settings, trend, measurements, emptyMap(), emptyList(), tz)
+        val tdee = if (settings.profile == null) emptyMap() else {
+            tdeeEngine.compute(
+                intake = intakeByDay.map { (d, kcal) -> IntakeDay(d, kcal) },
+                weightTrend = trend,
+                from = leadIn, to = to,
+                fallback = { d -> (partial.bmrOn(d)?.first ?: 1800.0) * settings.activityFactor },
+            ).associateBy { it.date }
+        }
+        val withTdee = History(settings, trend, measurements, tdee, emptyList(), tz)
+
+        val days = ArrayList<EnergyDay>()
+        var d = from
+        while (d <= to) {
+            val target = withTdee.computeTarget(d, activeKcal = 0.0)?.target?.targetKcal
+            days += EnergyDay(d, intakeByDay[d], weights[d], trend[d], tdee[d]?.kcal, target)
+            d = d.plus(DatePeriod(days = 1))
+        }
+        return History(settings, trend, measurements, tdee, days, tz)
+    }
+}
