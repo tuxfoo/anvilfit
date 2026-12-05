@@ -8,7 +8,7 @@
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary, type MacroTargets, type SyncRecord } from '../lib/types';
   import FoodDiary from '../components/FoodDiary.svelte';
   import FoodDialog from '../components/FoodDialog.svelte';
-  import { mealForTime, type Meal } from '../lib/nutrition';
+  import { MEAL_TIMES, mealForTime, type Meal } from '../lib/nutrition';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
   let records = $state<SyncRecord[]>([]);
@@ -23,12 +23,11 @@
   let foodDialog: FoodDialog;
 
   /** New food defaults to now on today; on other days, to a typical time for the chosen meal. */
-  const mealTimes: Record<Meal, string> = { BREAKFAST: '08:00', LUNCH: '12:30', DINNER: '19:00', SNACK: '15:30' };
   function addFood(meal?: Meal) {
     const now = nowZoned(tz());
     const isToday = date === todayIn(tz());
     const m = meal ?? (isToday ? mealForTime(now.slice(11, 16)) : 'SNACK');
-    foodDialog.add(m, isToday && (!meal || mealForTime(now.slice(11, 16)) === meal) ? now : `${date}T${mealTimes[m]}`);
+    foodDialog.add(m, isToday && (!meal || mealForTime(now.slice(11, 16)) === meal) ? now : `${date}T${MEAL_TIMES[m]}`);
   }
   let water = $state({ ml: 250 as number | null, at: '' });
   let workout = $state({ type: 'RUNNING', title: '', at: '', minutes: 30 as number | null, activeKcal: null as number | null, distanceKm: null as number | null });

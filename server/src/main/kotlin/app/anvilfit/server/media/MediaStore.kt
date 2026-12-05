@@ -14,35 +14,42 @@ import javax.imageio.stream.MemoryCacheImageInputStream
 import javax.sql.DataSource
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.serialization.Serializable
 
 class MediaException(message: String) : Exception(message)
 
-data class StoredImage(val id: UUID, val contentType: String, val width: Int, val height: Int)
+@Serializable
+data class StoredImage(val id: String, val width: Int, val height: Int)
 
 class MediaBytes(val contentType: String, val bytes: ByteArray)
 
-/** How an upload is stored: logos keep transparency (PNG), photos are JPEG. */
-enum class ImageKind(val maxSide: Int, val format: String, val contentType: String) {
-    LOGO(512, "png", "image/png"),
-    PHOTO(2048, "jpeg", "image/jpeg"),
+/** How an upload is stored: logos keep transparency (PNG), photos are JPEG with a thumbnail. */
+enum class ImageKind(val maxSide: Int, val format: String, val contentType: String, val purpose: String) {
+    LOGO(512, "png", "image/png", "logo"),
+    PHOTO(2048, "jpeg", "image/jpeg", "photo"),
 }
 
 /**
  * Stores uploaded images in the database. Every upload is decoded and re-encoded, so only real
  * images get in, metadata (EXIF, GPS location, camera details) is dropped, and the size is capped.
+ * Phone photos are turned upright first (EXIF orientation), since the tag is dropped with the rest.
  * Accepted input: PNG, JPEG, GIF, BMP (what the JDK decodes). SVG is refused (it can carry scripts).
  */
 class MediaStore(private val ds: DataSource) {
 
-    fun putImage(owner: UUID?, input: InputStream, kind: ImageKind): StoredImage {
+    /** Stores an image. With [id], does nothing if that id already exists (imports are idempotent). */
+    fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID()): StoredImage {
         val raw = readLimited(input, MAX_UPLOAD_BYTES)
         val image = decode(raw)
-        val scaled = scaleDown(image, kind.maxSide, keepAlpha = kind == ImageKind.LOGO)
+        val scaled = orient(scaleDown(image, kind.maxSide, keepAlpha = kind == ImageKind.LOGO), exifOrientation(raw))
         val bytes = encode(scaled, kind)
-        val id = UUID.randomUUID()
+        val thumb = if (kind == ImageKind.PHOTO) encode(scaleDown(scaled, THUMB_SIDE, keepAlpha = false), kind) else null
         ds.connection.use { c ->
             c.prepareStatement(
-                "INSERT INTO media (id, owner_id, content_type, width, height, bytes) VALUES (?, ?, ?, ?, ?, ?)",
+                """
+                INSERT INTO media (id, owner_id, content_type, width, height, bytes, purpose, thumb)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING
+                """.trimIndent(),
             ).use { st ->
                 st.setObject(1, id)
                 st.setObject(2, owner)
@@ -50,22 +57,68 @@ class MediaStore(private val ds: DataSource) {
                 st.setInt(4, scaled.width)
                 st.setInt(5, scaled.height)
                 st.setBytes(6, bytes)
+                st.setString(7, kind.purpose)
+                st.setBytes(8, thumb)
                 st.executeUpdate()
             }
         }
-        return StoredImage(id, kind.contentType, scaled.width, scaled.height)
+        return StoredImage(id.toString(), scaled.width, scaled.height)
     }
 
-    fun get(id: UUID): MediaBytes? = ds.connection.use { c ->
-        c.prepareStatement("SELECT content_type, bytes FROM media WHERE id = ?").use { st ->
-            st.setObject(1, id)
-            st.executeQuery().use { rs -> if (rs.next()) MediaBytes(rs.getString(1), rs.getBytes(2)) else null }
+    /** Any image by id (the public portal logo). */
+    fun get(id: UUID): MediaBytes? = fetch("SELECT content_type, bytes FROM media WHERE id = ?", id, null)
+
+    /** A photo, only for its owner. [thumb] gives the small version. */
+    fun getOwned(id: UUID, owner: UUID, thumb: Boolean = false): MediaBytes? =
+        fetch("SELECT content_type, ${if (thumb) "coalesce(thumb, bytes)" else "bytes"} FROM media WHERE id = ? AND owner_id = ?", id, owner)
+
+    /** The subset of [ids] that [owner] has. */
+    fun owned(owner: UUID, ids: Collection<UUID>): Set<UUID> = if (ids.isEmpty()) emptySet() else ds.connection.use { c ->
+        c.prepareStatement("SELECT id FROM media WHERE owner_id = ? AND id = ANY (?)").use { st ->
+            st.setObject(1, owner)
+            st.setArray(2, c.createArrayOf("uuid", ids.toTypedArray()))
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
+        }
+    }
+
+    /** Every photo of [owner], oldest first, for account export. */
+    fun forEachPhoto(owner: UUID, block: (UUID, ByteArray) -> Unit) {
+        ds.connection.use { c ->
+            c.prepareStatement("SELECT id FROM media WHERE owner_id = ? AND purpose = 'photo' ORDER BY created_at").use { st ->
+                st.setObject(1, owner)
+                st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toList() }
+            }.forEach { id -> getOwned(id, owner)?.let { block(id, it.bytes) } }
         }
     }
 
     fun delete(id: UUID) {
         ds.connection.use { c ->
             c.prepareStatement("DELETE FROM media WHERE id = ?").use { st -> st.setObject(1, id); st.executeUpdate() }
+        }
+    }
+
+    /**
+     * Deletes photos that no live record of their owner refers to and that are older than [graceHours]
+     * (uploaded for an entry that was never saved, removed from an entry, or whose entry was deleted).
+     */
+    fun deleteUnusedPhotos(graceHours: Int = 24): Int = ds.connection.use { c ->
+        c.prepareStatement(
+            """
+            DELETE FROM media m
+            WHERE m.purpose = 'photo' AND m.created_at < now() - make_interval(hours => ?)
+              AND NOT EXISTS (
+                SELECT 1 FROM records r
+                WHERE r.user_id = m.owner_id AND NOT r.deleted AND r.payload -> 'photos' @> jsonb_build_array(m.id::text)
+              )
+            """.trimIndent(),
+        ).use { st -> st.setInt(1, graceHours); st.executeUpdate() }
+    }
+
+    private fun fetch(sql: String, id: UUID, owner: UUID?): MediaBytes? = ds.connection.use { c ->
+        c.prepareStatement(sql).use { st ->
+            st.setObject(1, id)
+            if (owner != null) st.setObject(2, owner)
+            st.executeQuery().use { rs -> if (rs.next()) MediaBytes(rs.getString(1), rs.getBytes(2)) else null }
         }
     }
 
@@ -138,5 +191,55 @@ class MediaStore(private val ds: DataSource) {
     companion object {
         const val MAX_UPLOAD_BYTES = 15 * 1024 * 1024
         const val MAX_PIXELS = 50_000_000L
+        const val THUMB_SIDE = 320
+
+        /** Turns the image the way EXIF orientation [o] (1–8) says to show it. */
+        fun orient(src: BufferedImage, o: Int): BufferedImage {
+            if (o !in 2..8) return src
+            val w = src.width
+            val h = src.height
+            val swap = o >= 5
+            val out = BufferedImage(if (swap) h else w, if (swap) w else h, src.type.takeIf { it != BufferedImage.TYPE_CUSTOM } ?: BufferedImage.TYPE_INT_ARGB)
+            for (y in 0 until h) for (x in 0 until w) {
+                val (nx, ny) = when (o) {
+                    2 -> (w - 1 - x) to y
+                    3 -> (w - 1 - x) to (h - 1 - y)
+                    4 -> x to (h - 1 - y)
+                    5 -> y to x
+                    6 -> (h - 1 - y) to x
+                    7 -> (h - 1 - y) to (w - 1 - x)
+                    else -> y to (w - 1 - x)
+                }
+                out.setRGB(nx, ny, src.getRGB(x, y))
+            }
+            return out
+        }
+
+        /** The EXIF orientation tag of a JPEG (1 = upright, also when absent or unreadable). */
+        fun exifOrientation(b: ByteArray): Int = runCatching {
+            if (b.size < 4 || b.u8(0) != 0xFF || b.u8(1) != 0xD8) return 1
+            var p = 2
+            while (p + 4 <= b.size && b.u8(p) == 0xFF) {
+                val marker = b.u8(p + 1)
+                val len = (b.u8(p + 2) shl 8) or b.u8(p + 3)
+                if (marker == 0xDA) break // image data starts; no EXIF before it
+                if (marker == 0xE1 && String(b, p + 4, 4, Charsets.ISO_8859_1) == "Exif") {
+                    val t = p + 10
+                    val le = b.u8(t) == 'I'.code
+                    fun u16(i: Int) = if (le) b.u8(i) or (b.u8(i + 1) shl 8) else (b.u8(i) shl 8) or b.u8(i + 1)
+                    fun u32(i: Int) = if (le) u16(i) or (u16(i + 2) shl 16) else (u16(i) shl 16) or u16(i + 2)
+                    val ifd = t + u32(t + 4)
+                    for (e in 0 until u16(ifd)) {
+                        val entry = ifd + 2 + e * 12
+                        if (u16(entry) == 0x0112) return u16(entry + 8).takeIf { it in 1..8 } ?: 1
+                    }
+                    return 1
+                }
+                p += 2 + len
+            }
+            1
+        }.getOrDefault(1)
+
+        private fun ByteArray.u8(i: Int) = this[i].toInt() and 0xFF
     }
 }

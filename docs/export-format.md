@@ -7,8 +7,11 @@ An account export is a zip file (`anvilfit-export-YYYY-MM-DD.zip`) with three en
 | `manifest.json` | `{"format": "anvilfit-export", "version": 1, "exportedAt": "<ISO-8601>", "recordCount": <n>}` |
 | `settings.json` | The account's settings (profile, goals, time zone, HR zones, units). |
 | `records.jsonl` | One record per line, in the sync format (`SyncRecord` in `core/.../sync/SyncModels.kt`): `id`, `kind`, `provenance` (`origin`, `hcRecordId`, `clientRecordId`), `startTime`, `endTime`, `payload`, `version`, `seq`, `updatedAt`, `updatedBy`. Payload shapes per kind are defined in `core/.../sync/Payloads.kt`. |
+| `photos/<media id>.jpg` | Photos the records refer to (payload `"photos": ["<media id>", …]`). JPEG, metadata already stripped. Written after `records.jsonl`. Optional: older exports have none. |
 
 Deleted records are not exported.
+
+On import, photo ids follow the same rule as record ids: kept when restoring into the account that owns them, otherwise a stable new id derived from (account, original id), and the records' `photos` lists are rewritten to match. Imported photos are decoded and re-encoded like any upload.
 
 ## Importing
 

@@ -2,6 +2,8 @@
 <!-- One day's food, grouped by meal, with macros per entry, per meal and for the day. -->
 <script lang="ts">
   import { num, originLabel, time } from '../lib/format';
+  import { renderMarkdown } from '../lib/markdown';
+  import Photo from './Photo.svelte';
   import { MEALS, amount, energySplit, goalsFrom, mainNutrients, mealOf, moreByGroup, payloadOf, shortLabel, totals, type Meal } from '../lib/nutrition';
   import { ORIGIN_ANVILFIT, type MacroTargets, type SyncRecord } from '../lib/types';
 
@@ -29,6 +31,7 @@
   let showAll = $state(false);
   const pctOf = (key: string) =>
     split ? { proteinG: split.protein, carbsG: split.carbs, fatG: split.fat }[key] ?? null : null;
+  const when = (r: SyncRecord) => (payloadOf(r).timeUnknown ? 'no time' : time(r.startTime, tz));
 </script>
 
 <section class="card summary" aria-label="Day totals">
@@ -109,9 +112,17 @@
               {@const p = payloadOf(r)}
               <tr>
                 <td>
-                  <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button>
-                  <div class="small muted">
-                    {time(r.startTime, tz)} · {r.provenance.origin === ORIGIN_ANVILFIT ? 'AnvilFit' : originLabel(r.provenance.origin)}{r.userEdited ? ' (edited)' : ''}{p.note ? ' · has note' : ''}
+                  <div class="food">
+                    {#if p.photos?.length}
+                      <button class="pic" onclick={() => onopen(r)} tabindex="-1" aria-hidden="true"><Photo id={p.photos[0]} thumb alt="" size={40} /></button>
+                    {/if}
+                    <div>
+                      <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button>
+                      <div class="small muted">
+                        {when(r)} · {r.provenance.origin === ORIGIN_ANVILFIT ? 'AnvilFit' : originLabel(r.provenance.origin)}{r.userEdited ? ' (edited)' : ''}{p.photos?.length ? ` · ${p.photos.length} photo${p.photos.length > 1 ? 's' : ''}` : ''}
+                      </div>
+                      {#if p.note}<div class="small note">{@html renderMarkdown(p.note)}</div>{/if}
+                    </div>
                   </div>
                 </td>
                 <td class="num strong">{num(p.kcal)}</td>
@@ -136,11 +147,14 @@
           {@const p = payloadOf(r)}
           <li>
             <div class="spread nowrap">
-              <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button>
+              <span class="food">
+                {#if p.photos?.length}<Photo id={p.photos[0]} thumb alt="" size={32} />{/if}
+                <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button>
+              </span>
               <span class="strong num">{num(p.kcal)} kcal</span>
             </div>
             <div class="small muted">
-              P {g(p.proteinG)} · C {g(p.carbsG)} · F {g(p.fatG)} g · {time(r.startTime, tz)}
+              P {g(p.proteinG)} · C {g(p.carbsG)} · F {g(p.fatG)} g · {when(r)}
             </div>
           </li>
         {/each}
@@ -183,6 +197,11 @@
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .strong { font-weight: 600; }
   .entry { border: 0; background: none; padding: 0; color: var(--text-primary); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+  .food { display: flex; gap: 10px; align-items: center; min-width: 0; }
+  .pic { border: 0; padding: 0; background: none; cursor: pointer; flex-shrink: 0; }
+  .note { color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 46ch; }
+  .note :global(p), .note :global(ul), .note :global(ol) { margin: 0; }
+  .note :global(ul), .note :global(ol) { padding-left: 18px; }
   .entry:hover { color: var(--accent-text); text-decoration: underline; }
   .compact { display: none; list-style: none; margin: 8px 0 0; padding: 0; }
   .compact li { border-top: 1px solid var(--border); padding: 8px 0; display: grid; gap: 2px; }

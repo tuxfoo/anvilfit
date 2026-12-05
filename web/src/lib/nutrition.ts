@@ -23,8 +23,15 @@ export interface NutritionPayload {
   servings?: number;
   servingSize?: string;
   other?: Record<string, number>;
+  /** Logged for the day and meal without a clock time (startTime is then the meal's typical time). */
+  timeUnknown?: boolean;
+  /** Media ids (see lib/media.ts). */
+  photos?: string[];
   [nutrient: string]: unknown;
 }
+
+/** Typical time of each meal: for entries added to another day, and entries without a clock time. */
+export const MEAL_TIMES: Record<Meal, string> = { BREAKFAST: '08:00', LUNCH: '12:30', DINNER: '19:00', SNACK: '15:30' };
 
 export const GROUP_LABELS: Record<NutrientGroup, string> = {
   MACROS: 'Macros', FATS: 'Fats', MINERALS: 'Minerals', VITAMINS: 'Vitamins', OTHER: 'Other',

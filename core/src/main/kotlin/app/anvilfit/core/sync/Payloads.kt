@@ -18,7 +18,9 @@ import app.anvilfit.core.model.StepsInterval
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.time.Instant
 
@@ -113,8 +115,12 @@ object Payloads {
         val servings: Double? = null,
         /** What one serving is, e.g. "1 cup" or "30 g". */
         val servingSize: String? = null,
-        /** Free-text note from the person who logged it. */
+        /** Free-text note from the person who logged it (Markdown). */
         val note: String? = null,
+        /** Logged for the day and meal without a clock time; startTime is then a typical time for the meal. */
+        val timeUnknown: Boolean? = null,
+        /** Media ids of photos of the food (see [PHOTOS]). */
+        val photos: List<String> = emptyList(),
     ) {
         /** Every catalog nutrient's amount, keyed by catalog key (null = not reported). */
         fun amounts(): Map<String, Double?> = mapOf(
@@ -171,8 +177,31 @@ object Payloads {
     fun <T> encode(serializer: KSerializer<T>, value: T): JsonObject = json.encodeToJsonElement(serializer, value).jsonObject
     fun <T> decode(serializer: KSerializer<T>, record: SyncRecord): T = json.decodeFromJsonElement(serializer, record.payload)
 
+    /**
+     * Any record may carry photos: `"photos": ["<media id>", ...]`, ids from `POST /api/v1/media`.
+     * They stay in AnvilFit (Health Connect has no photos).
+     */
+    const val PHOTOS = "photos"
+    const val MAX_PHOTOS = 10
+    private val UUID_RE = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+    /** The photo ids in a payload (empty when none or malformed; [validate] rejects malformed ones). */
+    fun photoIds(payload: JsonObject): List<String> =
+        (payload[PHOTOS] as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+            .orEmpty()
+
+    private fun photosProblem(payload: JsonObject): String? {
+        val raw = payload[PHOTOS] ?: return null
+        val arr = raw as? JsonArray ?: return "photos must be a list of ids"
+        if (arr.size > MAX_PHOTOS) return "at most $MAX_PHOTOS photos per entry"
+        val ok = arr.all { it is JsonPrimitive && it.isString && UUID_RE.matches(it.content) }
+        return if (ok) null else "photos must be a list of ids"
+    }
+
     /** Checks that [payload] has the right shape for [kind]. Returns an error message, or null if valid. */
     fun validate(kind: String, payload: JsonObject): String? {
+        photosProblem(payload)?.let { return it }
         val serializer: KSerializer<*> = when (kind) {
             RecordKinds.HEART_RATE_SERIES -> HeartRateSeries.serializer()
             RecordKinds.RESTING_HEART_RATE -> Bpm.serializer()

@@ -22,6 +22,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
+import io.ktor.server.application.log
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.bearer
@@ -57,6 +58,10 @@ import io.ktor.server.response.respondOutputStream
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.hours
 import io.ktor.server.http.content.staticFiles
 import java.io.File
 import kotlin.time.Instant
@@ -96,8 +101,15 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val settingsRepo = SettingsRepository(dataSource)
     val queries = RecordQueries(dataSource)
     val dashboard = DashboardService(queries, settingsRepo)
-    val transfer = AccountTransfer(dataSource, sync, settingsRepo)
     val media = MediaStore(dataSource)
+    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media)
+    // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
+    launch(Dispatchers.IO) {
+        while (isActive) {
+            runCatching { media.deleteUnusedPhotos() }.onFailure { log.warn("photo cleanup failed", it) }
+            delay(1.hours)
+        }
+    }
 
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
@@ -195,7 +207,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     put("/logo") {
                         val p = call.requireStaff()
                         val stored = withContext(Dispatchers.IO) {
-                            call.receiveChannel().toInputStream().use { media.putImage(p.userId, it, ImageKind.LOGO) }
+                            call.receiveChannel().toInputStream().use { media.putImage(null, it, ImageKind.LOGO) }
                         }
                         var old: String? = null
                         val s = instance.update(p.userId) { old = it.branding.logoId; it.copy(branding = it.branding.copy(logoId = stored.id.toString())) }
@@ -209,6 +221,24 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         old?.let { runCatching { media.delete(UUID.fromString(it)) } }
                         call.respond(s.branding.toPublic())
                     }
+                }
+                // Photos for any record (food, workouts, progress). Only the owner can read them.
+                post("/media") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val stored = withContext(Dispatchers.IO) {
+                        call.receiveChannel().toInputStream().use { media.putImage(p.userId, it, ImageKind.PHOTO) }
+                    }
+                    call.respond(HttpStatusCode.Created, stored)
+                }
+                get("/media/{id}") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    val img = id?.let { media.getOwned(it, p.userId, thumb = call.request.queryParameters["size"] == "thumb") }
+                    if (img == null) { call.respond(HttpStatusCode.NotFound, ErrorResponse("no such photo")); return@get }
+                    // Ids never change content, so the browser may keep it; "private" keeps shared caches out.
+                    call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
+                    call.response.header("X-Content-Type-Options", "nosniff")
+                    call.respondBytes(img.bytes, ContentType.parse(img.contentType))
                 }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!

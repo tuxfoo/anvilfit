@@ -1,0 +1,25 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- One private photo by media id. -->
+<script lang="ts">
+  import { photoUrl } from '../lib/media';
+
+  let { id, thumb = false, alt, size }: { id: string; thumb?: boolean; alt: string; size?: number } = $props();
+  let src = $state<string | null>(null);
+  let failed = $state(false);
+  $effect(() => {
+    src = null; failed = false;
+    photoUrl(id, thumb).then((u) => (src = u), () => (failed = true));
+  });
+</script>
+
+{#if src}
+  <img {src} {alt} style:width={size ? `${size}px` : undefined} style:height={size ? `${size}px` : undefined} class:sq={!!size} />
+{:else}
+  <span class="ph" style:width={size ? `${size}px` : undefined} style:height={size ? `${size}px` : undefined} role="img" aria-label={failed ? `${alt} (not available)` : alt}></span>
+{/if}
+
+<style>
+  img { display: block; max-width: 100%; border-radius: 8px; }
+  img.sq { object-fit: cover; }
+  .ph { display: block; background: var(--surface-2); border-radius: 8px; min-width: 24px; min-height: 24px; }
+</style>

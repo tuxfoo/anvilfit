@@ -33,6 +33,25 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import app.anvilfit.core.model.Provenance
+import app.anvilfit.core.sync.PushRequest
+import app.anvilfit.core.sync.PushResponse
+import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.core.sync.Payloads
+import app.anvilfit.server.media.MediaStore
+import app.anvilfit.server.media.StoredImage
+import io.ktor.client.request.put
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+import java.util.zip.ZipInputStream
+import javax.imageio.ImageIO
+import kotlin.test.assertNotEquals
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AccountTransferTest {
@@ -104,6 +123,60 @@ class AccountTransferTest {
 
         // The source account is untouched.
         assertEquals(sourceCounts, client.countAll(source))
+    }
+
+    /** A 40×20 JPEG whose EXIF says "rotate 90° clockwise to show", like a phone held upright. */
+    private fun sidewaysJpeg(): ByteArray {
+        val jpeg = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()
+        val tiff = byteArrayOf(0x4D, 0x4D, 0, 0x2A, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0)
+        val body = "Exif".toByteArray() + byteArrayOf(0, 0) + tiff
+        val app1 = byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0, (body.size + 2).toByte()) + body
+        return jpeg.copyOfRange(0, 2) + app1 + jpeg.copyOfRange(2, jpeg.size)
+    }
+
+    @Test
+    fun `photos are private, upright, cleaned up when unused and travel with exports`() = testApplication {
+        application { anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true), pg.postgresDatabase) }
+        val client = createClient { install(ContentNegotiation) { json() } }
+        suspend fun newUser(email: String): String {
+            client.post("/api/v1/auth/register") { contentType(ContentType.Application.Json); setBody(RegisterRequest(email, "photo password 1")) }
+            return client.login(email, "photo password 1")
+        }
+        val owner = newUser("photos@example.com")
+        val other = newUser("other-photos@example.com")
+
+        val photo = client.post("/api/v1/media") { bearerAuth(owner); setBody(sidewaysJpeg()) }.body<StoredImage>()
+        assertEquals(20 to 40, photo.width to photo.height, "turned upright")
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${photo.id}") { bearerAuth(other) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/media/${photo.id}").status)
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/${photo.id}?size=thumb") { bearerAuth(owner) }.status)
+        val unused = client.post("/api/v1/media") { bearerAuth(owner); setBody(sidewaysJpeg()) }.body<StoredImage>()
+
+        val payload = buildJsonObject { put("kcal", 300); put("name", "Fake salad"); put("photos", JsonArray(listOf(JsonPrimitive(photo.id)))) }
+        val push = client.post("/api/v1/sync/changes") {
+            bearerAuth(owner); contentType(ContentType.Application.Json)
+            setBody(PushRequest(listOf(SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(), payload = payload))))
+        }.body<PushResponse>()
+        assertEquals(1, push.accepted.size)
+
+        // Unused photos go; photos an entry uses stay.
+        MediaStore(pg.postgresDatabase).deleteUnusedPhotos(graceHours = 0)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${unused.id}") { bearerAuth(owner) }.status)
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/${photo.id}") { bearerAuth(owner) }.status)
+
+        val zip = client.get("/api/v1/account/export") { bearerAuth(owner) }.bodyAsBytes()
+        val names = ZipInputStream(ByteArrayInputStream(zip)).use { z -> generateSequence { z.nextEntry?.name }.toList() }
+        assertTrue("photos/${photo.id}.jpg" in names)
+        assertEquals(1, client.post("/api/v1/account/import/preview") { bearerAuth(owner); setBody(zip) }.body<ImportPreview>().photos)
+
+        val result = client.post("/api/v1/account/import?kinds=${RecordKinds.NUTRITION}") { bearerAuth(other); setBody(zip) }.body<ImportResult>()
+        assertEquals(1, result.photosImported)
+        val rec = client.get("/api/v1/sync/changes?since=0") { bearerAuth(other) }.body<ChangesResponse>().records.single()
+        val newId = Payloads.photoIds(rec.payload).single()
+        assertNotEquals(photo.id, newId)
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/$newId") { bearerAuth(other) }.status)
+        // Importing again doesn't duplicate.
+        assertEquals(0, client.post("/api/v1/account/import?kinds=${RecordKinds.NUTRITION}") { bearerAuth(other); setBody(zip) }.body<ImportResult>().photosImported)
     }
 
     @Test

@@ -6,6 +6,13 @@ import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.core.sync.SyncRecord
 import app.anvilfit.server.db.transaction
+import app.anvilfit.core.sync.Payloads
+import app.anvilfit.server.media.ImageKind
+import app.anvilfit.server.media.MediaException
+import app.anvilfit.server.media.MediaStore
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import app.anvilfit.server.settings.SettingsRepository
 import app.anvilfit.server.sync.SyncRepository
 import kotlinx.datetime.LocalDate
@@ -52,6 +59,7 @@ data class ImportPreview(
     val exportedAt: Instant,
     val categories: List<ImportCategory>,
     val hasSettings: Boolean,
+    val photos: Long = 0,
 )
 
 @Serializable
@@ -64,7 +72,10 @@ data class ImportOptions(
 )
 
 @Serializable
-data class ImportResult(val imported: Long, val unchanged: Long, val skipped: Long, val rejected: Long, val settingsImported: Boolean)
+data class ImportResult(
+    val imported: Long, val unchanged: Long, val skipped: Long, val rejected: Long, val settingsImported: Boolean,
+    val photosImported: Long = 0,
+)
 
 class ImportException(message: String) : Exception(message)
 
@@ -75,11 +86,13 @@ class ImportException(message: String) : Exception(message)
  * - `manifest.json`: [ExportManifest]
  * - `settings.json`: [UserSettings]
  * - `records.jsonl`: one [SyncRecord] per line (live records only, no tombstones)
+ * - `photos/<media id>.jpg`: photos the records refer to (payload `photos`), after records.jsonl
  */
 class AccountTransfer(
     private val ds: DataSource,
     private val sync: SyncRepository,
     private val settings: SettingsRepository,
+    private val media: MediaStore,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -104,6 +117,12 @@ class AccountTransfer(
             } while (page.hasMore)
             zip.closeEntry()
 
+            media.forEachPhoto(userId) { id, bytes ->
+                zip.putNextEntry(ZipEntry("photos/$id.jpg"))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+
             zip.putNextEntry(ZipEntry("manifest.json"))
             zip.write(json.encodeToString(ExportManifest.serializer(), ExportManifest(exportedAt = Clock.System.now(), recordCount = count)).toByteArray())
             zip.closeEntry()
@@ -115,7 +134,9 @@ class AccountTransfer(
         val stats = LinkedHashMap<String, Triple<Long, Instant, Instant>>()
         var manifest: ExportManifest? = null
         var hasSettings = false
+        var photos = 0L
         readZip(input) { name, stream ->
+            if (photoId(name) != null) { photos++; return@readZip }
             when (name) {
                 "manifest.json" -> manifest = parseManifest(stream)
                 "settings.json" -> hasSettings = true
@@ -131,6 +152,7 @@ class AccountTransfer(
             exportedAt = m.exportedAt,
             categories = stats.map { (kind, s) -> ImportCategory(kind, labelFor(kind), s.first, s.second, s.third) },
             hasSettings = hasSettings,
+            photos = photos,
         )
     }
 
@@ -145,6 +167,7 @@ class AccountTransfer(
         var rejected = 0L
         var settingsImported = false
         var sawManifest = false
+        var photosImported = 0L
         val batch = ArrayList<SyncRecord>()
 
         fun flush() {
@@ -158,6 +181,15 @@ class AccountTransfer(
         }
 
         readZip(input) { name, stream ->
+            photoId(name)?.let { original ->
+                flush()
+                val id = importMediaId(userId, original, media.owned(userId, listOf(original)))
+                if (media.owned(userId, listOf(id)).isEmpty()) {
+                    try { media.putImage(userId, stream, ImageKind.PHOTO, id); photosImported++ }
+                    catch (_: MediaException) { rejected++ }
+                }
+                return@readZip
+            }
             when (name) {
                 "manifest.json" -> { parseManifest(stream); sawManifest = true }
                 "settings.json" -> if (options.includeSettings) {
@@ -178,7 +210,7 @@ class AccountTransfer(
         }
         flush()
         if (!sawManifest) throw ImportException("not an AnvilFit export (manifest.json missing)")
-        return ImportResult(imported, unchanged, skipped, rejected, settingsImported)
+        return ImportResult(imported, unchanged, skipped, rejected, settingsImported, photosImported)
     }
 
     /**
@@ -194,11 +226,27 @@ class AccountTransfer(
                 st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java).toString() else null }.toSet() }
             }
         }
+        val photoIds = records.flatMap { Payloads.photoIds(it.payload) }.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+        val ownedPhotos = media.owned(userId, photoIds)
         return records.map { r ->
             val id = if (r.id in owned) r.id else UUID.nameUUIDFromBytes("$userId/${r.id}".toByteArray()).toString()
-            SyncChange(id, r.kind, r.provenance, r.startTime, r.endTime, r.payload, userEdited = r.userEdited)
+            SyncChange(id, r.kind, r.provenance, r.startTime, r.endTime, withImportPhotoIds(userId, r.payload, ownedPhotos), userEdited = r.userEdited)
         }
     }
+
+    /** Photo ids follow the same rule as record ids, so records and their photos stay linked. */
+    private fun withImportPhotoIds(userId: UUID, payload: JsonObject, owned: Set<UUID>): JsonObject {
+        val ids = Payloads.photoIds(payload).takeIf { it.isNotEmpty() } ?: return payload
+        val mapped = ids.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+            .map { JsonPrimitive(importMediaId(userId, it, owned).toString()) }
+        return JsonObject(payload + (Payloads.PHOTOS to JsonArray(mapped)))
+    }
+
+    private fun importMediaId(userId: UUID, original: UUID, owned: Set<UUID>): UUID =
+        if (original in owned) original else UUID.nameUUIDFromBytes("$userId/photo/$original".toByteArray())
+
+    private fun photoId(entry: String): UUID? =
+        Regex("^photos/([0-9a-fA-F-]{36})\\.jpg$").find(entry)?.groupValues?.get(1)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 
     private fun parseManifest(stream: InputStream): ExportManifest {
         val m = runCatching { json.decodeFromString(ExportManifest.serializer(), stream.bufferedReader().readText()) }

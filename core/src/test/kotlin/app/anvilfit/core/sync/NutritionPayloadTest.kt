@@ -59,6 +59,18 @@ class NutritionPayloadTest {
     }
 
     @Test
+    fun `photos are a short list of ids on any kind`() {
+        val id = "0b6f1c2e-5d4a-4f7e-9a1b-2c3d4e5f6a7b"
+        assertNull(Payloads.validate(RecordKinds.NUTRITION, obj("""{"kcal":1,"photos":["$id"],"timeUnknown":true}""")))
+        assertNull(Payloads.validate(RecordKinds.EXERCISE_SESSION, obj("""{"type":"RUNNING","photos":["$id"]}""")))
+        assertEquals(listOf(id), Payloads.photoIds(obj("""{"photos":["$id"]}""")))
+        assertNotNull(Payloads.validate(RecordKinds.NUTRITION, obj("""{"kcal":1,"photos":["../etc/passwd"]}""")))
+        assertNotNull(Payloads.validate(RecordKinds.NUTRITION, obj("""{"kcal":1,"photos":"$id"}""")))
+        val many = (1..11).joinToString(",") { "\"$id\"" }
+        assertNotNull(Payloads.validate(RecordKinds.NUTRITION, obj("""{"kcal":1,"photos":[$many]}""")))
+    }
+
+    @Test
     fun `negative amounts are rejected`() {
         assertNotNull(Payloads.validate(RecordKinds.NUTRITION, obj("""{"kcal":100,"fatG":-1}""")))
     }
