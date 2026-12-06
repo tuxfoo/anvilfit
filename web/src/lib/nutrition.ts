@@ -27,6 +27,11 @@ export interface NutritionPayload {
   timeUnknown?: boolean;
   /** Media ids (see lib/media.ts). */
   photos?: string[];
+  /** The package's barcode (normalised EAN/UPC digits). */
+  barcode?: string;
+  brand?: string;
+  /** Credit lines for photos that came from elsewhere, by media id. */
+  photoCredits?: Record<string, string>;
   [nutrient: string]: unknown;
 }
 

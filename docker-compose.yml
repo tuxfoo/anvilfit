@@ -29,6 +29,7 @@ services:
       ANVILFIT_PUSH_CONTACT: ${ANVILFIT_PUSH_CONTACT:-}
       ANVILFIT_PUSH_ALLOW_PRIVATE: ${ANVILFIT_PUSH_ALLOW_PRIVATE:-false}
       ANVILFIT_TRUST_PROXY: ${ANVILFIT_TRUST_PROXY:-false}
+      ANVILFIT_FOOD_DB_URL: ${ANVILFIT_FOOD_DB_URL:-https://world.openfoodfacts.org}
     volumes:
       # Holds the photo encryption key (media.key) and the push signing key (push.key). Kept apart
       # from the database so a database backup alone can't show anyone's photos. Back it up too:

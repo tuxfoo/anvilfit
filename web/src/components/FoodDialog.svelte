@@ -7,6 +7,8 @@
 -->
 <script lang="ts">
   import RevertButton from './RevertButton.svelte';
+  import BarcodeScanner from './BarcodeScanner.svelte';
+  import { fetchProductPhoto, lookupBarcode, type FoodProduct } from '../lib/barcode';
   import { api, newId } from '../lib/api';
   import { isoToZoned, nowZoned, num, originLabel, zonedToIso } from '../lib/format';
   import { MAX_PHOTOS, photoUrl, uploadPhoto } from '../lib/media';
@@ -41,6 +43,17 @@
   let servingSize = $state('');
   let note = $state('');
   let other = $state<Record<string, number>>({});
+  // Barcode: the scanned code (kept on the entry), what the database had, and credits for its photo.
+  let scanner: BarcodeScanner;
+  let barcode = $state<string | null>(null);
+  let brand = $state('');
+  let product = $state<FoodProduct | null>(null);
+  let basis = $state<'serving' | '100'>('serving');
+  let scanMsg = $state('');
+  let looking = $state(false);
+  let photoCredits = $state<Record<string, string>>({});
+  let fetchingPhoto = $state(false);
+  let fromMine = $state(false);
 
   const external = $derived(record != null && record.provenance.origin !== ORIGIN_ANVILFIT);
   const round = (v: number) => Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 2));
@@ -53,7 +66,74 @@
     servings = 1; servingSize = '';
     values = Object.fromEntries(allNutrients().map((n) => [n.key, null]));
     showMore = false;
+    barcode = null; brand = ''; product = null; scanMsg = ''; photoCredits = {};
     dialog.showModal();
+  }
+
+  /** A scanned (or typed) barcode: the member's own last entry for it first, else the food database. */
+  async function onBarcode(code: string) {
+    looking = true; scanMsg = ''; error = ''; fromMine = false;
+    try {
+      const r = await lookupBarcode(code);
+      barcode = r.barcode; product = r.product ?? null;
+      if (r.mine) {
+        fillFrom(payloadOf(r.mine));
+        scanMsg = `Filled in from your entry on ${new Date(r.mine.startTime).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: tz() })}.`;
+        fromMine = true;
+      } else if (product) {
+        basis = product.servingAmount ? 'serving' : '100';
+        applyProduct(product);
+        scanMsg = '';
+      } else {
+        scanMsg = {
+          not_found: "This product isn't in Open Food Facts yet. Fill it in below: the barcode is saved with the entry, so scanning it again fills it in for you.",
+          off: "Looking up barcodes is turned off on this server. Fill it in below: the barcode is saved, so scanning it again fills it in for you.",
+          unavailable: "The food database can't be reached right now. Fill it in below, or try again later.",
+          found: '',
+        }[r.lookup];
+      }
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not look it up'; }
+    finally { looking = false; }
+  }
+
+  /** Values from an earlier entry of the same product. */
+  function fillFrom(p: NutritionPayload) {
+    name = p.name ?? name; brand = p.brand ?? ''; kcal = Math.round(p.kcal);
+    servings = p.servings ?? 1; servingSize = p.servingSize ?? '';
+    values = Object.fromEntries(allNutrients().map((n) => { const v = p[n.key] as number | undefined; return [n.key, v == null ? null : round(v)]; }));
+    showMore = moreByGroup().some((g) => g.items.some((n) => values[n.key] != null));
+  }
+
+  /** The database's values for one serving or 100 g/ml (servings then scales them). */
+  function applyProduct(p: FoodProduct) {
+    const amount = basis === 'serving' && p.servingAmount ? p.servingAmount : 100;
+    const f = amount / 100;
+    name = p.name ?? name; brand = p.brand ?? '';
+    kcal = p.per100.kcal != null ? Math.round(p.per100.kcal * f) : kcal;
+    values = Object.fromEntries(allNutrients().map((n) => { const v = p.per100[n.key]; return [n.key, v == null ? null : round(v * f)]; }));
+    servings = 1;
+    servingSize = basis === 'serving' && p.servingAmount ? (p.servingSize ?? `${p.servingAmount} ${p.unit}`) : `100 ${p.unit}`;
+    showMore = moreByGroup().some((g) => g.items.some((n) => values[n.key] != null));
+  }
+
+  function per100Summary(p: FoodProduct): string {
+    const parts = [p.per100.kcal != null ? `${num(p.per100.kcal)} kcal` : 'calories not listed'];
+    for (const n of mainNutrients().slice(0, 3)) {
+      const v = p.per100[n.key];
+      if (v != null) parts.push(`${amount(v)} ${n.unit} ${shortLabel(n).toLowerCase()}`);
+    }
+    return `Per 100 ${p.unit}: ${parts.join(' · ')}`;
+  }
+
+  async function addPackagePhoto() {
+    if (!barcode) return;
+    fetchingPhoto = true; error = '';
+    try {
+      const ph = await fetchProductPhoto(barcode);
+      photos = [...photos, ph.id];
+      photoCredits = { ...photoCredits, [ph.id]: ph.credit };
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not get the photo'; }
+    finally { fetchingPhoto = false; }
   }
 
   /** Opens an existing entry for editing, whichever app made it. */
@@ -65,6 +145,7 @@
     photos = [...(p.photos ?? [])]; viewing = null; notePreview = false;
     note = p.note ?? ''; other = p.other ?? {};
     servings = p.servings ?? 1; servingSize = p.servingSize ?? '';
+    barcode = p.barcode ?? null; brand = p.brand ?? ''; product = null; scanMsg = ''; photoCredits = { ...(p.photoCredits ?? {}) };
     values = Object.fromEntries(allNutrients().map((n) => {
       const v = p[n.key] as number | undefined;
       return [n.key, v == null ? null : round(v)];
@@ -122,6 +203,10 @@
     payload.servingSize = servingSize.trim() || undefined;
     payload.timeUnknown = clock ? undefined : true;
     payload.photos = photos.length ? photos : undefined;
+    payload.barcode = barcode ?? undefined;
+    payload.brand = brand.trim() || undefined;
+    const credits = Object.fromEntries(Object.entries(photoCredits).filter(([id]) => photos.includes(id)));
+    payload.photoCredits = Object.keys(credits).length ? credits : undefined;
     for (const [k, v] of Object.entries(values)) payload[k] = v != null && !Number.isNaN(v) ? v : undefined;
     try {
       await api.push([{
@@ -161,7 +246,49 @@
     {/if}
 
     <fieldset disabled={busy}>
+      {#if !record}
+        <div class="scan-row">
+          <button type="button" onclick={() => scanner.open()} disabled={looking}>{looking ? 'Looking it up…' : barcode ? 'Scan another barcode' : 'Scan barcode'}</button>
+          {#if barcode}<span class="small muted">Barcode {barcode}</span>{/if}
+        </div>
+      {:else if barcode}
+        <p class="small muted base">Barcode {barcode}</p>
+      {/if}
+      {#if scanMsg}<p class="small" role="status">{scanMsg}</p>{/if}
+      {#if product && !record}
+        <div class="product" aria-label="From Open Food Facts">
+          <div class="spread">
+            <strong>{product.name ?? 'Unnamed product'}{product.brand ? ` · ${product.brand}` : ''}</strong>
+            <span class="small muted">{product.quantity ?? ''}</span>
+          </div>
+          <p class="small muted">
+            {per100Summary(product)}
+          </p>
+          <div class="row small">
+            {#if product.servingAmount}
+              <span>Fill in for</span>
+              <div class="segmented" role="group" aria-label="Fill in for">
+                <button type="button" aria-pressed={basis === 'serving'} onclick={() => { basis = 'serving'; applyProduct(product!); }}>1 serving ({product.servingSize ?? `${product.servingAmount} ${product.unit}`})</button>
+                <button type="button" aria-pressed={basis === '100'} onclick={() => { basis = '100'; applyProduct(product!); }}>100 {product.unit}</button>
+              </div>
+            {/if}
+            {#if fromMine}
+              <button type="button" onclick={() => { basis = product!.servingAmount ? 'serving' : '100'; applyProduct(product!); fromMine = false; scanMsg = ''; }}>Use these values</button>
+            {/if}
+            {#if product.nutriScore}<span class="badge" title="Nutri-Score">Nutri-Score {product.nutriScore.toUpperCase()}</span>{/if}
+            {#if product.novaGroup}<span class="badge" title="NOVA processing group (1 = unprocessed, 4 = ultra-processed)">NOVA {product.novaGroup}</span>{/if}
+          </div>
+          {#if product.allergens.length}<p class="small">Allergens: {product.allergens.join(', ')}</p>{/if}
+          <div class="row small">
+            {#if product.hasPhoto && !Object.keys(photoCredits).some((id) => photos.includes(id))}
+              <button type="button" onclick={addPackagePhoto} disabled={fetchingPhoto || photos.length >= MAX_PHOTOS}>{fetchingPhoto ? 'Getting photo…' : 'Add package photo'}</button>
+            {/if}
+            <span class="muted">From Open Food Facts (Open Database License). Check the values against the label.</span>
+          </div>
+        </div>
+      {/if}
       <label class="wide">Name <input bind:value={name} maxlength="200" placeholder="e.g. Porridge with milk" /></label>
+      {#if brand || barcode}<label class="wide">Brand <input bind:value={brand} maxlength="200" /></label>{/if}
       <div class="photos" aria-label="Photos">
         {#each photos as id, i (id)}
           <div class="thumb">
@@ -179,6 +306,9 @@
           </label>
         {/if}
       </div>
+      {#if Object.keys(photoCredits).some((id) => photos.includes(id))}
+        <p class="small muted base">{[...new Set(Object.entries(photoCredits).filter(([id]) => photos.includes(id)).map(([, c]) => c))].join('; ')}</p>
+      {/if}
       {#if viewing}
         <button type="button" class="viewer" onclick={() => (viewing = null)} aria-label="Close photo">
           <Photo id={viewing} alt={`Photo of ${name || 'this food'}`} />
@@ -265,9 +395,14 @@
   </form>
   {#if record}<CommentThread recordId={record.id} onchange={oncomments} />{/if}
 </dialog>
+<BarcodeScanner bind:this={scanner} onresult={onBarcode} />
 
 <style>
   dialog > :global(.thread) { margin-top: 14px; }
+  .scan-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .product { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface-2); }
+  .product p { margin: 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   dialog {
     border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: min(680px, calc(100vw - 24px));
     background: var(--surface-1); color: var(--text-primary); max-height: calc(100vh - 32px);

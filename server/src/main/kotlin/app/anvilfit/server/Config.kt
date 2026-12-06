@@ -31,6 +31,8 @@ data class Config(
      * sign-in attempts per address; don't set it without a proxy (clients could pick any address).
      */
     val trustProxy: Boolean = false,
+    /** Open Food Facts server for barcode lookups (or a self-hosted copy). */
+    val foodDbUrl: String = "https://world.openfoodfacts.org",
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config = Config(
@@ -45,6 +47,7 @@ data class Config(
             pushContact = env["ANVILFIT_PUSH_CONTACT"]?.takeIf { it.isNotBlank() } ?: "mailto:admin@example.com",
             pushAllowPrivate = env["ANVILFIT_PUSH_ALLOW_PRIVATE"]?.toBooleanStrict() ?: false,
             trustProxy = env["ANVILFIT_TRUST_PROXY"]?.toBooleanStrict() ?: false,
+            foodDbUrl = env["ANVILFIT_FOOD_DB_URL"]?.takeIf { it.isNotBlank() }?.trimEnd('/') ?: "https://world.openfoodfacts.org",
         )
     }
 }

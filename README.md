@@ -68,6 +68,17 @@ server behind a TLS reverse proxy. Optional settings:
 Pushes say who did what ("Sam commented on your workout"). They never contain comment or message
 text, and each one is encrypted for its device.
 
+### Barcode lookups
+
+Scanning a food's barcode looks it up in [Open Food Facts](https://world.openfoodfacts.org) (data
+under the Open Database License, photos CC BY-SA). The server makes the lookups, never members'
+devices, and sends only the barcode with a generic User-Agent; answers are cached and shared by
+everyone on the server. Admins can turn it off on the Server admin page.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ANVILFIT_FOOD_DB_URL` | `https://world.openfoodfacts.org` | Where to look products up, e.g. your own Open Food Facts mirror (same API; it may be on your LAN). |
+
 ### HTTPS and security
 
 The server speaks plain HTTP, so on anything but your own computer put a TLS reverse proxy in front

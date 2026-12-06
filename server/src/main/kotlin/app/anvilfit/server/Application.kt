@@ -186,7 +186,28 @@ data class BrandingUpdate(val name: String? = null, val welcome: String? = null,
 @Serializable
 data class ErrorResponse(val error: String)
 
-fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: PushTransport = HttpPushTransport()) {
+@Serializable
+data class BarcodeResult(
+    val barcode: String,
+    /** "found", "not_found", "off" (the admin turned lookups off) or "unavailable" (the database can't be reached). */
+    val lookup: String,
+    val product: app.anvilfit.core.food.FoodProduct? = null,
+    /** The member's own latest entry with this barcode, if any. */
+    val mine: app.anvilfit.core.sync.SyncRecord? = null,
+)
+
+@Serializable
+data class FoodPhoto(val id: String, val credit: String)
+
+fun Application.anvilfit(
+    config: Config,
+    dataSource: DataSource,
+    pushTransport: PushTransport = HttpPushTransport(),
+    // The admin's own mirror (ANVILFIT_FOOD_DB_URL) may be on the LAN; anything else must be public.
+    foodHttp: app.anvilfit.server.food.FoodHttp = app.anvilfit.server.food.JavaFoodHttp(
+        trustedHosts = setOfNotNull(runCatching { java.net.URI(config.foodDbUrl).host }.getOrNull()) - "world.openfoodfacts.org",
+    ),
+) {
     val instance = InstanceSettingsRepository(dataSource, InstanceSettings(registrationOpen = config.registrationOpen))
     val accounts = Accounts(dataSource, { instance.get().registrationOpen }, config.tokenLifetime)
     val sync = SyncRepository(dataSource)
@@ -248,6 +269,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
     val conversations = Conversations(dataSource, comments)
     val dayThreads = app.anvilfit.server.comments.DayThreads(dataSource)
     val invites = app.anvilfit.server.auth.Invites(dataSource)
+    val food = app.anvilfit.server.food.FoodLookup(dataSource, config.foodDbUrl, foodHttp)
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
     fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
         val from = day.atStartOfDayIn(tz)
@@ -309,6 +331,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
     val loginFailuresByEmail = RateLimiter(100, 60.minutes)    // one email from anywhere
     val signupsByAddress = RateLimiter(20, 60.minutes)
     val tokenMissesByAddress = RateLimiter(30, 15.minutes)     // reset links and invites that don't work
+    val foodLookupsByUser = RateLimiter(60, 10.minutes)        // barcode lookups (each may ask Open Food Facts)
     fun guard(vararg waits: Long?) { waits.filterNotNull().maxOrNull()?.let { throw TooManyAttemptsException(it) } }
 
     install(SecurityHeaders) {
@@ -339,6 +362,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         exception<MissingException> { call, e -> call.respond(HttpStatusCode.NotFound, ErrorResponse(e.message ?: "not found")) }
         exception<ForbiddenException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "forbidden")) }
         exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "invalid request")) }
+        exception<app.anvilfit.server.food.FoodLookupUnavailable> { call, e -> call.application.log.info("food database unavailable: {}", e.message); call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(e.message ?: "food database unavailable")) }
         exception<PayloadTooLargeException> { call, e -> call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(e.message ?: "too large")) }
         exception<TooManyAttemptsException> { call, e ->
             call.response.header(HttpHeaders.RetryAfter, e.retryAfterSeconds.toString())
@@ -366,6 +390,8 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         config.webDir?.let(::File)?.takeIf { it.isDirectory }?.let { dir ->
             staticFiles("/", dir) {
                 default("index.html")
+                // WebAssembly must be served as application/wasm to compile (the JVM doesn't know the type).
+                contentType { f -> if (f.extension == "wasm") ContentType("application", "wasm") else null }
                 // Built assets have content hashes in their names, so they never change; everything else
                 // (index.html, the service worker) is checked on each load, so an update shows at once.
                 cacheControl { url ->
@@ -450,7 +476,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                         val s = call.receive<InstanceSettings>()
                         s.map.validationError()?.let { throw IllegalArgumentException(it) }
                         require(s.photoQuotaMb in 0..10_000_000) { "photo storage must be 0 (no limit) to 10,000,000 MB" }
-                        call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen, map = s.map, photoQuotaMb = s.photoQuotaMb) })
+                        call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen, map = s.map, photoQuotaMb = s.photoQuotaMb, foodLookup = s.foodLookup) })
                     }
                     get("/users") {
                         call.requireAdmin()
@@ -747,6 +773,41 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                     })
                 }
                 get("/meta/map") { call.respond(instance.get().map) }
+                // A packaged food by barcode: the member's own earlier entry, and Open Food Facts (asked by this server).
+                get("/food/barcode/{code}") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    val code = app.anvilfit.core.food.Barcodes.normalize(call.parameters["code"].orEmpty())
+                        ?: throw IllegalArgumentException("that isn't a valid barcode (EAN or UPC)")
+                    val mine = food.latestEntryId(me, code)?.let { queries.byId(me, it) }
+                    val result = if (!instance.get().foodLookup) BarcodeResult(code, "off", mine = mine)
+                    else {
+                        guard(foodLookupsByUser.retryAfter(me.toString())); foodLookupsByUser.hit(me.toString())
+                        try {
+                            val p = withContext(Dispatchers.IO) { food.product(code) }
+                            BarcodeResult(code, if (p != null) "found" else "not_found", p, mine)
+                        } catch (e: app.anvilfit.server.food.FoodLookupUnavailable) {
+                            log.info("barcode lookup failed: {}", e.message)
+                            BarcodeResult(code, "unavailable", mine = mine)
+                        }
+                    }
+                    call.respond(result)
+                }
+                // The product's front-of-pack photo, stored in the member's photos (counts toward their quota).
+                post("/food/barcode/{code}/photo") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    if (!instance.get().foodLookup) throw ForbiddenException("food lookups are turned off on this server")
+                    val code = app.anvilfit.core.food.Barcodes.normalize(call.parameters["code"].orEmpty())
+                        ?: throw IllegalArgumentException("that isn't a valid barcode (EAN or UPC)")
+                    val quota = instance.get().photoQuotaMb
+                    if (quota > 0 && media.usage(me) >= quota * 1_048_576L) {
+                        call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("photo storage is full ($quota MB)"))
+                        return@post
+                    }
+                    guard(foodLookupsByUser.retryAfter(me.toString())); foodLookupsByUser.hit(me.toString())
+                    val bytes = withContext(Dispatchers.IO) { food.photo(code) } ?: throw MissingException("there's no photo of this product")
+                    val stored = withContext(Dispatchers.IO) { media.putImage(me, bytes.inputStream(), ImageKind.PHOTO) }
+                    call.respond(HttpStatusCode.Created, FoodPhoto(stored.id.toString(), app.anvilfit.core.food.OpenFoodFacts.PHOTO_CREDIT))
+                }
                 // ---- coaches: groups and tasks for their members ----
                 route("/coach") {
                     get("/groups") { call.respond(tasks.groupsOf(call.requireStaff().userId)) }

@@ -17,7 +17,7 @@
 
   let mapMessage = $state('');
 
-  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number }
+  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; foodLookup: boolean }
   interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean }
 
   const ROLES: { role: Role; label: string }[] = [
@@ -121,6 +121,16 @@
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, registrationOpen: open });
       message = open ? 'Sign-ups are open.' : 'Sign-ups are closed.';
+    } catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    finally { busy = false; }
+  }
+
+  async function setFoodLookup(on: boolean) {
+    if (!settings) return;
+    busy = true; error = ''; message = '';
+    try {
+      settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, foodLookup: on });
+      message = on ? 'Barcode lookups are on.' : 'Barcode lookups are off.';
     } catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
     finally { busy = false; }
   }
@@ -261,6 +271,22 @@
             <p class="small muted">
               When this is off, the sign-in page hides "Create an account" and the server refuses new sign-ups.
               Existing accounts are not affected. Takes effect immediately.
+            </p>
+          {:else}<p class="muted small">Loading…</p>{/if}
+        </section>
+
+        <section class="card">
+          <h2>Barcode lookups</h2>
+          {#if settings}
+            <label class="check">
+              <input type="checkbox" checked={settings.foodLookup} disabled={busy}
+                onchange={(e) => setFoodLookup(e.currentTarget.checked)} />
+              Look up scanned barcodes in Open Food Facts
+            </label>
+            <p class="small muted">
+              This server asks Open Food Facts for the product's name and nutrition (only the barcode is sent;
+              members' devices never contact it) and keeps the answers for everyone here. When this is off,
+              scanning still fills in a member's own earlier entries for the same barcode.
             </p>
           {:else}<p class="muted small">Loading…</p>{/if}
         </section>

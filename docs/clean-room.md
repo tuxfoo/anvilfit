@@ -32,4 +32,7 @@ Record where each non-trivial feature's design came from.
 | Adaptive TDEE | Energy balance: expenditure = intake − Δstored energy, with ~7,700 kcal/kg of body-mass change (Wishnofsky 1958; Hall 2008 discusses its limits) |
 | HR zones (% of max HR) | Standard 5-zone model (50/60/70/80/90 % HRmax) |
 | HR max estimate | Tanaka H et al., *J Am Coll Cardiol* 2001;37:153-6 (208 − 0.7 × age) |
+| Barcode check digits, UPC-E/UPC-A/EAN-13 | GS1 General Specifications (mod-10 check digit; UPC-A is EAN-13 with a leading 0) |
+| Open Food Facts lookups | Open Food Facts public API documentation (v2 `GET /api/v2/product/{barcode}`, `nutriments.*_100g` in grams, salt = sodium × 2.5) |
+| Barcode reading (web) | Browser `BarcodeDetector` (Shape Detection API spec); zxing-wasm library (MIT), used as a dependency |
 | Health Connect data model | Android developer documentation (`androidx.health.connect.client.records`) |

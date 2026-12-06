@@ -92,6 +92,20 @@ class SecurityTest {
     }
 
     @Test
+    fun `the web app's WebAssembly is served with its type, so the barcode reader can compile`() = testApplication {
+        val dir = kotlin.io.path.createTempDirectory("web").toFile()
+        try {
+            java.io.File(dir, "index.html").writeText("<!doctype html>")
+            java.io.File(dir, "assets").mkdir()
+            java.io.File(dir, "assets/reader.wasm").writeBytes(byteArrayOf(0, 0x61, 0x73, 0x6d, 1, 0, 0, 0))
+            application { anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true, webDir = dir.path), pg.postgresDatabase) }
+            val r = client.get("/assets/reader.wasm")
+            assertEquals(HttpStatusCode.OK, r.status)
+            assertEquals("application/wasm", r.headers["Content-Type"]?.substringBefore(';'))
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
     fun `password guessing is slowed down per account, without locking out others`() = testApplication {
         val client = setup()
         assertEquals(HttpStatusCode.Created, client.register("fake.target@example.com").status)
@@ -200,7 +214,9 @@ class SecurityTest {
         assertEquals("http://tiles.local:8080", tileSource("http://tiles.local:8080/{z}/{x}/{y}.png"))
         assertEquals("https:", tileSource("https://a{s}b.example.org/{z}/{x}/{y}.png"), "a wildcard mid-label can't be expressed")
         assertNull(tileSource("javascript:alert(1)"))
-        assertFalse("'unsafe-eval'" in contentSecurityPolicy(emptyList()))
+        val tokens = contentSecurityPolicy(emptyList()).split(';').flatMap { it.trim().split(' ') }
+        assertFalse("'unsafe-eval'" in tokens, "WebAssembly only, never JavaScript eval")
+        assertFalse("'unsafe-inline'" in contentSecurityPolicy(emptyList()).split(';').first { it.trim().startsWith("script-src") })
     }
 
     @Test

@@ -134,6 +134,11 @@ object Payloads {
         val timeUnknown: Boolean? = null,
         /** Media ids of photos of the food (see [PHOTOS]). */
         val photos: List<String> = emptyList(),
+        /** The package's barcode (EAN/UPC digits), so scanning it again finds this entry. */
+        val barcode: String? = null,
+        val brand: String? = null,
+        /** Credit lines for photos that came from elsewhere (media id → e.g. "Open Food Facts, CC BY-SA"). */
+        val photoCredits: Map<String, String> = emptyMap(),
     ) {
         /** Every catalog nutrient's amount, keyed by catalog key (null = not reported). */
         fun amounts(): Map<String, Double?> = mapOf(
@@ -365,6 +370,9 @@ object Payloads {
             (name?.length ?: 0) > 200 -> "name is too long"
             (servingSize?.length ?: 0) > 100 -> "serving size is too long"
             (note?.length ?: 0) > 4000 -> "note is too long"
+            barcode != null && app.anvilfit.core.food.Barcodes.normalize(barcode) != barcode -> "barcode is not a valid EAN or UPC code"
+            (brand?.length ?: 0) > 200 -> "brand is too long"
+            photoCredits.size > 10 || photoCredits.any { it.key.length > 64 || it.value.length > 200 } -> "photo credits are too long"
             else -> null
         }
     }

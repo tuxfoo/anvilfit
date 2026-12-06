@@ -49,7 +49,9 @@ val SecurityHeaders = createApplicationPlugin("SecurityHeaders", ::SecurityHeade
  */
 fun contentSecurityPolicy(extraImg: List<String>): String = listOf(
     "default-src 'self'",
-    "script-src 'self'",
+    // wasm-unsafe-eval lets the page compile its own (same-origin) WebAssembly barcode reader; it
+    // does not allow eval() of JavaScript.
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src " + (listOf("'self'", "data:", "blob:") + extraImg).distinct().joinToString(" "),
     "connect-src 'self'",

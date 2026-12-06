@@ -17,6 +17,11 @@ data class InstanceSettings(
     val map: MapSettings = MapSettings(),
     /** Photo storage per account in MB (photos, progress photos, comment photos); 0 = no limit. Admins only. */
     val photoQuotaMb: Int = 1024,
+    /**
+     * Look up scanned barcodes in Open Food Facts. The server asks (members' devices never do), and
+     * only the barcode is sent. Admins only.
+     */
+    val foodLookup: Boolean = true,
 )
 
 /**
