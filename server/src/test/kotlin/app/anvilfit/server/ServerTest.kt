@@ -690,6 +690,16 @@ class ServerTest {
             bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(sleep.id, "Nice, a full 8 hours"))
         }.status)
         assertEquals(1, client.get("/api/v1/comments?record=${sleep.id}") { bearerAuth(cat) }.body<List<CommentView>>().size)
+
+        // A whole day has a thread too: the same one for the member and their coach, and nobody else's.
+        val dayId = client.get("/api/v1/days/thread?date=$today") { bearerAuth(cat) }.body<Map<String, String>>().getValue("id")
+        assertEquals(dayId, client.get("/api/v1/days/thread?date=$today&member=$catId") { bearerAuth(coach) }.body<Map<String, String>>().getValue("id"))
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/days/thread?date=$today&member=$catId") { bearerAuth(stranger) }.status)
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/comments?member=$catId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(dayId, "Great day: protein on target"))
+        }.status)
+        assertEquals(listOf("Great day: protein on target"), client.get("/api/v1/comments?record=$dayId") { bearerAuth(cat) }.body<List<CommentView>>().map { it.body })
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/comments?record=$dayId") { bearerAuth(bob) }.status, "Bob's account has no such thread")
     }
 
     @Test

@@ -11,6 +11,7 @@
   import TodayTasks from '../components/TodayTasks.svelte';
   import Announcements from '../components/Announcements.svelte';
   import SleepDialog from '../components/SleepDialog.svelte';
+  import CommentThread from '../components/CommentThread.svelte';
   import type { HrTimelineResponse } from '../lib/types';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
 
@@ -39,6 +40,24 @@
     catch (e) { error = e instanceof Error ? e.message : 'Could not load the day'; }
   }
   $effect(() => { void date; load(); });
+
+  // The comment thread on this whole day (food, activity, check-ins): for a coach's notes on the day.
+  // Only when there's a coach to talk to: a member on their own has no use for it.
+  let dayThread = $state<string | null>(null);
+  let dayCard = $state<HTMLElement>();
+  let hasCoach = $state(!!session.viewing);
+  if (!session.viewing) api.get<unknown[]>('/me/coaches').then((c) => (hasCoach = c.length > 0)).catch(() => {});
+  $effect(() => {
+    const d = date;
+    dayThread = null;
+    if (!hasCoach) return;
+    api.get<{ id: string }>(`/days/thread?date=${d}`).then((t) => {
+      if (d !== date) return;
+      dayThread = t.id;
+      // ?thread=1 (from a notification): scroll to it once it's there.
+      if (route.params.get('thread')) setTimeout(() => dayCard?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    }).catch(() => {});
+  });
 
   /** An instant on the viewed day: now if it's today, otherwise midday. */
   const entryTime = () => (isToday ? new Date().toISOString() : zonedToIso(`${date}T12:00`, tz()));
@@ -174,10 +193,19 @@
   <p class="muted">Loading…</p>
 {/if}
 
+{#if day && dayThread}
+  <section class="card day-thread" bind:this={dayCard}>
+    <CommentThread recordId={dayThread} title={isToday ? 'Comments on today' : 'Comments on this day'}
+      empty={session.viewing ? `Comment on ${session.viewing.displayName || session.viewing.email}'s day as a whole: their food, activity, how it went. They'll see it here.` : 'Your coaches can comment on your day as a whole here, and you can reply.'} />
+  </section>
+{/if}
+
 <WorkoutDialog bind:this={workoutDialog} onsaved={load} />
 <SleepDialog bind:this={sleepDialog} tz={tz()} onchanged={load} />
 
 <style>
+  .day-thread { margin-top: 16px; }
+  .day-thread :global(.thread) { border-top: 0; padding-top: 0; }
   .head { margin-bottom: 16px; }
   .three-col { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 16px; }
   .hero .big { font-size: 2.6rem; font-weight: 700; line-height: 1.1; }

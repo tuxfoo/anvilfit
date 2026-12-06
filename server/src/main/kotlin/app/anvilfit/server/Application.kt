@@ -237,6 +237,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
     val tasks = Tasks(dataSource)
     val reactions = Reactions(dataSource)
     val conversations = Conversations(dataSource, comments)
+    val dayThreads = app.anvilfit.server.comments.DayThreads(dataSource)
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
     fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
         val from = day.atStartOfDayIn(tz)
@@ -538,6 +539,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                     if (rec != null && rec.kind in Comments.COMMENTABLE) return Thread(UUID.fromString(rec.id), rec.kind, rec.startTime)
                     val uuid = recordId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: throw MissingException("no such entry")
                     tasks.instance(subject, uuid)?.let { return Thread(uuid, "task", noonUtc(it.second)) }
+                    dayThreads.dayOf(subject, uuid)?.let { return Thread(uuid, "day", noonUtc(it)) }
                     // A conversation: only its coach (while assigned, checked by subjectId) and its member.
                     val me = principal<UserPrincipal>()!!.userId
                     val conv = conversations.byId(uuid)
@@ -585,6 +587,11 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such comment")
                     if (!comments.delete(call.subjectId(), id, p.userId)) throw MissingException("no such comment you may delete")
                     call.respond(HttpStatusCode.NoContent)
+                }
+                // The comment thread on a whole day (?date=yyyy-mm-dd) of the member's (or the viewed member's).
+                get("/days/thread") {
+                    val day = runCatching { LocalDate.parse(call.requireParam("date")) }.getOrNull() ?: throw IllegalArgumentException("bad date")
+                    call.respond(mapOf("id" to dayThreads.getOrCreate(call.subjectId(), day).toString()))
                 }
                 // Counts for entry lists: ?records=<id>,<id>... (200 max).
                 get("/comments/counts") {
