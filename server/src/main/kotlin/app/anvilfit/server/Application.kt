@@ -240,6 +240,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         val q = queries.hiding(hidden, Payloads.coachTag(me.toString()))
         return q to DashboardService(q, settingsRepo)
     }
+    val overview = app.anvilfit.server.coach.CoachOverview(queries, tasks, settingsRepo) { m, d, tz -> dayData(m, d, tz) }
     val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
     launch(Dispatchers.IO) {
@@ -627,6 +628,12 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                         call.respond(HttpStatusCode.NoContent)
                     }
                     // Today's tasks (each member's own today) and who has done them.
+                    // Each member's last days (default a week): tasks done, workouts, food logged, steps.
+                    get("/overview") {
+                        val p = call.requireStaff()
+                        val days = call.request.queryParameters["days"]?.toIntOrNull()?.coerceIn(1, 31) ?: 7
+                        call.respond(withContext(Dispatchers.IO) { overview.summaries(p.userId, coaching.membersOf(p.userId), days) })
+                    }
                     get("/tasks/progress") {
                         val p = call.requireStaff()
                         val members = coaching.membersOf(p.userId)

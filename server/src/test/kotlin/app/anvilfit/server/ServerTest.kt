@@ -482,6 +482,8 @@ class ServerTest {
             bearerAuth(coach)
         }.body<List<app.anvilfit.core.sync.SyncRecord>>().map { it.id }.toSet()
         assertEquals(setOf(toast.id), coachSees(RecordKinds.NUTRITION))
+        suspend fun overview() = client.get("/api/v1/coach/overview") { bearerAuth(coach) }.body<List<app.anvilfit.server.coach.MemberSummary>>().single()
+        with(overview()) { assertEquals(1, foodDays); assertEquals(0, workouts); assertTrue(notShared.isEmpty()) }
 
         val settings = client.get("/api/v1/settings") { bearerAuth(member) }.body<app.anvilfit.core.model.UserSettings>()
         assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/settings") {
@@ -490,6 +492,8 @@ class ServerTest {
         client.put("/api/v1/settings") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(settings.copy(hiddenFromCoaches = setOf("food", "body"))) }
 
         assertTrue(coachSees(RecordKinds.NUTRITION).isEmpty())
+        with(overview()) { assertNull(foodDays); assertEquals(0, workouts); assertEquals(listOf("food", "body"), notShared) }
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/coach/overview") { bearerAuth(member) }.status)
         assertEquals(setOf(coachWeigh.id), coachSees(RecordKinds.BODY_MEASUREMENT), "what the coach entered stays visible to them")
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/records/${toast.id}?member=$memberId") { bearerAuth(coach) }.status)
         assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/comments?member=$memberId") {
