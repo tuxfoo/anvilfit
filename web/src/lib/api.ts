@@ -85,7 +85,7 @@ export const api = {
   },
 
   async download(path: string, fallbackName: string): Promise<void> {
-    const res = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    const res = await fetch(`/api/v1${withMember(path)}`, { headers: { Authorization: `Bearer ${auth.token}` } });
     if (!res.ok) throw new ApiError(res.status, 'download failed');
     const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
     const url = URL.createObjectURL(await res.blob());

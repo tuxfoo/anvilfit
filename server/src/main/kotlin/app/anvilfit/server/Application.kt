@@ -20,6 +20,7 @@ import app.anvilfit.core.routes.RouteFiles
 import app.anvilfit.core.routes.RouteParseException
 import app.anvilfit.server.routes.RouteImportConflict
 import app.anvilfit.server.routes.RouteImporter
+import app.anvilfit.core.routes.GpxWriter
 import app.anvilfit.server.coach.CoachAssignments
 import app.anvilfit.server.comments.CommentException
 import app.anvilfit.server.comments.CommentInput
@@ -45,6 +46,8 @@ import app.anvilfit.core.sync.Rejection
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.days
+import io.ktor.server.response.respondText
 import app.anvilfit.server.auth.AccountException
 import app.anvilfit.server.auth.Accounts
 import app.anvilfit.server.auth.UserPrincipal
@@ -155,7 +158,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
             .onSuccess { if (it > 0) log.info("encrypted $it stored images") }
             .onFailure { log.error("encrypting stored images failed", it) }
     }
-    val routeImporter = RouteImporter(dataSource, sync)
+    val routeImporter = RouteImporter(dataSource, sync, queries)
     val coaching = CoachAssignments(dataSource)
     val comments = Comments(dataSource)
     val notifications = Notifications(dataSource)
@@ -655,6 +658,27 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     if (rec == null || hidden) throw MissingException("no such entry")
                     call.respond(if (uid != me) rec.routeFor(settingsRepo.get(uid)) else rec)
                 }
+                // A workout's route as a GPX file (with heart rate when there is some). Coaches get only what they may see.
+                get("/records/{id}/gpx") {
+                    val uid = call.subjectId()
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    val (view, _) = call.recordsView()
+                    var rec = view.byId(uid, call.parameters["id"].orEmpty())?.takeIf { it.kind == RecordKinds.EXERCISE_SESSION }
+                        ?: throw MissingException("no such workout")
+                    if (uid != me) rec = rec.routeFor(settingsRepo.get(uid))
+                    val session = Payloads.decode(Payloads.Session.serializer(), rec)
+                    if (session.route.isEmpty()) throw MissingException("this workout has no route")
+                    val end = rec.endTime ?: session.route.last().t
+                    val hr = view.inRange(uid, listOf(RecordKinds.HEART_RATE_SERIES), rec.startTime - 1.days, end)
+                        .flatMap { Payloads.decode(Payloads.HeartRateSeries.serializer(), it).samples }
+                        .filter { it.t >= rec.startTime && it.t <= end }
+                    val name = (session.title ?: session.type.name.lowercase()).replace(Regex("[^A-Za-z0-9-]+"), "-").trim('-').ifEmpty { "workout" }
+                    call.response.header(
+                        HttpHeaders.ContentDisposition,
+                        ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, "$name-${rec.startTime.toString().take(10)}.gpx").toString(),
+                    )
+                    call.respondText(GpxWriter.write(session, rec.startTime, hr), ContentType.parse("application/gpx+xml"))
+                }
                 get("/account/export") {
                     val p = call.principal<UserPrincipal>()!!
                     val date = Clock.System.now().toLocalDateTime(TimeZone.UTC).date
@@ -685,6 +709,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                             title = q["title"],
                             start = q["start"]?.takeIf { it.isNotBlank() }?.let(Instant::parse),
                             duration = q["durationMin"]?.toDoubleOrNull()?.takeIf { it > 0 && it < 7 * 24 * 60 }?.minutes,
+                            merge = q["merge"]?.toBooleanStrictOrNull() ?: false,
                         )
                     }
                     call.respond(HttpStatusCode.Created, result)

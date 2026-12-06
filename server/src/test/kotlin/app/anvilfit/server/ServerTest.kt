@@ -35,6 +35,7 @@ import app.anvilfit.server.auth.IssuedToken
 import app.anvilfit.server.auth.Role
 import io.ktor.client.request.delete
 import io.ktor.client.statement.readRawBytes
+import io.ktor.client.statement.bodyAsText
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
@@ -700,6 +701,35 @@ class ServerTest {
             bearerAuth(token); setBody(kml)
         }.status)
         assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/import/route?filename=a.txt") { bearerAuth(token); setBody("nope".toByteArray()) }.status)
+
+        // GPX export round-trips the route with heart rate.
+        val exported = client.get("/api/v1/records/${result.workout.id}/gpx") { bearerAuth(token) }
+        assertEquals(HttpStatusCode.OK, exported.status)
+        val gpxOut = exported.bodyAsText()
+        assertTrue("<gpxtpx:hr>150</gpxtpx:hr>" in gpxOut && "lat=\"51.01\"" in gpxOut, gpxOut)
+        // Different bytes, so not "already imported", but merging meets a workout that already has a route.
+        assertEquals(HttpStatusCode.Conflict, client.post("/api/v1/import/route?filename=again.gpx&merge=true") { bearerAuth(token); setBody(gpxOut.toByteArray()) }.status)
+
+        // A watch app's workout with no GPS gets the route merged in; its own numbers win, gaps are filled.
+        val watch = SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance("example.fake.watch", hcRecordId = "w-1"),
+            Instant.parse("2026-11-05T06:59:00Z"), Instant.parse("2026-11-05T07:07:00Z"),
+            buildJsonObject { put("type", "RUNNING"); put("activeKcal", 99.0) }, fromSource = true)
+        client.push(token, watch)
+        client.push(token, SyncChange(UUID.randomUUID().toString(), RecordKinds.HEART_RATE_SERIES, Provenance("example.fake.watch", hcRecordId = "w-1-hr"),
+            Instant.parse("2026-11-05T07:00:00Z"), Instant.parse("2026-11-05T07:06:00Z"),
+            buildJsonObject { put("samples", kotlinx.serialization.json.JsonArray(listOf(buildJsonObject { put("t", "2026-11-05T07:00:00Z"); put("bpm", 120) }))) }, fromSource = true))
+        val later = String(gpx).replace("2026-11-01", "2026-11-05").toByteArray()
+        val merged = client.post("/api/v1/import/route?filename=later.gpx&merge=true") { bearerAuth(token); setBody(later) }.body<app.anvilfit.server.routes.RouteImportResult>()
+        assertTrue(merged.merged)
+        assertEquals(0, merged.heartRateSamples, "the watch already recorded heart rate")
+        with(client.get("/api/v1/records/${merged.workout.id}") { bearerAuth(token) }.body<app.anvilfit.core.sync.SyncRecord>()) {
+            assertEquals("example.fake.watch", provenance.origin)
+            assertTrue(userEdited)
+            assertEquals(99.0, payload["activeKcal"]!!.jsonPrimitive.double)
+            assertTrue(payload["distanceM"]!!.jsonPrimitive.double > 1000)
+            assertEquals(2, (payload["route"] as kotlinx.serialization.json.JsonArray).size)
+        }
+        assertEquals(HttpStatusCode.Conflict, client.post("/api/v1/import/route?filename=later.gpx&merge=true") { bearerAuth(token); setBody(later) }.status)
     }
 
     @Test

@@ -2,7 +2,7 @@
 <!-- Food diary (by meal), water and workouts for any day. Everything syncs to the phone like any other change. -->
 <script lang="ts">
   import { api, newId } from '../lib/api';
-  import { addDays, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance } from '../lib/format';
+  import { addDays, dateTime, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
   import { tz, units } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary, type MacroTargets, type SyncRecord } from '../lib/types';
@@ -25,29 +25,42 @@
   let macroTargets = $state<MacroTargets | null>(null);
   let foodDialog: FoodDialog;
   let workoutDialog: WorkoutDialog;
-  let importMsg = $state('');
-  let importing = $state(false);
+  let importResults = $state<{ file: string; ok: boolean; text: string; record?: SyncRecord }[]>([]);
+  let importing = $state('');
+  let mergeImports = $state(true);
 
   /**
-   * A workout from a route file. Files without times (plain KML/GeoJSON) use the Start and
-   * Duration above; files with times ignore them. Opens the day of the imported workout.
+   * Workouts from route files, one at a time. Files without times (plain KML/GeoJSON) use the Start
+   * and Duration above; files with times ignore them. With "add to a matching workout", a file that
+   * overlaps a workout already logged (e.g. from a watch app without GPS) adds its route to it.
+   * One file opens its workout; several list what happened to each.
    */
-  async function importRoute(e: Event) {
+  async function importRoutes(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = [...(input.files ?? [])];
     input.value = '';
-    if (!file) return;
-    importing = true; importMsg = ''; error = '';
-    try {
-      const q = new URLSearchParams({ filename: file.name, start: zonedToIso(workout.at, tz()), durationMin: String(workout.minutes ?? 30) });
-      const res = await api.upload<{ workout: SyncRecord; heartRateSamples: number }>(`/import/route?${q}`, file);
-      const w = res.workout;
+    if (!files.length) return;
+    importResults = []; error = '';
+    for (const [i, file] of files.entries()) {
+      importing = files.length > 1 ? `Importing ${i + 1} of ${files.length}…` : 'Importing…';
+      try {
+        const q = new URLSearchParams({ filename: file.name, start: zonedToIso(workout.at, tz()), durationMin: String(workout.minutes ?? 30), merge: String(mergeImports) });
+        const res = await api.upload<{ workout: SyncRecord; heartRateSamples: number; merged?: boolean }>(`/import/route?${q}`, file);
+        const w = res.workout;
+        const name = (w.payload as any).title ?? exerciseLabel((w.payload as any).type);
+        const when = dateTime(w.startTime, tz());
+        importResults.push({ file: file.name, ok: true, record: w,
+          text: `${res.merged ? `Added the route to ${name}` : `Imported ${name}`} (${when})${res.heartRateSamples ? ` with ${res.heartRateSamples} heart-rate readings` : ''}` });
+      } catch (err) { importResults.push({ file: file.name, ok: false, text: err instanceof Error ? err.message : 'Could not import the file' }); }
+    }
+    importing = '';
+    const done = importResults.filter((r) => r.ok);
+    if (files.length === 1 && done.length === 1) {
+      const w = done[0].record!;
       const day = isoToZoned(w.startTime, tz()).slice(0, 10);
-      importMsg = `Imported ${(w.payload as any).title ?? exerciseLabel((w.payload as any).type)}${res.heartRateSamples ? ` with ${res.heartRateSamples} heart-rate readings` : ''}.`;
       if (day !== date) go('log', { date: day }); else await load();
       workoutDialog.open(w);
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not import the file'; }
-    finally { importing = false; }
+    } else await load();
   }
 
   /** New food defaults to now on today; on other days, to a typical time for the chosen meal. */
@@ -171,13 +184,23 @@
       <div><button class="primary" disabled={busy}>Add workout</button></div>
     </form>
     <div class="import writes">
-      <label class="filebtn" class:disabled={importing}>
-        {importing ? 'Importing…' : 'Import from file'}
-        <input type="file" accept=".gpx,.tcx,.fit,.kml,.kmz,.geojson,.json" onchange={importRoute} disabled={importing} />
+      <label class="filebtn" class:disabled={!!importing}>
+        {importing || 'Import from files'}
+        <input type="file" multiple accept=".gpx,.tcx,.fit,.kml,.kmz,.geojson,.json" onchange={importRoutes} disabled={!!importing} />
       </label>
-      <span class="small muted">GPX, TCX, FIT, KML, KMZ or GeoJSON from a watch or app. Routes without times use the start and duration above.</span>
+      <span class="small muted">GPX, TCX, FIT, KML, KMZ or GeoJSON from a watch or app; pick several at once if you like. Routes without times use the start and duration above.</span>
+      <label class="merge small"><input type="checkbox" bind:checked={mergeImports} /> Add the route to a matching workout if one is already logged (e.g. from a watch app without GPS)</label>
     </div>
-    {#if importMsg}<p class="small" role="status">{importMsg}</p>{/if}
+    {#if importResults.length}
+      <ul class="results small" role="status">
+        {#each importResults as r}
+          <li class:error={!r.ok}>
+            {#if r.ok && r.record}<button class="entry" onclick={() => { const w = r.record!; const day = isoToZoned(w.startTime, tz()).slice(0, 10); if (day !== date) go('log', { date: day }); workoutDialog.open(w); }}>{r.text}</button>
+            {:else}<strong>{r.file}:</strong> {r.text}{/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
     <ul class="entries">
       {#each byKind(KINDS.session) as r}
         <li class="spread">
@@ -193,6 +216,7 @@
 
 <style>
   .head { margin-bottom: 16px; }
+  .results { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 2px; }
   .food-head { margin-bottom: 8px; }
   .food-head h2 { margin: 0; }
   .lower { margin-top: 8px; }
@@ -202,6 +226,8 @@
   .entry:hover { color: var(--accent-text); text-decoration: underline; }
   .import { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
   .import span { flex: 1; min-width: 200px; }
+  .import .merge { flex-basis: 100%; display: flex; gap: 8px; align-items: flex-start; }
+  .import .merge input { margin-top: 3px; flex: none; }
   .filebtn { display: inline-block; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; color: var(--text-primary); background: var(--surface-1); }
   .filebtn.disabled { opacity: 0.6; cursor: progress; }
   .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

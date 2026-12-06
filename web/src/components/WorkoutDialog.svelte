@@ -144,6 +144,7 @@
       {/if}
       {#if s.route?.length}
         <RouteMap points={s.route} label={`Route of ${s.title ?? exerciseLabel(s.type)}, ${distance(s.distanceM, units())}`} />
+        <button class="link small gpx" onclick={() => record && api.download(`/records/${record.id}/gpx`, 'workout.gpx').catch((e) => (detailError = e instanceof Error ? e.message : 'Could not download'))}>Download GPX</button>
       {/if}
       {#if detailError}<p class="small error">{detailError}</p>{/if}
       {#if detail && zoneTotal > 0}
@@ -214,6 +215,7 @@
 </dialog>
 
 <style>
+  .gpx { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; justify-self: start; }
   dialog {
     border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: min(760px, calc(100vw - 24px));
     background: var(--surface-1); color: var(--text-primary); max-height: calc(100vh - 32px); overflow: auto;
