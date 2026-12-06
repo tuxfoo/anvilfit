@@ -16,7 +16,7 @@
     catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
     finally { sharingBusy = false; }
   }
-  const MEMBER_KINDS = [['exercise_session', 'Workouts'], ['nutrition', 'Food'], ['body_measurement', 'Check-ins'], ['progress_photo', 'Progress photos (when shared)']] as const;
+  const MEMBER_KINDS = [['exercise_session', 'Workouts'], ['nutrition', 'Food'], ['body_measurement', 'Check-ins'], ['progress_photo', 'Progress photos (when shared)'], ['mood', 'Mood check-ins']] as const;
   async function setMuted(kind: string, notify: boolean) {
     if (!session.settings) return;
     const muted = new Set(session.settings.mutedMemberKinds ?? []);

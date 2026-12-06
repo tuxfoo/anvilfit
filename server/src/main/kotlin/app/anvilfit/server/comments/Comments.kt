@@ -222,7 +222,7 @@ class Comments(private val ds: DataSource) {
         const val MAX_BODY = 4000
         const val MAX_PHOTOS = 4
         /** Entries people can comment on. */
-        val COMMENTABLE = setOf(RecordKinds.EXERCISE_SESSION, RecordKinds.NUTRITION, RecordKinds.SLEEP_SESSION)
+        val COMMENTABLE = setOf(RecordKinds.EXERCISE_SESSION, RecordKinds.NUTRITION, RecordKinds.SLEEP_SESSION, RecordKinds.MOOD)
         private const val SELECT = """
             SELECT c.id, c.record_id, c.author_id, c.body, c.photos, c.created_at, c.edited_at, u.email, u.display_name
             FROM comments c LEFT JOIN users u ON u.id = c.author_id"""

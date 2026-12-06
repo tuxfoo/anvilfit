@@ -74,7 +74,7 @@ data class UserSettings(
 val PUSH_CATEGORIES = setOf("messages", "comments", "reactions", "tasks", "announcements", "coach_entries", "member_entries")
 
 /** Member entry kinds a coach can mute notifications for. */
-val MUTABLE_MEMBER_KINDS = setOf("exercise_session", "nutrition", "body_measurement", "progress_photo")
+val MUTABLE_MEMBER_KINDS = setOf("exercise_session", "nutrition", "body_measurement", "progress_photo", "mood")
 
 /**
  * What a member can keep from their coaches, and the record kinds each covers. Progress photos and GPS
@@ -87,6 +87,7 @@ val SHARE_CATEGORIES: Map<String, Set<String>> = mapOf(
     "heart" to setOf("heart_rate_series", "resting_heart_rate"),
     "workouts" to setOf("exercise_session", "steps_cadence_series", "cycling_cadence_series"),
     "activity" to setOf("steps", "distance", "active_calories", "total_calories", "elevation_gained"),
+    "mood" to setOf("mood"),
 )
 
 /** The record kinds hidden by [UserSettings.hiddenFromCoaches]. */

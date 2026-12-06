@@ -31,6 +31,9 @@ data class SharePolicy(
     companion object {
         val DEFAULT_CATEGORIES = setOf("workouts", "food", "body", "sleep", "heart", "activity")
 
+        /** Categories only entered in AnvilFit itself, never read from the phone's health data. */
+        val APP_ONLY = setOf("mood")
+
         /** The categories in the order apps show them, with their labels. */
         val LABELS: List<Pair<String, String>> = listOf(
             "workouts" to "Workouts",

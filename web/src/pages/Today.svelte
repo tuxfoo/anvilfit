@@ -12,6 +12,7 @@
   import Announcements from '../components/Announcements.svelte';
   import SleepDialog from '../components/SleepDialog.svelte';
   import CommentThread from '../components/CommentThread.svelte';
+  import MoodCard from '../components/MoodCard.svelte';
   import type { HrTimelineResponse } from '../lib/types';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
 
@@ -135,6 +136,7 @@
 
     {#if isToday}<Announcements />{/if}
     <TodayTasks {date} />
+    <MoodCard {date} tz={tz()} {entryTime} />
 
     <div class="tiles">
       <StatTile label="Eaten" value={`${num(day.intakeKcal)} kcal`} note={macroNote(day)} />

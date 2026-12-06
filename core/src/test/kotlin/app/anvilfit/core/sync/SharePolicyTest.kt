@@ -41,8 +41,8 @@ class SharePolicyTest {
 
     @Test
     fun `labels cover exactly the server's categories`() {
-        assertEquals(SHARE_CATEGORIES.keys, SharePolicy.LABELS.map { it.first }.toSet())
-        assertEquals(SHARE_CATEGORIES.keys, SharePolicy.DEFAULT_CATEGORIES)
+        assertEquals(SHARE_CATEGORIES.keys - SharePolicy.APP_ONLY, SharePolicy.LABELS.map { it.first }.toSet())
+        assertEquals(SHARE_CATEGORIES.keys - SharePolicy.APP_ONLY, SharePolicy.DEFAULT_CATEGORIES)
     }
 }
 
@@ -71,5 +71,28 @@ class SleepPayloadTest {
         assertEquals("unknown sleep stage", check("NAPPING", start, end))
         assertEquals("a sleep stage ends before it starts", check("DEEP", end, start))
         assertNull(Payloads.validate(RecordKinds.SLEEP_SESSION, kotlinx.serialization.json.JsonObject(emptyMap())), "old records without stages still pass")
+    }
+}
+
+class MoodPayloadTest {
+    private fun mood(build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) = Payloads.validate(RecordKinds.MOOD, buildJsonObject(build))
+
+    @Test
+    fun `a mood is 1 to 5, with optional energy, stress, symptoms and a note`() {
+        assertNull(mood { put("mood", 4) })
+        assertNull(mood { put("mood", 2); put("energy", 1); put("stress", 5); put("symptoms", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("Headache")) }); put("note", "Bad night") })
+        assertNotNull(mood { put("mood", 0) })
+        assertNotNull(mood { put("mood", 6) })
+        assertNotNull(mood { put("mood", 3); put("energy", 9) })
+        assertNotNull(mood { put("mood", 3); put("symptoms", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(" ")) }) })
+        assertNotNull(mood { put("mood", 3); put("symptoms", buildJsonArray { repeat(21) { add(kotlinx.serialization.json.JsonPrimitive("s$it")) } }) })
+        assertNotNull(mood { put("energy", 3) }, "mood is required")
+    }
+
+    @Test
+    fun `members can keep mood from coaches, and phones never send it`() {
+        assertEquals(setOf(RecordKinds.MOOD), SHARE_CATEGORIES["mood"])
+        val change = SyncChange("m1", RecordKinds.MOOD, Provenance("anvilfit"), Instant.parse("2026-12-01T08:00:00Z"), null, buildJsonObject { put("mood", 3) })
+        assertNull(SharePolicy().apply(change), "not a phone category by default")
     }
 }

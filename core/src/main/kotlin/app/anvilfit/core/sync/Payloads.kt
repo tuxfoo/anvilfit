@@ -199,6 +199,29 @@ object Payloads {
         val enteredBy: String? = null,
     )
 
+    /**
+     * How someone feels at a moment: [mood] 1 (awful) to 5 (great); [energy] and [stress] 1 (low) to 5
+     * (high) if given; [symptoms] are short labels ("headache", or the person's own words).
+     */
+    @Serializable
+    data class Mood(
+        val mood: Int,
+        val energy: Int? = null,
+        val stress: Int? = null,
+        val symptoms: List<String> = emptyList(),
+        val note: String? = null,
+    ) {
+        fun problem(): String? = when {
+            mood !in 1..5 -> "mood must be 1–5"
+            energy != null && energy !in 1..5 -> "energy must be 1–5"
+            stress != null && stress !in 1..5 -> "stress must be 1–5"
+            symptoms.size > 20 -> "at most 20 symptoms"
+            symptoms.any { it.isBlank() || it.length > 40 } -> "symptoms are 1–40 characters"
+            (note?.length ?: 0) > 2000 -> "note is too long"
+            else -> null
+        }
+    }
+
     const val ENTERED_BY = "enteredBy"
     fun coachTag(coachId: String) = "coach:$coachId"
 
@@ -244,6 +267,7 @@ object Payloads {
             RecordKinds.NUTRITION -> Nutrition.serializer()
             RecordKinds.HYDRATION -> Hydration.serializer()
             RecordKinds.PROGRESS_PHOTO -> ProgressPhoto.serializer()
+            RecordKinds.MOOD -> Mood.serializer()
             RecordKinds.STEPS_CADENCE_SERIES, RecordKinds.CYCLING_CADENCE_SERIES -> CadenceSeries.serializer()
             else -> return "unknown kind '$kind'"
         }
@@ -251,6 +275,7 @@ object Payloads {
             .getOrElse { return "invalid payload for $kind" }
         return when (value) {
             is Nutrition -> value.problem()
+            is Mood -> value.problem()
             is Sleep -> when {
                 (value.note?.length ?: 0) > 2000 -> "note is too long"
                 value.stages.size > 2000 -> "too many sleep stages"

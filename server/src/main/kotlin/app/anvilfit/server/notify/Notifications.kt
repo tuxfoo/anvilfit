@@ -208,6 +208,6 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
     private fun today() = clock.now().toString().take(10)
 
     companion object {
-        val MEMBER_KINDS = setOf(RecordKinds.EXERCISE_SESSION, RecordKinds.NUTRITION, RecordKinds.BODY_MEASUREMENT)
+        val MEMBER_KINDS = setOf(RecordKinds.EXERCISE_SESSION, RecordKinds.NUTRITION, RecordKinds.BODY_MEASUREMENT, RecordKinds.MOOD)
     }
 }

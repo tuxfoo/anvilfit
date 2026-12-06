@@ -26,11 +26,13 @@ object RecordKinds {
     const val CYCLING_CADENCE_SERIES = "cycling_cadence_series"
     /** AnvilFit only (no Health Connect equivalent). */
     const val PROGRESS_PHOTO = "progress_photo"
+    /** How someone feels: mood, energy, stress, symptoms. AnvilFit only. */
+    const val MOOD = "mood"
 
     val ALL = setOf(
         HEART_RATE_SERIES, RESTING_HEART_RATE, STEPS, EXERCISE_SESSION, ACTIVE_CALORIES,
         TOTAL_CALORIES, DISTANCE, ELEVATION_GAINED, SLEEP_SESSION, BODY_MEASUREMENT, NUTRITION,
-        HYDRATION, PROGRESS_PHOTO, STEPS_CADENCE_SERIES, CYCLING_CADENCE_SERIES,
+        HYDRATION, PROGRESS_PHOTO, STEPS_CADENCE_SERIES, CYCLING_CADENCE_SERIES, MOOD,
     )
 }
 

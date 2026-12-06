@@ -31,6 +31,7 @@ function thing(kind: string | null | undefined, n: number): string {
     case 'exercise_session': return plural(n, 'workout');
     case 'nutrition': return n === 1 ? 'a food' : `${n} foods`;
     case 'body_measurement': return n === 1 ? 'a measurement' : `${n} measurements`;
+    case 'mood': return n === 1 ? 'how they feel' : `how they feel (${n} times)`;
     case 'progress_photo': return plural(n, 'progress photo');
     default: return plural(n, 'entry', 'entries');
   }
@@ -40,7 +41,7 @@ function thing(kind: string | null | undefined, n: number): string {
 export function describe(n: Notification): string {
   const me = session.me?.userId;
   const mine = n.member.id === me;
-  const entry = n.recordKind === 'exercise_session' ? 'workout' : n.recordKind === 'nutrition' ? 'food entry' : n.recordKind === 'sleep_session' ? 'sleep' : n.recordKind === 'task' ? 'task' : n.recordKind === 'day' ? 'day' : 'entry';
+  const entry = n.recordKind === 'exercise_session' ? 'workout' : n.recordKind === 'nutrition' ? 'food entry' : n.recordKind === 'sleep_session' ? 'sleep' : n.recordKind === 'task' ? 'task' : n.recordKind === 'day' ? 'day' : n.recordKind === 'mood' ? 'mood check-in' : 'entry';
   switch (n.type) {
     case 'comment': {
       if (n.recordKind === 'message') return n.count > 1 ? `${n.count} new messages from ${name(n.actor)}` : `${name(n.actor)} sent you a message`;
@@ -63,6 +64,7 @@ export function describe(n: Notification): string {
     case 'member_entry':
       return n.recordKind === 'body_measurement'
         ? `${name(n.member)} did a check-in (${thing(n.recordKind, n.count)})`
+        : n.recordKind === 'mood' ? `${name(n.member)} shared how they feel`
         : `${name(n.member)} logged ${thing(n.recordKind, n.count)}`;
   }
 }
@@ -81,6 +83,8 @@ export async function openNotification(n: Notification) {
   if (n.recordKind === 'exercise_session' || n.recordKind === 'nutrition' || n.recordKind === 'sleep_session') {
     const date = n.startTime ? isoToZoned(n.startTime, tz()).slice(0, 10) : undefined;
     go('log', { ...(date ? { date } : {}), ...(n.recordId ? { open: n.recordId } : {}) });
+  } else if (n.recordKind === 'mood') {
+    go('today', { ...(n.startTime ? { date: isoToZoned(n.startTime, tz()).slice(0, 10) } : {}), ...(n.recordId ? { mood: n.recordId } : {}) });
   } else if (n.recordKind === 'task' || n.recordKind === 'day') {
     // Their startTime is noon UTC on the member's own day: the UTC date is that day.
     go('today', n.startTime ? { date: n.startTime.slice(0, 10), ...(n.recordKind === 'day' ? { thread: '1' } : {}) } : {});

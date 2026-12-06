@@ -1,0 +1,171 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- One mood check-in: add or change how you feel (mood, energy, stress, symptoms, a note), and talk
+     about it with your coach. Coaches viewing a member see it read-only and can comment. -->
+<script lang="ts">
+  import { api, newId } from '../lib/api';
+  import { time } from '../lib/format';
+  import { LEVELS, MOODS, moodOf, SYMPTOMS, type MoodPayload } from '../lib/mood';
+  import { session } from '../lib/session.svelte';
+  import { KINDS, ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
+  import CommentThread from './CommentThread.svelte';
+  import Markdown from './Markdown.svelte';
+
+  let { tz, onchanged }: { tz: string; onchanged?: () => void } = $props();
+
+  let dialog: HTMLDialogElement;
+  let record = $state<SyncRecord | null>(null);
+  let editing = $state(false);
+  let form = $state<{ mood: number; energy: number | null; stress: number | null; symptoms: string[]; note: string }>({ mood: 3, energy: null, stress: null, symptoms: [], note: '' });
+  let custom = $state('');
+  let busy = $state(false);
+  let error = $state('');
+  /** When a new check-in is for: now, or a moment on the day being looked at. */
+  let at = '';
+
+  const p = $derived((record?.payload ?? {}) as unknown as MoodPayload);
+  const readOnly = $derived(!!session.viewing);
+
+  /** A new check-in, starting from the face that was tapped. */
+  export function add(mood: number, when: string) {
+    record = null; editing = true; error = ''; custom = ''; at = when;
+    form = { mood, energy: null, stress: null, symptoms: [], note: '' };
+    dialog.showModal();
+  }
+  export function open(r: SyncRecord) {
+    record = r; editing = false; error = ''; custom = '';
+    dialog.showModal();
+  }
+  function startEdit() {
+    form = { mood: p.mood, energy: p.energy ?? null, stress: p.stress ?? null, symptoms: [...(p.symptoms ?? [])], note: p.note ?? '' };
+    editing = true;
+  }
+  const toggle = (s: string) => (form.symptoms = form.symptoms.includes(s) ? form.symptoms.filter((x) => x !== s) : [...form.symptoms, s]);
+  function addCustom() {
+    const s = custom.trim().slice(0, 40);
+    if (s && !form.symptoms.some((x) => x.toLowerCase() === s.toLowerCase())) form.symptoms = [...form.symptoms, s];
+    custom = '';
+  }
+
+  async function save(e: SubmitEvent) {
+    e.preventDefault();
+    if (custom.trim()) addCustom();
+    busy = true; error = '';
+    const payload: MoodPayload = { mood: form.mood, ...(form.energy ? { energy: form.energy } : {}), ...(form.stress ? { stress: form.stress } : {}),
+      ...(form.symptoms.length ? { symptoms: form.symptoms } : {}), ...(form.note.trim() ? { note: form.note.trim() } : {}) };
+    try {
+      if (record) {
+        await api.push([{ ...record, payload: payload as unknown as Record<string, unknown>, baseVersion: record.version }]);
+        record = { ...record, payload: payload as unknown as Record<string, unknown>, version: record.version + 1 };
+      } else {
+        const id = newId();
+        await api.push([{ id, kind: KINDS.mood, provenance: { origin: ORIGIN_ANVILFIT }, startTime: at, payload: payload as unknown as Record<string, unknown> }]);
+        record = await api.get<SyncRecord>(`/records/${id}`);
+      }
+      editing = false;
+      onchanged?.();
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    finally { busy = false; }
+  }
+  async function remove() {
+    if (!record || !confirm('Delete this check-in?')) return;
+    busy = true;
+    try { await api.remove(record); dialog.close(); onchanged?.(); }
+    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    finally { busy = false; }
+  }
+</script>
+
+<dialog bind:this={dialog} aria-labelledby="mood-title">
+  <div class="spread">
+    <h2 id="mood-title">{editing ? (record ? 'Change check-in' : 'How are you feeling?') : readOnly ? 'How they felt' : 'How you felt'}</h2>
+    <div class="row">
+      {#if record && !editing && !readOnly}
+        <button class="small-btn" onclick={startEdit}>Edit</button>
+        <button class="small-btn danger" disabled={busy} onclick={remove}>Delete</button>
+      {/if}
+      <button type="button" class="icon" aria-label="Close" onclick={() => dialog.close()}>✕</button>
+    </div>
+  </div>
+  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+
+  {#if editing}
+    <form class="form" onsubmit={save}>
+      <fieldset class="faces">
+        <legend class="sr-only">Mood</legend>
+        {#each MOODS as m (m.v)}
+          <label class="face" class:on={form.mood === m.v}>
+            <input type="radio" name="mood" value={m.v} bind:group={form.mood} class="sr-only" />
+            <span class="emoji" aria-hidden="true">{m.face}</span><span class="small">{m.label}</span>
+          </label>
+        {/each}
+      </fieldset>
+      {#each [['energy', 'Energy'], ['stress', 'Stress']] as [key, label] (key)}
+        <fieldset class="levels">
+          <legend class="small">{label} <span class="muted">(optional)</span></legend>
+          {#each LEVELS as l, i (l)}
+            <button type="button" class="lvl" aria-pressed={form[key as 'energy' | 'stress'] === i + 1}
+              onclick={() => (form[key as 'energy' | 'stress'] = form[key as 'energy' | 'stress'] === i + 1 ? null : i + 1)}>{l}</button>
+          {/each}
+        </fieldset>
+      {/each}
+      <fieldset class="levels">
+        <legend class="small">Symptoms <span class="muted">(optional)</span></legend>
+        {#each [...SYMPTOMS, ...form.symptoms.filter((s) => !SYMPTOMS.includes(s))] as s (s)}
+          <button type="button" class="chip" aria-pressed={form.symptoms.includes(s)} onclick={() => toggle(s)}>{s}</button>
+        {/each}
+        <span class="addsym">
+          <input bind:value={custom} maxlength="40" placeholder="Something else" aria-label="Another symptom"
+            onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} />
+          <button type="button" class="small-btn" disabled={!custom.trim()} onclick={addCustom}>Add</button>
+        </span>
+      </fieldset>
+      <label class="small">Note <span class="muted">(optional)</span>
+        <textarea bind:value={form.note} rows="2" maxlength="2000" placeholder="Anything that explains it: a bad night, a hard session, work…"></textarea></label>
+      <div class="row">
+        <button class="primary" disabled={busy}>Save</button>
+        <button type="button" onclick={() => (record ? (editing = false) : dialog.close())}>Cancel</button>
+      </div>
+    </form>
+  {:else if record}
+    {@const m = moodOf(p.mood)}
+    <p class="small muted">{new Date(record.startTime).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })}, {time(record.startTime, tz)}</p>
+    <div class="big"><span class="emoji" aria-hidden="true">{m.face}</span> <strong>{m.label}</strong></div>
+    <dl class="stats">
+      {#if p.energy}<div><dt>Energy</dt><dd>{LEVELS[p.energy - 1]}</dd></div>{/if}
+      {#if p.stress}<div><dt>Stress</dt><dd>{LEVELS[p.stress - 1]}</dd></div>{/if}
+    </dl>
+    {#if p.symptoms?.length}<div class="syms">{#each p.symptoms as s (s)}<span class="chip static">{s}</span>{/each}</div>{/if}
+    {#if p.note}<Markdown source={p.note} />{/if}
+    <CommentThread recordId={record.id} />
+  {/if}
+</dialog>
+
+<style>
+  dialog { border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: min(560px, calc(100vw - 24px)); background: var(--surface-1); color: var(--text-primary); }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+  h2 { margin: 0; }
+  .icon { border: 0; background: none; font-size: 1rem; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .form { display: grid; gap: 14px; margin-top: 12px; }
+  fieldset { border: 0; padding: 0; margin: 0; }
+  .faces { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .face { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; color: var(--text-secondary); }
+  .face.on { border-color: var(--accent); background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+  .face:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .emoji { font-size: 1.8rem; line-height: 1; }
+  .levels { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .levels legend { margin-bottom: 6px; color: var(--text-secondary); }
+  .lvl, .chip { padding: 4px 10px; font-size: 0.85rem; border-radius: 999px; }
+  .lvl[aria-pressed='true'], .chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+  .addsym { display: inline-flex; gap: 4px; }
+  .addsym input { width: 150px; padding: 4px 8px; }
+  textarea { width: 100%; font: inherit; margin-top: 4px; }
+  .big { display: flex; gap: 10px; align-items: center; font-size: 1.2rem; margin: 8px 0; }
+  .big .emoji { font-size: 2.4rem; }
+  .stats { display: flex; gap: 24px; margin: 0 0 8px; }
+  dt { font-size: 0.8rem; color: var(--text-secondary); }
+  dd { margin: 0; font-weight: 600; }
+  .syms { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chip.static { border: 1px solid var(--border); background: var(--surface-2); }
+</style>

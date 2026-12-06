@@ -330,6 +330,7 @@ class AccountTransfer(
             RecordKinds.NUTRITION -> "Nutrition"
             RecordKinds.HYDRATION -> "Water"
             RecordKinds.PROGRESS_PHOTO -> "Progress photos"
+            RecordKinds.MOOD -> "Mood"
             else -> kind
         }
     }

@@ -117,6 +117,7 @@ export const KINDS = {
   nutrition: 'nutrition',
   hydration: 'hydration',
   progressPhoto: 'progress_photo',
+  mood: 'mood',
 } as const;
 
 export const ORIGIN_ANVILFIT = 'anvilfit';
