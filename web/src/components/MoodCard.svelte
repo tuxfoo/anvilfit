@@ -5,7 +5,7 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { addDays, time, zonedToIso } from '../lib/format';
-  import { route } from '../lib/router.svelte';
+  import { go, route } from '../lib/router.svelte';
   import { MOODS, moodOf, type MoodPayload } from '../lib/mood';
   import { session } from '../lib/session.svelte';
   import { KINDS, type SyncRecord } from '../lib/types';
@@ -57,6 +57,7 @@
       {/each}
     </ol>
   </div>
+  <button class="link small trends" onclick={() => go('mood')}>Mood trends →</button>
   {#if !session.viewing}
     <div class="faces writes" role="group" aria-label="Check in: how are you feeling?">
       {#each MOODS as m (m.v)}
@@ -98,5 +99,6 @@
   .entries { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
   .entries li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
   .entry { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; cursor: pointer; }
+  .trends { justify-self: end; border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; margin-top: -6px; }
   .entry:hover { text-decoration: underline; }
 </style>

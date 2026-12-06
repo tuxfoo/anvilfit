@@ -13,3 +13,71 @@ export const LEVELS = ['Very low', 'Low', 'Medium', 'High', 'Very high'];
 
 /** Common ones to tap; people can add their own words too. */
 export const SYMPTOMS = ['Tired', 'Headache', 'Sore muscles', 'Stiff joints', 'Bloated', 'Cramps', 'Nauseous', 'Poor sleep', 'Anxious', 'Low motivation', 'Cold or flu', 'Injury pain'];
+
+export interface MoodDay { date: string; avg: number; count: number; records: { id: string; startTime: string; payload: MoodPayload }[] }
+
+/** Check-ins grouped by local day, oldest first. */
+export function moodDays(records: { id: string; startTime: string; payload: unknown }[], tz: string): MoodDay[] {
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz });
+  const by = new Map<string, MoodDay>();
+  for (const r of [...records].sort((a, b) => a.startTime.localeCompare(b.startTime))) {
+    const p = r.payload as MoodPayload;
+    if (!(p?.mood >= 1 && p.mood <= 5)) continue;
+    const d = fmt.format(new Date(r.startTime));
+    const day = by.get(d) ?? { date: d, avg: 0, count: 0, records: [] };
+    day.records.push({ id: r.id, startTime: r.startTime, payload: p });
+    day.count++;
+    day.avg = day.records.reduce((a, x) => a + x.payload.mood, 0) / day.count;
+    by.set(d, day);
+  }
+  return [...by.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+export interface MoodStats { avgMood: number | null; avgEnergy: number | null; avgStress: number | null; checkIns: number; days: number; symptoms: { name: string; count: number }[] }
+
+export function moodStats(days: MoodDay[]): MoodStats {
+  const all = days.flatMap((d) => d.records.map((r) => r.payload));
+  const counts = new Map<string, { name: string; count: number }>();
+  for (const p of all) for (const s of p.symptoms ?? []) {
+    const k = s.trim().toLowerCase();
+    if (!k) continue;
+    const c = counts.get(k) ?? { name: s.trim(), count: 0 };
+    c.count++; counts.set(k, c);
+  }
+  return {
+    // Each day weighs the same, however many times someone checked in.
+    avgMood: mean(days.map((d) => d.avg)),
+    avgEnergy: mean(all.flatMap((p) => (p.energy ? [p.energy] : []))),
+    avgStress: mean(all.flatMap((p) => (p.stress ? [p.stress] : []))),
+    checkIns: all.length, days: days.length,
+    symptoms: [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+  };
+}
+
+export interface Comparison { label: string; avg: number; days: number }
+
+/**
+ * Average daily mood in each group of days, keeping groups with at least [min] days. Null unless two
+ * or more groups qualify: one group alone compares nothing.
+ */
+export function compare(days: MoodDay[], groupOf: (date: string) => string | null, order: string[], min = 2): Comparison[] | null {
+  const groups = new Map<string, number[]>();
+  for (const d of days) {
+    const g = groupOf(d.date);
+    if (g != null) groups.set(g, [...(groups.get(g) ?? []), d.avg]);
+  }
+  const out = order.flatMap((label) => {
+    const xs = groups.get(label) ?? [];
+    return xs.length >= min ? [{ label, avg: mean(xs)!, days: xs.length }] : [];
+  });
+  return out.length >= 2 ? out : null;
+}
+
+/** Hours asleep the night before (the night you woke from), as a group label. */
+export function sleepGroup(asleepMin: number): string {
+  const h = asleepMin / 60;
+  return h < 6 ? 'Under 6 h' : h < 7 ? '6–7 h' : h < 8 ? '7–8 h' : '8 h or more';
+}
+export const SLEEP_GROUPS = ['Under 6 h', '6–7 h', '7–8 h', '8 h or more'];
