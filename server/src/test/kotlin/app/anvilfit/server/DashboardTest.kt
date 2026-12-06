@@ -96,6 +96,14 @@ class DashboardTest {
     }
 
     @Test
+    fun `heart-rate feedback from the last weeks`() = app { client, token ->
+        val insights = client.get("/api/v1/hr/insights") { bearerAuth(token) }.body<List<app.anvilfit.core.hr.Insight>>()
+        val keys = insights.map { it.key }
+        assertTrue(keys.any { it.startsWith("resting") }, "resting HR insight: $keys")
+        assertTrue("activity-goal" in keys, "weekly minutes: $keys")
+    }
+
+    @Test
     fun `hr timeline for three days uses full points and for a month uses buckets`() = app { client, token ->
         val tz = TimeZone.UTC
         val to = yesterday.atStartOfDayIn(tz)

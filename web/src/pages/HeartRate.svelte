@@ -6,6 +6,7 @@
   import StatTile from '../components/StatTile.svelte';
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import SleepDialog from '../components/SleepDialog.svelte';
+  import HrInsights from '../components/HrInsights.svelte';
   import { duration } from '../lib/format';
   import { exerciseLabel, dateTime } from '../lib/format';
   import type { HrTimelineResponse } from '../lib/types';
@@ -58,6 +59,7 @@
     <StatTile label="Average HR" value={data.stats.average ? `${data.stats.average} bpm` : '—'} note="Across the period" />
     <StatTile label="Recorded workouts" value={`${data.stats.workoutsWithHr}`} note="With heart rate" />
   </div>
+  <HrInsights />
   <div class="card chart-card">
     {#if data.points.length || data.buckets?.length}
       <HrChart {data} tz={tz()} onworkout={openWorkout} onsleep={(s) => sleepDialog.open(s)} />

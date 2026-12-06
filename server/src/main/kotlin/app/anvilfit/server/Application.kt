@@ -424,6 +424,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     val to = LocalDate.parse(call.requireParam("to"))
                     call.respond(dashboard.energyDays(uid, from, to))
                 }
+                get("/hr/insights") { call.respond(dashboard.hrInsights(call.subjectId())) }
                 get("/hr/timeline") {
                     val uid = call.subjectId()
                     val from = Instant.parse(call.requireParam("from"))

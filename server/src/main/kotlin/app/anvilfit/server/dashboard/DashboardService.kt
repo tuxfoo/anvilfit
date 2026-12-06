@@ -299,6 +299,41 @@ class DashboardService(
         return WorkoutAnalysis.analyze(session, hr, steps, zones)
     }
 
+    /** Plain-language feedback on the last weeks of heart rate (see HrInsights). */
+    fun hrInsights(userId: UUID): List<app.anvilfit.core.hr.Insight> {
+        val settings = settingsRepo.get(userId)
+        val now = kotlin.time.Clock.System.now()
+        val tz = TimeZone.of(settings.timeZone)
+        val recs = records.inRange(
+            userId, listOf(RecordKinds.HEART_RATE_SERIES, RecordKinds.EXERCISE_SESSION, RecordKinds.SLEEP_SESSION, RecordKinds.RESTING_HEART_RATE),
+            now - 28.days, now,
+        )
+        val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE }.map(Payloads::restingHeartRate)
+        val restingDaily = resting.groupBy { it.time.toLocalDateTime(tz).date }.toSortedMap().values.map { d -> d.map { it.bpm }.average().roundToInt() }
+        val samples = recs.filter { it.kind == RecordKinds.HEART_RATE_SERIES }.flatMap(Payloads::heartRate).sortedBy { it.time }
+        val weekAgo = now - 7.days
+        val sessions = recs.filter { it.kind == RecordKinds.EXERCISE_SESSION }.map(Payloads::session)
+        val weekSessions = sessions.filter { it.start >= weekAgo }
+        val zones = zonesFor(settings, resting.map { it.bpm }.average().takeIf { !it.isNaN() }?.roundToInt())
+        val zoneSeconds = HashMap<Int, Int>()
+        for (s in weekSessions) {
+            val hr = samples.filter { it.time >= s.start && it.time <= s.end }
+            if (hr.size < 2) continue
+            for (z in WorkoutAnalysis.analyze(s, hr, emptyList(), zones).zones) zoneSeconds.merge(z.zone, z.seconds, Int::plus)
+        }
+        val week = samples.filter { it.time >= weekAgo }
+        val timeline = HrTimelineBuilder.build(week, sessions, recs.filter { it.kind == RecordKinds.SLEEP_SESSION }.map(Payloads::sleep), resting, zones)
+        val profile = settings.profile?.toProfile(today(settings))
+        return app.anvilfit.core.hr.HrInsights.build(
+            app.anvilfit.core.hr.HrInsightInput(
+                ageYears = profile?.ageYears, sex = profile?.sex, restingDaily = restingDaily,
+                weekZoneSeconds = zoneSeconds, workoutsThisWeek = weekSessions.size,
+                maxHr = zones.maxHr, maxHrEstimated = settings.maxHrOverride == null,
+                peakObserved = samples.maxOfOrNull { it.bpm }, elevatedThisWeek = timeline.elevated.size,
+            ),
+        )
+    }
+
     private fun zonesFor(settings: UserSettings, restingAvg: Int?): HrZones {
         val age = settings.profile?.toProfile(today(settings))?.ageYears ?: 40
         val maxHr = settings.maxHrOverride ?: HrZones.estimatedMaxHr(age)

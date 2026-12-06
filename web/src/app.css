@@ -15,6 +15,7 @@
   --accent-text: var(--brand-text-light, #257de0);
   --danger: #c62f30;
   --good-text: #006c10;
+  --warning-text: #8a5a00;
   /* Chart roles (validated reference palette) */
   --series-1: #257de0; /* blue */
   --series-2: #f47230; /* orange */
@@ -46,6 +47,7 @@
     --accent-text: var(--brand-text-dark, #338ced);
     --danger: #eb6263;
     --good-text: #53c556;
+    --warning-text: #f2c14e;
     --series-1: #338ced;
     --series-2: #e76624;
     --series-3: #00a888;
