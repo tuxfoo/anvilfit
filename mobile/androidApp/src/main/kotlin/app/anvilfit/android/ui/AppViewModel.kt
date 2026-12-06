@@ -18,6 +18,7 @@ import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.core.sync.SyncRecord
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -144,6 +145,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val token = acc.token
         if (acc.pushEndpoint != null && token != null) runCatching { PortalApi(acc.serverUrl, token).unsubscribe(acc.pushEndpoint) }
         a.accounts.update(acc.id) { it.copy(push = false, pushEndpoint = null, pushError = null) }
+    }
+
+    /** A scanned or typed barcode, looked up through the account's server. */
+    suspend fun lookupBarcode(id: String, code: String): Result<app.anvilfit.core.food.BarcodeResult> = runCatching {
+        val acc = a.accounts.get(id) ?: error("No such account")
+        val token = acc.token ?: error("Sign in again first")
+        PortalApi(acc.serverUrl, token).barcode(code)
+    }
+
+    /** The account's recent foods (empty when offline). */
+    suspend fun recentFoods(id: String): List<SyncRecord> = runCatching {
+        val acc = a.accounts.get(id) ?: return emptyList()
+        PortalApi(acc.serverUrl, acc.token ?: return emptyList()).recentFoods()
+    }.getOrDefault(emptyList())
+
+    /** Logs food for an account now (kept on the phone until it's sent, like water). */
+    fun addFood(id: String, food: Payloads.Nutrition) {
+        a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(),
+            payload = Payloads.encode(Payloads.Nutrition.serializer(), food)))
+        message.value = "${food.name ?: "Food"} added"
+        syncNow()
     }
 
     /** Logs water for an account now (sent with the next sync, which starts straight away). */

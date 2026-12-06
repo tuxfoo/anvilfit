@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.food
 
+import app.anvilfit.core.model.MealType
+import app.anvilfit.core.sync.Payloads
+import app.anvilfit.core.sync.SyncRecord
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,6 +38,50 @@ data class FoodProduct(
     val hasPhoto: Boolean = false,
     val source: String = "Open Food Facts",
 )
+
+/** The answer to a barcode lookup (`GET /api/v1/food/barcode/{code}`). */
+@Serializable
+data class BarcodeResult(
+    val barcode: String,
+    /** [FOUND], [NOT_FOUND], [OFF] (the admin turned lookups off) or [UNAVAILABLE] (the database can't be reached). */
+    val lookup: String,
+    val product: FoodProduct? = null,
+    /** The member's own latest entry with this barcode, if any. */
+    val mine: SyncRecord? = null,
+) {
+    companion object {
+        const val FOUND = "found"
+        const val NOT_FOUND = "not_found"
+        const val OFF = "off"
+        const val UNAVAILABLE = "unavailable"
+    }
+}
+
+/** A product's front photo, stored as the member's own (`POST /api/v1/food/barcode/{code}/photo`). */
+@Serializable
+data class FoodPhoto(val id: String, val credit: String)
+
+/**
+ * A food entry for [amount] grams (or ml) of the product: per-100 values scaled, rounded sensibly,
+ * with the name, brand, barcode and serving description filled in.
+ */
+fun FoodProduct.entryFor(amount: Double, mealType: MealType = MealType.UNKNOWN, servings: Double = 1.0): Payloads.Nutrition {
+    val f = amount / 100.0 * servings
+    fun r(v: Double) = if (v >= 10) Math.round(v * 10) / 10.0 else Math.round(v * 100) / 100.0
+    val fields = buildJsonObject {
+        put("kcal", Math.round((per100["kcal"] ?: 0.0) * f).toDouble())
+        for ((k, v) in per100) if (k != "kcal") put(k, r(v * f))
+        name?.let { put("name", it) }
+        brand?.let { put("brand", it) }
+        put("barcode", barcode)
+        put("servings", servings)
+        put("servingSize", if (amount == servingAmount && servingSize != null) servingSize else "${formatAmount(amount)} $unit")
+        put("mealType", mealType.name)
+    }
+    return Payloads.json.decodeFromJsonElement(Payloads.Nutrition.serializer(), fields)
+}
+
+private fun formatAmount(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else v.toString()
 
 /**
  * Reads products from the Open Food Facts API (v2, `GET /api/v2/product/{barcode}`), whose data is

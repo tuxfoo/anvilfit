@@ -12,6 +12,9 @@ healthConnect = "1.1.0"
 coroutines = "1.11.0"
 # UnifiedPush (push without Google: the user picks a distributor such as ntfy). Uses Tink for Web Push decryption.
 unifiedpush = "3.3.6"
+# Barcode scanning: CameraX for the preview and frames, ZXing (Apache-2.0, pure Java) to read them. No ML Kit.
+camerax = "1.6.2"
+zxing = "3.5.4"
 
 [libraries]
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -28,6 +31,10 @@ work-runtime = { group = "androidx.work", name = "work-runtime-ktx", version.ref
 health-connect = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
 coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 unifiedpush-connector = { group = "org.unifiedpush.android", name = "connector", version.ref = "unifiedpush" }
+camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 junit4 = { group = "junit", name = "junit", version = "4.13.2" }
 
 [plugins]

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.net
 
+import app.anvilfit.core.food.BarcodeResult
 import app.anvilfit.core.sync.ChangesResponse
 import app.anvilfit.core.sync.PushRequest
 import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.core.sync.SyncRecord
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -55,6 +58,15 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun registrationOpen(): Boolean = runCatching { call("GET", "/auth/registration", Registration.serializer()).open }.getOrDefault(false)
 
     suspend fun branding(): Branding = runCatching { call("GET", "/branding", Branding.serializer()) }.getOrDefault(Branding())
+
+    /** A barcode looked up by the server (its cache, the member's own entries, Open Food Facts). [code]: digits only. */
+    suspend fun barcode(code: String): BarcodeResult {
+        require(code.all { it in '0'..'9' } && code.length in 8..14) { "not a barcode" }
+        return call("GET", "/food/barcode/$code", BarcodeResult.serializer())
+    }
+
+    /** The member's latest distinct foods, to log again with one tap. */
+    suspend fun recentFoods(): List<SyncRecord> = call("GET", "/food/recent", ListSerializer(SyncRecord.serializer()))
 
     suspend fun me(): Me = call("GET", "/me", Me.serializer())
 

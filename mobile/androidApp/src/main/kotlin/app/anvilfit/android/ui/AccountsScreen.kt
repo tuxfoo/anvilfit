@@ -46,7 +46,7 @@ import java.time.Instant
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit, onDay: (String) -> Unit, onGrantHc: () -> Unit) {
+fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit, onDay: (String) -> Unit, onFood: (String) -> Unit, onGrantHc: () -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val hc by vm.hcState.collectAsState()
     val syncing by vm.syncing.collectAsState()
@@ -75,7 +75,7 @@ fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(4.dp),
                     )
                 }
-                items(accounts, key = { it.id }) { a -> AccountCard(a, vm, onOpen, onDay) }
+                items(accounts, key = { it.id }) { a -> AccountCard(a, vm, onOpen, onDay, onFood) }
             }
         }
     }
@@ -107,7 +107,7 @@ private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun AccountCard(a: Account, vm: AppViewModel, onOpen: (String) -> Unit, onDay: (String) -> Unit) {
+private fun AccountCard(a: Account, vm: AppViewModel, onOpen: (String) -> Unit, onDay: (String) -> Unit, onFood: (String) -> Unit) {
     val today = vm.today(a.id)
     val pending = vm.pending(a.id)
     Card(Modifier.fillMaxWidth().clickable { onOpen(a.id) }) {
@@ -121,6 +121,7 @@ private fun AccountCard(a: Account, vm: AppViewModel, onOpen: (String) -> Unit, 
                 for (ml in listOf(250, 500)) OutlinedButton(onClick = { vm.addWater(a.id, ml) }, enabled = !a.paused) {
                     Icon(Icons.Outlined.WaterDrop, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text("$ml ml")
                 }
+                OutlinedButton(onClick = { onFood(a.id) }, enabled = !a.paused) { Text("Add food") }
                 FilledTonalButton(onClick = { onDay(a.id) }) { Text("Day view") }
             }
         }

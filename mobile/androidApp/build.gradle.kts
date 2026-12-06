@@ -66,6 +66,10 @@ dependencies {
     implementation(androidx.health.connect)
     implementation(androidx.coroutines.android)
     implementation(androidx.unifiedpush.connector)
+    implementation(androidx.camera.camera2)
+    implementation(androidx.camera.lifecycle)
+    implementation(androidx.camera.view)
+    implementation(androidx.zxing.core)
     debugImplementation(androidx.compose.ui.tooling)
 
     testImplementation(androidx.junit4)

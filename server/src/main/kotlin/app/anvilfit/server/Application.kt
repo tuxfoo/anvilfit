@@ -200,18 +200,8 @@ data class BrandingUpdate(val name: String? = null, val welcome: String? = null,
 /** [code] is a stable value for clients to act on, e.g. "two_factor_required". */
 data class ErrorResponse(val error: String, val code: String? = null)
 
-@Serializable
-data class BarcodeResult(
-    val barcode: String,
-    /** "found", "not_found", "off" (the admin turned lookups off) or "unavailable" (the database can't be reached). */
-    val lookup: String,
-    val product: app.anvilfit.core.food.FoodProduct? = null,
-    /** The member's own latest entry with this barcode, if any. */
-    val mine: app.anvilfit.core.sync.SyncRecord? = null,
-)
-
-@Serializable
-data class FoodPhoto(val id: String, val credit: String)
+typealias BarcodeResult = app.anvilfit.core.food.BarcodeResult
+typealias FoodPhoto = app.anvilfit.core.food.FoodPhoto
 
 fun Application.anvilfit(
     config: Config,

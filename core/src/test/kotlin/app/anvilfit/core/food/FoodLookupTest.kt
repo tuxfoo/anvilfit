@@ -59,6 +59,26 @@ class FoodLookupTest {
     }
 
     @Test
+    fun `a product becomes a food entry for a serving or any amount`() {
+        val p = OpenFoodFacts.parse("4006381333931", response)!!
+        val serving = p.entryFor(15.0, app.anvilfit.core.model.MealType.SNACK)
+        assertEquals(81.0, serving.kcal, "539 kcal per 100 g × 0.15")
+        assertEquals(0.95, serving.proteinG)
+        assertEquals(8.63, serving.carbsG)
+        assertEquals(18.0, serving.calciumMg)
+        assertEquals("15 g", serving.servingSize, "the label's own wording for one serving")
+        assertEquals("4006381333931", serving.barcode)
+        assertEquals("Fake Brand", serving.brand)
+        assertEquals(app.anvilfit.core.model.MealType.SNACK, serving.mealType)
+        val two = p.entryFor(100.0, servings = 2.0)
+        assertEquals(1078.0, two.kcal)
+        assertEquals("100 g", two.servingSize)
+        assertEquals(2.0, two.servings)
+        assertEquals(null, app.anvilfit.core.sync.Payloads.validate(app.anvilfit.core.sync.RecordKinds.NUTRITION,
+            app.anvilfit.core.sync.Payloads.encode(app.anvilfit.core.sync.Payloads.Nutrition.serializer(), serving)), "it passes the server's checks")
+    }
+
+    @Test
     fun `energy in kJ is converted, impossible values dropped, and not-found is null`() {
         val r = Json.parseToJsonElement("""{"status":1,"product":{"nutriments":{"energy_100g":418.4,"fat_100g":250}}}""") as JsonObject
         val p = OpenFoodFacts.parse("96385074", r)!!
