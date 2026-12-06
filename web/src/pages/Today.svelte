@@ -9,6 +9,8 @@
   import WaterCard from '../components/WaterCard.svelte';
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import TodayTasks from '../components/TodayTasks.svelte';
+  import SleepDialog from '../components/SleepDialog.svelte';
+  import type { HrTimelineResponse } from '../lib/types';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
@@ -19,6 +21,15 @@
   let quickKcal = $state<number | null>(null);
   let quickName = $state('');
   let workoutDialog: WorkoutDialog;
+  let sleepDialog: SleepDialog;
+  /** Opens last night's sleep (with heart rate while asleep, from the timeline for that window). */
+  async function openSleep(s: { start: string; end: string }) {
+    try {
+      const from = new Date(Date.parse(s.start) - 60_000).toISOString(), to = new Date(Date.parse(s.end) + 60_000).toISOString();
+      const tl = await api.get<HrTimelineResponse>(`/hr/timeline?from=${from}&to=${to}`);
+      sleepDialog.open(tl.sleeps.find((x) => x.start === s.start) ?? s);
+    } catch { sleepDialog.open(s); }
+  }
   const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : 'Could not open the workout'));
 
   async function load() {
@@ -109,7 +120,8 @@
       <StatTile label="Active calories" value={`${num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0))} kcal`} note={`${day.sessions.length} workout${day.sessions.length === 1 ? '' : 's'}`} />
       <StatTile label="Steps" value={num(day.steps)} />
       <StatTile label="Resting HR" value={day.restingHr ? `${day.restingHr} bpm` : '—'} />
-      <StatTile label="Sleep" value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}` : ''} />
+      <StatTile label="Sleep" value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}` : ''}
+        onclick={day.sleep ? () => openSleep(day!.sleep!) : undefined} />
       <StatTile label="Weight" value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? `trend ${weight(day.weightTrendKg, units())}` : ''} />
       <StatTile label="Body fat" value={day.latestBodyFatPct ? `${num(day.latestBodyFatPct, 1)} %` : '—'} />
     </div>
@@ -161,6 +173,7 @@
 {/if}
 
 <WorkoutDialog bind:this={workoutDialog} onsaved={load} />
+<SleepDialog bind:this={sleepDialog} tz={tz()} />
 
 <style>
   .head { margin-bottom: 16px; }

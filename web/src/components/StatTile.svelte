@@ -1,15 +1,25 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  let { label, value, note = '' }: { label: string; value: string; note?: string } = $props();
+  let { label, value, note = '', onclick }: { label: string; value: string; note?: string; onclick?: () => void } = $props();
 </script>
 
-<div class="card tile">
-  <div class="label small muted">{label}</div>
-  <div class="value">{value}</div>
-  {#if note}<div class="small muted">{note}</div>{/if}
-</div>
+{#if onclick}
+  <button class="card tile clickable" {onclick} aria-label={`${label}: ${value}${note ? `, ${note}` : ''}. Open details`}>
+    <span class="label small muted">{label}</span>
+    <span class="value">{value}</span>
+    {#if note}<span class="small muted">{note}</span>{/if}
+  </button>
+{:else}
+  <div class="card tile">
+    <div class="label small muted">{label}</div>
+    <div class="value">{value}</div>
+    {#if note}<div class="small muted">{note}</div>{/if}
+  </div>
+{/if}
 
 <style>
   .tile { display: grid; gap: 2px; align-content: start; }
   .value { font-size: 1.6rem; font-weight: 650; }
+  .clickable { text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .clickable:hover { border-color: var(--accent); }
 </style>
