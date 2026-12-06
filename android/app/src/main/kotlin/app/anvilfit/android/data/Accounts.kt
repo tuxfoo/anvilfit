@@ -4,42 +4,12 @@ package app.anvilfit.android.data
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import app.anvilfit.core.model.SHARE_CATEGORIES
-import app.anvilfit.core.sync.RecordKinds
-import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.core.sync.SharePolicy
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 import kotlin.time.Instant
-
-/**
- * What one account receives from this phone. Categories are the same as the server's
- * coach-sharing ones (core SHARE_CATEGORIES); GPS routes are separate and off by default
- * for every account, because a gym rarely needs to know where you run.
- */
-@Serializable
-data class SharePolicy(
-    val categories: Set<String> = DEFAULT_CATEGORIES,
-    val routes: Boolean = false,
-) {
-    /** [c] as this account may receive it (routes stripped unless shared), or null if it doesn't get that kind. */
-    fun apply(c: SyncChange): SyncChange? {
-        val category = SHARE_CATEGORIES.entries.firstOrNull { c.kind in it.value }?.key ?: return null
-        if (category !in categories) return null
-        if (c.kind == RecordKinds.EXERCISE_SESSION && !routes && !c.deleted) {
-            val route = c.payload["route"] as? JsonArray
-            if (route != null && route.isNotEmpty()) return c.copy(payload = JsonObject(c.payload - "route"))
-        }
-        return c
-    }
-
-    companion object {
-        val DEFAULT_CATEGORIES = setOf("workouts", "food", "body", "sleep", "heart", "activity")
-    }
-}
 
 /** One portal account, like an account in an email app. The token is stored encrypted. */
 @Serializable

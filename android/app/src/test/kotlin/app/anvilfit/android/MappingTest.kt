@@ -9,7 +9,7 @@ import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Mass
-import app.anvilfit.android.data.SharePolicy
+import app.anvilfit.core.sync.SharePolicy
 import app.anvilfit.android.hc.HcMapper
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.RecordKinds

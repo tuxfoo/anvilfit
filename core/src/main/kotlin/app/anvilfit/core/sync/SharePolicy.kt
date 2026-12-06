@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.core.sync
+
+import app.anvilfit.core.model.SHARE_CATEGORIES
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * What one account receives from a phone. Shared by every mobile client (the Android app today, an
+ * iPhone app later) so they send exactly the same things. Categories are the server's coach-sharing
+ * ones ([SHARE_CATEGORIES]); GPS routes are separate and off by default for every account, because a
+ * gym rarely needs to know where you run.
+ */
+@Serializable
+data class SharePolicy(
+    val categories: Set<String> = DEFAULT_CATEGORIES,
+    val routes: Boolean = false,
+) {
+    /** [c] as this account may receive it (route stripped unless shared), or null if it doesn't get that kind. */
+    fun apply(c: SyncChange): SyncChange? {
+        val category = SHARE_CATEGORIES.entries.firstOrNull { c.kind in it.value }?.key ?: return null
+        if (category !in categories) return null
+        if (c.kind == RecordKinds.EXERCISE_SESSION && !routes && !c.deleted) {
+            val route = c.payload["route"] as? JsonArray
+            if (route != null && route.isNotEmpty()) return c.copy(payload = JsonObject(c.payload - "route"))
+        }
+        return c
+    }
+
+    companion object {
+        val DEFAULT_CATEGORIES = setOf("workouts", "food", "body", "sleep", "heart", "activity")
+
+        /** The categories in the order apps show them, with their labels. */
+        val LABELS: List<Pair<String, String>> = listOf(
+            "workouts" to "Workouts",
+            "activity" to "Daily activity (steps, distance, calories)",
+            "heart" to "Heart rate",
+            "sleep" to "Sleep",
+            "body" to "Weight and body measurements",
+            "food" to "Food and water",
+        )
+    }
+}

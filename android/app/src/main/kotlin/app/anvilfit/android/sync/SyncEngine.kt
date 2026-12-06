@@ -12,7 +12,10 @@ import app.anvilfit.android.hc.HcReader
 import app.anvilfit.android.net.ApiException
 import app.anvilfit.android.net.PortalApi
 import app.anvilfit.core.sync.RecordKinds
+import app.anvilfit.core.sync.Outbox
 import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.core.sync.SyncSession
+import app.anvilfit.core.sync.SyncTransport
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Duration
@@ -122,26 +125,21 @@ class SyncEngine(
     private suspend fun sync(a: Account): Pair<Int, Int> {
         val token = a.token ?: throw ApiException(401, "no token")
         val api = PortalApi(a.serverUrl, token)
-        var sent = 0
-        while (true) {
-            val batch = db.peek(a.id, BATCH)
-            if (batch.isEmpty()) break
-            val res = api.push(batch.map { it.second })
-            if (res.rejected.isNotEmpty()) Log.w(TAG, "${a.label}: ${res.rejected.size} changes rejected, e.g. ${res.rejected.first().reason}")
-            db.ack(batch.map { it.first }) // rejected ones are dropped, so one bad record can't block the queue
-            sent += res.accepted.size - res.unchanged.size
+        // The steps are shared with other clients (core SyncSession); this only plugs in HTTP and SQLite.
+        val transport = object : SyncTransport {
+            override suspend fun push(changes: List<SyncChange>) = api.push(changes)
+            override suspend fun pull(since: Long) = api.pull(since)
         }
-        var cursor = a.cursor
-        var received = 0
-        repeat(MAX_PAGES) {
-            val page = api.pull(cursor)
-            db.store(a.id, page.records)
-            received += page.records.size
-            cursor = page.cursor
-            if (!page.hasMore) return@repeat
+        val outbox = object : Outbox {
+            override fun peek(limit: Int) = db.peek(a.id, limit)
+            override fun ack(seqs: List<Long>) = db.ack(seqs)
         }
-        accounts.update(a.id) { it.copy(cursor = cursor, lastSyncAt = Clock.System.now(), lastError = null, sent = it.sent + sent, received = it.received + received) }
-        return sent to received
+        val res = SyncSession(transport, outbox, { db.store(a.id, it) }, BATCH, MAX_PAGES).run(a.cursor)
+        if (res.rejected.isNotEmpty()) Log.w(TAG, "${a.label}: ${res.rejected.size} changes rejected, e.g. ${res.rejected.first().reason}")
+        accounts.update(a.id) {
+            it.copy(cursor = res.cursor, lastSyncAt = Clock.System.now(), lastError = null, sent = it.sent + res.sent, received = it.received + res.received)
+        }
+        return res.sent to res.received
     }
 
     /** A water entry (or any change) made in the app, for one account. */

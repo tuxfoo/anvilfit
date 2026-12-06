@@ -8,7 +8,7 @@ import androidx.lifecycle.viewModelScope
 import app.anvilfit.android.AnvilFitApp
 import app.anvilfit.android.data.Account
 import app.anvilfit.android.data.Secrets
-import app.anvilfit.android.data.SharePolicy
+import app.anvilfit.core.sync.SharePolicy
 import app.anvilfit.android.net.PortalApi
 import app.anvilfit.android.sync.SyncWorker
 import app.anvilfit.core.model.Provenance

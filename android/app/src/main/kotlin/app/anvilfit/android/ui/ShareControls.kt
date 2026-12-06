@@ -16,22 +16,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import app.anvilfit.android.data.SharePolicy
-
-/** The same categories as the portal's own sharing settings (core SHARE_CATEGORIES). */
-val CATEGORY_LABELS = listOf(
-    "workouts" to "Workouts",
-    "activity" to "Daily activity (steps, distance, calories)",
-    "heart" to "Heart rate",
-    "sleep" to "Sleep",
-    "body" to "Weight and body measurements",
-    "food" to "Food and water",
-)
+import app.anvilfit.core.sync.SharePolicy
 
 @Composable
 fun ShareControls(share: SharePolicy, onChange: (SharePolicy) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        for ((key, label) in CATEGORY_LABELS) {
+        for ((key, label) in SharePolicy.LABELS) {
             val on = key in share.categories
             Row(
                 Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { onChange(share.copy(categories = if (it) share.categories + key else share.categories - key)) },

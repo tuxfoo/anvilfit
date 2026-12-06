@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.core.sync
+
+/** How a client reaches the server's sync API (`POST`/`GET /sync/changes`). */
+interface SyncTransport {
+    suspend fun push(changes: List<SyncChange>): PushResponse
+    suspend fun pull(since: Long): ChangesResponse
+}
+
+/** Changes waiting to be sent to one account, oldest first. Each has a local sequence number. */
+interface Outbox {
+    fun peek(limit: Int): List<Pair<Long, SyncChange>>
+    fun ack(seqs: List<Long>)
+}
+
+/** Where pulled records go on the device. */
+fun interface RecordSink {
+    fun store(records: List<SyncRecord>)
+}
+
+data class SyncResult(
+    /** Changes the server stored (not counting ones it already had). */
+    val sent: Int,
+    val received: Int,
+    /** The change-feed position to start from next time. */
+    val cursor: Long,
+    val rejected: List<Rejection>,
+)
+
+/**
+ * One sync with one account: send everything in the outbox in batches, then pull the change feed.
+ * The same steps for every mobile client (Android now, an iPhone app later); each only supplies its
+ * networking ([SyncTransport]) and storage ([Outbox], [RecordSink]).
+ *
+ * Rejected changes are dropped from the outbox (and returned), so one bad record can't block the queue.
+ */
+class SyncSession(
+    private val transport: SyncTransport,
+    private val outbox: Outbox,
+    private val sink: RecordSink,
+    private val batchSize: Int = 500,
+    private val maxPages: Int = 40,
+) {
+    suspend fun run(cursor: Long): SyncResult {
+        var sent = 0
+        val rejected = mutableListOf<Rejection>()
+        while (true) {
+            val batch = outbox.peek(batchSize)
+            if (batch.isEmpty()) break
+            val res = transport.push(batch.map { it.second })
+            rejected += res.rejected
+            outbox.ack(batch.map { it.first })
+            sent += res.accepted.size - res.unchanged.size
+        }
+        var at = cursor
+        var received = 0
+        for (page in 1..maxPages) {
+            val res = transport.pull(at)
+            sink.store(res.records)
+            received += res.records.size
+            at = res.cursor
+            if (!res.hasMore) break
+        }
+        return SyncResult(sent, received, at, rejected)
+    }
+}

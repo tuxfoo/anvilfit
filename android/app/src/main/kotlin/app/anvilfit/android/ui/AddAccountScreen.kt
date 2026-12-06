@@ -41,7 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import app.anvilfit.android.data.SharePolicy
+import app.anvilfit.core.sync.SharePolicy
 import app.anvilfit.android.sync.SyncEngine
 import kotlinx.coroutines.launch
 
