@@ -37,8 +37,12 @@ data class AutoCheck(
 data class NewTask(
     val title: String,
     val details: String? = null,
+    /** Who it's for: one member or one group (older clients)… */
     val memberId: String? = null,
     val groupId: String? = null,
+    /** …or any mix of members and groups. */
+    val memberIds: List<String> = emptyList(),
+    val groupIds: List<String> = emptyList(),
     /** yyyy-mm-dd, the member's local day. */
     val date: String,
     val repeat: Repeat = Repeat.ONCE,
@@ -52,12 +56,16 @@ data class TaskView(
     val title: String,
     val details: String?,
     val createdBy: PersonRef?,
+    /** Set when the task is for exactly one member and no group (older clients read these). */
     val member: PersonRef?,
+    /** Set when the task is for exactly one group and no single member. */
     val group: GroupRef?,
     val date: String,
     val repeat: Repeat,
     val until: String?,
     val auto: AutoCheck?,
+    val members: List<PersonRef> = emptyList(),
+    val groups: List<GroupRef> = emptyList(),
 )
 
 /** One task on one day for one member. [id] is also the id of its comment thread. */
@@ -102,9 +110,28 @@ data class DoneRequest(val done: Boolean)
 @Serializable
 data class PostInput(val body: String)
 
-/** An announcement from a coach to a group. */
+/** A new or changed announcement: its text (Markdown) and who it's for. */
 @Serializable
-data class GroupPost(val id: String, val group: GroupRef, val author: PersonRef?, val body: String, val createdAt: Instant)
+data class AnnouncementInput(val body: String, val memberIds: List<String> = emptyList(), val groupIds: List<String> = emptyList())
+
+/**
+ * An announcement from a coach to members and/or groups. For a member reading it, [group] is the group
+ * of theirs it reached them through (null when it was sent to them by name).
+ */
+@Serializable
+data class GroupPost(
+    val id: String,
+    val group: GroupRef?,
+    val author: PersonRef?,
+    val body: String,
+    val createdAt: Instant,
+    val editedAt: Instant? = null,
+    val members: List<PersonRef> = emptyList(),
+    val groups: List<GroupRef> = emptyList(),
+)
+
+/** Who an announcement or task is for, checked: named members, groups, and everyone they add up to. */
+private data class Resolved(val members: Set<UUID>, val groups: Set<UUID>, val recipients: List<UUID>)
 
 class TaskException(message: String) : Exception(message)
 
@@ -177,24 +204,128 @@ class Tasks(private val ds: DataSource) {
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) PersonRef(rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3)) else null }.toList() }
         }
 
-    // ---- announcements ----
+    // ---- who things are for ----
 
-    /** Posts to a coach's own group; returns the post and its members (to tell them). */
-    fun post(coach: UUID, groupId: UUID, input: PostInput, mayAdd: (UUID) -> Boolean): Pair<GroupPost, List<UUID>>? {
-        val body = input.body.trim()
-        if (body.isEmpty() || body.length > 4000) throw TaskException("write something (4,000 characters max)")
-        val group = groupsOf(coach).firstOrNull { it.id == groupId.toString() } ?: return null
-        val id = UUID.randomUUID()
-        ds.connection.use { c ->
-            c.prepareStatement("INSERT INTO group_posts (id, group_id, author_id, body) VALUES (?, ?, ?, ?)").use { st ->
-                st.setObject(1, id); st.setObject(2, groupId); st.setObject(3, coach); st.setString(4, body); st.executeUpdate()
-            }
-        }
-        return posts("WHERE p.id = ?", id).single() to group.members.map { UUID.fromString(it.id) }.filter(mayAdd)
+    private fun ids(raw: List<String>, what: String): Set<UUID> =
+        raw.map { runCatching { UUID.fromString(it) }.getOrNull() ?: throw TaskException("bad $what id") }.toSet()
+
+    /** Checks members (assigned to the coach) and groups (the coach's own); empty is refused. */
+    private fun resolve(coach: UUID, memberIds: List<String>, groupIds: List<String>, mayAdd: (UUID) -> Boolean): Resolved {
+        val members = ids(memberIds, "member")
+        val groups = ids(groupIds, "group")
+        if (members.isEmpty() && groups.isEmpty()) throw TaskException("choose at least one member or group")
+        if (members.size + groups.size > 500) throw TaskException("too many recipients at once")
+        if (members.any { !mayAdd(it) }) throw TaskException("you can only choose members assigned to you")
+        val mine = groupsOf(coach).associateBy { UUID.fromString(it.id) }
+        if (groups.any { it !in mine }) throw TaskException("no such group of yours")
+        val recipients = (members + groups.flatMap { g -> mine.getValue(g).members.map { UUID.fromString(it.id) } }).filter(mayAdd).distinct()
+        return Resolved(members, groups, recipients)
     }
 
-    fun postsOf(coach: UUID, groupId: UUID): List<GroupPost> =
-        posts("WHERE p.group_id = ? AND g.created_by = ? AND NOT p.deleted ORDER BY p.created_at DESC LIMIT 50", groupId, coach)
+    private fun Connection.setAudience(table: String, key: String, id: UUID, r: Resolved) {
+        prepareStatement("DELETE FROM $table WHERE $key = ?").use { st -> st.setObject(1, id); st.executeUpdate() }
+        prepareStatement("INSERT INTO $table ($key, member_id, group_id) VALUES (?, ?, ?)").use { st ->
+            for (m in r.members) { st.setObject(1, id); st.setObject(2, m); st.setObject(3, null); st.addBatch() }
+            for (g in r.groups) { st.setObject(1, id); st.setObject(2, null); st.setObject(3, g); st.addBatch() }
+            st.executeBatch()
+        }
+    }
+
+    /** Members and groups named in an audience table, per post or task id. */
+    private fun Connection.audiences(table: String, key: String, ids: Collection<UUID>): Map<UUID, Pair<List<PersonRef>, List<GroupRef>>> {
+        if (ids.isEmpty()) return emptyMap()
+        val members = HashMap<UUID, MutableList<PersonRef>>()
+        val groups = HashMap<UUID, MutableList<GroupRef>>()
+        prepareStatement(
+            """
+            SELECT a.$key, u.id, u.email, u.display_name, g.id, g.name FROM $table a
+            LEFT JOIN users u ON u.id = a.member_id LEFT JOIN member_groups g ON g.id = a.group_id
+            WHERE a.$key = ANY (?) ORDER BY lower(coalesce(g.name, u.display_name, u.email))
+            """.trimIndent(),
+        ).use { st ->
+            st.setArray(1, createArrayOf("uuid", ids.toTypedArray()))
+            st.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val owner = rs.getObject(1, UUID::class.java)
+                    rs.getObject(2, UUID::class.java)?.let { members.getOrPut(owner) { mutableListOf() } += PersonRef(it.toString(), rs.getString(3), rs.getString(4)) }
+                    rs.getObject(5, UUID::class.java)?.let { groups.getOrPut(owner) { mutableListOf() } += GroupRef(it.toString(), rs.getString(6)) }
+                }
+            }
+        }
+        return ids.associateWith { (members[it] ?: emptyList<PersonRef>()) to (groups[it] ?: emptyList<GroupRef>()) }
+    }
+
+    // ---- announcements ----
+
+    private fun checkBody(raw: String): String {
+        val body = raw.trim()
+        if (body.isEmpty() || body.length > 10_000) throw TaskException("write something (10,000 characters max)")
+        return body
+    }
+
+    /** An announcement to any mix of members and groups; returns it and everyone it reaches (to tell them). */
+    fun announce(coach: UUID, input: AnnouncementInput, mayAdd: (UUID) -> Boolean): Pair<GroupPost, List<UUID>> {
+        val body = checkBody(input.body)
+        val r = resolve(coach, input.memberIds, input.groupIds, mayAdd)
+        val id = UUID.randomUUID()
+        ds.connection.use { c ->
+            c.autoCommit = false
+            try {
+                c.prepareStatement("INSERT INTO group_posts (id, group_id, author_id, body) VALUES (?, NULL, ?, ?)").use { st ->
+                    st.setObject(1, id); st.setObject(2, coach); st.setString(3, body); st.executeUpdate()
+                }
+                c.setAudience("post_audience", "post_id", id, r)
+                c.commit()
+            } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
+        }
+        return posts("WHERE p.id = ?", listOf(id)).single() to r.recipients
+    }
+
+    /** Changes an announcement's text and audience; returns it and members it reaches now but didn't before. */
+    fun editAnnouncement(coach: UUID, id: UUID, input: AnnouncementInput, mayAdd: (UUID) -> Boolean): Pair<GroupPost, List<UUID>>? {
+        val body = checkBody(input.body)
+        val r = resolve(coach, input.memberIds, input.groupIds, mayAdd)
+        val before = recipientsOf(id)
+        val n = ds.connection.use { c ->
+            c.autoCommit = false
+            try {
+                val n = c.prepareStatement("UPDATE group_posts SET body = ?, edited_at = now() WHERE id = ? AND author_id = ? AND NOT deleted").use { st ->
+                    st.setString(1, body); st.setObject(2, id); st.setObject(3, coach); st.executeUpdate()
+                }
+                if (n > 0) c.setAudience("post_audience", "post_id", id, r)
+                c.commit(); n
+            } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
+        }
+        if (n == 0) return null
+        return posts("WHERE p.id = ?", listOf(id)).single() to r.recipients.filter { it !in before }
+    }
+
+    private fun recipientsOf(post: UUID): Set<UUID> = ds.connection.use { c ->
+        c.prepareStatement(
+            """
+            SELECT member_id FROM post_audience WHERE post_id = ? AND member_id IS NOT NULL
+            UNION SELECT gm.member_id FROM post_audience a JOIN member_group_members gm ON gm.group_id = a.group_id WHERE a.post_id = ?
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, post); st.setObject(2, post)
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
+        }
+    }
+
+    /** Posts to a coach's own group (older clients); returns the post and its members (to tell them). */
+    fun post(coach: UUID, groupId: UUID, input: PostInput, mayAdd: (UUID) -> Boolean): Pair<GroupPost, List<UUID>>? {
+        if (groupsOf(coach).none { it.id == groupId.toString() }) return null
+        return announce(coach, AnnouncementInput(input.body, groupIds = listOf(groupId.toString())), mayAdd)
+    }
+
+    fun postsOf(coach: UUID, groupId: UUID): List<GroupPost> = posts(
+        "WHERE p.author_id = ? AND NOT p.deleted AND EXISTS (SELECT 1 FROM post_audience a WHERE a.post_id = p.id AND a.group_id = ?) ORDER BY p.created_at DESC LIMIT 50",
+        listOf(coach, groupId),
+    )
+
+    /** A coach's announcements, newest first. */
+    fun announcementsBy(coach: UUID, limit: Int = 100): List<GroupPost> =
+        posts("WHERE p.author_id = ? AND NOT p.deleted ORDER BY p.created_at DESC LIMIT ?", listOf(coach, limit))
 
     fun deletePost(coach: UUID, id: UUID): Boolean = ds.connection.use { c ->
         c.prepareStatement("UPDATE group_posts SET deleted = TRUE WHERE id = ? AND author_id = ? AND NOT deleted").use { st ->
@@ -202,20 +333,36 @@ class Tasks(private val ds: DataSource) {
         }
     }
 
-    /** Announcements to a member's groups from coaches still assigned to them, newest first. */
-    fun announcementsFor(member: UUID, limit: Int = 20): List<GroupPost> = posts(
-        """
-        WHERE NOT p.deleted AND p.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)
-          AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = p.author_id AND a.member_id = ?)
-        ORDER BY p.created_at DESC LIMIT ?
-        """.trimIndent(), member, member, limit,
-    )
-
-    private fun posts(where: String, vararg args: Any): List<GroupPost> = ds.connection.use { c ->
-        c.prepareStatement(
+    /**
+     * Announcements to a member (by name or through their groups) from coaches still assigned to them,
+     * newest first. Each says which of the member's groups it came through, and not who else got it.
+     */
+    fun announcementsFor(member: UUID, limit: Int = 20): List<GroupPost> {
+        val list = posts(
             """
-            SELECT p.id, g.id, g.name, u.id, u.email, u.display_name, p.body, p.created_at
-            FROM group_posts p JOIN member_groups g ON g.id = p.group_id LEFT JOIN users u ON u.id = p.author_id
+            WHERE NOT p.deleted AND EXISTS (SELECT 1 FROM post_audience a WHERE a.post_id = p.id AND
+                (a.member_id = ? OR a.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
+              AND EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.coach_id = p.author_id AND ca.member_id = ?)
+            ORDER BY p.created_at DESC LIMIT ?
+            """.trimIndent(), listOf(member, member, member, limit),
+        )
+        val mine = ds.connection.use { c ->
+            c.prepareStatement("SELECT group_id FROM member_group_members WHERE member_id = ?").use { st ->
+                st.setObject(1, member)
+                st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java).toString() else null }.toSet() }
+            }
+        }
+        return list.map { p ->
+            val direct = p.members.any { it.id == member.toString() }
+            p.copy(group = if (direct) null else p.groups.firstOrNull { it.id in mine }, members = emptyList(), groups = emptyList())
+        }
+    }
+
+    private fun posts(where: String, args: List<Any>): List<GroupPost> = ds.connection.use { c ->
+        val rows = c.prepareStatement(
+            """
+            SELECT p.id, u.id, u.email, u.display_name, p.body, p.created_at, p.edited_at
+            FROM group_posts p LEFT JOIN users u ON u.id = p.author_id
             $where
             """.trimIndent(),
         ).use { st ->
@@ -223,13 +370,15 @@ class Tasks(private val ds: DataSource) {
             st.executeQuery().use { rs ->
                 generateSequence {
                     if (!rs.next()) null else GroupPost(
-                        rs.getObject(1, UUID::class.java).toString(), GroupRef(rs.getObject(2, UUID::class.java).toString(), rs.getString(3)),
-                        rs.getObject(4, UUID::class.java)?.let { PersonRef(it.toString(), rs.getString(5), rs.getString(6)) },
-                        rs.getString(7), rs.getTimestamp(8).toKotlin(),
+                        rs.getObject(1, UUID::class.java).toString(), null,
+                        rs.getObject(2, UUID::class.java)?.let { PersonRef(it.toString(), rs.getString(3), rs.getString(4)) },
+                        rs.getString(5), rs.getTimestamp(6).toKotlin(), rs.getTimestamp(7)?.toKotlin(),
                     )
                 }.toList()
             }
         }
+        val aud = c.audiences("post_audience", "post_id", rows.map { UUID.fromString(it.id) })
+        rows.map { p -> aud.getValue(UUID.fromString(p.id)).let { (m, g) -> p.copy(members = m, groups = g, group = g.singleOrNull()?.takeIf { m.isEmpty() }) } }
     }
 
     // ---- tasks ----
@@ -239,7 +388,7 @@ class Tasks(private val ds: DataSource) {
     private fun check(t: NewTask): Checked {
         val title = t.title.trim()
         if (title.isEmpty() || title.length > 120) throw TaskException("title is required (120 characters max)")
-        if ((t.details?.length ?: 0) > 2000) throw TaskException("details are too long (2,000 characters max)")
+        if ((t.details?.length ?: 0) > 10_000) throw TaskException("details are too long (10,000 characters max)")
         t.auto?.validationError()?.let { throw TaskException(it) }
         val start = runCatching { LocalDate.parse(t.date) }.getOrNull() ?: throw TaskException("bad date")
         val until = t.until?.let { runCatching { LocalDate.parse(it) }.getOrNull() ?: throw TaskException("bad end date") }
@@ -247,49 +396,69 @@ class Tasks(private val ds: DataSource) {
         return Checked(title, t.details?.trim()?.ifEmpty { null }, start, until, t.auto?.let { json.encodeToString(AutoCheck.serializer(), it) })
     }
 
+    private val NewTask.allMembers get() = memberIds + listOfNotNull(memberId)
+    private val NewTask.allGroups get() = groupIds + listOfNotNull(groupId)
+
     /** Creates a task; returns it and the members it's for (to tell them). */
     fun create(coach: UUID, t: NewTask, mayAdd: (UUID) -> Boolean): Pair<TaskView, List<UUID>> {
-        val (title, start, until) = check(t).let { Triple(it.title, it.start, it.until) }
-        val member = t.memberId?.let { runCatching { UUID.fromString(it) }.getOrNull() ?: throw TaskException("bad member id") }
-        val group = t.groupId?.let { runCatching { UUID.fromString(it) }.getOrNull() ?: throw TaskException("bad group id") }
-        if ((member == null) == (group == null)) throw TaskException("choose a member or a group")
-        if (member != null && !mayAdd(member)) throw TaskException("you can only give tasks to members assigned to you")
-        val recipients = if (group != null) {
-            val g = groupsOf(coach).firstOrNull { it.id == group.toString() } ?: throw TaskException("no such group of yours")
-            g.members.map { UUID.fromString(it.id) }.filter(mayAdd)
-        } else listOf(member!!)
+        val v = check(t)
+        val r = resolve(coach, t.allMembers, t.allGroups, mayAdd)
         val id = UUID.randomUUID()
         ds.connection.use { c ->
-            c.prepareStatement(
-                "INSERT INTO tasks (id, created_by, member_id, group_id, title, details, start_date, repeat, until_date, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)",
-            ).use { st ->
-                st.setObject(1, id); st.setObject(2, coach); st.setObject(3, member); st.setObject(4, group)
-                st.setString(5, title); st.setString(6, t.details?.trim()?.ifEmpty { null })
-                st.setDate(7, Date.valueOf(start.toString())); st.setString(8, t.repeat.name)
-                st.setDate(9, until?.let { Date.valueOf(it.toString()) })
-                st.setString(10, t.auto?.let { json.encodeToString(AutoCheck.serializer(), it) })
-                st.executeUpdate()
-            }
+            c.autoCommit = false
+            try {
+                c.prepareStatement(
+                    "INSERT INTO tasks (id, created_by, title, details, start_date, repeat, until_date, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb)",
+                ).use { st ->
+                    st.setObject(1, id); st.setObject(2, coach); st.setString(3, v.title); st.setString(4, v.details)
+                    st.setDate(5, Date.valueOf(v.start.toString())); st.setString(6, t.repeat.name)
+                    st.setDate(7, v.until?.let { Date.valueOf(it.toString()) }); st.setString(8, v.auto)
+                    st.executeUpdate()
+                }
+                c.setAudience("task_audience", "task_id", id, r)
+                c.commit()
+            } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
         }
-        return byId(id)!! to recipients
+        return byId(id)!! to r.recipients
     }
 
     /**
-     * Changes a task's wording, dates, repeat and automatic check (not who it's for). Days already
-     * ticked off stay ticked off; days that no longer occur just stop showing.
+     * Changes a task's wording, dates, repeat and automatic check, and who it's for when the input names
+     * anyone. Days already ticked off stay ticked off; days that no longer occur just stop showing.
+     * Returns the task and members it reaches now but didn't before.
      */
-    fun update(coach: UUID, id: UUID, t: NewTask): TaskView? {
+    fun update(coach: UUID, id: UUID, t: NewTask, mayAdd: (UUID) -> Boolean = { false }): Pair<TaskView, List<UUID>>? {
         val v = check(t)
+        val r = if (t.allMembers.isEmpty() && t.allGroups.isEmpty()) null else resolve(coach, t.allMembers, t.allGroups, mayAdd)
+        val before = if (r != null) recipientsOfTask(id) else emptySet()
         val n = ds.connection.use { c ->
-            c.prepareStatement(
-                "UPDATE tasks SET title = ?, details = ?, start_date = ?, repeat = ?, until_date = ?, auto = ?::jsonb WHERE id = ? AND created_by = ? AND NOT deleted",
-            ).use { st ->
-                st.setString(1, v.title); st.setString(2, v.details); st.setDate(3, Date.valueOf(v.start.toString())); st.setString(4, t.repeat.name)
-                st.setDate(5, v.until?.let { Date.valueOf(it.toString()) }); st.setString(6, v.auto); st.setObject(7, id); st.setObject(8, coach)
-                st.executeUpdate()
-            }
+            c.autoCommit = false
+            try {
+                val n = c.prepareStatement(
+                    "UPDATE tasks SET title = ?, details = ?, start_date = ?, repeat = ?, until_date = ?, auto = ?::jsonb WHERE id = ? AND created_by = ? AND NOT deleted",
+                ).use { st ->
+                    st.setString(1, v.title); st.setString(2, v.details); st.setDate(3, Date.valueOf(v.start.toString())); st.setString(4, t.repeat.name)
+                    st.setDate(5, v.until?.let { Date.valueOf(it.toString()) }); st.setString(6, v.auto); st.setObject(7, id); st.setObject(8, coach)
+                    st.executeUpdate()
+                }
+                if (n > 0 && r != null) c.setAudience("task_audience", "task_id", id, r)
+                c.commit(); n
+            } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
         }
-        return if (n > 0) byId(id) else null
+        if (n == 0) return null
+        return byId(id)!! to (r?.recipients?.filter { it !in before } ?: emptyList())
+    }
+
+    private fun recipientsOfTask(task: UUID): Set<UUID> = ds.connection.use { c ->
+        c.prepareStatement(
+            """
+            SELECT member_id FROM task_audience WHERE task_id = ? AND member_id IS NOT NULL
+            UNION SELECT gm.member_id FROM task_audience a JOIN member_group_members gm ON gm.group_id = a.group_id WHERE a.task_id = ?
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, task); st.setObject(2, task)
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
+        }
     }
 
     fun delete(coach: UUID, id: UUID): Boolean = ds.connection.use { c ->
@@ -307,7 +476,8 @@ class Tasks(private val ds: DataSource) {
     fun day(member: UUID, day: LocalDate, data: (LocalDate) -> DayData): List<TaskDay> {
         val tasks = query(
             """
-            WHERE NOT t.deleted AND (t.member_id = ? OR t.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?))
+            WHERE NOT t.deleted AND EXISTS (SELECT 1 FROM task_audience ta WHERE ta.task_id = t.id AND
+                (ta.member_id = ? OR ta.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
               AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = t.created_by AND a.member_id = ?)
             ORDER BY t.created_at
             """.trimIndent(), member, member, member,
@@ -401,15 +571,19 @@ class Tasks(private val ds: DataSource) {
         c.prepareStatement(
             """
             SELECT t.id, t.title, t.details, t.start_date, t.repeat, t.until_date, t.auto,
-                   cb.id AS cb_id, cb.email AS cb_email, cb.display_name AS cb_name,
-                   m.id AS m_id, m.email AS m_email, m.display_name AS m_name, g.id AS g_id, g.name AS g_name
-            FROM tasks t LEFT JOIN users cb ON cb.id = t.created_by LEFT JOIN users m ON m.id = t.member_id
-            LEFT JOIN member_groups g ON g.id = t.group_id
+                   cb.id AS cb_id, cb.email AS cb_email, cb.display_name AS cb_name
+            FROM tasks t LEFT JOIN users cb ON cb.id = t.created_by
             $where
             """.trimIndent(),
         ).use { st ->
             args.forEachIndexed { i, a -> st.setObject(i + 1, a) }
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.toView() else null }.toList() }
+        }.let { list ->
+            val aud = c.audiences("task_audience", "task_id", list.map { UUID.fromString(it.id) })
+            list.map { t ->
+                val (m, g) = aud.getValue(UUID.fromString(t.id))
+                t.copy(members = m, groups = g, member = m.singleOrNull()?.takeIf { g.isEmpty() }, group = g.singleOrNull()?.takeIf { m.isEmpty() })
+            }
         }
     }
 
@@ -418,8 +592,8 @@ class Tasks(private val ds: DataSource) {
         title = getString("title"),
         details = getString("details"),
         createdBy = getObject("cb_id", UUID::class.java)?.let { PersonRef(it.toString(), getString("cb_email"), getString("cb_name")) },
-        member = getObject("m_id", UUID::class.java)?.let { PersonRef(it.toString(), getString("m_email"), getString("m_name")) },
-        group = getObject("g_id", UUID::class.java)?.let { GroupRef(it.toString(), getString("g_name")) },
+        member = null,
+        group = null,
         date = getDate("start_date").toString(),
         repeat = Repeat.valueOf(getString("repeat")),
         until = getDate("until_date")?.toString(),

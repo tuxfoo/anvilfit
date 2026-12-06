@@ -15,6 +15,7 @@
   import Account from './pages/Account.svelte';
   import Admin from './pages/Admin.svelte';
   import Members from './pages/Members.svelte';
+  import Coaching from './pages/Coaching.svelte';
   import Messages from './pages/Messages.svelte';
   import BrandMark from './components/BrandMark.svelte';
   import Bell from './components/Bell.svelte';
@@ -38,9 +39,11 @@
   const nav = $derived(session.viewing
     ? baseNav.filter((n) => n.page !== 'account' && n.page !== 'messages')
     : session.me?.isStaff
-      ? [...baseNav, { page: 'members' as Page, label: 'Members' }, { page: 'admin' as Page, label: session.me.isAdmin ? 'Server admin' : 'Portal' }]
+      ? [...baseNav, { page: 'members' as Page, label: 'Members' }, { page: 'coaching' as Page, label: 'Coaching' }, { page: 'admin' as Page, label: session.me.isAdmin ? 'Server admin' : 'Portal' }]
       : baseNav);
   const backToMine = () => { stopViewing(); go('members'); };
+  /** From a member's data to writing them a task or announcement. */
+  const coachFor = (tab: string) => { const id = session.viewing!.id; stopViewing(); go('coaching', { tab, to: `m:${id}` }); };
 </script>
 
 {#if !session.ready}
@@ -68,7 +71,11 @@
         <div class="viewing" role="status">
           <span>Viewing <strong>{session.viewing.displayName || session.viewing.email}</strong>'s data · you can comment, react and add check-ins and progress photos; their own entries are read-only</span>
           {#if session.settings?.hiddenFromCoaches?.length}<span class="small">Not shared with you: {SHARE_CATEGORIES.filter(([c]) => session.settings?.hiddenFromCoaches?.includes(c)).map(([, l]) => l.toLowerCase()).join(', ')}.</span>{/if}
-          <button onclick={backToMine}>Back to my data</button>
+          <span class="row">
+            <button onclick={backToMine}>Back to my data</button>
+            <button onclick={() => coachFor('tasks')}>Give a task</button>
+            <button onclick={() => coachFor('announcements')}>Send an announcement</button>
+          </span>
         </div>
       {/if}
       {#key session.viewing?.id}
@@ -80,6 +87,7 @@
       {:else if route.page === 'settings'}<Settings />
       {:else if route.page === 'admin' && !session.viewing}<Admin />
       {:else if route.page === 'members' && !session.viewing}<Members />
+      {:else if route.page === 'coaching' && !session.viewing}<Coaching />
       {:else if route.page === 'account' && !session.viewing}<Account />
       {:else if route.page === 'messages' && !session.viewing}<Messages />
       {/if}

@@ -12,6 +12,7 @@ import app.anvilfit.server.comments.ConversationView
 import app.anvilfit.server.comments.ReactionCount
 import app.anvilfit.server.comments.ReactionRequest
 import app.anvilfit.server.notify.MarkRead
+import app.anvilfit.server.tasks.AnnouncementInput
 import app.anvilfit.server.tasks.AutoCheck
 import app.anvilfit.server.tasks.GroupPost
 import app.anvilfit.server.tasks.PostInput
@@ -610,6 +611,85 @@ class ServerTest {
         // Unassigned: the coach's tasks no longer show.
         client.delete("/api/v1/admin/assignments?coachId=$coachId&memberId=$memberId") { bearerAuth(admin) }
         assertTrue(client.get("/api/v1/tasks/day") { bearerAuth(member) }.body<List<TaskDay>>().isEmpty())
+    }
+
+    @Test
+    fun `announcements and tasks go to any mix of members and groups`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val ann = client.newUser("ann@example.com")
+        val bob = client.newUser("bob@example.com")
+        val cat = client.newUser("cat@example.com")
+        val stranger = client.newUser("stranger@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val (annId, bobId, catId) = listOf("ann", "bob", "cat").map { ids.getValue("$it@example.com") }
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.post("/api/v1/admin/assignments/bulk") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(BulkAssignment(coachId, listOf(annId, bobId, catId))) }
+        val group = client.post("/api/v1/coach/groups") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Mornings", listOf(annId, bobId)))
+        }.body<GroupView>()
+        suspend fun announce(body: String, members: List<String> = emptyList(), groups: List<String> = emptyList(), who: String = coach) =
+            client.post("/api/v1/coach/announcements") { bearerAuth(who); contentType(ContentType.Application.Json); setBody(AnnouncementInput(body, members, groups)) }
+
+        // A group and a member by name together: Ann and Bob through the group, Cat by name.
+        val video = "Warm-up for Saturday:\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        val res = announce(video, listOf(catId), listOf(group.id))
+        assertEquals(HttpStatusCode.Created, res.status)
+        val post = res.body<GroupPost>()
+        assertEquals(listOf(catId), post.members.map { it.id }); assertEquals(listOf(group.id), post.groups.map { it.id })
+        for (m in listOf(ann, bob, cat)) assertEquals(listOf(video), client.get("/api/v1/announcements") { bearerAuth(m) }.body<List<GroupPost>>().map { it.body })
+        assertTrue(client.get("/api/v1/announcements") { bearerAuth(stranger) }.body<List<GroupPost>>().isEmpty())
+        // Members see how it reached them, not who else got it.
+        with(client.get("/api/v1/announcements") { bearerAuth(ann) }.body<List<GroupPost>>().single()) { assertEquals("Mornings", group?.name); assertTrue(members.isEmpty()) }
+        assertNull(client.get("/api/v1/announcements") { bearerAuth(cat) }.body<List<GroupPost>>().single().group)
+        for (m in listOf(ann, bob, cat)) assertTrue(client.get("/api/v1/notifications") { bearerAuth(m) }.body<NotificationList>().items.any { it.type == NotificationType.ANNOUNCEMENT })
+
+        // Nobody, someone else's member, a group that isn't the coach's, or a member: refused.
+        assertEquals(HttpStatusCode.BadRequest, announce("Hello").status)
+        assertEquals(HttpStatusCode.BadRequest, announce("Hello", listOf(ids.getValue("stranger@example.com"))).status)
+        assertEquals(HttpStatusCode.BadRequest, announce("Hello", groups = listOf(UUID.randomUUID().toString())).status)
+        assertEquals(HttpStatusCode.Forbidden, announce("Hello", listOf(catId), who = ann).status)
+        assertEquals(HttpStatusCode.BadRequest, announce("x".repeat(10_001), listOf(catId)).status)
+
+        // Editing changes text and audience; only newly added people are told.
+        client.post("/api/v1/notifications/read") { bearerAuth(cat); contentType(ContentType.Application.Json); setBody(MarkRead(all = true)) }
+        val edited = client.put("/api/v1/coach/announcements/${post.id}") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(AnnouncementInput("Moved to Sunday", listOf(catId)))
+        }.body<GroupPost>()
+        assertNotNull(edited.editedAt)
+        assertTrue(client.get("/api/v1/announcements") { bearerAuth(ann) }.body<List<GroupPost>>().isEmpty(), "Ann's group was taken off")
+        assertEquals(listOf("Moved to Sunday"), client.get("/api/v1/announcements") { bearerAuth(cat) }.body<List<GroupPost>>().map { it.body })
+        assertEquals(0, client.get("/api/v1/notifications") { bearerAuth(cat) }.body<NotificationList>().unread, "already had it")
+        assertEquals(listOf("Moved to Sunday"), client.get("/api/v1/coach/announcements") { bearerAuth(coach) }.body<List<GroupPost>>().map { it.body })
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/coach/announcements/${post.id}") { bearerAuth(coach) }.status)
+        assertTrue(client.get("/api/v1/announcements") { bearerAuth(cat) }.body<List<GroupPost>>().isEmpty())
+
+        // Tasks: same mix; each member gets it once even when named and in a group.
+        val today = kotlin.time.Clock.System.now().toString().take(10)
+        val task = client.post("/api/v1/coach/tasks") {
+            bearerAuth(coach); contentType(ContentType.Application.Json)
+            setBody(NewTask("Mobility", details = "https://youtu.be/dQw4w9WgXcQ", date = today, memberIds = listOf(annId, catId), groupIds = listOf(group.id)))
+        }.body<TaskView>()
+        assertEquals(2, task.members.size); assertEquals(1, task.groups.size); assertNull(task.member); assertNull(task.group)
+        for (m in listOf(ann, bob, cat)) assertEquals(listOf("Mobility"), client.get("/api/v1/tasks/day") { bearerAuth(m) }.body<List<TaskDay>>().map { it.task.title })
+        // Narrowed to Bob: the others no longer have it.
+        val narrowed = client.put("/api/v1/coach/tasks/${task.id}") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewTask("Mobility", date = today, memberIds = listOf(bobId)))
+        }.body<TaskView>()
+        assertEquals(bobId, narrowed.member?.id)
+        assertTrue(client.get("/api/v1/tasks/day") { bearerAuth(ann) }.body<List<TaskDay>>().isEmpty())
+        assertEquals(1, client.get("/api/v1/tasks/day") { bearerAuth(bob) }.body<List<TaskDay>>().size)
+
+        // Sleep can be commented on, by the member and their coach.
+        val now = kotlin.time.Clock.System.now()
+        val sleep = SyncChange(UUID.randomUUID().toString(), RecordKinds.SLEEP_SESSION, Provenance.anvilfit(), now - 8.hours, now, buildJsonObject { })
+        client.push(cat, sleep)
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/comments?member=$catId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(sleep.id, "Nice, a full 8 hours"))
+        }.status)
+        assertEquals(1, client.get("/api/v1/comments?record=${sleep.id}") { bearerAuth(cat) }.body<List<CommentView>>().size)
     }
 
     @Test

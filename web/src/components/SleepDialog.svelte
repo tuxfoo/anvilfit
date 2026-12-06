@@ -7,8 +7,10 @@
   import { STAGE_ROWS, summarize, type SleepSummary } from '../lib/sleep';
   import type { SyncRecord, TimelineSleep } from '../lib/types';
   import SleepStages from './SleepStages.svelte';
+  import CommentThread from './CommentThread.svelte';
 
-  let { tz, onchanged }: { tz: string; onchanged?: () => void } = $props();
+  let { tz, onchanged, oncomments }: { tz: string; onchanged?: () => void; oncomments?: () => void } = $props();
+  let thread = $state<HTMLElement>();
 
   let dialog: HTMLDialogElement;
   let sleep = $state<TimelineSleep | null>(null);
@@ -74,6 +76,7 @@
       <h2 id="sleep-title">Sleep</h2>
       <div class="row">
         {#if record && !editing}
+          <button class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Comments</button>
           <button class="small-btn writes" onclick={startEdit}>Edit</button>
           <button class="small-btn danger writes" disabled={busy} onclick={remove}>Delete</button>
         {/if}
@@ -113,6 +116,7 @@
       {:else}
         <p class="small muted">No sleep stages were recorded for this night.</p>
       {/if}
+      {#if record}<div bind:this={thread}><CommentThread recordId={record.id} onchange={oncomments} /></div>{/if}
     {/if}
   {/if}
 </dialog>

@@ -106,10 +106,12 @@
       // ?open=<id> (from a notification or another page): show that entry.
       const want = route.params.get('open');
       if (want) {
-        const r = recs.find((x) => x.id === want);
+        // Not on this day's list (sleep counts for the day you woke up): fetch it.
+        const r = recs.find((x) => x.id === want) ?? await api.get<SyncRecord>(`/records/${encodeURIComponent(want)}`).catch(() => undefined);
         history.replaceState(null, '', location.hash.replace(/[?&]open=[^&]*/, '').replace(/#\/log&/, '#/log?'));
         if (r?.kind === KINDS.session) workoutDialog.open(r);
         else if (r?.kind === KINDS.nutrition) foodDialog.open(r);
+        else if (r?.kind === KINDS.sleep) openSleep(r);
       }
       targetKcal = day.energy?.target.targetKcal ?? null;
       macroTargets = day.energy?.macroTargets ?? null;
@@ -255,7 +257,7 @@
     {@const sum = summarize(r.startTime, r.endTime!, r.payload)}
     <article class="night">
       <div class="spread">
-        <button class="entry" onclick={() => openSleep(r)}>{time(r.startTime, tz())}–{time(r.endTime!, tz())}</button>
+        <button class="entry" onclick={() => openSleep(r)}>{time(r.startTime, tz())}–{time(r.endTime!, tz())}</button><CommentBadge count={counts[r.id]} />
         <div class="row">
           <button class="small-btn writes" onclick={() => openSleep(r)}>Edit</button>
           <button class="danger small-btn writes" onclick={() => confirm('Delete this sleep?') && save(() => api.remove(r))}>Delete</button>

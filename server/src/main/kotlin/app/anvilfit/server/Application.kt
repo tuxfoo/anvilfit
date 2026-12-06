@@ -38,9 +38,11 @@ import app.anvilfit.server.comments.Reactions
 import app.anvilfit.server.comments.Conversations
 import app.anvilfit.server.notify.MarkRead
 import app.anvilfit.server.notify.NotificationType
+import app.anvilfit.server.tasks.AnnouncementInput
 import app.anvilfit.server.tasks.DayData
 import app.anvilfit.server.tasks.DoneRequest
 import app.anvilfit.server.tasks.GroupInput
+import app.anvilfit.server.tasks.GroupPost
 import app.anvilfit.server.tasks.NewTask
 import app.anvilfit.server.tasks.PostInput
 import app.anvilfit.server.tasks.TaskException
@@ -248,6 +250,10 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
     fun coachIds(member: UUID) = coaching.coachesOf(member).map { UUID.fromString(it.id) }
     /** Notifications never get in the way of saving: failures are logged. */
     fun tell(what: String, block: () -> Unit) = runCatching(block).onFailure { log.warn("notification ($what) failed", it) }
+    fun tellAnnouncement(coach: UUID, post: GroupPost, members: List<UUID>) = tell("announcement") {
+        for (m in members) notifications.notify(listOf(m), NotificationType.ANNOUNCEMENT, m, coach, "announcement",
+            UUID.fromString(post.id), post.createdAt, "announcement:${post.id}")
+    }
 
     /**
      * Whose data a read is for: the caller's own, or with `?member=<id>`, a member the caller
@@ -682,11 +688,30 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
                         val (post, members) = tasks.post(p.userId, id, call.receive<PostInput>()) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such group of yours")
-                        tell("announcement") {
-                            for (m in members) notifications.notify(listOf(m), NotificationType.ANNOUNCEMENT, m, p.userId, "announcement",
-                                UUID.fromString(post.id), post.createdAt, "announcement:${post.id}")
-                        }
+                        tellAnnouncement(p.userId, post, members)
                         call.respond(HttpStatusCode.Created, post)
+                    }
+                    // Announcements to any mix of members and groups.
+                    get("/announcements") { call.respond(tasks.announcementsBy(call.requireStaff().userId)) }
+                    post("/announcements") {
+                        val p = call.requireStaff()
+                        val (post, members) = tasks.announce(p.userId, call.receive<AnnouncementInput>()) { coaching.isAssigned(p.userId, it) }
+                        tellAnnouncement(p.userId, post, members)
+                        call.respond(HttpStatusCode.Created, post)
+                    }
+                    put("/announcements/{id}") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such announcement")
+                        val (post, added) = tasks.editAnnouncement(p.userId, id, call.receive<AnnouncementInput>()) { coaching.isAssigned(p.userId, it) }
+                            ?: throw MissingException("no such announcement of yours")
+                        tellAnnouncement(p.userId, post, added)
+                        call.respond(post)
+                    }
+                    delete("/announcements/{id}") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such announcement")
+                        if (!tasks.deletePost(p.userId, id)) throw MissingException("no such announcement of yours")
+                        call.respond(HttpStatusCode.NoContent)
                     }
                     delete("/posts/{id}") {
                         val p = call.requireStaff()
@@ -698,7 +723,13 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                     put("/tasks/{id}") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
-                        call.respond(tasks.update(p.userId, id, call.receive<NewTask>()) ?: throw MissingException("no such task of yours"))
+                        val (task, added) = tasks.update(p.userId, id, call.receive<NewTask>()) { coaching.isAssigned(p.userId, it) }
+                            ?: throw MissingException("no such task of yours")
+                        tell("task") {
+                            for (m in added) notifications.notify(listOf(m), NotificationType.TASK, m, p.userId, "task", UUID.fromString(task.id),
+                                noonUtc(LocalDate.parse(task.date)), "task:${p.userId}:${Clock.System.now().toString().take(10)}")
+                        }
+                        call.respond(task)
                     }
                     post("/tasks") {
                         val p = call.requireStaff()

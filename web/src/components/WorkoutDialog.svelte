@@ -30,6 +30,7 @@
   }
 
   let dialog: HTMLDialogElement;
+  let thread = $state<HTMLElement>();
   let record = $state<SyncRecord | null>(null);
   let title = $state('');
   let type = $state('OTHER');
@@ -123,7 +124,10 @@
     <form onsubmit={save}>
       <div class="spread">
         <h2 id="workout-title">{s.title ?? exerciseLabel(s.type)}</h2>
-        <button type="button" class="icon" aria-label="Close" onclick={() => dialog.close()}>✕</button>
+        <div class="row">
+          <button type="button" class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Comments</button>
+          <button type="button" class="icon" aria-label="Close" onclick={() => dialog.close()}>✕</button>
+        </div>
       </div>
       <p class="small muted">
         {new Date(record.startTime).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz() })},
@@ -211,11 +215,13 @@
         </div>
       </div>
     </form>
-    <CommentThread recordId={record.id} onchange={oncomments} />
+    <div bind:this={thread}><CommentThread recordId={record.id} onchange={oncomments} /></div>
   {/if}
 </dialog>
 
 <style>
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .row { display: flex; gap: 6px; align-items: center; }
   .gpx { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; justify-self: start; }
   dialog {
     border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: min(760px, calc(100vw - 24px));

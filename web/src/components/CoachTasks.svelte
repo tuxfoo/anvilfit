@@ -1,12 +1,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- Tasks a coach sets for a member or a group, and today's progress on them. -->
+<!-- Tasks a coach sets for any mix of members and groups (details with formatting and videos), and today's progress on them. -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { todayIn } from '../lib/format';
   import { tz, type PersonRef } from '../lib/session.svelte';
-  import { autoLabel, repeatLabel, type Group, type Repeat, type Task, type TaskProgress } from '../lib/tasks';
+  import { audienceLabel, autoLabel, repeatLabel, type Group, type Repeat, type Task, type TaskProgress } from '../lib/tasks';
+  import AudiencePicker from './AudiencePicker.svelte';
+  import RichEditor from './RichEditor.svelte';
 
-  let { members, groups }: { members: PersonRef[]; groups: Group[] } = $props();
+  let { members, groups, preset }: { members: PersonRef[]; groups: Group[]; preset?: { memberIds: string[]; groupIds: string[] } } = $props();
 
   let tasks = $state<Task[]>([]);
   let progress = $state<TaskProgress[]>([]);
@@ -15,7 +18,8 @@
   let busy = $state(false);
   const blank = () => ({ title: '', details: '', target: '', date: todayIn(tz()), repeat: 'ONCE' as Repeat, until: '', auto: '' as '' | 'steps' | 'workout', steps: 10000 as number | null });
   let form = $state(blank());
-  let target = $state('');
+  let memberIds = $state<string[]>(untrack(() => preset?.memberIds ?? []));
+  let groupIds = $state<string[]>(untrack(() => preset?.groupIds ?? []));
   let editing = $state<Task | null>(null);
 
   async function load() {
@@ -29,36 +33,36 @@
   async function create(e: SubmitEvent) {
     e.preventDefault();
     error = ''; saved = '';
-    const [kind, id] = target.split(':');
-    if (!id && !editing) { error = 'Choose who the task is for.'; return; }
+    if (!memberIds.length && !groupIds.length) { error = 'Choose who the task is for.'; return; }
     busy = true;
     const body = {
       title: form.title, details: form.details || null, date: form.date, repeat: form.repeat, until: (form.repeat !== 'ONCE' && form.until) || null,
       auto: form.auto === 'steps' ? { kind: 'steps', target: form.steps } : form.auto === 'workout' ? { kind: 'workout' } : null,
     };
     try {
-      if (editing) await api.put(`/coach/tasks/${editing.id}`, body);
-      else await api.post('/coach/tasks', { ...body, memberId: kind === 'm' ? id : null, groupId: kind === 'g' ? id : null });
+      if (editing) await api.put(`/coach/tasks/${editing.id}`, { ...body, memberIds, groupIds });
+      else await api.post('/coach/tasks', { ...body, memberIds, groupIds });
       saved = editing ? `Task "${form.title}" updated.` : `Task "${form.title}" set.`;
-      form = blank(); editing = null; target = '';
+      form = blank(); editing = null; memberIds = []; groupIds = [];
       await load();
     } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
     finally { busy = false; }
   }
   function startEdit(t: Task) {
     editing = t; saved = ''; error = '';
-    target = t.group ? `g:${t.group.id}` : `m:${t.member?.id}`;
+    memberIds = (t.members ?? (t.member ? [t.member] : [])).map((m) => m.id);
+    groupIds = (t.groups ?? (t.group ? [t.group] : [])).map((g) => g.id);
     form = { title: t.title, details: t.details ?? '', target: '', date: t.date, repeat: t.repeat, until: t.until ?? '',
       auto: t.auto?.kind ?? '', steps: t.auto?.target ?? 10000 };
     formEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  function cancelEdit() { editing = null; form = blank(); target = ''; }
+  function cancelEdit() { editing = null; form = blank(); memberIds = []; groupIds = []; }
   let formEl = $state<HTMLFormElement>();
   async function remove(t: Task) {
     if (!confirm(`Delete the task "${t.title}"? It disappears for everyone it was for.`)) return;
     try { await api.del(`/coach/tasks/${t.id}`); await load(); } catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
   }
-  const who = (t: Task) => t.group ? t.group.name : t.member ? t.member.displayName || t.member.email : '';
+  const who = (t: Task) => audienceLabel(t.members ?? (t.member ? [t.member] : []), t.groups ?? (t.group ? [t.group] : []));
   const names = (ps: PersonRef[], streaks?: Record<string, number>) =>
     ps.map((p) => `${p.displayName || p.email}${(streaks?.[p.id] ?? 0) > 1 ? ` (${streaks![p.id]} days in a row)` : ''}`).join(', ');
 </script>
@@ -67,15 +71,9 @@
   <h2>Tasks</h2>
   <form class="form" onsubmit={create} bind:this={formEl}>
     {#if editing}<p class="small editing">Editing <strong>{editing.title}</strong>. Days already ticked off stay ticked off.</p>{/if}
+    <AudiencePicker {members} {groups} bind:memberIds bind:groupIds />
     <div class="form-grid">
       <label>Task <input bind:value={form.title} maxlength="120" required placeholder="e.g. 20 min mobility" /></label>
-      <label>For
-        <select bind:value={target} required disabled={!!editing}>
-          <option value="" disabled>Choose…</option>
-          {#if groups.length}<optgroup label="Groups">{#each groups as g (g.id)}<option value={`g:${g.id}`}>{g.name}</option>{/each}</optgroup>{/if}
-          <optgroup label="Members">{#each members as m (m.id)}<option value={`m:${m.id}`}>{m.displayName || m.email}</option>{/each}</optgroup>
-        </select>
-      </label>
       <label>Starts <input type="date" bind:value={form.date} required /></label>
       <label>Repeat
         <select bind:value={form.repeat}><option value="ONCE">Once</option><option value="DAILY">Every day</option><option value="WEEKDAYS">Weekdays</option></select>
@@ -86,7 +84,8 @@
       </label>
       {#if form.auto === 'steps'}<label>Steps <input type="number" min="100" max="100000" step="100" bind:value={form.steps} required /></label>{/if}
     </div>
-    <label>Details (optional, Markdown) <textarea bind:value={form.details} rows="2" maxlength="2000" placeholder="e.g. hip openers, couch stretch, 90/90"></textarea></label>
+    <div class="details"><span class="lbl">Details (optional)</span>
+      <RichEditor bind:value={form.details} label="Task details" rows={3} maxlength={10000} placeholder="e.g. hip openers, couch stretch, 90/90. Add a video to show how." /></div>
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">
@@ -127,7 +126,8 @@
 <style>
   section { margin-top: 16px; }
   .form { display: grid; gap: 10px; }
-  textarea { width: 100%; font: inherit; }
+  .details { display: grid; gap: 4px; }
+  .lbl { font-size: 0.85rem; color: var(--text-secondary); }
   h3 { font-size: 0.85rem; margin: 18px 0 6px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   ul { list-style: none; padding: 0; margin: 0; }
   li { border-top: 1px solid var(--border); padding: 8px 0; display: grid; gap: 4px; }

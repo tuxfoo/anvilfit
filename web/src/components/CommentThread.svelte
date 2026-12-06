@@ -6,7 +6,7 @@
   import { api, forMember } from '../lib/api';
   import { dateTime } from '../lib/format';
   import { MAX_COMMENT_PHOTOS, type Comment } from '../lib/comments';
-  import { renderMarkdown } from '../lib/markdown';
+  import Markdown from './Markdown.svelte';
   import { uploadPhoto } from '../lib/media';
   import { session, tz } from '../lib/session.svelte';
   import Photo from './Photo.svelte';
@@ -112,7 +112,7 @@
           <textarea bind:value={editBody} rows="3" maxlength="4000" aria-label="Edit comment"></textarea>
           <div class="row"><button type="button" onclick={() => (editing = null)}>Cancel</button><button type="button" class="primary" disabled={busy} onclick={() => saveEdit(c)}>Save</button></div>
         {:else}
-          {#if c.body}<div class="md">{@html renderMarkdown(c.body)}</div>{/if}
+          {#if c.body}<Markdown source={c.body} />{/if}
         {/if}
         {#if c.photos.length}
           <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt="Photo in comment" size={96} />{/each}</div>
@@ -151,8 +151,6 @@
   .comment.mine { border-left: 3px solid var(--accent); }
   .meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .acts { margin-left: auto; display: flex; gap: 8px; }
-  .md :global(p) { margin: 0.2em 0; }
-  .md :global(ul), .md :global(ol) { margin: 0.2em 0; padding-left: 1.3em; }
   .photos { display: flex; gap: 6px; flex-wrap: wrap; }
   .new { display: grid; gap: 6px; }
   textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }

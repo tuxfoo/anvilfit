@@ -1,0 +1,103 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Announcements from a coach to any mix of members and groups: written with formatting and videos,
+     shown on the members' Today page. Members reply privately (Messages). -->
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { api } from '../lib/api';
+  import { relativeTime } from '../lib/format';
+  import type { PersonRef } from '../lib/session.svelte';
+  import { audienceLabel, type Announcement, type Group } from '../lib/tasks';
+  import AudiencePicker from './AudiencePicker.svelte';
+  import Markdown from './Markdown.svelte';
+  import RichEditor from './RichEditor.svelte';
+
+  let { members, groups, preset }: { members: PersonRef[]; groups: Group[]; preset?: { memberIds: string[]; groupIds: string[] } } = $props();
+
+  const MAX = 10000;
+  let list = $state<Announcement[] | null>(null);
+  let body = $state('');
+  let memberIds = $state<string[]>(untrack(() => preset?.memberIds ?? []));
+  let groupIds = $state<string[]>(untrack(() => preset?.groupIds ?? []));
+  let editing = $state<Announcement | null>(null);
+  let busy = $state(false);
+  let error = $state('');
+  let saved = $state('');
+  let formEl = $state<HTMLElement>();
+
+  async function load() { list = await api.get<Announcement[]>('/coach/announcements').catch(() => list ?? []); }
+  load();
+
+  const ready = $derived(body.trim().length > 0 && body.length <= MAX && (memberIds.length + groupIds.length) > 0);
+
+  async function send(e: SubmitEvent) {
+    e.preventDefault();
+    if (!ready) { error = !body.trim() ? 'Write something first.' : !(memberIds.length + groupIds.length) ? 'Choose who it’s for.' : 'That’s too long.'; return; }
+    busy = true; error = ''; saved = '';
+    try {
+      const payload = { body, memberIds, groupIds };
+      if (editing) await api.put(`/coach/announcements/${editing.id}`, payload); else await api.post('/coach/announcements', payload);
+      saved = editing ? 'Announcement updated.' : 'Announcement posted. It shows on their Today page for two weeks.';
+      reset();
+      await load();
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not post'; }
+    finally { busy = false; }
+  }
+  function reset() { editing = null; body = ''; memberIds = []; groupIds = []; }
+  function edit(a: Announcement) {
+    editing = a; body = a.body; memberIds = a.members.map((m) => m.id); groupIds = a.groups.map((g) => g.id); saved = ''; error = '';
+    formEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  async function remove(a: Announcement) {
+    if (!confirm('Delete this announcement? Members won’t see it any more.')) return;
+    try { await api.del(`/coach/announcements/${a.id}`); if (editing?.id === a.id) reset(); await load(); }
+    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+  }
+</script>
+
+<section class="card" aria-labelledby="ann-compose">
+  <h2 id="ann-compose">{editing ? 'Edit announcement' : 'New announcement'}</h2>
+  <p class="small muted">Shows on their Today page as “From your coach”. Add a video from YouTube, Vimeo or PeerTube; members reply to you privately.</p>
+  <form class="form" onsubmit={send} bind:this={formEl}>
+    <AudiencePicker {members} {groups} bind:memberIds bind:groupIds label="To" />
+    <RichEditor bind:value={body} label="Announcement" placeholder="e.g. Check-ins this Saturday, 8:00–11:00. Here's the warm-up we'll do…" maxlength={MAX} />
+    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if saved}<p class="small" role="status">{saved}</p>{/if}
+    <div class="row">
+      <button class="primary" disabled={busy}>{editing ? 'Save changes' : 'Post announcement'}</button>
+      {#if editing}<button type="button" onclick={reset}>Cancel</button>{/if}
+    </div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="ann-sent">
+  <h2 id="ann-sent">Sent</h2>
+  {#if list == null}<p class="small muted">Loading…</p>
+  {:else if !list.length}<p class="small muted">Nothing sent yet.</p>
+  {:else}
+    <ul>
+      {#each list as a (a.id)}
+        <li>
+          <div class="spread meta">
+            <span class="small muted">To <strong>{audienceLabel(a.members, a.groups)}</strong> · {relativeTime(a.createdAt)}{a.editedAt ? ' · edited' : ''}</span>
+            <span class="row">
+              <button class="small-btn" onclick={() => edit(a)}>Edit</button>
+              <button class="small-btn danger" onclick={() => remove(a)}>Delete</button>
+            </span>
+          </div>
+          <Markdown source={a.body} />
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+<style>
+  section + section { margin-top: 16px; }
+  h2 { margin: 0 0 4px; }
+  .form { display: grid; gap: 12px; margin-top: 8px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { border-top: 1px solid var(--border); padding: 10px 0; }
+  .meta { gap: 12px; align-items: center; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+</style>

@@ -1,0 +1,157 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- A small rich-text editor: bold, italic, headings, lists, links and videos. What it saves is Markdown
+     (lib/markdown.ts), so the same text shows the same everywhere and can't carry scripts. Pasted
+     formatting is kept only as far as that Markdown goes. -->
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { htmlToMarkdown, renderMarkdown, videoFor } from '../lib/markdown';
+
+  let { value = $bindable(''), label, placeholder = '', maxlength = 10000, rows = 6 }: {
+    value?: string; label: string; placeholder?: string; maxlength?: number; rows?: number;
+  } = $props();
+
+  let box: HTMLDivElement;
+  let saved: Range | null = null;
+  let tool = $state<'link' | 'video' | null>(null);
+  let toolUrl = $state('');
+  let toolError = $state('');
+  let active = $state({ bold: false, italic: false, ul: false, ol: false, h: false });
+  /** The Markdown the box last produced: when value changes to something else, the box is reloaded. */
+  let last = '';
+
+  const load = (md: string) => { box.innerHTML = renderMarkdown(md, { editor: true }); last = md; };
+  onMount(() => { load(value); });
+  $effect(() => { if (value !== last && box) load(value); });
+
+  function sync() {
+    last = htmlToMarkdown(box);
+    value = last;
+    refresh();
+  }
+  function refresh() {
+    try {
+      const block = String(document.queryCommandValue('formatBlock')).toLowerCase();
+      active = {
+        bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'),
+        ul: document.queryCommandState('insertUnorderedList'), ol: document.queryCommandState('insertOrderedList'),
+        h: /^h[1-6]$/.test(block),
+      };
+    } catch { /* not focused */ }
+  }
+
+  function keep() {
+    const sel = getSelection();
+    if (sel?.rangeCount && box.contains(sel.anchorNode)) saved = sel.getRangeAt(0).cloneRange();
+  }
+  function restore() {
+    box.focus();
+    if (saved) { const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(saved); }
+  }
+  function cmd(name: string, arg?: string) {
+    restore();
+    document.execCommand(name, false, arg);
+    keep(); sync();
+  }
+  const heading = () => cmd('formatBlock', active.h ? '<p>' : '<h3>');
+
+  function openTool(t: 'link' | 'video') {
+    keep();
+    tool = tool === t ? null : t; toolUrl = ''; toolError = '';
+  }
+  function applyTool() {
+    const url = toolUrl.trim();
+    if (tool === 'link') {
+      if (!/^https?:\/\/\S+$/.test(url)) { toolError = 'Links start with https://'; return; }
+      restore();
+      const sel = getSelection();
+      if (sel && !sel.isCollapsed) document.execCommand('createLink', false, url);
+      else document.execCommand('insertHTML', false, renderMarkdown(url.replace(/([\\*`[\]])/g, '\\$1'), { editor: true }).replace(/^<p>|<\/p>$/g, ''));
+    } else if (tool === 'video') {
+      const v = videoFor(url);
+      if (!v) { toolError = 'Paste a YouTube, Vimeo or PeerTube video link.'; return; }
+      insertVideo(url);
+    }
+    tool = null; keep(); sync();
+  }
+  function insertVideo(url: string) {
+    restore();
+    document.execCommand('insertHTML', false, `${renderMarkdown(url, { editor: true })}<p><br></p>`);
+  }
+
+  function onPaste(e: ClipboardEvent) {
+    const data = e.clipboardData;
+    if (!data) return;
+    e.preventDefault();
+    const text = data.getData('text/plain');
+    if (videoFor(text) && !text.trim().includes('\n')) { insertVideo(text.trim()); sync(); return; }
+    const html = data.getData('text/html');
+    if (html) {
+      // Parsed in a separate document (nothing runs), turned into Markdown, then shown from that.
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const md = htmlToMarkdown(doc.body);
+      document.execCommand('insertHTML', false, renderMarkdown(md, { editor: true }));
+    } else document.execCommand('insertText', false, text);
+    sync();
+  }
+  function onKey(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'b' || k === 'i') { e.preventDefault(); cmd(k === 'b' ? 'bold' : 'italic'); }
+    else if (k === 'k') { e.preventDefault(); openTool('link'); }
+  }
+  function onFocus() {
+    try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* older browsers */ }
+  }
+  const over = $derived(value.length > maxlength);
+</script>
+
+<div class="editor" class:over>
+  <div class="bar" role="toolbar" aria-label={`${label}: formatting`}>
+    <button type="button" class:on={active.bold} aria-pressed={active.bold} title="Bold (Ctrl+B)" onmousedown={(e) => e.preventDefault()} onclick={() => cmd('bold')}><b>B</b></button>
+    <button type="button" class:on={active.italic} aria-pressed={active.italic} title="Italic (Ctrl+I)" onmousedown={(e) => e.preventDefault()} onclick={() => cmd('italic')}><i>I</i></button>
+    <button type="button" class:on={active.h} aria-pressed={active.h} title="Heading" onmousedown={(e) => e.preventDefault()} onclick={heading}>H</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" class:on={active.ul} aria-pressed={active.ul} title="Bulleted list" aria-label="Bulleted list" onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertUnorderedList')}>•&nbsp;List</button>
+    <button type="button" class:on={active.ol} aria-pressed={active.ol} title="Numbered list" aria-label="Numbered list" onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertOrderedList')}>1.&nbsp;List</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" class:on={tool === 'link'} aria-expanded={tool === 'link'} title="Link (Ctrl+K)" onmousedown={(e) => e.preventDefault()} onclick={() => openTool('link')}>Link</button>
+    <button type="button" class:on={tool === 'video'} aria-expanded={tool === 'video'} title="Video from YouTube, Vimeo or PeerTube" onmousedown={(e) => e.preventDefault()} onclick={() => openTool('video')}>▶&nbsp;Video</button>
+  </div>
+  {#if tool}
+    <div class="tool">
+      <!-- svelte-ignore a11y_autofocus -->
+      <input type="url" bind:value={toolUrl} autofocus aria-label={tool === 'link' ? 'Link address' : 'Video link'}
+        placeholder={tool === 'link' ? 'https://…' : 'https://www.youtube.com/watch?v=…'} onkeydown={(e) => { if (e.key === 'Escape') tool = null; else if (e.key === 'Enter') { e.preventDefault(); applyTool(); } }} />
+      <button type="button" class="primary small-btn" onclick={applyTool}>{tool === 'link' ? 'Add link' : 'Add video'}</button>
+      <button type="button" class="small-btn" onclick={() => (tool = null)}>Cancel</button>
+      {#if toolError}<span class="small error" role="alert">{toolError}</span>
+      {:else if tool === 'video'}<span class="small muted">Members see a play button; nothing loads from the video site until they press it.</span>{/if}
+    </div>
+  {/if}
+  <div bind:this={box} class="box md" contenteditable="true" role="textbox" aria-multiline="true" aria-label={label} tabindex="0"
+    data-placeholder={placeholder} style:min-height={`${rows * 1.5}em`}
+    oninput={sync} onkeyup={() => { keep(); refresh(); }} onmouseup={() => { keep(); refresh(); }} onblur={keep} onfocus={onFocus} onpaste={onPaste} onkeydown={onKey}></div>
+  <div class="foot small muted"><span class:error={over}>{value.length.toLocaleString()} / {maxlength.toLocaleString()}</span></div>
+</div>
+
+<style>
+  .editor { border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); overflow: hidden; }
+  .editor:focus-within { border-color: var(--accent); }
+  .editor.over { border-color: var(--danger); }
+  .bar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+  .bar button { border: 1px solid transparent; background: none; padding: 3px 9px; font-size: 0.85rem; border-radius: 6px; color: var(--text-primary); min-width: 32px; }
+  .bar button:hover { background: var(--surface-1); }
+  .bar button.on { background: var(--surface-1); border-color: var(--border); }
+  .sep { width: 1px; background: var(--border); margin: 3px 4px; }
+  .tool { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px; border-bottom: 1px solid var(--border); }
+  .tool input { flex: 1; min-width: 200px; }
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .box { padding: 8px 10px; outline: none; overflow-y: auto; max-height: 60vh; line-height: 1.5; }
+  .box:empty::before { content: attr(data-placeholder); color: var(--text-secondary); pointer-events: none; }
+  .box :global(p) { margin: 0.3em 0; }
+  .box :global(h3) { font-size: 1.05rem; margin: 0.6em 0 0.2em; }
+  .box :global(ul), .box :global(ol) { margin: 0.3em 0; padding-left: 1.4em; }
+  .box :global(.video-chip) { display: block; margin: 6px 0; padding: 10px 12px; border-radius: 8px; background: #111; color: #fff; font-size: 0.85rem; user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .box :global(.video-chip span) { opacity: 0.7; }
+  .foot { display: flex; justify-content: flex-end; padding: 2px 8px 4px; }
+</style>

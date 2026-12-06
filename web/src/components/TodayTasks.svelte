@@ -2,7 +2,7 @@
 <!-- The day's tasks from coaches: tick them off and talk about them. Coaches viewing a member see them read-only (and can comment). -->
 <script lang="ts">
   import { api } from '../lib/api';
-  import { renderMarkdown } from '../lib/markdown';
+  import Markdown from './Markdown.svelte';
   import { session } from '../lib/session.svelte';
   import { autoLabel, type TaskDay } from '../lib/tasks';
   import type { ThreadCount } from '../lib/comments';
@@ -52,7 +52,7 @@
             {#if (t.streak ?? 0) > 1}<span class="streak">{t.streak} days in a row</span>{' · '}{/if}From {t.task.createdBy?.displayName || t.task.createdBy?.email || 'a coach'}{t.task.group ? ` · ${t.task.group.name}` : ''}
             {#if t.task.auto}· {t.auto ? 'done automatically' : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{` (${t.progress.toLocaleString()} so far)`}{/if}{/if}
           </div>
-          {#if t.task.details}<div class="md small">{@html renderMarkdown(t.task.details)}</div>{/if}
+          {#if t.task.details}<div class="md small"><Markdown source={t.task.details} /></div>{/if}
           <button class="link small" aria-expanded={open === t.id} onclick={() => (open = open === t.id ? null : t.id)}>
             {open === t.id ? 'Hide comments' : 'Comments'}<CommentBadge count={counts[t.id]} />
           </button>
@@ -74,7 +74,6 @@
   .streak { color: var(--good-text); font-weight: 600; }
   li.done .title { text-decoration: line-through; color: var(--text-secondary); }
   .meta, .md { padding-left: 28px; }
-  .md :global(p) { margin: 0.2em 0; }
   .link { justify-self: start; margin-left: 28px; border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; }
   li :global(.thread) { margin-left: 28px; }
 </style>

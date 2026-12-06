@@ -5,11 +5,6 @@
   import { duration, relativeTime } from '../lib/format';
   import { go } from '../lib/router.svelte';
   import { session, viewMember, type PersonRef } from '../lib/session.svelte';
-  import CoachGroups from '../components/CoachGroups.svelte';
-  import CoachTasks from '../components/CoachTasks.svelte';
-  import type { Group } from '../lib/tasks';
-
-  let groups = $state<Group[]>([]);
 
   let members = $state<PersonRef[] | null>(null);
   let error = $state('');
@@ -70,7 +65,11 @@
               {#if summaries[m.id].notShared.length}<span class="small muted">Not shared with coaches: {summaries[m.id].notShared.join(', ')}</span>{/if}
             {/if}
           </span>
-          <span class="row"><button onclick={() => go('messages', { to: m.id })}>Message</button><button class="primary" onclick={() => view(m)}>View data</button></span>
+          <span class="row">
+            <button onclick={() => go('messages', { to: m.id })}>Message</button>
+            <button onclick={() => go('coaching', { tab: 'tasks', to: `m:${m.id}` })}>Give a task</button>
+            <button class="primary" onclick={() => view(m)}>View data</button>
+          </span>
         </li>
       {/each}
     </ul>
@@ -78,8 +77,7 @@
 </section>
 
 {#if members?.length}
-  <CoachTasks {members} {groups} />
-  <CoachGroups {members} bind:groups />
+  <p class="small muted more">Announcements, tasks and groups are on <a href="#/coaching">Coaching</a>.</p>
 {/if}
 
 <style>
@@ -90,6 +88,7 @@
   .top { margin-bottom: 4px; align-items: end; }
   .who { display: grid; gap: 2px; }
   .facts { color: var(--text-secondary); }
+  .more { margin-top: 12px; }
   .seg { display: flex; gap: 0; }
   .seg button { border-radius: 0; padding: 4px 10px; }
   .seg button:first-child { border-radius: 6px 0 0 6px; }

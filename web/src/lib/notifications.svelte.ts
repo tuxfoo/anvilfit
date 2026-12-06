@@ -40,7 +40,7 @@ function thing(kind: string | null | undefined, n: number): string {
 export function describe(n: Notification): string {
   const me = session.me?.userId;
   const mine = n.member.id === me;
-  const entry = n.recordKind === 'exercise_session' ? 'workout' : n.recordKind === 'nutrition' ? 'food entry' : n.recordKind === 'task' ? 'task' : 'entry';
+  const entry = n.recordKind === 'exercise_session' ? 'workout' : n.recordKind === 'nutrition' ? 'food entry' : n.recordKind === 'sleep_session' ? 'sleep' : n.recordKind === 'task' ? 'task' : 'entry';
   switch (n.type) {
     case 'comment': {
       if (n.recordKind === 'message') return n.count > 1 ? `${n.count} new messages from ${name(n.actor)}` : `${name(n.actor)} sent you a message`;
@@ -78,7 +78,7 @@ export async function openNotification(n: Notification) {
   }
   if (mine && session.viewing) stopViewing();
   else if (!mine && session.viewing?.id !== n.member.id) await viewMember(n.member);
-  if (n.recordKind === 'exercise_session' || n.recordKind === 'nutrition') {
+  if (n.recordKind === 'exercise_session' || n.recordKind === 'nutrition' || n.recordKind === 'sleep_session') {
     const date = n.startTime ? isoToZoned(n.startTime, tz()).slice(0, 10) : undefined;
     go('log', { ...(date ? { date } : {}), ...(n.recordId ? { open: n.recordId } : {}) });
   } else if (n.recordKind === 'task' || n.recordKind === 'announcement') {
