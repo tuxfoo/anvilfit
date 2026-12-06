@@ -45,7 +45,7 @@ data class SharePolicy(
             "sleep" to "Sleep",
             "body" to "Weight and body measurements",
             "food" to "Food and water",
-            "vitals" to "Vitals (heart-rate variability, blood pressure, glucose, oxygen, breathing, temperature)",
+            "vitals" to "Vitals (heart-rate variability, blood pressure, glucose, oxygen, breathing, temperature, VO2 max)",
             "mindfulness" to "Mindfulness sessions",
         )
     }

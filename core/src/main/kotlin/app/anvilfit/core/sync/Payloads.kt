@@ -244,6 +244,8 @@ object Payloads {
         BASAL_BODY_TEMPERATURE("°C", 25.0..45.0),
         /** Change from the person's baseline skin temperature, averaged over the record's interval. */
         SKIN_TEMPERATURE_DELTA("°C", -10.0..10.0),
+        /** Estimated or measured maximal oxygen uptake. */
+        VO2_MAX("mL/kg/min", 5.0..100.0),
     }
 
     /**

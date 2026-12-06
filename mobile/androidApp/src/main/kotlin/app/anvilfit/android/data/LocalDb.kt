@@ -106,6 +106,12 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
     fun meta(key: String): String? =
         readableDatabase.rawQuery("SELECT value FROM meta WHERE key = ?", arrayOf(key)).use { c -> if (c.moveToFirst()) c.getString(0) else null }
 
+    /** Keys of meta values starting with [prefix]. */
+    fun metaKeys(prefix: String): List<String> =
+        readableDatabase.rawQuery("SELECT key FROM meta WHERE substr(key, 1, ?) = ?", arrayOf(prefix.length.toString(), prefix)).use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(0)) }
+        }
+
     fun setMeta(key: String, value: String?) {
         if (value == null) writableDatabase.delete("meta", "key = ?", arrayOf(key))
         else writableDatabase.insertWithOnConflict("meta", null, ContentValues().apply { put("key", key); put("value", value) }, SQLiteDatabase.CONFLICT_REPLACE)

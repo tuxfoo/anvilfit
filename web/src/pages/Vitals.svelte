@@ -55,7 +55,7 @@
 <div class="spread head">
   <div>
     <h1>Vitals</h1>
-    <p class="muted">Readings from watches, rings, blood-pressure cuffs and glucose meters, through Health Connect.</p>
+    <p class="muted">Readings and fitness estimates from watches, rings, blood-pressure cuffs and glucose meters, through Health Connect.</p>
   </div>
   <div class="segmented" role="group" aria-label="Period">
     {#each RANGES as r (r)}<button aria-pressed={range === r} onclick={() => (range = r)}>{r} days</button>{/each}

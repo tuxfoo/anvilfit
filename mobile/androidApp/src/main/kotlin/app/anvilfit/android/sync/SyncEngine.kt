@@ -87,10 +87,36 @@ class SyncEngine(
             accounts.update(a.id) { it.copy(historyDone = true) }
         }
         // Changes since last time, for everyone who's had their history.
-        val key = "hc_token:" + types.mapNotNull { it.simpleName }.sorted().joinToString(",")
+        val ready = { accounts.accounts.value.filter { it.historyDone && it.id !in justImported } }
+        val key = TOKEN_PREFIX + types.mapNotNull { it.simpleName }.sorted().joinToString(",")
         val token = db.meta(key)
         if (token == null) {
+            // The kinds of data we read changed (an update added some, or a permission was granted or
+            // taken away). A change token only covers the kinds it was made for, so start a new one,
+            // finish off the old one so nothing in between is lost, and read the history of the kinds
+            // that are new, as far back as each account's history choice.
             db.setMeta(key, hc.changesToken(types))
+            val old = db.metaKeys(TOKEN_PREFIX).filter { it != key }
+            if (old.isEmpty()) return count // first run: the history import covers it
+            val had = HashSet<String>()
+            for (k in old) {
+                had += k.removePrefix(TOKEN_PREFIX).split(',')
+                db.meta(k)?.let { t ->
+                    runCatching { hc.changes(t) }.getOrNull()?.takeIf { !it.expired }?.let { ch ->
+                        enqueue(ready(), ch.upserts, ch.deletedIds); count += ch.upserts.size + ch.deletedIds.size
+                    }
+                }
+                db.setMeta(k, null)
+            }
+            val added = types.filter { it.simpleName !in had }
+            if (added.isNotEmpty()) for (a in ready()) {
+                val days = a.historyDays ?: continue
+                if (days <= 0) continue
+                val to = Instant.now()
+                val from = if (days >= ALL_HISTORY) Instant.EPOCH
+                    else to.minus(Duration.ofDays(if (hc.canReadHistory()) days.toLong() else minOf(days.toLong(), 30)))
+                for (type in added) hc.readRange(type, from, to) { page -> count += page.size; enqueue(listOf(a), page, emptyList()) }
+            }
             return count
         }
         val ch = hc.changes(token)
@@ -98,12 +124,12 @@ class SyncEngine(
             // HC keeps changes for 30 days; after that, re-read the last 30 days (the server de-duplicates).
             val fresh = hc.changesToken(types)
             val to = Instant.now(); val from = to.minus(Duration.ofDays(30))
-            val ready = accounts.accounts.value.filter { it.historyDone && it.id !in justImported }
-            for (type in types) hc.readRange(type, from, to) { page -> count += page.size; enqueue(ready, page, emptyList()) }
+            val targets = ready()
+            for (type in types) hc.readRange(type, from, to) { page -> count += page.size; enqueue(targets, page, emptyList()) }
             db.setMeta(key, fresh)
             return count
         }
-        enqueue(accounts.accounts.value.filter { it.historyDone && it.id !in justImported }, ch.upserts, ch.deletedIds)
+        enqueue(ready(), ch.upserts, ch.deletedIds)
         db.setMeta(key, ch.token)
         return count + ch.upserts.size + ch.deletedIds.size
     }
@@ -164,5 +190,6 @@ class SyncEngine(
         private const val MAX_PAGES = 40
         /** historyDays at or above this means "all history". */
         const val ALL_HISTORY = 36500
+        private const val TOKEN_PREFIX = "hc_token:"
     }
 }

@@ -19,6 +19,7 @@ import androidx.health.connect.client.records.MindfulnessSessionRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.PowerRecord
 import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.units.BloodGlucose
 import androidx.health.connect.client.units.Length
@@ -60,7 +61,7 @@ class FakeHealthDataActivity : ComponentActivity() {
         StepsRecord::class, HeartRateRecord::class, ExerciseSessionRecord::class, WeightRecord::class,
         NutritionRecord::class, HydrationRecord::class, SleepSessionRecord::class,
         HeightRecord::class, HeartRateVariabilityRmssdRecord::class, BloodPressureRecord::class, BloodGlucoseRecord::class,
-        OxygenSaturationRecord::class, RespiratoryRateRecord::class, BodyTemperatureRecord::class, FloorsClimbedRecord::class,
+        OxygenSaturationRecord::class, RespiratoryRateRecord::class, Vo2MaxRecord::class, BodyTemperatureRecord::class, FloorsClimbedRecord::class,
         SpeedRecord::class, PowerRecord::class,
     )
     /** Only on Health Connect versions that have mindfulness; asked for and written separately. */
@@ -113,6 +114,7 @@ class FakeHealthDataActivity : ComponentActivity() {
                 specimenSource = BloodGlucoseRecord.SPECIMEN_SOURCE_CAPILLARY_BLOOD, mealType = 0, relationToMeal = BloodGlucoseRecord.RELATION_TO_MEAL_FASTING)
             out += OxygenSaturationRecord(at(6, 55), off, Percentage(96.0 + rnd.nextInt(0, 4)), metadata = meta())
             out += RespiratoryRateRecord(at(6, 55), off, 13.5 + rnd.nextDouble(-1.5, 2.0), metadata = meta())
+            if (d % 3 == 0) out += Vo2MaxRecord(at(7, 0), off, metadata = meta(), vo2MillilitersPerMinuteKilogram = 44.0 + rnd.nextDouble(-1.5, 1.5), measurementMethod = Vo2MaxRecord.MEASUREMENT_METHOD_HEART_RATE_RATIO)
             out += BodyTemperatureRecord(at(7, 35), off, metadata = meta(), temperature = Temperature.celsius(36.6 + rnd.nextDouble(-0.3, 0.3)))
             if (at(17, 0).isBefore(java.time.Instant.now())) out += FloorsClimbedRecord(at(8, 0), off, at(17, 0), off, (4 + rnd.nextInt(10)).toDouble(), metadata = meta())
             if (at(21, 15).isBefore(java.time.Instant.now())) extra += MindfulnessSessionRecord(at(21, 0), off, at(21, 12), off, metadata = meta(),

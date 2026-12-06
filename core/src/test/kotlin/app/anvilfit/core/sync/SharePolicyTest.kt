@@ -128,6 +128,8 @@ class VitalPayloadTest {
         assertNull(v { put("type", "BLOOD_PRESSURE"); put("value", 122.0); put("value2", 79.0) })
         assertNull(v { put("type", "BLOOD_GLUCOSE"); put("value", 5.4); put("details", buildJsonObject { put("relationToMeal", "FASTING") }) })
         assertNull(v { put("type", "SKIN_TEMPERATURE_DELTA"); put("value", -0.4) })
+        assertNull(v { put("type", "VO2_MAX"); put("value", 44.2) })
+        assertNotNull(v { put("type", "VO2_MAX"); put("value", 400.0) }, "VO2 max out of range")
         assertNotNull(v { put("type", "BLOOD_PRESSURE"); put("value", 122.0) }, "diastolic missing")
         assertNotNull(v { put("type", "OXYGEN_SATURATION"); put("value", 120.0) })
         assertNotNull(v { put("type", "HRV_RMSSD"); put("value", 40.0); put("value2", 1.0) })

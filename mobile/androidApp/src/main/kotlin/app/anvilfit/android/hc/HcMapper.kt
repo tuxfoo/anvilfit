@@ -14,6 +14,7 @@ import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.PowerRecord
 import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.SkinTemperatureRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.WheelchairPushesRecord
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
@@ -85,6 +86,7 @@ object HcMapper {
         BodyTemperatureRecord::class to RecordKinds.VITAL,
         BasalBodyTemperatureRecord::class to RecordKinds.VITAL,
         SkinTemperatureRecord::class to RecordKinds.VITAL,
+        Vo2MaxRecord::class to RecordKinds.VITAL,
         FloorsClimbedRecord::class to RecordKinds.FLOORS,
         WheelchairPushesRecord::class to RecordKinds.WHEELCHAIR_PUSHES,
         SpeedRecord::class to RecordKinds.SPEED_SERIES,
@@ -166,6 +168,7 @@ object HcMapper {
                 vital(Payloads.VitalType.SKIN_TEMPERATURE_DELTA, r.startTime, d.map { it.delta.inCelsius }.average(), null,
                     mapOf("baseline" to (r.baseline?.inCelsius?.let { "%.2f".format(java.util.Locale.ROOT, it) } ?: "")), end = r.endTime)
             }
+            is Vo2MaxRecord -> vital(Payloads.VitalType.VO2_MAX, r.time, r.vo2MillilitersPerMinuteKilogram, null, mapOf("method" to (VO2_METHOD[r.measurementMethod] ?: "")))
             is FloorsClimbedRecord -> change(RecordKinds.FLOORS, r.startTime, r.endTime, Payloads.encode(Payloads.Floors.serializer(), Payloads.Floors(r.floors)))
             is WheelchairPushesRecord -> change(RecordKinds.WHEELCHAIR_PUSHES, r.startTime, r.endTime, Payloads.encode(Payloads.Count.serializer(), Payloads.Count(r.count)))
             is SpeedRecord -> series(RecordKinds.SPEED_SERIES, r.startTime, r.endTime, r.samples.map { Payloads.RatePoint(it.time.toKotlinInstant(), it.speed.inMetersPerSecond) })
@@ -176,6 +179,11 @@ object HcMapper {
         }
     }
 
+    private val VO2_METHOD = mapOf(
+        Vo2MaxRecord.MEASUREMENT_METHOD_METABOLIC_CART to "METABOLIC_CART", Vo2MaxRecord.MEASUREMENT_METHOD_HEART_RATE_RATIO to "HEART_RATE_RATIO",
+        Vo2MaxRecord.MEASUREMENT_METHOD_COOPER_TEST to "COOPER_TEST", Vo2MaxRecord.MEASUREMENT_METHOD_MULTISTAGE_FITNESS_TEST to "MULTISTAGE_FITNESS_TEST",
+        Vo2MaxRecord.MEASUREMENT_METHOD_ROCKPORT_FITNESS_TEST to "ROCKPORT_FITNESS_TEST",
+    )
     private val MEAL_RELATION = mapOf(
         BloodGlucoseRecord.RELATION_TO_MEAL_FASTING to "FASTING", BloodGlucoseRecord.RELATION_TO_MEAL_BEFORE_MEAL to "BEFORE_MEAL",
         BloodGlucoseRecord.RELATION_TO_MEAL_AFTER_MEAL to "AFTER_MEAL", BloodGlucoseRecord.RELATION_TO_MEAL_GENERAL to "GENERAL",
