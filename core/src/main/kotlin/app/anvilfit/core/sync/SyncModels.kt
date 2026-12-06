@@ -28,11 +28,13 @@ object RecordKinds {
     const val PROGRESS_PHOTO = "progress_photo"
     /** How someone feels: mood, energy, stress, symptoms. AnvilFit only. */
     const val MOOD = "mood"
+    /** A fast: started at startTime, ended at endTime (none while it's going). AnvilFit only. */
+    const val FAST = "fast"
 
     val ALL = setOf(
         HEART_RATE_SERIES, RESTING_HEART_RATE, STEPS, EXERCISE_SESSION, ACTIVE_CALORIES,
         TOTAL_CALORIES, DISTANCE, ELEVATION_GAINED, SLEEP_SESSION, BODY_MEASUREMENT, NUTRITION,
-        HYDRATION, PROGRESS_PHOTO, STEPS_CADENCE_SERIES, CYCLING_CADENCE_SERIES, MOOD,
+        HYDRATION, PROGRESS_PHOTO, STEPS_CADENCE_SERIES, CYCLING_CADENCE_SERIES, MOOD, FAST,
     )
 }
 

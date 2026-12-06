@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Fasting: a fast runs from its start until it's ended (the record's endTime), aiming for goalHours.
+
+import type { SyncRecord } from './types';
+
+export interface FastPayload { goalHours: number; note?: string | null }
+export const PRESETS = [12, 14, 16, 18, 20, 24, 36];
+
+export const hoursBetween = (a: string | number, b: string | number) => (Date.parse(String(b)) - Date.parse(String(a))) / 3_600_000;
+/** How long a fast lasted, or has lasted so far. */
+export const hoursOf = (r: SyncRecord, now = Date.now()) => ((r.endTime ? Date.parse(r.endTime) : now) - Date.parse(r.startTime)) / 3_600_000;
+export const goalOf = (r: SyncRecord) => (r.payload as unknown as FastPayload).goalHours;
+export const reached = (r: SyncRecord) => !!r.endTime && hoursOf(r) >= goalOf(r) - 1 / 60;
+
+/** "15 h 42 min" (or "42 min"). */
+export function hm(hours: number): string {
+  const m = Math.max(0, Math.round(hours * 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+
+export interface FastStats { count: number; reachedCount: number; avgHours: number; longest: number }
+export function fastStats(done: SyncRecord[]): FastStats | null {
+  if (!done.length) return null;
+  const hs = done.map((r) => hoursOf(r));
+  return { count: done.length, reachedCount: done.filter(reached).length, avgHours: hs.reduce((a, b) => a + b, 0) / hs.length, longest: Math.max(...hs) };
+}

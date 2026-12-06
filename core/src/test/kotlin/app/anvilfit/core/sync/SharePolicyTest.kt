@@ -96,3 +96,25 @@ class MoodPayloadTest {
         assertNull(SharePolicy().apply(change), "not a phone category by default")
     }
 }
+
+class FastPayloadTest {
+    private fun fast(build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) = Payloads.validate(RecordKinds.FAST, buildJsonObject(build))
+
+    @Test
+    fun `a fast has a goal of 1 to 168 hours and an optional note`() {
+        assertNull(fast { put("goalHours", 16) })
+        assertNull(fast { put("goalHours", 13.5); put("note", "Felt fine") })
+        assertNotNull(fast { put("goalHours", 0.5) })
+        assertNotNull(fast { put("goalHours", 200) })
+        assertNotNull(fast { put("note", "no goal") }, "goal is required")
+    }
+
+    @Test
+    fun `fasting is its own category, never from phones, and its settings are checked`() {
+        assertEquals(setOf(RecordKinds.FAST), SHARE_CATEGORIES["fasting"])
+        val change = SyncChange("f1", RecordKinds.FAST, Provenance("anvilfit"), Instant.parse("2026-12-01T20:00:00Z"), null, buildJsonObject { put("goalHours", 16) })
+        assertNull(SharePolicy().apply(change))
+        assertNull(app.anvilfit.core.model.UserSettings().validationError())
+        assertNotNull(app.anvilfit.core.model.UserSettings(fasting = app.anvilfit.core.model.FastingGoal(true, 0.0)).validationError())
+    }
+}

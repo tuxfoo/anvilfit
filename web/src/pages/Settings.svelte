@@ -7,7 +7,8 @@
   import type { UserSettings } from '../lib/types';
 
   const current = session.settings!;
-  let s = $state<UserSettings>(structuredClone($state.snapshot(current)));
+  let s = $state<UserSettings>({ fasting: { enabled: false, goalHours: 16 }, ...structuredClone($state.snapshot(current)) });
+  const fasting = $derived(s.fasting!);
   let hasProfile = $state(s.profile != null);
   let profile = $state(s.profile ?? { sex: 'MALE' as const, birthDate: '1985-01-01', heightCm: 175, measuredBmr: null });
   let mode = $state(s.goals.activityMode.type);
@@ -185,6 +186,19 @@
         {/if}
       </div>
       <p class="small muted">Counts drinks logged as water (from AnvilFit or other apps via Health Connect). Water inside food isn't counted.</p>
+    {/if}
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>Fasting</legend>
+    <label class="check"><input type="checkbox" bind:checked={fasting.enabled} /> Fasting tracker on the Today page</label>
+    {#if fasting.enabled}
+      <div class="form-grid">
+        <label>Usual goal
+          <select bind:value={fasting.goalHours}>{#each [12, 13, 14, 15, 16, 18, 20, 24, 36, 48] as h (h)}<option value={h}>{h} hours</option>{/each}</select>
+        </label>
+      </div>
+      <p class="small muted">Start a fast when you finish eating and end it with your next meal. Talk to a doctor first if you have diabetes, are pregnant, or have had an eating disorder.</p>
     {/if}
   </fieldset>
 

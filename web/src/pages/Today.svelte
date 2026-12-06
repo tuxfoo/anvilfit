@@ -13,6 +13,7 @@
   import SleepDialog from '../components/SleepDialog.svelte';
   import CommentThread from '../components/CommentThread.svelte';
   import MoodCard from '../components/MoodCard.svelte';
+  import FastingCard from '../components/FastingCard.svelte';
   import type { HrTimelineResponse, SyncRecord } from '../lib/types';
   import { nights, scoreLabel, scoreNights, type SleepScore } from '../lib/sleep';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
@@ -148,6 +149,9 @@
     {#if isToday}<Announcements />{/if}
     <TodayTasks {date} />
     <MoodCard {date} tz={tz()} {entryTime} />
+    {#if session.settings?.fasting?.enabled}
+      <FastingCard {date} tz={tz()} {isToday} defaultGoal={session.settings.fasting.goalHours} />
+    {/if}
 
     <div class="tiles">
       <StatTile label="Eaten" value={`${num(day.intakeKcal)} kcal`} note={macroNote(day)} />

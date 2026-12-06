@@ -222,6 +222,16 @@ object Payloads {
         }
     }
 
+    /** A fast. Its times are the record's; [goalHours] is what the person aimed for. */
+    @Serializable
+    data class Fast(val goalHours: Double, val note: String? = null) {
+        fun problem(): String? = when {
+            !goalHours.isFinite() || goalHours !in 1.0..168.0 -> "a fasting goal is 1–168 hours"
+            (note?.length ?: 0) > 2000 -> "note is too long"
+            else -> null
+        }
+    }
+
     const val ENTERED_BY = "enteredBy"
     fun coachTag(coachId: String) = "coach:$coachId"
 
@@ -268,6 +278,7 @@ object Payloads {
             RecordKinds.HYDRATION -> Hydration.serializer()
             RecordKinds.PROGRESS_PHOTO -> ProgressPhoto.serializer()
             RecordKinds.MOOD -> Mood.serializer()
+            RecordKinds.FAST -> Fast.serializer()
             RecordKinds.STEPS_CADENCE_SERIES, RecordKinds.CYCLING_CADENCE_SERIES -> CadenceSeries.serializer()
             else -> return "unknown kind '$kind'"
         }
@@ -276,6 +287,7 @@ object Payloads {
         return when (value) {
             is Nutrition -> value.problem()
             is Mood -> value.problem()
+            is Fast -> value.problem()
             is Sleep -> when {
                 (value.note?.length ?: 0) > 2000 -> "note is too long"
                 value.stages.size > 2000 -> "too many sleep stages"

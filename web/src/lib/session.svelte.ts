@@ -35,6 +35,7 @@ export const SHARE_CATEGORIES = [
   ['workouts', 'Workouts'], ['food', 'Food and water'], ['body', 'Check-ins'],
   ['sleep', 'Sleep'], ['heart', 'Heart rate'], ['activity', 'Daily activity (steps, distance, calories)'],
   ['mood', 'Mood and symptoms'],
+  ['fasting', 'Fasting'],
 ] as const;
 
 /** How the server marks entries a coach made: `coach:<their user id>`. */

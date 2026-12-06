@@ -331,6 +331,7 @@ class AccountTransfer(
             RecordKinds.HYDRATION -> "Water"
             RecordKinds.PROGRESS_PHOTO -> "Progress photos"
             RecordKinds.MOOD -> "Mood"
+            RecordKinds.FAST -> "Fasts"
             else -> kind
         }
     }

@@ -40,6 +40,8 @@ data class UserSettings(
     val goalWeightKg: Double? = null,
     val macros: MacroSettings = MacroSettings(),
     val water: WaterGoal = WaterGoal(),
+    /** The fasting tracker on Today: off unless someone wants it. */
+    val fasting: FastingGoal = FastingGoal(),
     /** Coaches assigned to me may see my progress photos (they always see the ones they took). */
     val shareProgressPhotos: Boolean = false,
     /**
@@ -66,7 +68,7 @@ data class UserSettings(
         profile != null && profile.heightCm !in 50.0..260.0 -> "height out of range"
         goals.weeklyChangeKg !in -1.5..1.0 -> "weekly change must be between -1.5 and +1.0 kg"
         runCatching { kotlinx.datetime.TimeZone.of(timeZone) }.isFailure -> "unknown time zone"
-        else -> macros.validationError() ?: water.validationError()
+        else -> macros.validationError() ?: water.validationError() ?: fasting.validationError()
     }
 }
 
@@ -88,7 +90,13 @@ val SHARE_CATEGORIES: Map<String, Set<String>> = mapOf(
     "workouts" to setOf("exercise_session", "steps_cadence_series", "cycling_cadence_series"),
     "activity" to setOf("steps", "distance", "active_calories", "total_calories", "elevation_gained"),
     "mood" to setOf("mood"),
+    "fasting" to setOf("fast"),
 )
 
 /** The record kinds hidden by [UserSettings.hiddenFromCoaches]. */
 fun UserSettings.kindsHiddenFromCoaches(): Set<String> = hiddenFromCoaches.flatMap { SHARE_CATEGORIES[it].orEmpty() }.toSet()
+
+@Serializable
+data class FastingGoal(val enabled: Boolean = false, val goalHours: Double = 16.0) {
+    fun validationError(): String? = if (!goalHours.isFinite() || goalHours !in 1.0..168.0) "a fasting goal is 1–168 hours" else null
+}

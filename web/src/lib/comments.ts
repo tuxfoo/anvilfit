@@ -13,5 +13,5 @@ export interface InboxThread {
 }
 
 export const MAX_COMMENT_PHOTOS = 4;
-export const COMMENTABLE = ['exercise_session', 'nutrition', 'sleep_session', 'mood'];
+export const COMMENTABLE = ['exercise_session', 'nutrition', 'sleep_session', 'mood', 'fast'];
 export const commentable = (r: SyncRecord) => COMMENTABLE.includes(r.kind);
