@@ -1,0 +1,170 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Sleep over many nights: time asleep per night split by stage (deep at the bottom), and when each
+     night started and ended. Both share one hover; clicking a night opens it. -->
+<script lang="ts">
+  import { barPath, linear } from '../lib/chart';
+  import { duration } from '../lib/format';
+  import { clockFromNoon, minutesFromNoon, STAGE_ROWS, type Night, type StageKey } from '../lib/sleep';
+
+  let { nights, tz, onopen }: { nights: Night[]; tz: string; onopen?: (n: Night) => void } = $props();
+
+  let width = $state(800);
+  let showTable = $state(false);
+  const m = { l: 48, r: 30, t: 12, b: 26 };
+  const H1 = 240, H2 = 180;
+  const innerW = $derived(Math.max(100, width - m.l - m.r));
+  const n = $derived(Math.max(1, nights.length));
+  const slot = $derived(innerW / n);
+  const barW = $derived(Math.max(2, Math.min(28, slot * 0.7)));
+  const cx = (i: number) => m.l + slot * i + slot / 2;
+  const labelEvery = $derived(Math.ceil(n / Math.max(2, Math.floor(innerW / 64))));
+  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+  // ---- time asleep, stacked by stage ----
+  // Bottom to top. Nights without stages are one neutral bar ("asleep, no stages").
+  const STACK: StageKey[] = ['deep', 'light', 'asleep', 'rem', 'awake'];
+  const label = (k: StageKey) => STAGE_ROWS.find((r) => r.key === k)!.label;
+  const hasStages = (x: Night) => Object.keys(x.minutes).length > 0;
+  const segs = (x: Night): { key: StageKey | 'none'; min: number }[] =>
+    hasStages(x) ? STACK.filter((k) => (x.minutes[k] ?? 0) > 0).map((k) => ({ key: k, min: x.minutes[k]! })) : [{ key: 'none', min: x.asleepMin }];
+  const total = (x: Night) => segs(x).reduce((a, s) => a + s.min, 0);
+  const yMax1 = $derived(Math.max(9 * 60, ...nights.map(total)) * 1.05);
+  const y1 = $derived(linear(0, yMax1, H1 - m.b, m.t));
+  const hourTicks = $derived(Array.from({ length: Math.floor(yMax1 / 60 / 2) + 1 }, (_, i) => i * 120).filter((v) => v <= yMax1));
+  const presentKeys = $derived(STACK.filter((k) => nights.some((x) => (x.minutes[k] ?? 0) > 0)));
+  const anyUnstaged = $derived(nights.some((x) => !hasStages(x)));
+
+  // ---- schedule: bedtime to waking, on a clock running down the chart ----
+  const beds = $derived(nights.map((x) => minutesFromNoon(x.start, tz)));
+  const wakes = $derived(nights.map((x) => minutesFromNoon(x.end, tz)));
+  const lo = $derived(Math.max(0, Math.floor((Math.min(...beds, 600) - 30) / 60) * 60));
+  const hi = $derived(Math.min(1440, Math.ceil((Math.max(...wakes, 1140) + 30) / 60) * 60));
+  const y2 = $derived(linear(lo, hi, m.t, H2 - m.b));
+  const clockTicks = $derived(Array.from({ length: Math.floor((hi - lo) / 120) + 1 }, (_, i) => lo + i * 120));
+
+  let hover = $state<number | null>(null);
+  function onMove(e: PointerEvent) {
+    const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+    const i = Math.floor((e.clientX - rect.left - m.l) / slot);
+    hover = i >= 0 && i < nights.length ? i : null;
+  }
+  function onClick(e: MouseEvent) {
+    const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+    const i = Math.floor((e.clientX - rect.left - m.l) / slot);
+    if (i >= 0 && i < nights.length) onopen?.(nights[i]);
+  }
+  const tipLeft = (i: number) => `${Math.min(Math.max(cx(i) + 14, 0), width - 200)}px`;
+</script>
+
+<div class="trends" bind:clientWidth={width}>
+  <div class="spread top">
+    <div class="legend small" aria-label="Legend">
+      {#each presentKeys as k (k)}<span><i class="sw st-{k}"></i>{label(k)}</span>{/each}
+      {#if anyUnstaged}<span><i class="sw st-none"></i>Asleep (no stages recorded)</span>{/if}
+    </div>
+    <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? 'Show charts' : 'Show table'}</button>
+  </div>
+
+  {#if showTable}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Night (woke up)</th><th class="num">Bedtime</th><th class="num">Woke</th><th class="num">Asleep</th><th class="num">In bed</th>
+          {#each presentKeys as k (k)}<th class="num">{label(k)}</th>{/each}</tr></thead>
+        <tbody>
+          {#each [...nights].reverse() as x (x.date)}
+            <tr>
+              <td>{#if onopen}<button class="entry" onclick={() => onopen(x)}>{fmtDate(x.date)}</button>{:else}{fmtDate(x.date)}{/if}{x.periods.length > 1 ? ` (+${x.periods.length - 1} nap${x.periods.length > 2 ? 's' : ''})` : ''}</td>
+              <td class="num">{clockFromNoon(minutesFromNoon(x.start, tz))}</td><td class="num">{clockFromNoon(minutesFromNoon(x.end, tz))}</td>
+              <td class="num">{duration(Math.round(x.asleepMin))}</td><td class="num">{duration(Math.round(x.inBedMin))}</td>
+              {#each presentKeys as k (k)}<td class="num">{x.minutes[k] ? duration(Math.round(x.minutes[k]!)) : '—'}</td>{/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {:else}
+    <h3>Time in bed, by stage</h3>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (keyboard and screen readers: the table view opens each night) -->
+    <svg {width} height={H1} role="img" aria-label={`Time in bed on each of ${nights.length} nights, by sleep stage`}
+      onpointermove={onMove} onpointerleave={() => (hover = null)} onclick={onClick} style:cursor={onopen && hover !== null ? 'pointer' : undefined}>
+      {#each hourTicks as v (v)}
+        <line x1={m.l} x2={m.l + innerW} y1={y1(v)} y2={y1(v)} stroke="var(--grid)" />
+        <text x={m.l - 6} y={y1(v) + 4} text-anchor="end" class="tick">{v / 60} h</text>
+      {/each}
+      {#if hover !== null}<rect x={m.l + slot * hover} y={m.t} width={slot} height={H1 - m.t - m.b} fill="var(--surface-2)" />{/if}
+      <line x1={m.l} x2={m.l + innerW} y1={y1(7 * 60)} y2={y1(7 * 60)} stroke="var(--text-secondary)" stroke-dasharray="4 4" />
+      <text x={m.l + innerW + 4} y={y1(7 * 60) + 4} class="tick">7 h</text>
+      {#each nights as x, i (x.date)}
+        {@const parts = segs(x)}
+        {@const left = cx(i) - barW / 2}
+        {#each parts as s, j (s.key)}
+          {@const below = parts.slice(0, j).reduce((a, p) => a + p.min, 0)}
+          {@const top = y1(below + s.min)}
+          {@const base = y1(below)}
+          {#if j === parts.length - 1}
+            <path d={barPath(left, top, barW, base - (j ? 1 : 0))} class="st-{s.key}" />
+          {:else}
+            <rect x={left} y={top + 1} width={barW} height={Math.max(0, base - top - (j ? 2 : 1))} class="st-{s.key}" />
+          {/if}
+        {/each}
+        {#if i % labelEvery === 0}<text x={cx(i)} y={H1 - 8} text-anchor="middle" class="tick">{fmtDate(x.date)}</text>{/if}
+      {/each}
+      <line x1={m.l} x2={m.l + innerW} y1={H1 - m.b} y2={H1 - m.b} stroke="var(--axis)" />
+    </svg>
+
+    <h3>Bedtime and waking</h3>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (keyboard and screen readers: the table view opens each night) -->
+    <svg {width} height={H2} role="img" aria-label="When each night's sleep started and ended"
+      onpointermove={onMove} onpointerleave={() => (hover = null)} onclick={onClick} style:cursor={onopen && hover !== null ? 'pointer' : undefined}>
+      {#each clockTicks as v (v)}
+        <line x1={m.l} x2={m.l + innerW} y1={y2(v)} y2={y2(v)} stroke="var(--grid)" />
+        <text x={m.l - 6} y={y2(v) + 4} text-anchor="end" class="tick">{clockFromNoon(v)}</text>
+      {/each}
+      {#if hover !== null}<rect x={m.l + slot * hover} y={m.t} width={slot} height={H2 - m.t - m.b} fill="var(--surface-2)" />{/if}
+      {#each nights as x, i (x.date)}
+        {@const a = Math.max(lo, beds[i])}
+        {@const b = Math.min(hi, wakes[i] < beds[i] ? hi : wakes[i])}
+        <rect x={cx(i) - barW / 2} y={y2(a)} width={barW} height={Math.max(2, y2(b) - y2(a))} rx={Math.min(4, barW / 2)} class="sched" />
+        {#if i % labelEvery === 0}<text x={cx(i)} y={H2 - 8} text-anchor="middle" class="tick">{fmtDate(x.date)}</text>{/if}
+      {/each}
+    </svg>
+
+    {#if hover !== null}
+      {@const x = nights[hover]}
+      <div class="tooltip" style:left={tipLeft(hover)}>
+        <div class="strong">{fmtDate(x.date)}</div>
+        <div>{clockFromNoon(beds[hover])}–{clockFromNoon(wakes[hover])}{x.periods.length > 1 ? ` · +${x.periods.length - 1} nap${x.periods.length > 2 ? 's' : ''}` : ''}</div>
+        <div>Asleep {duration(Math.round(x.asleepMin))} · in bed {duration(Math.round(x.inBedMin))}</div>
+        {#each STACK.filter((k) => x.minutes[k]) as k (k)}<div><i class="sw st-{k}"></i> {label(k)} {duration(Math.round(x.minutes[k]!))}</div>{/each}
+        {#if onopen}<div class="muted">Click to open</div>{/if}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .trends {
+    position: relative; width: 100%;
+    /* The stage ramp from the night dialog: deeper sleep, stronger blue. */
+    --st-awake: #84b9f3; --st-rem: #519ced; --st-light: #2370cd; --st-deep: #0e3d7e; --st-none: #8a94a0; --st-sched: #2370cd;
+  }
+  @media (prefers-color-scheme: dark) {
+    .trends { --st-awake: #1757ac; --st-rem: #2370cd; --st-light: #338ced; --st-deep: #84b9f3; --st-none: #6b7480; --st-sched: #338ced; }
+  }
+  .st-awake { fill: var(--st-awake); background: var(--st-awake); } .st-rem { fill: var(--st-rem); background: var(--st-rem); }
+  .st-light, .st-asleep { fill: var(--st-light); background: var(--st-light); } .st-deep { fill: var(--st-deep); background: var(--st-deep); }
+  .st-none { fill: var(--st-none); background: var(--st-none); }
+  .sched { fill: var(--st-sched); }
+  h3 { font-size: 0.85rem; margin: 14px 0 4px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  svg { display: block; touch-action: pan-y; }
+  .tick { font-size: 11px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .top { align-items: start; gap: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-secondary); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; vertical-align: -1px; }
+  .tooltip { position: absolute; top: 48px; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; box-shadow: 0 2px 8px rgba(0,0,0,.12); min-width: 170px; }
+  .strong { font-weight: 600; }
+  .table-wrap { max-height: 420px; overflow: auto; margin-top: 8px; }
+  button.small { padding: 4px 10px; font-size: 0.8rem; white-space: nowrap; }
+  .entry { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; cursor: pointer; }
+</style>

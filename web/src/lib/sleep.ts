@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Sleep stages as Health Connect (and others) send them, turned into rows for the hypnogram and totals.
+import { isoToZoned } from './format';
 
 export type StageKey = 'awake' | 'rem' | 'light' | 'asleep' | 'deep';
 
@@ -42,4 +43,68 @@ export function summarize(start: string, end: string, payload: unknown): SleepSu
   for (const s of segments) minutes[s.key] = (minutes[s.key] ?? 0) + (s.end - s.start) / 60_000;
   const totalMin = (Date.parse(end) - Date.parse(start)) / 60_000;
   return { segments, minutes, totalMin, asleepMin: Math.max(0, totalMin - (minutes.awake ?? 0)) };
+}
+
+// ---- nights, for trends ----
+
+
+/** Everything slept that counts for one day (the day you woke up): the main sleep plus any naps. */
+export interface Night {
+  /** yyyy-mm-dd, the day woken up on. */
+  date: string;
+  /** The longest period's times (naps don't move bedtime). */
+  start: string; end: string;
+  inBedMin: number; asleepMin: number;
+  /** Minutes per stage over all periods; empty when nothing sent stages. */
+  minutes: Partial<Record<StageKey, number>>;
+  /** Each period, for opening it. */
+  periods: { id: string; start: string; end: string; origin: string }[];
+}
+
+interface SleepRecordLike { id: string; startTime: string; endTime?: string | null; payload: unknown; provenance: { origin: string } }
+
+export function nights(records: SleepRecordLike[], tz: string): Night[] {
+  const byDate = new Map<string, Night>();
+  for (const r of records) {
+    if (!r.endTime) continue;
+    const s = summarize(r.startTime, r.endTime, r.payload);
+    const date = isoToZoned(r.endTime, tz).slice(0, 10);
+    const n = byDate.get(date) ?? { date, start: r.startTime, end: r.endTime, inBedMin: 0, asleepMin: 0, minutes: {}, periods: [] };
+    const longest = n.periods.length ? Math.max(...n.periods.map((p) => Date.parse(p.end) - Date.parse(p.start))) : 0;
+    if (Date.parse(r.endTime) - Date.parse(r.startTime) > longest) { n.start = r.startTime; n.end = r.endTime; }
+    n.inBedMin += s.totalMin; n.asleepMin += s.asleepMin;
+    for (const [k, v] of Object.entries(s.minutes)) n.minutes[k as StageKey] = (n.minutes[k as StageKey] ?? 0) + (v ?? 0);
+    n.periods.push({ id: r.id, start: r.startTime, end: r.endTime, origin: r.provenance.origin });
+    byDate.set(date, n);
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Minutes after local noon (so 23:30 and 00:30 sit next to each other): for averaging bed and wake times. */
+export const minutesFromNoon = (iso: string, tz: string) => {
+  const [h, m] = isoToZoned(iso, tz).slice(11, 16).split(':').map(Number);
+  return (h * 60 + m - 720 + 1440) % 1440;
+};
+/** "23:40" for a minutes-after-noon value. */
+export const clockFromNoon = (min: number) => {
+  const t = Math.round(min + 720) % 1440;
+  return new Date(Date.UTC(2000, 0, 1, Math.floor(t / 60), t % 60)).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+};
+
+export interface SleepStats { nights: number; avgAsleepMin: number; avgBed: number | null; avgWake: number | null; bedSpreadMin: number | null; stagedNights: number; avgStage: Partial<Record<StageKey, number>> }
+
+export function sleepStats(list: Night[], tz: string): SleepStats | null {
+  if (!list.length) return null;
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const beds = list.map((n) => minutesFromNoon(n.start, tz));
+  const wakes = list.map((n) => minutesFromNoon(n.end, tz));
+  const avgBed = mean(beds);
+  const staged = list.filter((n) => Object.keys(n.minutes).length);
+  const avgStage: Partial<Record<StageKey, number>> = {};
+  for (const r of STAGE_ROWS) { const v = staged.map((n) => n.minutes[r.key] ?? 0); if (v.some((x) => x > 0)) avgStage[r.key] = mean(v); }
+  return {
+    nights: list.length, avgAsleepMin: mean(list.map((n) => n.asleepMin)), avgBed, avgWake: mean(wakes),
+    bedSpreadMin: list.length > 1 ? Math.sqrt(mean(beds.map((b) => (b - avgBed) ** 2))) : null,
+    stagedNights: staged.length, avgStage,
+  };
 }

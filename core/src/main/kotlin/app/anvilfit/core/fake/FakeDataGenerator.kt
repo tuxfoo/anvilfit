@@ -100,8 +100,9 @@ class FakeDataGenerator(
             fun at(h: Int, m: Int = 0): Instant = date.atTime(LocalTime(h, m)).toInstant(timeZone)
             val midnight = at(0)
 
-            // Sleep: 23:30 the previous evening until about 07:00.
-            val sleepStart = midnight - 30.minutes
+            // Sleep: around 23:30 the previous evening (a bit later on Friday and Saturday nights) until about 07:00.
+            val weekendNight = date.dayOfWeek == kotlinx.datetime.DayOfWeek.SATURDAY || date.dayOfWeek == kotlinx.datetime.DayOfWeek.SUNDAY
+            val sleepStart = midnight - 30.minutes + rnd.nextInt(-25, 26).minutes + (if (weekendNight) 50.minutes else 0.minutes)
             val sleepEnd = at(7, rnd.nextInt(0, 20))
             sleeps += SleepSession(sleepStart, sleepEnd, Provenance(ORIGIN_WATCH))
 
