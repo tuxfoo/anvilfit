@@ -34,6 +34,8 @@ data class Account(
     val push: Boolean = false,
     val pushEndpoint: String? = null,
     val pushError: String? = null,
+    /** The account's time zone from its settings (null until the first sync): its days follow it. */
+    val timeZone: String? = null,
 ) {
     val token: String? get() = Secrets.decrypt(encryptedToken)
 }

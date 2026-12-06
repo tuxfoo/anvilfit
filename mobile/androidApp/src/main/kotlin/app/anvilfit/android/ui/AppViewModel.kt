@@ -11,6 +11,7 @@ import app.anvilfit.android.data.Secrets
 import app.anvilfit.core.sync.SharePolicy
 import app.anvilfit.android.net.PortalApi
 import app.anvilfit.android.sync.SyncWorker
+import app.anvilfit.core.day.DayView
 import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.RecordKinds
@@ -143,19 +144,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncNow()
     }
 
-    /** Today's totals for an account from what the phone has pulled (works offline). */
+    /**
+     * One day for an account from the phone's own copy (works offline): what the server has sent,
+     * with entries still waiting to be sent laid over it.
+     */
+    /** An account's time zone (as on its website), or the phone's until the first sync. */
+    fun zoneOf(id: String): java.time.ZoneId =
+        accounts.value.firstOrNull { it.id == id }?.timeZone?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
+
+    fun day(id: String, date: java.time.LocalDate): DayView {
+        val tz = kotlinx.datetime.TimeZone.of(zoneOf(id).id)
+        val kd = kotlinx.datetime.LocalDate(date.year, date.monthValue, date.dayOfMonth)
+        val (weightFrom, to) = DayView.range(kd, tz)
+        val from = weightFrom + (DayView.WEIGHT_LOOKBACK - DayView.FAST_LOOKBACK)
+        val stored = a.db.records(id, DAY_KINDS, from.toString(), to.toString()) +
+            a.db.records(id, listOf(RecordKinds.BODY_MEASUREMENT), weightFrom.toString(), from.toString())
+        val byId = LinkedHashMap<String, app.anvilfit.core.sync.SyncRecord>()
+        for (r in stored) byId[r.id] = r
+        val now = Clock.System.now()
+        for (c in a.db.pendingChanges(id)) {
+            if (c.kind !in DAY_KINDS && c.kind != RecordKinds.BODY_MEASUREMENT) continue
+            byId[c.id] = app.anvilfit.core.sync.SyncRecord(c.id, c.kind, c.provenance, c.startTime, c.endTime, c.payload, c.deleted, 0, 0, now, "this phone")
+        }
+        return DayView.of(byId.values.toList(), kd, tz, now)
+    }
+
+    /** Today's totals for an account from the phone's copy, unsent entries included (works offline). */
     fun today(id: String): Today {
-        val zone = java.time.ZoneId.systemDefault()
-        val start = java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant()
-        val end = start.plus(java.time.Duration.ofDays(1))
-        val recs = a.db.records(id, listOf(RecordKinds.STEPS, RecordKinds.HYDRATION, RecordKinds.NUTRITION, RecordKinds.EXERCISE_SESSION), start.toString(), end.toString())
-        return Today(
-            steps = recs.filter { it.kind == RecordKinds.STEPS }.sumOf { Payloads.steps(it).count },
-            waterMl = recs.filter { it.kind == RecordKinds.HYDRATION }.sumOf { Payloads.decode(Payloads.Hydration.serializer(), it).volumeMl }.toInt(),
-            kcal = recs.filter { it.kind == RecordKinds.NUTRITION }.sumOf { Payloads.decode(Payloads.Nutrition.serializer(), it).kcal }.toInt(),
-            workouts = recs.count { it.kind == RecordKinds.EXERCISE_SESSION },
-        )
+        val d = day(id, java.time.LocalDate.now(zoneOf(id)))
+        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size)
     }
 }
 
 data class Today(val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int)
+
+/** Record kinds the day view uses (heart-rate series are left out: big, and not shown). */
+private val DAY_KINDS = listOf(
+    RecordKinds.STEPS, RecordKinds.HYDRATION, RecordKinds.NUTRITION, RecordKinds.EXERCISE_SESSION, RecordKinds.SLEEP_SESSION,
+    RecordKinds.RESTING_HEART_RATE, RecordKinds.MOOD, RecordKinds.FAST, RecordKinds.BODY_MEASUREMENT,
+)

@@ -52,6 +52,12 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
         writableDatabase.transaction { for (s in seqs) delete("outbox", "seq = ?", arrayOf(s.toString())) }
     }
 
+    /** The newest [limit] changes still waiting to be sent for [account], oldest first (offline views show them too). */
+    fun pendingChanges(account: String, limit: Int = 2000): List<SyncChange> =
+        readableDatabase.rawQuery("SELECT change FROM (SELECT seq, change FROM outbox WHERE account = ? ORDER BY seq DESC LIMIT ?) ORDER BY seq", arrayOf(account, limit.toString())).use { c ->
+            buildList { while (c.moveToNext()) runCatching { json.decodeFromString(SyncChange.serializer(), c.getString(0)) }.onSuccess(::add) }
+        }
+
     fun pending(account: String): Long =
         readableDatabase.rawQuery("SELECT count(*) FROM outbox WHERE account = ?", arrayOf(account)).use { c -> c.moveToFirst(); c.getLong(0) }
 

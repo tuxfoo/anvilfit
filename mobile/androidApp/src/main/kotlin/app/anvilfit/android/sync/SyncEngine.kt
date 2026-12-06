@@ -53,7 +53,12 @@ class SyncEngine(
             runCatching { sync(a) }
                 .onSuccess { (s, r) -> sent += s; received += r }
                 .onFailure { e ->
-                    val msg = if (e is ApiException && e.status == 401) "Signed out: sign in again" else e.message ?: "sync failed"
+                    val msg = when {
+                        e is ApiException && e.status == 401 -> "Signed out: sign in again"
+                        e is ApiException -> e.message ?: "sync failed"
+                        e is java.io.IOException -> "Can't reach the server: new entries wait on the phone"
+                        else -> e.message ?: "sync failed"
+                    }
                     accounts.update(a.id) { it.copy(lastError = msg) }
                     errors += "${a.label}: $msg"
                 }
@@ -135,9 +140,10 @@ class SyncEngine(
             override fun ack(seqs: List<Long>) = db.ack(seqs)
         }
         val res = SyncSession(transport, outbox, { db.store(a.id, it) }, BATCH, MAX_PAGES).run(a.cursor)
+        val zone = api.timeZone()
         if (res.rejected.isNotEmpty()) Log.w(TAG, "${a.label}: ${res.rejected.size} changes rejected, e.g. ${res.rejected.first().reason}")
         accounts.update(a.id) {
-            it.copy(cursor = res.cursor, lastSyncAt = Clock.System.now(), lastError = null, sent = it.sent + res.sent, received = it.received + res.received)
+            it.copy(cursor = res.cursor, lastSyncAt = Clock.System.now(), lastError = null, sent = it.sent + res.sent, received = it.received + res.received, timeZone = zone ?: it.timeZone)
         }
         return res.sent to res.received
     }

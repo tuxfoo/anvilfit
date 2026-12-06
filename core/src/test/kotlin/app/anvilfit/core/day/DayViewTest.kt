@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.core.day
+
+import app.anvilfit.core.fake.FakeDataGenerator
+import app.anvilfit.core.fake.FakeSync
+import app.anvilfit.core.model.MealType
+import app.anvilfit.core.model.Provenance
+import app.anvilfit.core.sync.RecordKinds
+import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.core.sync.SyncRecord
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+class DayViewTest {
+    private val tz = TimeZone.UTC
+    private fun SyncChange.toRecord(v: Long = 1) = SyncRecord(id, kind, provenance, startTime, endTime, payload, deleted, v, v, startTime, "test")
+
+    private val records = FakeSync.changes(FakeDataGenerator().generate(LocalDate(2026, 11, 1), 10), tz).map { it.toRecord() }
+
+    @Test
+    fun `a day from the phone's copy has its totals and entries`() {
+        val date = LocalDate(2026, 11, 4) // a Wednesday: morning run and strength class
+        val d = DayView.of(records, date, tz, Instant.parse("2026-12-01T00:00:00Z"))
+        assertTrue(d.steps > 3000)
+        assertEquals(2, d.workouts.size)
+        assertTrue(d.intakeKcal > 1500)
+        assertEquals(d.intakeKcal, d.meals.sumOf { it.kcal }, 0.01)
+        assertTrue(d.meals.map { it.type.ordinal }.zipWithNext().all { (a, b) -> a < b }, "meals in order")
+        assertTrue(d.meals.any { it.type == MealType.BREAKFAST })
+        val night = assertNotNull(d.sleep, "last night counts for the morning it ended")
+        assertTrue(night.start < Instant.parse("2026-11-04T00:00:00Z") && night.asleepMin in 300..540)
+        assertNotNull(d.restingHr)
+        assertNotNull(d.weightKg)
+        assertTrue(DayView.of(emptyList(), date, tz, Instant.parse("2026-12-01T00:00:00Z")).isEmpty)
+    }
+
+    @Test
+    fun `fasts belong to the day they end, and a running one only to today`() {
+        fun fast(start: String, end: String?) = SyncChange(java.util.UUID.randomUUID().toString(), RecordKinds.FAST, Provenance.anvilfit(),
+            Instant.parse(start), end?.let(Instant::parse), buildJsonObject { put("goalHours", 16) }).toRecord()
+        val done = fast("2026-11-03T20:00:00Z", "2026-11-04T12:00:00Z")
+        val running = fast("2026-11-04T19:00:00Z", null)
+        val now = Instant.parse("2026-11-04T22:00:00Z")
+        assertEquals(listOf(done.id, running.id), DayView.of(listOf(done, running), LocalDate(2026, 11, 4), tz, now).fasts.map { it.id })
+        assertEquals(emptyList(), DayView.of(listOf(done, running), LocalDate(2026, 11, 3), tz, now).fasts)
+        assertNull(DayView.of(listOf(running), LocalDate(2026, 11, 5), tz, now).fasts.firstOrNull())
+    }
+}

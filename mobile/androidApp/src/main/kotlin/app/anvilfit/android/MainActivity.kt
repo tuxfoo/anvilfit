@@ -22,6 +22,7 @@ import app.anvilfit.android.ui.AccountsScreen
 import app.anvilfit.android.ui.AddAccountScreen
 import app.anvilfit.android.ui.AnvilTheme
 import app.anvilfit.android.ui.AppViewModel
+import app.anvilfit.android.ui.DayScreen
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -42,8 +43,9 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = screen != "accounts") { screen = "accounts" }
                     when {
                         screen == "add" -> AddAccountScreen(vm) { screen = "accounts" }
+                        screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:")) { screen = "accounts" }
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:")) { screen = "accounts" }
-                        else -> AccountsScreen(vm, onAdd = { screen = "add" }, onOpen = { screen = "account:$it" }, onGrantHc = { permissions.launch(vm.hcPermissions) })
+                        else -> AccountsScreen(vm, onAdd = { screen = "add" }, onOpen = { screen = "account:$it" }, onDay = { screen = "day:$it" }, onGrantHc = { permissions.launch(vm.hcPermissions) })
                     }
                 }
             }

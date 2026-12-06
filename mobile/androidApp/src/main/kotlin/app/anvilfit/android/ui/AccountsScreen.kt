@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,7 +46,7 @@ import java.time.Instant
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit, onGrantHc: () -> Unit) {
+fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit, onDay: (String) -> Unit, onGrantHc: () -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val hc by vm.hcState.collectAsState()
     val syncing by vm.syncing.collectAsState()
@@ -74,7 +75,7 @@ fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(4.dp),
                     )
                 }
-                items(accounts, key = { it.id }) { a -> AccountCard(a, vm, onOpen) }
+                items(accounts, key = { it.id }) { a -> AccountCard(a, vm, onOpen, onDay) }
             }
         }
     }
@@ -104,8 +105,9 @@ private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun AccountCard(a: Account, vm: AppViewModel, onOpen: (String) -> Unit) {
+private fun AccountCard(a: Account, vm: AppViewModel, onOpen: (String) -> Unit, onDay: (String) -> Unit) {
     val today = vm.today(a.id)
     val pending = vm.pending(a.id)
     Card(Modifier.fillMaxWidth().clickable { onOpen(a.id) }) {
@@ -115,10 +117,11 @@ private fun AccountCard(a: Account, vm: AppViewModel, onOpen: (String) -> Unit) 
             Text(status(a, pending), style = MaterialTheme.typography.bodySmall, color = if (a.lastError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.size(4.dp))
             Text("Today: ${"%,d".format(today.steps)} steps · ${today.waterMl} ml water · ${today.kcal} kcal eaten" + if (today.workouts > 0) " · ${today.workouts} workout${if (today.workouts > 1) "s" else ""}" else "", style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (ml in listOf(250, 500)) OutlinedButton(onClick = { vm.addWater(a.id, ml) }, enabled = !a.paused) {
                     Icon(Icons.Outlined.WaterDrop, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text("$ml ml")
                 }
+                FilledTonalButton(onClick = { onDay(a.id) }) { Text("Day view") }
             }
         }
     }

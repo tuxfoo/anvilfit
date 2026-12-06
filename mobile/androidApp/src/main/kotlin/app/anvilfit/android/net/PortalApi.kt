@@ -24,6 +24,7 @@ class ApiException(val status: Int, message: String) : IOException(message)
 @Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
 @Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
 @Serializable data class Branding(val name: String? = null)
+@Serializable data class ZoneOnly(val timeZone: String? = null)
 @Serializable data class Registration(val open: Boolean = false)
 @Serializable data class PasswordOnly(val password: String)
 @Serializable data class SubscriptionKeys(val p256dh: String, val auth: String)
@@ -52,6 +53,9 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun branding(): Branding = runCatching { call("GET", "/branding", Branding.serializer()) }.getOrDefault(Branding())
 
     suspend fun me(): Me = call("GET", "/me", Me.serializer())
+
+    /** The account's time zone (days are counted in it, as on the website). */
+    suspend fun timeZone(): String? = runCatching { call("GET", "/settings", ZoneOnly.serializer()).timeZone }.getOrNull()
 
     /** The server's VAPID public key (base64url), which signs its pushes. */
     suspend fun pushKey(): String = call("GET", "/push/key", PushKey.serializer()).publicKey
