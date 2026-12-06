@@ -817,6 +817,18 @@ class ServerTest {
     }
 
     @Test
+    fun `sleep entered by hand needs an end and shows as last night`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val member = client.newUser()
+        val bed = Instant.parse("2026-12-01T23:00:00Z")
+        fun sleep(end: Instant?) = SyncChange(UUID.randomUUID().toString(), RecordKinds.SLEEP_SESSION, Provenance.anvilfit(), bed, end, JsonObject(emptyMap()))
+        assertEquals(listOf("sleep needs an end time"), client.push(member, sleep(null)).rejected.map { it.reason })
+        assertTrue(client.push(member, sleep(bed + 8.hours)).rejected.isEmpty())
+        val day = client.get("/api/v1/dashboard/day?date=2026-12-02") { bearerAuth(member) }.body<JsonObject>()
+        assertEquals(480, (day["sleep"] as JsonObject)["minutes"]!!.toString().toInt(), "counts for the day you woke up")
+    }
+
+    @Test
     fun `coaches and members message each other privately`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("admin@example.com")

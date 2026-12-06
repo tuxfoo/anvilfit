@@ -129,6 +129,7 @@ What Sparky's HR view does well, built our own way:
   - **Coach-taken photos:** a coach can take or upload progress photos for a member, including retroactive ones. See "Coach entries" under the gym portal.
   - Stored encrypted. EXIF and GPS metadata are stripped on upload. **Never shared by default:** each account's share settings has a separate opt-in for progress photos.
 - Sleep, fasting, cycle tracking, medications/supplements, mood, water.
+  - *Sleep status (Dec 2026):* sleep can be added by hand on the Log page (went to bed / woke up; counts for the day you woke up; warns about overlapping nights) and edited or deleted, from other apps too. Stages (awake, REM, light, deep, plus HC's generic "sleeping") are kept from Health Connect (`Payloads.Sleep`, validated) and shown as a hypnogram with time asleep and minutes per stage. Today's empty sleep tile links to adding it. *Not yet:* adding sleep in the app, a sleep score, sleep trends.
 - Reports: any date range, export to CSV and JSON, printable/PDF.
 - Import: CSV (generic, with column mapping), a SparkyFitness export (to migrate my own history), Health Connect history backfill.
 - Export: everything, free, one click, documented format. Account deletion truly deletes.

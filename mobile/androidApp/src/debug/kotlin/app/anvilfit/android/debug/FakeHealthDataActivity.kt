@@ -71,7 +71,11 @@ class FakeHealthDataActivity : ComponentActivity() {
                 out += StepsRecord(s, off, e, off, (300 + rnd.nextInt(900)).toLong(), metadata = meta())
             }
             // Sleep the night before.
-            out += SleepSessionRecord(at(0, 0).minus(Duration.ofMinutes(45)), off, at(7, rnd.nextInt(20)), off, metadata = meta())
+            val bed = at(0, 0).minus(Duration.ofMinutes(45)); val wake = at(7, rnd.nextInt(20))
+            // Stages from the same made-up pattern the server's demo data uses.
+            val stages = app.anvilfit.core.fake.FakeSleepStages.of(kotlin.time.Instant.fromEpochMilliseconds(bed.toEpochMilli()), kotlin.time.Instant.fromEpochMilliseconds(wake.toEpochMilli()))
+                .map { SleepSessionRecord.Stage(java.time.Instant.ofEpochMilli(it.start.toEpochMilliseconds()), java.time.Instant.ofEpochMilli(it.end.toEpochMilliseconds()), STAGE_CODES.getValue(it.stage)) }
+            out += SleepSessionRecord(bed, off, wake, off, metadata = meta(), stages = stages)
             out += WeightRecord(at(7, 30), off, Mass.kilograms(86.0 - (6 - d) * 0.12 + rnd.nextDouble(-0.3, 0.3)), metadata = meta())
             out += HydrationRecord(at(10, 0), off, at(10, 1), off, Volume.milliliters(500.0), metadata = meta())
             out += NutritionRecord(at(12, 30), off, at(12, 45), off, name = "Fake lunch bowl", energy = Energy.kilocalories(640.0),
@@ -97,3 +101,8 @@ class FakeHealthDataActivity : ComponentActivity() {
         finish()
     }
 }
+
+private val STAGE_CODES = mapOf(
+    "AWAKE" to SleepSessionRecord.STAGE_TYPE_AWAKE, "LIGHT" to SleepSessionRecord.STAGE_TYPE_LIGHT,
+    "DEEP" to SleepSessionRecord.STAGE_TYPE_DEEP, "REM" to SleepSessionRecord.STAGE_TYPE_REM,
+)

@@ -122,8 +122,8 @@
       <StatTile label="Active calories" value={`${num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0))} kcal`} note={`${day.sessions.length} workout${day.sessions.length === 1 ? '' : 's'}`} />
       <StatTile label="Steps" value={num(day.steps)} />
       <StatTile label="Resting HR" value={day.restingHr ? `${day.restingHr} bpm` : '—'} />
-      <StatTile label="Sleep" value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}` : ''}
-        onclick={day.sleep ? () => openSleep(day!.sleep!) : undefined} />
+      <StatTile label="Sleep" value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}` : 'Not recorded: add it'}
+        onclick={day.sleep ? () => openSleep(day!.sleep!) : () => go('log', { date })} />
       <StatTile label="Weight" value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? `trend ${weight(day.weightTrendKg, units())}` : ''} />
       <StatTile label="Body fat" value={day.latestBodyFatPct ? `${num(day.latestBodyFatPct, 1)} %` : '—'} />
     </div>
@@ -175,7 +175,7 @@
 {/if}
 
 <WorkoutDialog bind:this={workoutDialog} onsaved={load} />
-<SleepDialog bind:this={sleepDialog} tz={tz()} />
+<SleepDialog bind:this={sleepDialog} tz={tz()} onchanged={load} />
 
 <style>
   .head { margin-bottom: 16px; }

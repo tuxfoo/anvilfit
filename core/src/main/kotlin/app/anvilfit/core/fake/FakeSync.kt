@@ -64,7 +64,7 @@ object FakeSync {
         }
         data.sleep.forEach {
             out += SyncChange(id(), RecordKinds.SLEEP_SESSION, it.provenance.copy(hcRecordId = hcId("sleep")), it.start, it.end,
-                Payloads.encode(Payloads.Empty.serializer(), Payloads.Empty()))
+                Payloads.encode(Payloads.Sleep.serializer(), Payloads.Sleep(stages = FakeSleepStages.of(it.start, it.end))))
         }
         data.measurements.forEach {
             out += SyncChange(id(), RecordKinds.BODY_MEASUREMENT, it.provenance.copy(hcRecordId = hcId("body")), it.time,

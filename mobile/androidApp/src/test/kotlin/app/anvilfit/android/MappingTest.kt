@@ -4,6 +4,7 @@ package app.anvilfit.android
 import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Metadata
@@ -61,5 +62,22 @@ class MappingTest {
         assertEquals(10, (home.apply(run)!!.payload["route"] as JsonArray).size)
         assertNull(SharePolicy(categories = setOf("food")).apply(run), "workouts not shared")
         assertNotNull(SharePolicy(categories = setOf("workouts")).apply(run))
+    }
+
+    @Test
+    fun `sleep keeps its stages and notes`() {
+        val bed = t.minusSeconds(8 * 3600)
+        val stages = listOf(
+            SleepSessionRecord.Stage(bed, bed.plusSeconds(600), SleepSessionRecord.STAGE_TYPE_AWAKE),
+            SleepSessionRecord.Stage(bed.plusSeconds(600), bed.plusSeconds(3600), SleepSessionRecord.STAGE_TYPE_DEEP),
+            SleepSessionRecord.Stage(bed.plusSeconds(3600), bed.plusSeconds(4000), SleepSessionRecord.STAGE_TYPE_UNKNOWN),
+            SleepSessionRecord.Stage(bed.plusSeconds(4000), t, SleepSessionRecord.STAGE_TYPE_REM),
+        )
+        val c = HcMapper.toChange(SleepSessionRecord(bed, utc, t, utc, metadata = meta("hc-sleep"), notes = "fake note", stages = stages))!!
+        assertEquals(RecordKinds.SLEEP_SESSION, c.kind)
+        val p = Payloads.json.decodeFromJsonElement(Payloads.Sleep.serializer(), c.payload)
+        assertEquals("fake note", p.note)
+        assertEquals(listOf("AWAKE", "DEEP", "REM"), p.stages.map { it.stage }, "unknown stages are left out")
+        assertNull(Payloads.validate(c.kind, c.payload))
     }
 }

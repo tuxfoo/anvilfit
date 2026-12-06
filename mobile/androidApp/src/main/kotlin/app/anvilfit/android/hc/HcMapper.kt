@@ -96,7 +96,7 @@ object HcMapper {
             is TotalCaloriesBurnedRecord -> change(RecordKinds.TOTAL_CALORIES, r.startTime, r.endTime, Payloads.encode(Payloads.Kcal.serializer(), Payloads.Kcal(r.energy.inKilocalories)))
             is DistanceRecord -> change(RecordKinds.DISTANCE, r.startTime, r.endTime, Payloads.encode(Payloads.Meters.serializer(), Payloads.Meters(r.distance.inMeters)))
             is ElevationGainedRecord -> change(RecordKinds.ELEVATION_GAINED, r.startTime, r.endTime, Payloads.encode(Payloads.Meters.serializer(), Payloads.Meters(r.elevation.inMeters)))
-            is SleepSessionRecord -> change(RecordKinds.SLEEP_SESSION, r.startTime, r.endTime, Payloads.encode(Payloads.Empty.serializer(), Payloads.Empty(r.notes?.take(2000))))
+            is SleepSessionRecord -> change(RecordKinds.SLEEP_SESSION, r.startTime, r.endTime, Payloads.encode(Payloads.Sleep.serializer(), sleep(r)))
             is WeightRecord -> measurement(MeasurementType.WEIGHT, r.time, r.weight.inKilograms)
             is BodyFatRecord -> measurement(MeasurementType.BODY_FAT_PCT, r.time, r.percentage.value)
             is LeanBodyMassRecord -> measurement(MeasurementType.LEAN_MASS, r.time, r.mass.inKilograms)
@@ -116,6 +116,23 @@ object HcMapper {
             else -> null
         }
     }
+
+    /** Health Connect's stage numbers → the names AnvilFit stores ("unknown" stages are left out). */
+    private val STAGES = mapOf(
+        SleepSessionRecord.STAGE_TYPE_AWAKE to "AWAKE", SleepSessionRecord.STAGE_TYPE_SLEEPING to "SLEEPING",
+        SleepSessionRecord.STAGE_TYPE_OUT_OF_BED to "OUT_OF_BED", SleepSessionRecord.STAGE_TYPE_LIGHT to "LIGHT",
+        SleepSessionRecord.STAGE_TYPE_DEEP to "DEEP", SleepSessionRecord.STAGE_TYPE_REM to "REM",
+        SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED to "AWAKE_IN_BED",
+    )
+
+    private fun sleep(r: SleepSessionRecord) = Payloads.Sleep(
+        note = r.notes?.take(2000),
+        stages = r.stages.mapNotNull { st ->
+            val name = STAGES[st.stage] ?: return@mapNotNull null
+            if (!st.endTime.isAfter(st.startTime)) null
+            else Payloads.SleepStage(st.startTime.toKotlinInstant(), st.endTime.toKotlinInstant(), name)
+        }.take(2000),
+    )
 
     private fun nutrition(r: NutritionRecord) = Payloads.Nutrition(
         kcal = r.energy?.inKilocalories ?: 0.0,

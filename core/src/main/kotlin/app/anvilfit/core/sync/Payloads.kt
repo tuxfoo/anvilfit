@@ -39,6 +39,14 @@ object Payloads {
     @Serializable data class Kcal(val kcal: Double)
     @Serializable data class Meters(val meters: Double)
     @Serializable data class Empty(val note: String? = null)
+
+    /** One stretch of a sleep stage. [stage] is one of [SLEEP_STAGES] (Health Connect's names). */
+    @Serializable data class SleepStage(val start: Instant, val end: Instant, val stage: String)
+
+    /** A sleep period: an optional note and, when the recording app knows them, its stages. */
+    @Serializable data class Sleep(val note: String? = null, val stages: List<SleepStage> = emptyList())
+
+    val SLEEP_STAGES = setOf("AWAKE", "SLEEPING", "OUT_OF_BED", "LIGHT", "DEEP", "REM", "AWAKE_IN_BED")
     @Serializable data class Point(val t: Instant, val lat: Double, val lon: Double, val alt: Double? = null)
 
     @Serializable
@@ -231,7 +239,7 @@ object Payloads {
             RecordKinds.EXERCISE_SESSION -> Session.serializer()
             RecordKinds.ACTIVE_CALORIES, RecordKinds.TOTAL_CALORIES -> Kcal.serializer()
             RecordKinds.DISTANCE, RecordKinds.ELEVATION_GAINED -> Meters.serializer()
-            RecordKinds.SLEEP_SESSION -> Empty.serializer()
+            RecordKinds.SLEEP_SESSION -> Sleep.serializer()
             RecordKinds.BODY_MEASUREMENT -> Measurement.serializer()
             RecordKinds.NUTRITION -> Nutrition.serializer()
             RecordKinds.HYDRATION -> Hydration.serializer()
@@ -243,6 +251,13 @@ object Payloads {
             .getOrElse { return "invalid payload for $kind" }
         return when (value) {
             is Nutrition -> value.problem()
+            is Sleep -> when {
+                (value.note?.length ?: 0) > 2000 -> "note is too long"
+                value.stages.size > 2000 -> "too many sleep stages"
+                value.stages.any { it.stage !in SLEEP_STAGES } -> "unknown sleep stage"
+                value.stages.any { it.end <= it.start } -> "a sleep stage ends before it starts"
+                else -> null
+            }
             is CadenceSeries -> if (value.samples.any { it.rate < 0 || it.rate > 10_000 || !it.rate.isFinite() }) "cadence out of range" else null
             is ProgressPhoto -> when {
                 value.photos.size != 1 -> "a progress photo has exactly one photo"

@@ -1,14 +1,17 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- Food diary (by meal), water and workouts for any day. Everything syncs to the phone like any other change. -->
+<!-- Food diary (by meal), water, workouts and sleep for any day. Everything syncs to the phone like any other change. -->
 <script lang="ts">
   import { api, newId } from '../lib/api';
-  import { addDays, dateTime, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance } from '../lib/format';
+  import { addDays, dateTime, duration, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
   import { tz, units } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary, type MacroTargets, type SyncRecord } from '../lib/types';
   import FoodDiary from '../components/FoodDiary.svelte';
   import FoodDialog from '../components/FoodDialog.svelte';
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
+  import SleepDialog from '../components/SleepDialog.svelte';
+  import SleepStages from '../components/SleepStages.svelte';
+  import { STAGE_ROWS, summarize } from '../lib/sleep';
   import CommentBadge from '../components/CommentBadge.svelte';
   import { commentable, type ThreadCount } from '../lib/comments';
   import { MEAL_TIMES, mealForTime, type Meal } from '../lib/nutrition';
@@ -25,6 +28,7 @@
   let macroTargets = $state<MacroTargets | null>(null);
   let foodDialog: FoodDialog;
   let workoutDialog: WorkoutDialog;
+  let sleepDialog: SleepDialog;
   let importResults = $state<{ file: string; ok: boolean; text: string; record?: SyncRecord }[]>([]);
   let importing = $state('');
   let mergeImports = $state(true);
@@ -71,6 +75,17 @@
     foodDialog.add(m, isToday && (!meal || mealForTime(now.slice(11, 16)) === meal) ? now : `${date}T${MEAL_TIMES[m]}`);
   }
   let water = $state({ ml: 250 as number | null, at: '' });
+  // Sleep counts for the day you woke up, like on Today (the server's rule too).
+  let sleep = $state({ bed: '', wake: '' });
+  let dayBounds = $state({ from: '', to: '' });
+  const sleeps = $derived(records.filter((r) => r.kind === KINDS.sleep && r.endTime && r.endTime >= dayBounds.from && r.endTime < dayBounds.to));
+  const sleepMinutes = $derived.by(() => {
+    if (!sleep.bed || !sleep.wake) return null;
+    return (Date.parse(zonedToIso(sleep.wake, tz())) - Date.parse(zonedToIso(sleep.bed, tz()))) / 60_000;
+  });
+  const sleepProblem = $derived(
+    sleepMinutes == null ? '' : sleepMinutes <= 0 ? 'Woke up must be after went to bed.' : sleepMinutes > 24 * 60 ? 'That is more than 24 hours.' : '',
+  );
   let workout = $state({ type: 'RUNNING', title: '', at: '', minutes: 30 as number | null, activeKcal: null as number | null, distanceKm: null as number | null });
   const types = ['RUNNING', 'WALKING', 'HIKING', 'BIKING', 'STRENGTH_TRAINING', 'HIIT', 'YOGA', 'PILATES', 'GROUP_FITNESS', 'SWIMMING', 'ROWING', 'ELLIPTICAL', 'OTHER'];
 
@@ -79,9 +94,11 @@
     water.at = workout.at = defaultTime();
     const from = zonedToIso(`${date}T00:00`, tz());
     const to = zonedToIso(`${addDays(date, 1)}T00:00`, tz());
+    dayBounds = { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+    sleep = { bed: `${addDays(date, -1)}T23:00`, wake: `${date}T07:00` };
     try {
       const [recs, day] = await Promise.all([
-        api.get<SyncRecord[]>(`/records?kinds=${KINDS.nutrition},${KINDS.hydration},${KINDS.session}&from=${from}&to=${to}`),
+        api.get<SyncRecord[]>(`/records?kinds=${KINDS.nutrition},${KINDS.hydration},${KINDS.session},${KINDS.sleep}&from=${from}&to=${to}`),
         api.get<DaySummary>(`/dashboard/day?date=${date}`),
       ]);
       records = recs;
@@ -128,6 +145,16 @@
     workout = { ...workout, title: '', activeKcal: null, distanceKm: null };
   }); };
 
+  const addSleep = (e: SubmitEvent) => { e.preventDefault(); if (sleepProblem) return;
+    const start = new Date(zonedToIso(sleep.bed, tz())).toISOString();
+    const end = new Date(zonedToIso(sleep.wake, tz())).toISOString();
+    // Two records for the same night would count it twice.
+    const clash = records.find((r) => r.kind === KINDS.sleep && r.endTime && r.startTime < end && r.endTime > start);
+    if (clash && !confirm(`This overlaps sleep already logged (${time(clash.startTime, tz())}–${time(clash.endTime!, tz())}, ${originLabel(clash.provenance.origin)}). Add it anyway?`)) return;
+    save(() => api.push([{ id: newId(), kind: KINDS.sleep, provenance: own, startTime: start, endTime: end, payload: {} }]));
+  };
+  const openSleep = (r: SyncRecord) => sleepDialog.open({ start: r.startTime, end: r.endTime!, id: r.id, origin: r.provenance.origin });
+
   const byKind = (k: string) => records.filter((r) => r.kind === k);
   const p = (r: SyncRecord) => r.payload as Record<string, any>;
 </script>
@@ -135,7 +162,7 @@
 <div class="spread head">
   <div>
     <h1>Log</h1>
-    <p class="muted">Food, water and workouts for any day. You can change entries from other apps too; your changes are kept in AnvilFit.</p>
+    <p class="muted">Food, water, workouts and sleep for any day. You can change entries from other apps too; your changes are kept in AnvilFit.</p>
   </div>
   <div class="row">
     <button onclick={() => go('log', { date: addDays(date, -1) })} aria-label="Previous day">‹</button>
@@ -151,6 +178,7 @@
 </div>
 <FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} {macroTargets} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} {counts} />
 <FoodDialog bind:this={foodDialog} onsaved={load} oncomments={loadCounts} />
+<SleepDialog bind:this={sleepDialog} tz={tz()} onchanged={load} />
 
 <div class="two-col lower">
   <section class="card">
@@ -212,9 +240,49 @@
   </section>
 </div>
 
+<section class="card sleep-card">
+  <h2>Sleep</h2>
+  <form class="sleep-form writes" onsubmit={addSleep}>
+    <label>Went to bed <input type="datetime-local" bind:value={sleep.bed} required /></label>
+    <label>Woke up <input type="datetime-local" bind:value={sleep.wake} required /></label>
+    <div class="sleep-add">
+      <button class="primary" disabled={busy || !!sleepProblem}>Add sleep</button>
+      {#if sleepProblem}<span class="small error">{sleepProblem}</span>{:else if sleepMinutes}<span class="small muted">{duration(sleepMinutes)}</span>{/if}
+    </div>
+  </form>
+  <p class="small muted">For nights (or naps) your phone or watch didn't record. A night counts for the day you woke up.</p>
+  {#each sleeps as r (r.id)}
+    {@const sum = summarize(r.startTime, r.endTime!, r.payload)}
+    <article class="night">
+      <div class="spread">
+        <button class="entry" onclick={() => openSleep(r)}>{time(r.startTime, tz())}–{time(r.endTime!, tz())}</button>
+        <div class="row">
+          <button class="small-btn writes" onclick={() => openSleep(r)}>Edit</button>
+          <button class="danger small-btn writes" onclick={() => confirm('Delete this sleep?') && save(() => api.remove(r))}>Delete</button>
+        </div>
+      </div>
+      <dl class="facts small">
+        <div><dt>In bed</dt><dd>{duration(Math.round(sum.totalMin))}</dd></div>
+        {#if sum.segments.length}<div><dt>Asleep</dt><dd>{duration(Math.round(sum.asleepMin))}</dd></div>{/if}
+        {#each STAGE_ROWS.filter((x) => sum.minutes[x.key]) as st (st.key)}<div><dt>{st.label}</dt><dd>{duration(Math.round(sum.minutes[st.key]!))}</dd></div>{/each}
+        <div><dt>Source</dt><dd>{originLabel(r.provenance.origin)}</dd></div>
+      </dl>
+      {#if sum.segments.length}<SleepStages summary={sum} start={r.startTime} end={r.endTime!} tz={tz()} />{/if}
+    </article>
+  {:else}<p class="muted small">No sleep logged for this day.</p>{/each}
+</section>
+
 <WorkoutDialog bind:this={workoutDialog} onsaved={load} oncomments={loadCounts} {types} />
 
 <style>
+  .sleep-card { margin-top: 16px; }
+  .sleep-form { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+  .sleep-form label { min-width: 200px; }
+  .sleep-add { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .night { border-top: 1px solid var(--border); padding: 12px 0 4px; display: grid; gap: 8px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; }
+  .facts dt { color: var(--text-secondary); }
+  .facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
   .head { margin-bottom: 16px; }
   .results { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 2px; }
   .food-head { margin-bottom: 8px; }

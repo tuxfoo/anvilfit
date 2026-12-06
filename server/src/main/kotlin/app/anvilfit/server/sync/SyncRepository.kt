@@ -80,6 +80,9 @@ class SyncRepository(private val ds: DataSource) {
             if (ch.endTime != null && ch.endTime!! < ch.startTime) {
                 rejected += Rejection(ch.id, "endTime before startTime"); continue
             }
+            if (ch.kind == RecordKinds.SLEEP_SESSION && !ch.deleted && (ch.endTime == null || ch.endTime == ch.startTime)) {
+                rejected += Rejection(ch.id, "sleep needs an end time"); continue
+            }
 
             val byId = c.findById(id)
             if (byId != null && byId.first != userId) {

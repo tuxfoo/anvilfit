@@ -45,3 +45,31 @@ class SharePolicyTest {
         assertEquals(SHARE_CATEGORIES.keys, SharePolicy.DEFAULT_CATEGORIES)
     }
 }
+
+class SleepPayloadTest {
+    private val start = Instant.parse("2026-12-01T23:30:00Z")
+    private val end = Instant.parse("2026-12-02T07:10:00Z")
+
+    @Test
+    fun `fake nights have plausible stages that fill the night`() {
+        val stages = app.anvilfit.core.fake.FakeSleepStages.of(start, end)
+        assertEquals(start, stages.first().start)
+        assertEquals(end, stages.last().end)
+        stages.zipWithNext().forEach { (a, b) -> assertEquals(a.end, b.start, "no gaps or overlaps") }
+        val minutes = stages.groupBy { it.stage }.mapValues { (_, v) -> v.sumOf { (it.end - it.start).inWholeMinutes } }
+        assertEquals(setOf("AWAKE", "LIGHT", "DEEP", "REM"), minutes.keys)
+        kotlin.test.assertTrue(minutes.getValue("LIGHT") > minutes.getValue("DEEP"), "mostly light sleep")
+        assertEquals(stages, app.anvilfit.core.fake.FakeSleepStages.of(start, end), "same night, same stages")
+        val payload = Payloads.encode(Payloads.Sleep.serializer(), Payloads.Sleep(stages = stages))
+        assertNull(Payloads.validate(RecordKinds.SLEEP_SESSION, payload))
+    }
+
+    @Test
+    fun `bad stages are rejected`() {
+        fun check(stage: String, s: Instant, e: Instant) =
+            Payloads.validate(RecordKinds.SLEEP_SESSION, Payloads.encode(Payloads.Sleep.serializer(), Payloads.Sleep(stages = listOf(Payloads.SleepStage(s, e, stage)))))
+        assertEquals("unknown sleep stage", check("NAPPING", start, end))
+        assertEquals("a sleep stage ends before it starts", check("DEEP", end, start))
+        assertNull(Payloads.validate(RecordKinds.SLEEP_SESSION, kotlinx.serialization.json.JsonObject(emptyMap())), "old records without stages still pass")
+    }
+}
