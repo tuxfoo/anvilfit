@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { disablePush } from './push';
 import { api, auth, viewAs } from './api';
 import type { Nutrient, UserSettings } from './types';
 
@@ -70,8 +71,16 @@ export async function loadSession() {
   }
 }
 
-export function signOut() {
+let signingOut = false;
+export async function signOut() {
+  if (signingOut) return;
+  signingOut = true;
+  try { await doSignOut(); } finally { signingOut = false; }
+}
+async function doSignOut() {
   stopViewing();
+  // This device shouldn't keep getting the account's notifications once signed out.
+  await Promise.race([disablePush().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   if (auth.token) api.post('/auth/logout').catch(() => {});
   auth.clear();
   session.me = null;

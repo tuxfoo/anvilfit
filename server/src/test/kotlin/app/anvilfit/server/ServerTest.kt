@@ -98,8 +98,11 @@ class ServerTest {
         pg.postgresDatabase.connection.use { it.createStatement().execute("TRUNCATE users CASCADE") }
     }
 
-    private fun ApplicationTestBuilder.setup(registrationOpen: Boolean = true): HttpClient {
-        application { anvilfit(config.copy(registrationOpen = registrationOpen), pg.postgresDatabase) }
+    private fun ApplicationTestBuilder.setup(
+        registrationOpen: Boolean = true,
+        push: app.anvilfit.server.push.PushTransport = app.anvilfit.server.push.PushTransport { _, _, _ -> 201 },
+    ): HttpClient {
+        application { anvilfit(config.copy(registrationOpen = registrationOpen), pg.postgresDatabase, push) }
         return createClient { install(ContentNegotiation) { json() } }
     }
 
@@ -603,6 +606,62 @@ class ServerTest {
         // Unassigned: the coach's tasks no longer show.
         client.delete("/api/v1/admin/assignments?coachId=$coachId&memberId=$memberId") { bearerAuth(admin) }
         assertTrue(client.get("/api/v1/tasks/day") { bearerAuth(member) }.body<List<TaskDay>>().isEmpty())
+    }
+
+    @Test
+    fun `devices get push notifications, encrypted for them`() = testApplication {
+        data class Sent(val endpoint: String, val headers: Map<String, String>, val body: ByteArray)
+        val sent = java.util.concurrent.CopyOnWriteArrayList<Sent>()
+        var status = 201
+        val client = setup(push = app.anvilfit.server.push.PushTransport { e, h, b -> sent += Sent(e, h, b); status })
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
+
+        // The member's browser subscribes (keys as PushSubscription.toJSON() gives them).
+        val device = app.anvilfit.server.push.WebPushCrypto.newKeyPair()
+        val auth = ByteArray(16) { (it * 7).toByte() }
+        fun sub(endpoint: String) = app.anvilfit.server.push.NewSubscription(endpoint, app.anvilfit.server.push.SubscriptionKeys(
+            app.anvilfit.server.push.WebPushCrypto.b64(app.anvilfit.server.push.WebPushCrypto.raw(device.public as java.security.interfaces.ECPublicKey)),
+            app.anvilfit.server.push.WebPushCrypto.b64(auth)), "Fake browser")
+        assertTrue(client.get("/api/v1/push/key") { bearerAuth(member) }.body<Map<String, String>>().getValue("publicKey").length > 80)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/push/subscriptions") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(sub("https://127.0.0.1/push/1"))
+        }.status, "no pushes to the server's own network")
+        val endpoint = "https://8.8.8.8/push/fake-device"
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/push/subscriptions") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(sub(endpoint))
+        }.status)
+        assertEquals(listOf("Fake browser"), client.get("/api/v1/push/subscriptions") { bearerAuth(member) }.body<List<app.anvilfit.server.push.SubscriptionView>>().map { it.label })
+
+        // The coach comments on the member's workout: the device gets it, and only it can read it.
+        val run = SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), t, t + 30.minutes, buildJsonObject { put("type", "RUNNING") })
+        client.push(member, run)
+        client.post("/api/v1/comments?member=$memberId") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(run.id, "Nice pacing")) }
+        suspend fun waitFor(n: Int) { repeat(50) { if (sent.size >= n) return; kotlinx.coroutines.delay(100) } }
+        waitFor(1)
+        val push = sent.single()
+        assertEquals(endpoint, push.endpoint)
+        assertEquals("aes128gcm", push.headers["Content-Encoding"])
+        assertTrue(push.headers.getValue("Authorization").startsWith("vapid t="))
+        val message = kotlinx.serialization.json.Json.decodeFromString<app.anvilfit.server.push.PushMessage>(String(app.anvilfit.server.push.TestReceiver.decrypt(push.body, device, auth)))
+        assertEquals("Fake User commented on your workout", message.body)
+        assertFalse("Nice pacing" in message.body, "comment text stays on the server")
+
+        // More comments on the same thread within the quiet period don't buzz again.
+        client.post("/api/v1/comments?member=$memberId") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(run.id, "And good cadence")) }
+        kotlinx.coroutines.delay(300)
+        assertEquals(1, sent.size)
+
+        // A device the push service says is gone is forgotten.
+        status = 410
+        client.post("/api/v1/push/test") { bearerAuth(member) }
+        assertTrue(client.get("/api/v1/push/subscriptions") { bearerAuth(member) }.body<List<app.anvilfit.server.push.SubscriptionView>>().isEmpty())
     }
 
     @Test

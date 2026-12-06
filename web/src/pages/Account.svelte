@@ -3,6 +3,7 @@
   import { api } from '../lib/api';
   import { addDays, num, todayIn } from '../lib/format';
   import { loadSession, session, SHARE_CATEGORIES, tz } from '../lib/session.svelte';
+  import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
   import type { ImportPreview, ImportResult, UserSettings } from '../lib/types';
 
   let coaches = $state<{ id: string; email: string; displayName: string }[] | null>(null);
@@ -39,6 +40,29 @@
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, routePrivacyM: m }); }
     catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
     finally { sharingBusy = false; }
+  }
+  let pushNow = $state<PushState | null>(null);
+  let pushBusy = $state(false);
+  let pushMsg = $state('');
+  let devices = $state<{ endpoint: string; label: string | null; createdAt: string }[]>([]);
+  const loadDevices = () => api.get<typeof devices>('/push/subscriptions').then((d) => (devices = d)).catch(() => {});
+  pushState().then((s) => (pushNow = s)).catch(() => (pushNow = 'unsupported'));
+  loadDevices();
+  async function togglePush(on: boolean) {
+    pushBusy = true; pushMsg = '';
+    try { pushNow = on ? await enablePush() : await disablePush(); if (pushNow === 'denied') pushMsg = 'Notifications are blocked for this site in your browser settings.'; }
+    catch (e) { pushMsg = e instanceof Error ? e.message : 'Could not change notifications'; }
+    finally { pushBusy = false; loadDevices(); }
+  }
+  async function testPush() {
+    pushMsg = '';
+    try { const r = await api.post<{ delivered: number }>('/push/test'); pushMsg = r.delivered ? `Sent to ${r.delivered} device${r.delivered > 1 ? 's' : ''}.` : 'No device accepted it.'; }
+    catch (e) { pushMsg = e instanceof Error ? e.message : 'Could not send'; }
+  }
+  async function forget(endpoint: string) {
+    await api.del(`/push/subscriptions?endpoint=${encodeURIComponent(endpoint)}`).catch(() => {});
+    pushNow = await pushState().catch(() => pushNow);
+    loadDevices();
   }
   let storageUse = $state<{ usedBytes: number; quotaBytes: number | null } | null>(null);
   api.get<typeof storageUse>('/me/storage').then((s) => (storageUse = s)).catch(() => {});
@@ -130,6 +154,33 @@
   {/if}
 </section>
 
+<section class="card section">
+  <h2>Notifications on your devices</h2>
+  <p class="small muted">Get the bell's news (comments, reactions, tasks, messages{session.me?.isStaff ? ', what your members log' : ''}) as notifications, even when AnvilFit isn't open. They're encrypted for each device: the browser's push service passes them on but can't read them. Comment and message text isn't sent, only who did what.</p>
+  {#if pushNow === 'unsupported'}<p class="small">This browser doesn't support push notifications.</p>
+  {:else if pushNow === 'insecure'}<p class="small">Push notifications need a secure (HTTPS) connection to this server.</p>
+  {:else if pushNow}
+    <div class="row">
+      {#if pushNow === 'on'}
+        <span class="small"><strong>On</strong> for this device.</span>
+        <button disabled={pushBusy} onclick={() => togglePush(false)}>Turn off</button>
+        <button disabled={pushBusy} onclick={testPush}>Send a test</button>
+      {:else}
+        <button class="primary" disabled={pushBusy || pushNow === 'denied'} onclick={() => togglePush(true)}>Turn on for this device</button>
+      {/if}
+    </div>
+  {/if}
+  {#if pushMsg}<p class="small" role="status">{pushMsg}</p>{/if}
+  {#if devices.length}
+    <ul class="devices small">
+      {#each devices as d (d.endpoint)}
+        <li class="spread"><span>{d.label ?? 'Device'} <span class="muted">· since {new Date(d.createdAt).toLocaleDateString()}</span></span>
+          <button class="link danger" onclick={() => forget(d.endpoint)}>Remove</button></li>
+      {/each}
+    </ul>
+  {/if}
+</section>
+
 {#if session.me?.isStaff && session.settings}
   <section class="card section">
     <h2>Notifications from your members</h2>
@@ -197,6 +248,10 @@
 </div>
 
 <style>
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .devices { list-style: none; padding: 0; margin: 10px 0 0; }
+  .devices li { border-top: 1px solid var(--border); padding: 6px 0; display: flex; gap: 8px; }
+  .devices .link { border: 0; background: none; padding: 0; cursor: pointer; }
   .email { margin-left: 6px; }
   .share { border: 0; padding: 0; margin: 8px 0; display: grid; gap: 2px; }
   .usage { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; margin-bottom: 10px; }

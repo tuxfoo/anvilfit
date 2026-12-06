@@ -21,6 +21,13 @@ import app.anvilfit.core.routes.RouteParseException
 import app.anvilfit.server.routes.RouteImportConflict
 import app.anvilfit.server.routes.RouteImporter
 import app.anvilfit.core.routes.GpxWriter
+import app.anvilfit.server.push.HttpPushTransport
+import app.anvilfit.server.push.NewSubscription
+import app.anvilfit.server.push.Push
+import app.anvilfit.server.push.PushException
+import app.anvilfit.server.push.PushMessage
+import app.anvilfit.server.push.PushTransport
+import app.anvilfit.server.push.Vapid
 import app.anvilfit.server.coach.CoachAssignments
 import app.anvilfit.server.comments.CommentException
 import app.anvilfit.server.comments.CommentInput
@@ -144,7 +151,7 @@ data class BrandingUpdate(val name: String? = null, val welcome: String? = null,
 @Serializable
 data class ErrorResponse(val error: String)
 
-fun Application.anvilfit(config: Config, dataSource: DataSource) {
+fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: PushTransport = HttpPushTransport()) {
     val instance = InstanceSettingsRepository(dataSource, InstanceSettings(registrationOpen = config.registrationOpen))
     val accounts = Accounts(dataSource, { instance.get().registrationOpen }, config.tokenLifetime)
     val sync = SyncRepository(dataSource)
@@ -162,6 +169,35 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val coaching = CoachAssignments(dataSource)
     val comments = Comments(dataSource)
     val notifications = Notifications(dataSource)
+    val vapid = config.pushKeyFile?.let { Vapid.fromKeyFile(it, config.pushContact) } ?: Vapid.ephemeral(config.pushContact)
+    if (config.pushKeyFile == null) log.warn("ANVILFIT_PUSH_KEY_FILE is not set: push subscriptions stop working when the server restarts")
+    val push = Push(dataSource, vapid, pushTransport, config.pushAllowPrivate)
+    notifications.listener = { to, type, member, actor, kind, groupKey ->
+        val who = notifications.nameOf(actor) ?: "Someone"
+        val what = pushKindLabel(kind)
+        val title = instance.get().branding.name?.takeIf { it.isNotBlank() } ?: "AnvilFit"
+        val url = when {
+            kind == "message" -> "#/messages"
+            type == NotificationType.MEMBER_ENTRY -> "#/members"
+            else -> "#/today"
+        }
+        // The member reads "your workout"; their coaches read "Sam's workout".
+        val (self, others) = to.partition { it == member }
+        for ((recipients, whose) in listOf(self to "your", others to "${notifications.nameOf(member) ?: "a member"}'s")) {
+            if (recipients.isEmpty()) continue
+            val body = when (type) {
+                NotificationType.COMMENT -> if (kind == "message") "$who sent you a message" else "$who commented on $whose $what"
+                NotificationType.REACTION -> "$who reacted to $whose $what"
+                NotificationType.COACH_ENTRY -> "$who added a $what for you"
+                NotificationType.MEMBER_ENTRY -> "$who logged a $what"
+                NotificationType.TASK -> "$who set you a task"
+                NotificationType.TASK_DONE -> "$who finished a task"
+                NotificationType.ANNOUNCEMENT -> "$who posted an announcement"
+                else -> "$who: something new"
+            }
+            push.send(recipients, PushMessage(title, body, url, groupKey.take(64)))
+        }
+    }
     val tasks = Tasks(dataSource)
     val reactions = Reactions(dataSource)
     val conversations = Conversations(dataSource, comments)
@@ -225,6 +261,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         exception<SerializationException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<ImportException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "import failed")) }
         exception<RouteParseException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "could not read the file")) }
+        exception<PushException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad subscription")) }
         exception<RouteImportConflict> { call, e -> call.respond(HttpStatusCode.Conflict, ErrorResponse(e.message ?: "already imported")) }
         exception<MediaException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad image")) }
         exception<MissingException> { call, e -> call.respond(HttpStatusCode.NotFound, ErrorResponse(e.message ?: "not found")) }
@@ -480,6 +517,21 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     val list = conversations.list(p.userId, coaching.coachesOf(p.userId), readerIsCoach = false) +
                         (if (p.isStaff) conversations.list(p.userId, coaching.membersOf(p.userId), readerIsCoach = true) else emptyList())
                     call.respond(list.sortedWith(compareByDescending<app.anvilfit.server.comments.ConversationView> { it.last?.createdAt }.thenBy { it.with.displayName.lowercase() }))
+                }
+                // ---- push notifications to this user's devices ----
+                get("/push/key") { call.respond(mapOf("publicKey" to push.vapid.publicKey)) }
+                get("/push/subscriptions") { call.respond(push.list(call.principal<UserPrincipal>()!!.userId)) }
+                post("/push/subscriptions") {
+                    push.subscribe(call.principal<UserPrincipal>()!!.userId, call.receive<NewSubscription>())
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                delete("/push/subscriptions") {
+                    push.unsubscribe(call.principal<UserPrincipal>()!!.userId, call.requireParam("endpoint"))
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                post("/push/test") {
+                    val n = withContext(Dispatchers.IO) { push.test(call.principal<UserPrincipal>()!!.userId) }
+                    call.respond(mapOf("delivered" to n))
                 }
                 get("/notifications") {
                     val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 100) ?: 30
@@ -813,4 +865,15 @@ private fun app.anvilfit.core.sync.SyncRecord.routeFor(settings: app.anvilfit.co
     fun num(p: kotlinx.serialization.json.JsonElement, k: String) = ((p as? JsonObject)?.get(k) as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0
     val trimmed = app.anvilfit.core.routes.RoutePrivacy.trim(route, settings.routePrivacyM, { num(it, "lat") }, { num(it, "lon") })
     return copy(payload = JsonObject(payload + ("route" to kotlinx.serialization.json.JsonArray(trimmed))))
+}
+
+/** Words for record kinds in push texts. */
+private fun pushKindLabel(kind: String?) = when (kind) {
+    "exercise_session" -> "workout"
+    "nutrition" -> "food entry"
+    "body_measurement" -> "check-in"
+    "progress_photo" -> "progress photo"
+    "comment" -> "comment"
+    "task" -> "task"
+    else -> "entry"
 }

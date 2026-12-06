@@ -52,6 +52,20 @@ photos can't be read at all.
 docker compose cp server:/var/lib/anvilfit/media.key ./media.key   # store this safely
 ```
 
+**Push notifications** (Account → Notifications on your devices) use Web Push, which browsers
+support natively and the Android app will get through UnifiedPush. The server signs pushes with a
+key it creates in the same volume (`/var/lib/anvilfit/push.key`). If you lose it, devices just have
+to turn notifications on again. Browsers only allow push over HTTPS (or on `localhost`), so put the
+server behind a TLS reverse proxy. Optional settings:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ANVILFIT_PUSH_CONTACT` | `mailto:admin@example.com` | How push services can reach the server's admin (a `mailto:` or `https:` URL). Set it to yours. |
+| `ANVILFIT_PUSH_ALLOW_PRIVATE` | `false` | Allow push endpoints on private addresses or plain HTTP, e.g. a self-hosted ntfy server on your LAN. Leave it off otherwise: the server makes requests to these URLs. |
+
+Pushes say who did what ("Sam commented on your workout"). They never contain comment or message
+text, and each one is encrypted for its device.
+
 To try it with fake data (never real health data):
 
 ```sh

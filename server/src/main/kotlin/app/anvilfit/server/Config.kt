@@ -20,6 +20,12 @@ data class Config(
      * Null = images stored unencrypted (development and tests).
      */
     val mediaKeyFile: String? = null,
+    /** Key pair file for Web Push (VAPID), created on first start. Null = a new key each start (development). */
+    val pushKeyFile: String? = null,
+    /** Contact push services can reach about this server (VAPID `sub`): a mailto: or https: URL. */
+    val pushContact: String = "mailto:admin@example.com",
+    /** Allow push endpoints on private addresses or plain HTTP (a UnifiedPush distributor on your own network). */
+    val pushAllowPrivate: Boolean = false,
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config = Config(
@@ -30,6 +36,9 @@ data class Config(
             registrationOpen = env["ANVILFIT_REGISTRATION_OPEN"]?.toBooleanStrict() ?: false,
             webDir = env["ANVILFIT_WEB_DIR"] ?: "web/dist",
             mediaKeyFile = env["ANVILFIT_MEDIA_KEY_FILE"]?.takeIf { it.isNotBlank() },
+            pushKeyFile = env["ANVILFIT_PUSH_KEY_FILE"]?.takeIf { it.isNotBlank() },
+            pushContact = env["ANVILFIT_PUSH_CONTACT"]?.takeIf { it.isNotBlank() } ?: "mailto:admin@example.com",
+            pushAllowPrivate = env["ANVILFIT_PUSH_ALLOW_PRIVATE"]?.toBooleanStrict() ?: false,
         )
     }
 }

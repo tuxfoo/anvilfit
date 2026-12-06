@@ -63,6 +63,9 @@ data class MarkRead(val ids: List<String> = emptyList(), val all: Boolean = fals
  */
 class Notifications(private val ds: DataSource, private val clock: Clock = Clock.System) {
 
+    /** Called after notifying (e.g. to push to phones): recipients, type, member, actor, record kind, group key. */
+    var listener: ((List<UUID>, String, UUID, UUID?, String?, String) -> Unit)? = null
+
     fun notify(
         recipients: Collection<UUID>, type: String, member: UUID, actor: UUID?,
         recordKind: String?, recordId: UUID?, startTime: Instant?, groupKey: String, count: Int = 1,
@@ -86,6 +89,16 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
                     st.addBatch()
                 }
                 st.executeBatch()
+            }
+        }
+        listener?.let { l -> runCatching { l(to, type, member, actor, recordKind, groupKey) } }
+    }
+
+    /** "Name" for a user id (display name, else email), for push texts. */
+    fun nameOf(user: UUID?): String? = user?.let { u ->
+        ds.connection.use { c ->
+            c.prepareStatement("SELECT coalesce(nullif(display_name, ''), email) FROM users WHERE id = ?").use { st ->
+                st.setObject(1, u); st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
             }
         }
     }
