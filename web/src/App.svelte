@@ -14,6 +14,7 @@
   import Account from './pages/Account.svelte';
   import Admin from './pages/Admin.svelte';
   import Members from './pages/Members.svelte';
+  import Messages from './pages/Messages.svelte';
   import BrandMark from './components/BrandMark.svelte';
   import Bell from './components/Bell.svelte';
   import { loadBranding } from './lib/branding.svelte';
@@ -28,12 +29,13 @@
     { page: 'energy', label: 'Calories & weight' },
     { page: 'log', label: 'Log' },
     { page: 'checkins', label: 'Check-ins' },
+    { page: 'messages', label: 'Messages' },
     { page: 'settings', label: 'Settings' },
     { page: 'account', label: 'Account' },
   ];
   // While viewing a member: only their data pages. Staff also get Members and the admin/portal page.
   const nav = $derived(session.viewing
-    ? baseNav.filter((n) => n.page !== 'account')
+    ? baseNav.filter((n) => n.page !== 'account' && n.page !== 'messages')
     : session.me?.isStaff
       ? [...baseNav, { page: 'members' as Page, label: 'Members' }, { page: 'admin' as Page, label: session.me.isAdmin ? 'Server admin' : 'Portal' }]
       : baseNav);
@@ -75,6 +77,7 @@
       {:else if route.page === 'admin' && !session.viewing}<Admin />
       {:else if route.page === 'members' && !session.viewing}<Members />
       {:else if route.page === 'account' && !session.viewing}<Account />
+      {:else if route.page === 'messages' && !session.viewing}<Messages />
       {/if}
       {/key}
     </main>

@@ -43,6 +43,7 @@ export function describe(n: Notification): string {
   const entry = n.recordKind === 'exercise_session' ? 'workout' : n.recordKind === 'nutrition' ? 'food entry' : n.recordKind === 'task' ? 'task' : 'entry';
   switch (n.type) {
     case 'comment': {
+      if (n.recordKind === 'message') return n.count > 1 ? `${n.count} new messages from ${name(n.actor)}` : `${name(n.actor)} sent you a message`;
       const whose = mine ? 'your' : n.actor?.id === n.member.id ? 'their' : `${name(n.member)}'s`;
       return n.count > 1 ? `${n.count} new comments on ${whose} ${entry}` : `${name(n.actor)} commented on ${whose} ${entry}`;
     }
@@ -68,6 +69,11 @@ export function describe(n: Notification): string {
 export async function openNotification(n: Notification) {
   if (!n.read) markRead([n.id]).catch(() => {});
   const mine = n.member.id === session.me?.userId;
+  if (n.recordKind === 'message') {
+    if (session.viewing) stopViewing();
+    go('messages', n.recordId ? { c: n.recordId } : {});
+    return;
+  }
   if (mine && session.viewing) stopViewing();
   else if (!mine && session.viewing?.id !== n.member.id) await viewMember(n.member);
   if (n.recordKind === 'exercise_session' || n.recordKind === 'nutrition') {

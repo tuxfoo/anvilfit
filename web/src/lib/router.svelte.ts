@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Minimal hash router: #/page?key=value
 
-export type Page = 'today' | 'heart' | 'energy' | 'log' | 'checkins' | 'settings' | 'account' | 'admin' | 'members';
-const PAGES: Page[] = ['today', 'heart', 'energy', 'log', 'checkins', 'settings', 'account', 'admin', 'members'];
+export type Page = 'today' | 'heart' | 'energy' | 'log' | 'checkins' | 'settings' | 'account' | 'admin' | 'members' | 'messages';
+const PAGES: Page[] = ['today', 'heart', 'energy', 'log', 'checkins', 'settings', 'account', 'admin', 'members', 'messages'];
 
 function parse() {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');

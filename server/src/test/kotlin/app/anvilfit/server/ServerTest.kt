@@ -8,6 +8,7 @@ import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.server.comments.CommentInput
+import app.anvilfit.server.comments.ConversationView
 import app.anvilfit.server.comments.ReactionCount
 import app.anvilfit.server.comments.ReactionRequest
 import app.anvilfit.server.notify.MarkRead
@@ -511,6 +512,39 @@ class ServerTest {
         // Unassigned: the coach's tasks no longer show.
         client.delete("/api/v1/admin/assignments?coachId=$coachId&memberId=$memberId") { bearerAuth(admin) }
         assertTrue(client.get("/api/v1/tasks/day") { bearerAuth(member) }.body<List<TaskDay>>().isEmpty())
+    }
+
+    @Test
+    fun `coaches and members message each other privately`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val coach2 = client.newUser("coach2@example.com")
+        val member = client.newUser("member@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        for (c in listOf("coach@example.com", "coach2@example.com")) {
+            client.put("/api/v1/admin/users/${ids.getValue(c)}/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+            client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(ids.getValue(c), memberId)) }
+        }
+        val mine = client.get("/api/v1/messages") { bearerAuth(member) }.body<List<ConversationView>>()
+        assertEquals(setOf("coach@example.com", "coach2@example.com"), mine.map { it.with.email }.toSet())
+        val conv = mine.single { it.with.email == "coach@example.com" }
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/comments") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Can we move Thursday's session?"))
+        }.status)
+
+        val coachSide = client.get("/api/v1/messages") { bearerAuth(coach) }.body<List<ConversationView>>().single()
+        assertEquals(conv.id, coachSide.id)
+        assertEquals(1, coachSide.unread)
+        assertEquals("Can we move Thursday's session?", coachSide.last?.body)
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(coach) }.body<NotificationList>().unread == 1)
+        assertEquals(0, client.get("/api/v1/notifications") { bearerAuth(coach2) }.body<NotificationList>().unread, "other coaches aren't told")
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/comments?record=${conv.id}&member=$memberId") { bearerAuth(coach2) }.status, "or let in")
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/comments?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Sure, Friday 7:00?"))
+        }.status)
+        assertEquals(2, client.get("/api/v1/comments?record=${conv.id}") { bearerAuth(member) }.body<List<CommentView>>().size)
     }
 
     @Test

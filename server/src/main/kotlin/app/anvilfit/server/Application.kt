@@ -27,6 +27,7 @@ import app.anvilfit.server.comments.Comments
 import app.anvilfit.server.comments.NewComment
 import app.anvilfit.server.comments.ReactionRequest
 import app.anvilfit.server.comments.Reactions
+import app.anvilfit.server.comments.Conversations
 import app.anvilfit.server.notify.MarkRead
 import app.anvilfit.server.notify.NotificationType
 import app.anvilfit.server.tasks.DayData
@@ -158,6 +159,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val notifications = Notifications(dataSource)
     val tasks = Tasks(dataSource)
     val reactions = Reactions(dataSource)
+    val conversations = Conversations(dataSource, comments)
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
     fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
         val from = day.atStartOfDayIn(tz)
@@ -368,15 +370,22 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 }
                 // Comment threads on a member's workouts and food: the member and their assigned
                 // coaches (?member=<id>) read and write them.
-                // A thread is on a workout or food entry, or on one day of a task.
-                data class Thread(val id: UUID, val kind: String, val startTime: Instant?)
+                // A thread is on a workout or food entry, on one day of a task, or a coach-member conversation.
+                // [participants]: who is told about new messages (null = the member and all their coaches).
+                data class Thread(val id: UUID, val kind: String, val startTime: Instant?, val participants: List<UUID>? = null)
                 fun ApplicationCall.commentable(recordId: String?): Thread {
                     val subject = subjectId()
                     val rec = recordId?.let { queries.byId(subject, it) }
                     if (rec != null && rec.kind in Comments.COMMENTABLE) return Thread(UUID.fromString(rec.id), rec.kind, rec.startTime)
-                    val uuid = recordId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                    val task = uuid?.let { tasks.instance(subject, it) } ?: throw MissingException("no such entry")
-                    return Thread(uuid, "task", noonUtc(task.second))
+                    val uuid = recordId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: throw MissingException("no such entry")
+                    tasks.instance(subject, uuid)?.let { return Thread(uuid, "task", noonUtc(it.second)) }
+                    // A conversation: only its coach (while assigned, checked by subjectId) and its member.
+                    val me = principal<UserPrincipal>()!!.userId
+                    val conv = conversations.byId(uuid)
+                    if (conv != null && conv.member == subject && (me == conv.member || me == conv.coach)) {
+                        return Thread(uuid, "message", null, listOf(conv.coach, conv.member))
+                    }
+                    throw MissingException("no such entry")
                 }
                 fun checkPhotos(member: UUID, photos: List<String>) {
                     val ids = photos.map(UUID::fromString)
@@ -399,7 +408,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     runCatching { checkPhotos(member, input.photos) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
                     val added = comments.add(member, rec.id, p.userId, input)
                     tell("comment") {
-                        notifications.notify(coachIds(member) + member, NotificationType.COMMENT, member, p.userId, rec.kind, rec.id, rec.startTime, "comment:${rec.id}")
+                        notifications.notify(rec.participants ?: (coachIds(member) + member), NotificationType.COMMENT, member, p.userId, rec.kind, rec.id, rec.startTime, "comment:${rec.id}")
                     }
                     call.respond(HttpStatusCode.Created, added)
                 }
@@ -444,6 +453,13 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         notifications.notify(listOf(coach), NotificationType.TASK_DONE, p.userId, p.userId, "task", id, noonUtc(day), "task_done:$id")
                     }
                     call.respond(HttpStatusCode.NoContent)
+                }
+                // My conversations: with my coaches, and (coaches) with my members.
+                get("/messages") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val list = conversations.list(p.userId, coaching.coachesOf(p.userId), readerIsCoach = false) +
+                        (if (p.isStaff) conversations.list(p.userId, coaching.membersOf(p.userId), readerIsCoach = true) else emptyList())
+                    call.respond(list.sortedWith(compareByDescending<app.anvilfit.server.comments.ConversationView> { it.last?.createdAt }.thenBy { it.with.displayName.lowercase() }))
                 }
                 get("/notifications") {
                     val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 100) ?: 30

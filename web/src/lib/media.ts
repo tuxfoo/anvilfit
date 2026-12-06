@@ -26,6 +26,7 @@ export function photoUrl(id: string, thumb = false): Promise<string> {
 }
 
 /** Uploads a photo. The server turns it upright, shrinks it and strips its metadata (including location). */
-export function uploadPhoto(file: Blob, opts: { asMember?: boolean } = {}) {
-  return api.upload<StoredImage>(opts.asMember ? forMember('/media') : '/media', file);
+export function uploadPhoto(file: Blob, opts: { asMember?: boolean; memberId?: string } = {}) {
+  const path = opts.memberId ? `/media?member=${encodeURIComponent(opts.memberId)}` : opts.asMember ? forMember('/media') : '/media';
+  return api.upload<StoredImage>(path, file);
 }

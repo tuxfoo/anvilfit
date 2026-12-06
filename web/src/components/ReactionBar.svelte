@@ -7,7 +7,7 @@
   export interface ReactionCount { emoji: string; count: number; mine: boolean; who: PersonRef[] }
   const ALLOWED = ['👍', '💪', '🔥', '👏', '❤️'];
 
-  let { targetId, reactions = [], small = false }: { targetId: string; reactions?: ReactionCount[]; small?: boolean } = $props();
+  let { targetId, reactions = [], small = false, memberId }: { targetId: string; reactions?: ReactionCount[]; small?: boolean; memberId?: string } = $props();
   let current = $state<ReactionCount[]>([]);
   $effect(() => { current = reactions; });
   let picking = $state(false);
@@ -18,7 +18,7 @@
     if (busy) return;
     busy = true;
     const on = !current.find((r) => r.emoji === emoji)?.mine;
-    try { current = await api.put<ReactionCount[]>(forMember('/reactions'), { targetId, emoji, on }); }
+    try { current = await api.put<ReactionCount[]>(memberId ? `/reactions?member=${encodeURIComponent(memberId)}` : forMember('/reactions'), { targetId, emoji, on }); }
     catch { /* leave as it was */ }
     finally { busy = false; }
   }

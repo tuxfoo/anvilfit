@@ -39,7 +39,7 @@
       {#each shown as m (m.id)}
         <li class="spread">
           <span><strong>{m.displayName || m.email}</strong>{#if m.displayName}<span class="small muted">{` · ${m.email}`}</span>{/if}</span>
-          <button class="primary" onclick={() => view(m)}>View data</button>
+          <span class="row"><button onclick={() => go('messages', { to: m.id })}>Message</button><button class="primary" onclick={() => view(m)}>View data</button></span>
         </li>
       {/each}
     </ul>

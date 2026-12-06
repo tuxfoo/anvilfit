@@ -1,0 +1,83 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Direct messages: a member with each of their coaches; a coach with each of their members. -->
+<script lang="ts">
+  import { api } from '../lib/api';
+  import { relativeTime } from '../lib/format';
+  import { go, route } from '../lib/router.svelte';
+  import { refreshBell } from '../lib/notifications.svelte';
+  import type { Comment } from '../lib/comments';
+  import type { PersonRef } from '../lib/session.svelte';
+  import CommentThread from '../components/CommentThread.svelte';
+
+  interface Conversation { id: string; with: PersonRef; memberId: string; unread: number; last?: Comment | null }
+  let list = $state<Conversation[] | null>(null);
+  let error = $state('');
+  const selected = $derived(list?.find((c) => c.id === route.params.get('c')) ?? null);
+
+  async function load() {
+    try {
+      list = await api.get<Conversation[]>('/messages');
+      // ?to=<person id> (from the Members page): open the conversation with them.
+      const to = route.params.get('to');
+      const c = to && list.find((x) => x.with.id === to);
+      if (c) go('messages', { c: c.id });
+    }
+    catch (e) { error = e instanceof Error ? e.message : 'Could not load messages'; }
+  }
+  load();
+
+  const name = (p: PersonRef) => p.displayName || p.email;
+  const plain = (md: string) => md.replace(/[*_`#>]+/g, '').replace(/^\s*[-+]\s+/gm, '').replace(/\s+/g, ' ').trim();
+  const preview = (c: Conversation) => c.last ? `${c.last.mine ? 'You: ' : ''}${plain(c.last.body) || 'Photo'}` : 'No messages yet';
+</script>
+
+<h1>Messages</h1>
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#if list && !list.length}
+  <p class="muted">No one to message yet. Once your gym assigns you a coach (or members, if you coach), you can message them here.</p>
+{:else if list}
+  <div class="layout" class:open={!!selected}>
+    <ul class="list card" aria-label="Conversations">
+      {#each list as c (c.id)}
+        <li><button class:active={selected?.id === c.id} onclick={() => go('messages', { c: c.id })}>
+          <span class="spread"><strong>{name(c.with)}</strong>{#if c.last}<span class="small muted">{relativeTime(c.last.createdAt)}</span>{/if}</span>
+          <span class="small muted prev">{preview(c)}</span>
+          {#if c.unread}<span class="unread" aria-label={`${c.unread} unread`}>{c.unread}</span>{/if}
+        </button></li>
+      {/each}
+    </ul>
+    <section class="card chat">
+      {#if selected}
+        <div class="spread">
+          <h2>{name(selected.with)}</h2>
+          <button class="back" onclick={() => go('messages')}>‹ All messages</button>
+        </div>
+        {#key selected.id}
+          <CommentThread recordId={selected.id} memberId={selected.memberId} title="Messages" reactToThread={false}
+            placeholder={`Message ${name(selected.with)}…`} empty="No messages yet. Only the two of you can see this conversation."
+            onchange={() => { load(); refreshBell(); }} />
+        {/key}
+      {:else}
+        <p class="muted">Choose a conversation.</p>
+      {/if}
+    </section>
+  </div>
+{/if}
+
+<style>
+  .layout { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; align-items: start; }
+  .list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; }
+  .list button { position: relative; display: grid; gap: 2px; width: 100%; text-align: left; border: 0; background: none; padding: 10px; border-radius: 8px; color: var(--text-primary); font: inherit; cursor: pointer; }
+  .list button:hover, .list button.active { background: var(--surface-2); }
+  .prev { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 26px; }
+  .unread { position: absolute; right: 10px; bottom: 10px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 0.7rem; font-weight: 700; display: grid; place-items: center; padding: 0 5px; }
+  .chat h2 { margin: 0 0 8px; }
+  .back { display: none; }
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; }
+    .layout.open .list { display: none; }
+    .layout:not(.open) .chat { display: none; }
+    .back { display: inline-block; }
+  }
+</style>

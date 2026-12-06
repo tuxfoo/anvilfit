@@ -2,6 +2,7 @@
 <!-- The comment thread on one entry (workout or food): the member and their coaches talk about it.
      Coaches viewing a member can comment too; comments are saved on the member's entry. -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { api, forMember } from '../lib/api';
   import { dateTime } from '../lib/format';
   import { MAX_COMMENT_PHOTOS, type Comment } from '../lib/comments';
@@ -11,7 +12,16 @@
   import Photo from './Photo.svelte';
   import ReactionBar, { type ReactionCount } from './ReactionBar.svelte';
 
-  let { recordId, onchange }: { recordId: string; onchange?: () => void } = $props();
+  let { recordId, onchange, memberId, title = 'Comments', placeholder, empty, reactToThread = true }: {
+    recordId: string; onchange?: () => void;
+    /** Whose account the thread is in, when it isn't the member being viewed (e.g. a coach's messages). */
+    memberId?: string;
+    title?: string; placeholder?: string; empty?: string;
+    /** Show reactions on the thread's subject (an entry) as well as on each comment. */
+    reactToThread?: boolean;
+  } = $props();
+  /** Adds whose thread it is to a path: the explicit member, or the member being viewed. */
+  const at = (path: string) => memberId ? `${path}${path.includes('?') ? '&' : '?'}member=${encodeURIComponent(memberId)}` : forMember(path);
 
   let comments = $state<Comment[]>([]);
   let reactions = $state<Record<string, ReactionCount[]>>({});
@@ -23,26 +33,29 @@
   let editing = $state<string | null>(null);
   let editBody = $state('');
   const viewing = $derived(session.viewing);
-  const ownEntry = $derived(!viewing);
+  const ownEntry = $derived(memberId ? memberId === session.me?.userId : !viewing);
 
   async function load() {
     try {
-      comments = await api.get<Comment[]>(`/comments?record=${encodeURIComponent(recordId)}`);
+      comments = await api.get<Comment[]>(at(`/comments?record=${encodeURIComponent(recordId)}`));
       const ids = [recordId, ...comments.map((c) => c.id)].join(',');
-      reactions = await api.get<Record<string, ReactionCount[]>>(`/reactions?targets=${ids}`).catch(() => ({}));
+      reactions = await api.get<Record<string, ReactionCount[]>>(at(`/reactions?targets=${ids}`)).catch(() => ({}));
       onchange?.();
     }
     catch (e) { error = e instanceof Error ? e.message : 'Could not load comments'; }
     finally { loading = false; }
   }
-  $effect(() => { void recordId; loading = true; comments = []; load(); });
+  // Reload only when the thread changes. A prop passed as an expression re-runs effects whenever the
+  // parent's source changes, even to the same value; $derived only notifies on a real change.
+  const threadId = $derived(recordId);
+  $effect(() => { void threadId; untrack(() => { loading = true; comments = []; load(); }); });
 
   async function addPhotos(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const files = [...(input.files ?? [])].slice(0, MAX_COMMENT_PHOTOS - photos.length);
     input.value = '';
     busy = true; error = '';
-    try { for (const f of files) photos = [...photos, (await uploadPhoto(f, { asMember: !!viewing })).id]; }
+    try { for (const f of files) photos = [...photos, (await uploadPhoto(f, memberId ? { memberId } : { asMember: !!viewing })).id]; }
     catch (err) { error = err instanceof Error ? err.message : 'Could not upload the photo'; }
     finally { busy = false; }
   }
@@ -52,7 +65,7 @@
     if (!body.trim() && !photos.length) return;
     busy = true; error = '';
     try {
-      await api.post(forMember('/comments'), { recordId, body, photos });
+      await api.post(at('/comments'), { recordId, body, photos });
       body = ''; photos = [];
       await load();
     } catch (err) { error = err instanceof Error ? err.message : 'Could not post the comment'; }
@@ -61,7 +74,7 @@
 
   async function saveEdit(c: Comment) {
     busy = true; error = '';
-    try { await api.put(forMember(`/comments/${c.id}`), { body: editBody, photos: c.photos }); editing = null; await load(); }
+    try { await api.put(at(`/comments/${c.id}`), { body: editBody, photos: c.photos }); editing = null; await load(); }
     catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
     finally { busy = false; }
   }
@@ -69,7 +82,7 @@
   async function remove(c: Comment) {
     if (!confirm(c.mine ? 'Delete your comment?' : `Delete ${c.author?.displayName ?? 'this'}'s comment from your entry?`)) return;
     busy = true; error = '';
-    try { await api.del(forMember(`/comments/${c.id}`)); await load(); }
+    try { await api.del(at(`/comments/${c.id}`)); await load(); }
     catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
     finally { busy = false; }
   }
@@ -79,8 +92,8 @@
 
 <section class="thread" aria-label="Comments">
   <div class="spread head">
-    <h3>Comments{comments.length ? ` (${comments.length})` : ''}</h3>
-    {#if !loading}<ReactionBar targetId={recordId} reactions={reactions[recordId]} />{/if}
+    <h3>{title}{comments.length ? ` (${comments.length})` : ''}</h3>
+    {#if !loading && reactToThread}<ReactionBar targetId={recordId} reactions={reactions[recordId]} {memberId} />{/if}
   </div>
   {#if loading}
     <p class="small muted">Loading…</p>
@@ -104,13 +117,13 @@
         {#if c.photos.length}
           <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt="Photo in comment" size={96} />{/each}</div>
         {/if}
-        <ReactionBar targetId={c.id} reactions={reactions[c.id]} small />
+        <ReactionBar targetId={c.id} reactions={reactions[c.id]} small {memberId} />
       </article>
     {:else}
-      <p class="small muted">{viewing ? `No comments yet. ${viewing.displayName || viewing.email} will see yours.` : 'No comments yet. Your coaches can see and reply to comments here.'}</p>
+      <p class="small muted">{empty ?? (viewing ? `No comments yet. ${viewing.displayName || viewing.email} will see yours.` : 'No comments yet. Your coaches can see and reply to comments here.')}</p>
     {/each}
     <form class="new" onsubmit={send}>
-      <textarea bind:value={body} rows="2" maxlength="4000" placeholder={viewing ? 'Write a comment for your member…' : 'Write a comment…'} aria-label="New comment"></textarea>
+      <textarea bind:value={body} rows="2" maxlength="4000" placeholder={placeholder ?? (viewing ? 'Write a comment for your member…' : 'Write a comment…')} aria-label="New comment"></textarea>
       {#if photos.length}
         <div class="photos">
           {#each photos as p (p)}
