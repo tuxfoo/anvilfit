@@ -562,6 +562,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         val tag = Payloads.coachTag(me.toString())
                         recs = recs.filter { it.kind != RecordKinds.PROGRESS_PHOTO || (it.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content == tag }
                     }
+                    if (uid != me) { val share = settingsRepo.get(uid).shareRoutes; recs = recs.map { it.routeFor(share) } }
                     call.respond(recs)
                 }
                 // One record (to open it from a summary). Same progress-photo rule as /records.
@@ -572,7 +573,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     val hidden = rec != null && uid != me && rec.kind == RecordKinds.PROGRESS_PHOTO && !settingsRepo.get(uid).shareProgressPhotos &&
                         (rec.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content != Payloads.coachTag(me.toString())
                     if (rec == null || hidden) throw MissingException("no such entry")
-                    call.respond(rec)
+                    call.respond(if (uid != me) rec.routeFor(settingsRepo.get(uid).shareRoutes) else rec)
                 }
                 get("/account/export") {
                     val p = call.principal<UserPrincipal>()!!
@@ -689,3 +690,13 @@ private fun ApplicationCall.requireParam(name: String): String =
 
 /** A day as an instant (noon UTC), for notifications about a day rather than a moment. */
 private fun noonUtc(day: LocalDate): Instant = LocalDateTime(day, LocalTime(12, 0)).toInstant(TimeZone.UTC)
+
+/**
+ * A member's workout as a coach sees it: without the GPS route unless the member shares routes (all, or
+ * this one with `"shareRoute": true`). `"routeHidden": true` tells the app there was one.
+ */
+private fun app.anvilfit.core.sync.SyncRecord.routeFor(shareAll: Boolean): app.anvilfit.core.sync.SyncRecord {
+    if (kind != RecordKinds.EXERCISE_SESSION || "route" !in payload) return this
+    if (shareAll || (payload["shareRoute"] as? JsonPrimitive)?.content == "true") return this
+    return copy(payload = JsonObject(payload - "route" + ("routeHidden" to JsonPrimitive(true))))
+}

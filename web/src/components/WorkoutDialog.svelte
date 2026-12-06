@@ -3,7 +3,7 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { distance, duration, exerciseLabel, num, originLabel, time } from '../lib/format';
-  import { tz, units } from '../lib/session.svelte';
+  import { session, tz, units } from '../lib/session.svelte';
   import { ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
   import RouteMap from './RouteMap.svelte';
   import CommentThread from './CommentThread.svelte';
@@ -23,12 +23,17 @@
   interface Session {
     type: string; title?: string; activeKcal?: number; totalKcal?: number; distanceM?: number; elevationGainM?: number;
     route?: { t: string; lat: number; lon: number; alt?: number }[];
+    /** Shared with coaches although routes aren't shared in general. */
+    shareRoute?: boolean;
+    /** A coach is looking and the member hasn't shared this route. */
+    routeHidden?: boolean;
   }
 
   let dialog: HTMLDialogElement;
   let record = $state<SyncRecord | null>(null);
   let title = $state('');
   let type = $state('OTHER');
+  let shareRoute = $state(false);
   let busy = $state(false);
   let error = $state('');
   let detail = $state<Detail | null>(null);
@@ -48,7 +53,7 @@
   export function open(r: SyncRecord) {
     record = r; error = '';
     const p = r.payload as unknown as Session;
-    title = p.title ?? ''; type = p.type;
+    title = p.title ?? ''; type = p.type; shareRoute = !!p.shareRoute;
     detail = null; detailError = '';
     dialog.showModal();
     api.get<Detail>(`/dashboard/workout?id=${r.id}`).then((d) => { if (record?.id === r.id) detail = d; })
@@ -65,12 +70,16 @@
     if (!record) return;
     busy = true; error = '';
     try {
-      const payload = { ...record.payload, type, title: title.trim() || undefined };
+      const payload = { ...record.payload, type, title: title.trim() || undefined, shareRoute: s.route?.length && shareRoute ? true : undefined };
       await api.push([{ ...record, payload: JSON.parse(JSON.stringify(payload)), baseVersion: record.version }]);
       dialog.close(); onsaved?.();
     } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
     finally { busy = false; }
   }
+
+  // Members with coaches can share one route; routes are private to coaches unless shared.
+  let coachCount = $state(0);
+  if (!session.viewing) api.get<unknown[]>('/me/coaches').then((c) => (coachCount = c.length)).catch(() => {});
 
   const imperial = $derived(units() === 'IMPERIAL');
   const usePace = $derived(['RUNNING', 'WALKING', 'HIKING'].includes(s.type));
@@ -130,6 +139,9 @@
         {#if detail?.avgHr}<div><dt>Heart rate</dt><dd>{detail.avgHr} <span class="sub">avg</span> · {detail.maxHr} <span class="sub">max</span></dd></div>{/if}
         {#if detail?.steps}<div><dt>Steps</dt><dd>{num(detail.steps)}</dd></div>{/if}
       </dl>
+      {#if s.routeHidden}
+        <p class="small muted">This workout has a GPS route, but {session.viewing?.displayName || 'the member'} hasn't shared routes with coaches.</p>
+      {/if}
       {#if s.route?.length}
         <RouteMap points={s.route} label={`Route of ${s.title ?? exerciseLabel(s.type)}, ${distance(s.distanceM, units())}`} />
       {/if}
@@ -181,6 +193,9 @@
       <fieldset class="writes" disabled={busy}>
         <label>Type <select bind:value={type}>{#each types.includes(type) ? types : [...types, type] as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select></label>
         <label>Title <input bind:value={title} maxlength="200" placeholder={exerciseLabel(type)} /></label>
+        {#if s.route?.length && coachCount > 0 && !session.settings?.shareRoutes}
+          <label class="share"><input type="checkbox" bind:checked={shareRoute} /> Share this route with my coaches</label>
+        {/if}
       </fieldset>
       {#if record.provenance.origin !== ORIGIN_ANVILFIT && !record.provenance.origin.startsWith('import:')}
         <p class="small muted">Changes are kept in AnvilFit; later syncs from {originLabel(record.provenance.origin)} won't overwrite them.</p>
@@ -228,5 +243,6 @@
   .splits tr.best td { font-weight: 700; }
   @media (max-width: 520px) { .zones li { grid-template-columns: 96px 1fr 76px; gap: 6px; } }
   .icon { border: 0; background: none; font-size: 1rem; }
+  .share { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
   @media (max-width: 520px) { fieldset { grid-template-columns: 1fr; } }
 </style>

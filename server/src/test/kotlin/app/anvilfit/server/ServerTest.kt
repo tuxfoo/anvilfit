@@ -51,6 +51,8 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
@@ -346,6 +348,23 @@ class ServerTest {
         assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/comments/${first.body<CommentView>().id}?member=$memberId") { bearerAuth(coach) }.status)
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/comments/${reply.id}") { bearerAuth(member) }.status)
         assertEquals(1, client.get("/api/v1/comments?record=$runId") { bearerAuth(member) }.body<List<CommentView>>().size)
+
+        // GPS routes stay private unless shared: for one workout, or all of them.
+        val routed = SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), t, t + 10.minutes,
+            buildJsonObject {
+                put("type", "RUNNING")
+                put("route", JsonArray(listOf(buildJsonObject { put("t", t.toString()); put("lat", 48.85); put("lon", 2.35) })))
+            })
+        client.push(member, routed)
+        suspend fun coachSees() = client.get("/api/v1/records/${routed.id}?member=$memberId") { bearerAuth(coach) }.body<app.anvilfit.core.sync.SyncRecord>().payload
+        assertTrue("route" !in coachSees() && coachSees()["routeHidden"] != null)
+        assertTrue("route" in client.get("/api/v1/records/${routed.id}") { bearerAuth(member) }.body<app.anvilfit.core.sync.SyncRecord>().payload)
+        val listed = client.get("/api/v1/records?kinds=${RecordKinds.EXERCISE_SESSION}&from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&member=$memberId") { bearerAuth(coach) }
+            .body<List<app.anvilfit.core.sync.SyncRecord>>()
+        assertTrue(listed.none { "route" in it.payload })
+        val stored = client.pull(member).records.single { it.id == routed.id }
+        client.push(member, routed.copy(payload = JsonObject(routed.payload + ("shareRoute" to JsonPrimitive(true))), baseVersion = stored.version))
+        assertTrue("route" in coachSees(), "shared for this workout")
 
         // Reactions: on the entry (the member is told) and on a comment (its author is told).
         suspend fun react(token: String, target: String, emoji: String, asMember: Boolean = false, on: Boolean = true) =

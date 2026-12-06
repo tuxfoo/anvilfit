@@ -47,6 +47,8 @@ object Payloads {
         val distanceM: Double? = null,
         val elevationGainM: Double? = null,
         val route: List<Point> = emptyList(),
+        /** The member shares this workout's route with their coaches (see UserSettings.shareRoutes). */
+        val shareRoute: Boolean? = null,
     )
 
     @Serializable

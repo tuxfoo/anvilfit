@@ -8,10 +8,10 @@
   let coaches = $state<{ id: string; email: string; displayName: string }[] | null>(null);
   api.get<typeof coaches>('/me/coaches').then((c) => (coaches = c)).catch(() => {});
   let sharingBusy = $state(false);
-  async function setSharing(on: boolean) {
+  async function setSharing(on: boolean, key: 'shareProgressPhotos' | 'shareRoutes' = 'shareProgressPhotos') {
     if (!session.settings) return;
     sharingBusy = true; error = '';
-    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, shareProgressPhotos: on }); }
+    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, [key]: on }); }
     catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
     finally { sharingBusy = false; }
   }
@@ -90,7 +90,12 @@
         <input type="checkbox" checked={session.settings.shareProgressPhotos} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget.checked)} />
         Let my coaches see all my progress photos
       </label>
-      <p class="small muted">Off: coaches see only the progress photos they took for you. Check-ins, food, workouts and other data are visible to them either way.</p>
+      <p class="small muted">Off: coaches see only the progress photos they took for you.</p>
+      <label class="check">
+        <input type="checkbox" checked={!!session.settings.shareRoutes} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget.checked, 'shareRoutes')} />
+        Let my coaches see my GPS routes
+      </label>
+      <p class="small muted">Off: coaches see a workout's distance, pace, elevation and heart rate, but not where you went. You can still share one workout's route from the workout itself. Check-ins, food and other data are visible to them either way.</p>
     {/if}
   {/if}
 </section>

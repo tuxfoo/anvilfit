@@ -42,6 +42,11 @@ data class UserSettings(
     val water: WaterGoal = WaterGoal(),
     /** Coaches assigned to me may see my progress photos (they always see the ones they took). */
     val shareProgressPhotos: Boolean = false,
+    /**
+     * Coaches assigned to me may see my GPS routes. Off by default: they still see distance, pace,
+     * elevation, heart rate and so on. A single workout can be shared with `"shareRoute": true`.
+     */
+    val shareRoutes: Boolean = false,
     /** For coaches: kinds of member entries not to be notified about (e.g. "nutrition"). */
     val mutedMemberKinds: Set<String> = emptySet(),
 ) {
