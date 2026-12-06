@@ -5,6 +5,8 @@
   import { api } from '../lib/api';
   import { relativeTime } from '../lib/format';
   import { session, type PersonRef } from '../lib/session.svelte';
+  import { branding } from '../lib/branding.svelte';
+  import QrCode from './QrCode.svelte';
 
   interface Group { id: string; name: string; coachId: string }
   interface Invite {
@@ -27,6 +29,9 @@
   let fresh = $state<Invite | null>(null);
   let copied = $state('');
   let showOld = $state(false);
+  let qrFor = $state<Invite | null>(null);
+  let qrDialog = $state<HTMLDialogElement>();
+  function showQr(i: Invite) { qrFor = i; queueMicrotask(() => qrDialog?.showModal()); }
 
   const linkOf = (i: Invite) => `${location.origin}/#/join?invite=${encodeURIComponent(i.token)}`;
   const coachGroups = $derived(groups.filter((g) => g.coachId === (form.coachId || session.me?.userId)));
@@ -63,7 +68,7 @@
 
 <section class="card">
   <h2>Invite links</h2>
-  <p class="small muted">People sign up with the link even when sign-ups are closed{isAdmin ? '' : ', and become your members'}. Send it however you like: by message, email or a QR code at the front desk.</p>
+  <p class="small muted">People sign up with the link even when sign-ups are closed{isAdmin ? '' : ', and become your members'}. Send it however you like: by message, email, or print its QR code for the front desk.</p>
   <form class="form" onsubmit={create}>
     <div class="form-grid">
       {#if isAdmin}
@@ -108,6 +113,7 @@
       <span class="small">New invite link{fresh.email ? ` for ${fresh.email}` : ''}:</span>
       <code>{linkOf(fresh)}</code>
       <button class="small-btn" onclick={() => copy(fresh!)}>{copied === fresh.id ? 'Copied' : 'Copy'}</button>
+      <button class="small-btn" onclick={() => showQr(fresh!)}>QR code</button>
     </div>
   {/if}
 
@@ -122,6 +128,7 @@
           </span>
           <span class="row">
             <button class="small-btn" onclick={() => copy(i)}>{copied === i.id ? 'Copied' : 'Copy link'}</button>
+            <button class="small-btn" onclick={() => showQr(i)}>QR code</button>
             <button class="small-btn danger" onclick={() => revoke(i)}>Revoke</button>
           </span>
         </li>
@@ -140,7 +147,35 @@
   {/if}
 </section>
 
+<dialog bind:this={qrDialog} class="qr-dialog" aria-label="Invite QR code" onclose={() => (qrFor = null)}>
+  {#if qrFor}
+    <div class="qr-print">
+      <h2>{branding.name || 'AnvilFit'}</h2>
+      <p>Scan to join{qrFor.role === 'COACH' ? ' as a coach' : ''}{qrFor.coach ? ` · coach ${name(qrFor.coach)}` : ''}{qrFor.group ? ` · ${qrFor.group.name}` : ''}</p>
+      <QrCode text={linkOf(qrFor)} size={280} label="QR code of the invite link" />
+      <p class="small url">{linkOf(qrFor)}</p>
+      <p class="small muted">Works until {new Date(qrFor.expiresAt).toLocaleDateString()}{qrFor.maxUses > 1 ? `, for up to ${qrFor.maxUses} people` : ', for one person'}.</p>
+    </div>
+    <div class="row no-print">
+      <button class="primary" onclick={() => window.print()}>Print</button>
+      <button onclick={() => qrDialog?.close()}>Close</button>
+    </div>
+  {/if}
+</dialog>
+
 <style>
+  .qr-dialog { border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; background: var(--surface-1); color: var(--text-primary); width: min(420px, calc(100vw - 24px)); }
+  .qr-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+  .qr-print { display: grid; justify-items: center; gap: 8px; text-align: center; }
+  .qr-print h2, .qr-print p { margin: 0; }
+  .url { word-break: break-all; }
+  .no-print { justify-content: center; margin-top: 14px; }
+  @media print {
+    :global(body *) { visibility: hidden; }
+    .qr-dialog, .qr-dialog :global(*) { visibility: visible; }
+    .qr-dialog { position: fixed; inset: 0; width: 100%; border: 0; box-shadow: none; background: #fff; color: #000; }
+    .no-print { display: none; }
+  }
   .form { display: grid; gap: 10px; margin-top: 8px; }
   .fresh { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding: 10px; border-radius: 8px; background: var(--surface-2); }
   .fresh code { word-break: break-all; font-size: 0.85rem; flex: 1; min-width: 200px; }
