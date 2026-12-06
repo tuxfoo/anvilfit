@@ -298,6 +298,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         while (isActive) {
             runCatching { media.deleteUnusedPhotos() }.onFailure { log.warn("photo cleanup failed", it) }
             runCatching { notifications.prune() }.onFailure { log.warn("notification cleanup failed", it) }
+            runCatching { accounts.pruneExpired() }.onFailure { log.warn("token cleanup failed", it) }
             delay(1.hours)
         }
     }
@@ -870,6 +871,19 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                     val req = call.receive<PasswordChange>()
                     accounts.changePassword(p.userId, req.current, req.new, call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer "))
                     call.respond(HttpStatusCode.NoContent)
+                }
+                // Where this account is signed in, and signing devices out (a lost phone, a shared computer).
+                fun ApplicationCall.bearer() = request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
+                get("/account/sessions") {
+                    call.respond(accounts.sessions(call.principal<UserPrincipal>()!!.userId, call.bearer()))
+                }
+                delete("/account/sessions/{id}") {
+                    if (!accounts.revokeSession(call.principal<UserPrincipal>()!!.userId, call.parameters["id"].orEmpty())) throw MissingException("no such device")
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                post("/account/sessions/sign-out-others") {
+                    val n = accounts.revokeOthers(call.principal<UserPrincipal>()!!.userId, call.bearer() ?: throw ForbiddenException("signed in without a token"))
+                    call.respond(mapOf("signedOut" to n))
                 }
                 // Deletes the signed-in account and all its data. Needs the password again.
                 post("/account/delete") {

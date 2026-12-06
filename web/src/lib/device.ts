@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Friendly names for signed-in devices: "Firefox on Linux", not a user-agent string.
+
+/** "Firefox on Linux" from a user-agent string. */
+export function browserName(ua: string): string {
+  const browser =
+    /Edg\//.test(ua) ? 'Edge' :
+    /OPR\/|Opera/.test(ua) ? 'Opera' :
+    /Vivaldi/.test(ua) ? 'Vivaldi' :
+    /Firefox\//.test(ua) ? 'Firefox' :
+    /Chrome\//.test(ua) ? 'Chrome' :
+    /Safari\//.test(ua) ? 'Safari' : 'A browser';
+  const os =
+    /Android/.test(ua) ? 'Android' :
+    /iPhone|iPad|iPod/.test(ua) ? 'iOS' :
+    /Mac OS X|Macintosh/.test(ua) ? 'macOS' :
+    /Windows/.test(ua) ? 'Windows' :
+    /CrOS/.test(ua) ? 'ChromeOS' :
+    /Linux|X11/.test(ua) ? 'Linux' : '';
+  return os ? `${browser} on ${os}` : browser;
+}
+
+/** The label to show for a session. Older web sign-ins stored "Web (<start of user agent>)". */
+export function deviceLabel(label: string): string {
+  const m = /^Web \((.*)\)?$/.exec(label);
+  return m ? browserName(m[1]) : label;
+}

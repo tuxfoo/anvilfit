@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { api } from '../lib/api';
-  import { addDays, num, todayIn } from '../lib/format';
+  import { addDays, num, relativeTime, todayIn } from '../lib/format';
+  import { deviceLabel } from '../lib/device';
   import { loadSession, session, SHARE_CATEGORIES, signOut, tz } from '../lib/session.svelte';
   import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
   import type { ImportPreview, ImportResult, UserSettings } from '../lib/types';
@@ -89,6 +90,28 @@
   let result = $state<ImportResult | null>(null);
   let error = $state('');
   let busy = $state(false);
+
+  // Where this account is signed in.
+  interface Session { id: string; label: string; createdAt: string; lastUsed: string | null; expiresAt: string; current: boolean }
+  let sessions = $state<Session[]>([]);
+  let sessMsg = $state(''); let sessError = $state(''); let allSessions = $state(false);
+  const loadSessions = () => api.get<Session[]>('/account/sessions').then((s) => (sessions = s)).catch(() => {});
+  loadSessions();
+  async function signOutDevice(s: Session) {
+    if (!confirm(`Sign out ${deviceLabel(s.label)}? It will need the password to sign in again.`)) return;
+    sessMsg = ''; sessError = '';
+    try { await api.del(`/account/sessions/${s.id}`); sessMsg = `${deviceLabel(s.label)} is signed out.`; await loadSessions(); }
+    catch (err) { sessError = err instanceof Error ? err.message : 'Could not sign it out'; }
+  }
+  async function signOutOthers() {
+    if (!confirm('Sign out everywhere except this browser? Your phone app will need the password again.')) return;
+    sessMsg = ''; sessError = '';
+    try {
+      const r = await api.post<{ signedOut: number }>('/account/sessions/sign-out-others');
+      sessMsg = r.signedOut === 1 ? '1 other device is signed out.' : `${r.signedOut} other devices are signed out.`;
+      await loadSessions();
+    } catch (err) { sessError = err instanceof Error ? err.message : 'Could not sign them out'; }
+  }
 
   // Password and account deletion.
   let pw = $state({ current: '', next: '', repeat: '' });
@@ -296,6 +319,30 @@
   </section>
 </div>
 
+<section class="card section" aria-labelledby="sessions-h">
+  <div class="spread">
+    <h2 id="sessions-h">Where you're signed in</h2>
+    {#if sessions.length > 1}<button onclick={signOutOthers}>Sign out everywhere else</button>{/if}
+  </div>
+  <p class="muted small">Browsers and phones signed in to this account. If you lose a phone or used a shared computer, sign it out here.</p>
+  {#if sessError}<p class="error small" role="alert">{sessError}</p>{/if}
+  {#if sessMsg}<p class="small" role="status">{sessMsg}</p>{/if}
+  <ul class="sessions">
+    {#each allSessions ? sessions : sessions.slice(0, 8) as s (s.id)}
+      <li>
+        <div>
+          <strong>{deviceLabel(s.label)}</strong>{#if s.current} <span class="badge">This browser</span>{/if}
+          <div class="small muted">Signed in {new Date(s.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })} · last used {s.lastUsed ? relativeTime(s.lastUsed) : 'never'}</div>
+        </div>
+        {#if !s.current}<button onclick={() => signOutDevice(s)}>Sign out</button>{/if}
+      </li>
+    {/each}
+  </ul>
+  {#if sessions.length > 8}
+    <button class="link-btn small" onclick={() => (allSessions = !allSessions)}>{allSessions ? 'Show fewer' : `Show all ${sessions.length}`}</button>
+  {/if}
+</section>
+
 <div class="two-col section">
   <section class="card">
     <h2>Password</h2>
@@ -335,6 +382,9 @@
 <style>
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .devices { list-style: none; padding: 0; margin: 10px 0 0; }
+  .link-btn { border: 0; background: none; padding: 4px 0; color: var(--accent-text); cursor: pointer; }
+  .sessions { list-style: none; padding: 0; margin: 10px 0 0; }
+  .sessions li { border-top: 1px solid var(--border); padding: 8px 0; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
   .devices li { border-top: 1px solid var(--border); padding: 6px 0; display: flex; gap: 8px; }
   .devices .link { border: 0; background: none; padding: 0; cursor: pointer; }
   .email { margin-left: 6px; }

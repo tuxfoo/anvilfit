@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server.auth
 
+import app.anvilfit.server.db.toKotlin
 import app.anvilfit.server.db.toSql
 import app.anvilfit.server.db.transaction
 import at.favre.lib.crypto.bcrypt.BCrypt
@@ -44,6 +45,10 @@ data class ResetLink(val token: String, val expiresAt: Instant)
 
 @Serializable
 data class IssuedToken(val token: String, val expiresAt: Instant)
+
+/** A signed-in device or browser (an API token), as its owner sees it. [id] identifies it, not the token. */
+@Serializable
+data class SessionView(val id: String, val label: String, val createdAt: Instant, val lastUsed: Instant?, val expiresAt: Instant, val current: Boolean)
 
 open class AccountException(message: String) : Exception(message)
 
@@ -190,21 +195,72 @@ class Accounts(
     }
 
     fun verify(token: String): UserPrincipal? = ds.connection.use { c ->
-        c.prepareStatement(
+        val hash = sha256(token)
+        val now = clock.now()
+        val found = c.prepareStatement(
             """
-            UPDATE api_tokens t SET last_used = now()
-            FROM users u
-            WHERE t.token_hash = ? AND t.user_id = u.id AND t.expires_at > ? AND NOT u.disabled
-            RETURNING u.id, u.email, u.role
+            SELECT u.id, u.email, u.role, t.last_used FROM api_tokens t JOIN users u ON u.id = t.user_id
+            WHERE t.token_hash = ? AND t.expires_at > ? AND NOT u.disabled
             """.trimIndent(),
         ).use { st ->
-            st.setBytes(1, sha256(token))
-            st.setTimestamp(2, clock.now().toSql())
+            st.setBytes(1, hash)
+            st.setTimestamp(2, now.toSql())
             st.executeQuery().use { rs ->
-                if (rs.next()) UserPrincipal(rs.getObject(1, UUID::class.java), rs.getString(2), Role.fromDb(rs.getString(3))) else null
+                if (rs.next()) UserPrincipal(rs.getObject(1, UUID::class.java), rs.getString(2), Role.fromDb(rs.getString(3))) to rs.getTimestamp(4)?.toKotlin()
+                else null
+            }
+        } ?: return@use null
+        // "Last used" is for the devices list: a few minutes' accuracy is plenty, and it saves a write per request.
+        if (found.second.let { it == null || now - it > LAST_USED_STEP }) {
+            c.prepareStatement("UPDATE api_tokens SET last_used = ? WHERE token_hash = ?").use { st ->
+                st.setTimestamp(1, now.toSql()); st.setBytes(2, hash); st.executeUpdate()
+            }
+        }
+        found.first
+    }
+
+    /** The user's signed-in devices, most recently used first. [current] marks the one asking. */
+    fun sessions(userId: UUID, currentToken: String?): List<SessionView> = ds.connection.use { c ->
+        val mine = currentToken?.let(::sha256)
+        c.prepareStatement(
+            "SELECT token_hash, label, created_at, last_used, expires_at FROM api_tokens WHERE user_id = ? AND expires_at > ? " +
+                "ORDER BY coalesce(last_used, created_at) DESC",
+        ).use { st ->
+            st.setObject(1, userId); st.setTimestamp(2, clock.now().toSql())
+            st.executeQuery().use { rs ->
+                generateSequence {
+                    if (!rs.next()) return@generateSequence null
+                    val h = rs.getBytes(1)
+                    SessionView(sessionId(h), rs.getString(2), rs.getTimestamp(3).toKotlin(), rs.getTimestamp(4)?.toKotlin(),
+                        rs.getTimestamp(5).toKotlin(), mine != null && h.contentEquals(mine))
+                }.toList()
             }
         }
     }
+
+    /** Signs out one of the user's devices. False if it isn't theirs (or is already gone). */
+    fun revokeSession(userId: UUID, id: String): Boolean = ds.connection.use { c ->
+        val hash = runCatching { java.util.HexFormat.of().parseHex(id) }.getOrNull()?.takeIf { it.size == 32 } ?: return@use false
+        c.prepareStatement("DELETE FROM api_tokens WHERE user_id = ? AND token_hash = ?").use { st ->
+            st.setObject(1, userId); st.setBytes(2, hash); st.executeUpdate() > 0
+        }
+    }
+
+    /** Signs out every device but the one asking. Returns how many. */
+    fun revokeOthers(userId: UUID, currentToken: String): Int = ds.connection.use { c ->
+        c.prepareStatement("DELETE FROM api_tokens WHERE user_id = ? AND token_hash <> ?").use { st ->
+            st.setObject(1, userId); st.setBytes(2, sha256(currentToken)); st.executeUpdate()
+        }
+    }
+
+    /** Deletes expired sign-in tokens and reset links (run now and then). */
+    fun pruneExpired(): Int = ds.connection.use { c ->
+        listOf("api_tokens", "password_resets").sumOf { table ->
+            c.prepareStatement("DELETE FROM $table WHERE expires_at <= ?").use { st -> st.setTimestamp(1, clock.now().toSql()); st.executeUpdate() }
+        }
+    }
+
+    private fun sessionId(hash: ByteArray) = java.util.HexFormat.of().formatHex(hash)
 
     /** Changes a user's role. Refuses to remove the last admin, so a server can't lock itself out. */
     fun setRole(userId: UUID, role: Role) = ds.transaction { c ->
@@ -367,6 +423,7 @@ class Accounts(
         const val MIN_PASSWORD = 10
         /** bcrypt only reads this much. */
         const val MAX_PASSWORD_BYTES = 72
+        private val LAST_USED_STEP = kotlin.time.Duration.parse("5m")
         val RESET_LIFETIME = kotlin.time.Duration.parse("24h")
         private val DUMMY_HASH = BCrypt.withDefaults().hashToString(12, "not-a-real-password".toCharArray())
     }

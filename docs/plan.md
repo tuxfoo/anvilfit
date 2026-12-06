@@ -286,7 +286,8 @@ We only build the Android app, but someone with an iPhone must be able to write 
 - Data protection by design: export, delete and an audit trail. Minimise what gym portals store.
 - Security CI: dependency scanning, SAST, container scanning, signed images and releases.
 - *Done (Dec 2026 hardening pass):* sign-in, sign-up, reset-link and invite-link attempts are rate-limited (per address, per email+address, per email; in memory; `ANVILFIT_TRUST_PROXY` reads the client address from X-Forwarded-For behind a proxy). Request bodies are capped (1 MB, 32 MB for sync batches, which the phone halves on HTTP 413; uploads keep their own limits). Pages get a Content Security Policy (scripts from self only; images from self and the configured tile server; frames only for videos; no framing by other sites) plus nosniff, Referrer-Policy and Permissions-Policy. Account import refuses oversized settings/manifest files and over-long record lines (a small zip could otherwise fill memory). Passwords over 72 bytes (bcrypt's limit) get a clear message. Server-side fetches (push endpoints) also refuse carrier-grade NAT (100.64/10, e.g. Tailscale) and other reserved ranges. Coaches' comment inboxes leave out threads on kinds the member hides from them. Already in place before: bcrypt passwords, hashed tokens, equal-time sign-in for unknown emails, owner checks on every record/photo read, zip-bomb and pixel limits, XML parsing without entities.
-  - *Not yet:* TOTP/passkeys, OIDC, RLS, a list of signed-in devices with sign-out per device, security CI.
+  - **Signed-in devices** (Account → Where you're signed in): each browser and phone with when it signed in and was last used (updated at most every 5 minutes, which also saves a database write per request), sign out one, or everywhere else. Web sign-ins are labelled like "Firefox on Linux". Expired tokens and reset links are deleted hourly.
+  - *Not yet:* TOTP/passkeys, OIDC, RLS, security CI.
 
 ## 6. Deployment
 

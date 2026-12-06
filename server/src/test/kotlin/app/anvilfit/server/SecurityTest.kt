@@ -11,6 +11,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -160,6 +161,36 @@ class SecurityTest {
         val r = client.post("/api/v1/account/import?kinds=hydration") { bearerAuth(token); setBody(zip) }
         assertEquals(HttpStatusCode.BadRequest, r.status)
         assertTrue("too long" in r.body<ErrorResponse>().error, r.body<ErrorResponse>().error)
+    }
+
+    @Test
+    fun `members see where they are signed in and can sign devices out`() = testApplication {
+        val client = setup()
+        client.register("fake.sessions@example.com")
+        client.register("fake.someone@example.com")
+        suspend fun signIn(email: String, label: String) = client.post("/api/v1/auth/login") {
+            contentType(ContentType.Application.Json); setBody(LoginRequest(email, "correct horse battery", label))
+        }.body<IssuedToken>().token
+        val laptop = signIn("fake.sessions@example.com", "Firefox on Linux")
+        val phone = signIn("fake.sessions@example.com", "AnvilFit app · Fake Phone")
+        val tablet = signIn("fake.sessions@example.com", "Fake Tablet")
+        val someone = signIn("fake.someone@example.com", "Elsewhere")
+        suspend fun list(token: String) = client.get("/api/v1/account/sessions") { bearerAuth(token) }.body<List<app.anvilfit.server.auth.SessionView>>()
+        val seen = list(laptop)
+        assertEquals(setOf("Firefox on Linux", "AnvilFit app · Fake Phone", "Fake Tablet"), seen.map { it.label }.toSet(), "only my own")
+        assertEquals("Firefox on Linux", seen.single { it.current }.label)
+        val phoneId = seen.single { it.label.endsWith("Fake Phone") }.id
+        assertFalse(phone in phoneId, "the id isn't the token")
+
+        assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/account/sessions/$phoneId") { bearerAuth(someone) }.status, "not someone else's")
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/me") { bearerAuth(phone) }.status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/account/sessions/$phoneId") { bearerAuth(laptop) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(phone) }.status, "the lost phone is signed out")
+
+        client.post("/api/v1/account/sessions/sign-out-others") { bearerAuth(laptop) }
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(tablet) }.status)
+        assertEquals(listOf("Firefox on Linux"), list(laptop).map { it.label })
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/me") { bearerAuth(someone) }.status, "other accounts untouched")
     }
 
     @Test

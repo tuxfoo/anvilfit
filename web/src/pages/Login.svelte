@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { browserName } from '../lib/device';
   import { untrack } from 'svelte';
   import { api, auth } from '../lib/api';
   import { loadSession } from '../lib/session.svelte';
@@ -34,7 +35,7 @@
     busy = true;
     try {
       if (mode === 'register') await api.post('/auth/register', { email, password, displayName, ...(offer ? { invite } : {}) });
-      const res = await api.post<{ token: string }>('/auth/login', { email, password, deviceLabel: `Web (${navigator.userAgent.slice(0, 60)})` });
+      const res = await api.post<{ token: string }>('/auth/login', { email, password, deviceLabel: browserName(navigator.userAgent) });
       auth.set(res.token);
       await loadSession();
     } catch (err) {
