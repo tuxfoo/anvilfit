@@ -123,3 +123,5 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* A coach viewing a member's data: controls that would change it are hidden (the API refuses them too). */
 main[data-readonly] .writes { display: none !important; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

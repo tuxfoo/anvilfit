@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,7 +70,7 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
                 if (a.lastError?.startsWith("Signed out") == true) {
                     Text("This account's sign-in has ended. Enter your password to continue syncing.", color = MaterialTheme.colorScheme.error)
-                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD, modifier = Modifier.fillMaxWidth())
                     signInError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Button(onClick = { scope.launch { signInError = vm.reSignIn(a.id, password); if (signInError == null) password = "" } }, enabled = password.isNotEmpty()) { Text("Sign in") }
                 }
@@ -107,11 +108,44 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = { resend = false }) { Text("Cancel") } },
     )
-    if (confirmRemove) AlertDialog(
-        onDismissRequest = { confirmRemove = false },
-        title = { Text("Remove ${a.label}?") },
-        text = { Text("The phone stops syncing with this account and signs out. Your data stays on the server.") },
-        confirmButton = { TextButton(onClick = { vm.remove(a.id); confirmRemove = false; onBack() }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
-    )
+    if (confirmRemove) {
+        var alsoDelete by remember { mutableStateOf(false) }
+        var delPassword by remember { mutableStateOf("") }
+        var delError by remember { mutableStateOf<String?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        val close = { confirmRemove = false; alsoDelete = false; delPassword = ""; delError = null }
+        AlertDialog(
+            onDismissRequest = { if (!busy) close() },
+            title = { Text("Remove ${a.label}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (alsoDelete) "Deletes your account on ${a.serverUrl} and everything in it: records, check-ins, photos, comments and messages. It can't be undone."
+                        else "The phone stops syncing with this account and signs out. Your data stays on the server.",
+                    )
+                    Row(Modifier.fillMaxWidth().toggleable(alsoDelete, role = Role.Checkbox) { alsoDelete = it }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(alsoDelete, null)
+                        Text("Also delete my account and its data on the server", Modifier.padding(start = 8.dp))
+                    }
+                    if (alsoDelete) OutlinedTextField(delPassword, { delPassword = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD, modifier = Modifier.fillMaxWidth())
+                    delError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy && (!alsoDelete || delPassword.isNotEmpty()),
+                    onClick = {
+                        if (!alsoDelete) { vm.remove(a.id); close(); onBack() }
+                        else scope.launch {
+                            busy = true
+                            delError = vm.deleteOnServer(a.id, delPassword)
+                            busy = false
+                            if (delError == null) { close(); onBack() }
+                        }
+                    },
+                ) { Text(if (alsoDelete) "Delete account" else "Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = close) { Text("Cancel") } },
+        )
+    }
 }

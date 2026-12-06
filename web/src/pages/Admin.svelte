@@ -125,6 +125,17 @@
     } finally { busy = false; }
   }
 
+  async function removeUser(u: UserSummary) {
+    if (!confirm(`Delete ${u.email} and all of their data? This can't be undone.`)) return;
+    busy = true; error = ''; message = '';
+    try {
+      users = await api.del<UserSummary[]>(`/admin/users/${u.id}`);
+      assignments = await api.get<Assignment[]>('/admin/assignments');
+      message = `${u.email} was deleted.`;
+    } catch (e) { error = e instanceof Error ? e.message : 'Could not delete'; }
+    finally { busy = false; }
+  }
+
   // Live preview of the colour while choosing; Save keeps it, leaving the page without saving restores it.
   $effect(() => {
     applyBranding({ ...branding, accentColor: useAccent ? bAccent : null });
@@ -253,7 +264,7 @@
           <h2>Accounts <span class="muted small">({users.length})</span></h2>
           <div class="scroll">
             <table>
-              <thead><tr><th>Email</th><th>Name</th><th>Role</th><th class="num">Photos</th><th>Created</th></tr></thead>
+              <thead><tr><th>Email</th><th>Name</th><th>Role</th><th class="num">Photos</th><th>Created</th><th><span class="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {#each users as u (u.id + u.role)}
                   <tr>
@@ -266,6 +277,7 @@
                     </td>
                     <td class="small num">{mb(storage[u.id])}</td>
                     <td class="small">{new Date(u.createdAt).toLocaleDateString()}</td>
+                    <td>{#if u.id !== session.me?.userId}<button class="small-btn danger" disabled={busy} onclick={() => removeUser(u)} aria-label={`Delete ${u.email}`}>Delete</button>{/if}</td>
                   </tr>
                 {/each}
               </tbody>

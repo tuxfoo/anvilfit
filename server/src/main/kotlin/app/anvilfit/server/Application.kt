@@ -136,6 +136,12 @@ data class MeResponse(val userId: String, val email: String, val role: Role, val
 data class RoleRequest(val role: Role)
 
 @Serializable
+data class PasswordChange(val current: String, val new: String)
+
+@Serializable
+data class DeleteAccountRequest(val password: String)
+
+@Serializable
 data class AssignmentRequest(val coachId: String, val memberId: String) {
     fun coachUuid(): UUID = runCatching { UUID.fromString(coachId) }.getOrNull() ?: throw IllegalArgumentException("bad coach id")
     fun memberUuid(): UUID = runCatching { UUID.fromString(memberId) }.getOrNull() ?: throw IllegalArgumentException("bad member id")
@@ -355,6 +361,14 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                         val a = AssignmentRequest(call.requireParam("coachId"), call.requireParam("memberId"))
                         coaching.unassign(a.coachUuid(), a.memberUuid())
                         call.respond(coaching.all())
+                    }
+                    delete("/users/{id}") {
+                        val p = call.requireAdmin()
+                        val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            ?: throw IllegalArgumentException("bad user id")
+                        if (id == p.userId) throw AccountException("delete your own account from the Account page")
+                        accounts.delete(id)
+                        call.respond(accounts.listUsers())
                     }
                     put("/users/{id}/role") {
                         call.requireAdmin()
@@ -648,6 +662,19 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                 }
                 // Who can see my data.
                 get("/me/coaches") { call.respond(coaching.coachesOf(call.principal<UserPrincipal>()!!.userId)) }
+                post("/account/password") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val req = call.receive<PasswordChange>()
+                    accounts.changePassword(p.userId, req.current, req.new, call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer "))
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                // Deletes the signed-in account and all its data. Needs the password again.
+                post("/account/delete") {
+                    val p = call.principal<UserPrincipal>()!!
+                    if (!accounts.checkPassword(p.userId, call.receive<DeleteAccountRequest>().password)) throw AccountException("password is wrong")
+                    accounts.delete(p.userId)
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
                     call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff))

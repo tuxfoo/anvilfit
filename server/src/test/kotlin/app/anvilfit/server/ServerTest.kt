@@ -669,6 +669,68 @@ class ServerTest {
     }
 
     @Test
+    fun `people change their password and delete their account, which takes everything with it`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val member2 = client.newUser("member2@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        val member2Id = ids.getValue("member2@example.com")
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        for (m in listOf(memberId, member2Id)) client.put("/api/v1/admin/assignments") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, m))
+        }
+        val runId = UUID.randomUUID().toString()
+        client.push(member, SyncChange(runId, RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), t, t + 30.minutes, buildJsonObject { put("type", "RUNNING") }))
+        suspend fun comment(token: String, record: String, body: String, forMember: String? = null) =
+            client.post("/api/v1/comments${forMember?.let { "?member=$it" } ?: ""}") { bearerAuth(token); contentType(ContentType.Application.Json); setBody(NewComment(record, body)) }
+        assertEquals(HttpStatusCode.Created, comment(coach, runId, "Nice pacing", memberId).status)
+        assertEquals(HttpStatusCode.Created, comment(member, runId, "Thanks!").status)
+        val conv = client.get("/api/v1/messages") { bearerAuth(member2) }.body<List<ConversationView>>().single()
+        assertEquals(HttpStatusCode.Created, comment(member2, conv.id, "See you Thursday").status)
+        assertEquals(HttpStatusCode.Created, comment(coach, conv.id, "See you then", member2Id).status)
+
+        // Password: the current one is checked, other devices are signed out, this one stays.
+        val otherDevice = client.post("/api/v1/auth/login") { contentType(ContentType.Application.Json); setBody(LoginRequest("member@example.com", "correct horse battery", "phone")) }.body<IssuedToken>().token
+        suspend fun changePassword(current: String, new: String) = client.post("/api/v1/account/password") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(PasswordChange(current, new))
+        }.status
+        assertEquals(HttpStatusCode.BadRequest, changePassword("wrong password!", "a new long password"))
+        assertEquals(HttpStatusCode.BadRequest, changePassword("correct horse battery", "short"))
+        assertEquals(HttpStatusCode.NoContent, changePassword("correct horse battery", "a new long password"))
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/me") { bearerAuth(member) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(otherDevice) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.post("/api/v1/auth/login") { contentType(ContentType.Application.Json); setBody(LoginRequest("member@example.com", "correct horse battery", "x")) }.status)
+
+        // Deleting needs the password, and the last admin can't go.
+        suspend fun deleteAccount(token: String, password: String) = client.post("/api/v1/account/delete") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(DeleteAccountRequest(password))
+        }.status
+        assertEquals(HttpStatusCode.BadRequest, deleteAccount(admin, "correct horse battery"), "last admin")
+        assertEquals(HttpStatusCode.BadRequest, client.delete("/api/v1/admin/users/${ids.getValue("admin@example.com")}") { bearerAuth(admin) }.status)
+        assertEquals(HttpStatusCode.BadRequest, deleteAccount(coach, "not my password"))
+
+        // The coach goes: their comments and messages go too, not just their login.
+        assertEquals(HttpStatusCode.NoContent, deleteAccount(coach, "correct horse battery"))
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(coach) }.status)
+        assertEquals(listOf("Thanks!"), client.get("/api/v1/comments?record=$runId") { bearerAuth(member) }.body<List<CommentView>>().map { it.body })
+        assertTrue(client.get("/api/v1/messages") { bearerAuth(member2) }.body<List<ConversationView>>().isEmpty())
+        fun count(sql: String) = pg.postgresDatabase.connection.use { c -> c.createStatement().use { st -> st.executeQuery(sql).use { it.next(); it.getInt(1) } } }
+        assertEquals(0, count("SELECT count(*) FROM comments WHERE author_id IS NULL OR record_id = '${conv.id}'"))
+
+        // An admin can remove someone; a member can remove themselves.
+        val left = client.delete("/api/v1/admin/users/$member2Id") { bearerAuth(admin) }.body<List<UserSummary>>()
+        assertEquals(setOf("admin@example.com", "member@example.com"), left.map { it.email }.toSet())
+        assertEquals(HttpStatusCode.NoContent, deleteAccount(member, "a new long password"))
+        assertEquals(0, count("SELECT count(*) FROM records WHERE user_id = '$memberId'"))
+        assertEquals(0, count("SELECT count(*) FROM comments"))
+        assertEquals(1, count("SELECT count(*) FROM users"))
+    }
+
+    @Test
     fun `coaches and members message each other privately`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("admin@example.com")

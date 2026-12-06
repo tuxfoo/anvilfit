@@ -82,8 +82,8 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
                 if (create) OutlinedTextField(name, { name = it }, label = { Text("Your name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD,
+                    modifier = Modifier.fillMaxWidth())
 
                 HorizontalDivider()
                 Text("What this account gets from Health Connect", style = MaterialTheme.typography.titleSmall)
@@ -110,10 +110,13 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
                             if (error == null) onDone()
                         }
                     },
-                    enabled = !busy && url.isNotBlank() && email.isNotBlank() && password.isNotEmpty() && (!create || password.length >= 8),
+                    enabled = !busy && url.isNotBlank() && email.isNotBlank() && password.isNotEmpty() && (!create || password.length >= MIN_PASSWORD),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (busy) "Signing in…" else if (create) "Create account and add" else "Sign in and add") }
             }
         }
     }
 }
+
+/** The server's minimum for new passwords. */
+const val MIN_PASSWORD = 10

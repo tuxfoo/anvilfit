@@ -2,7 +2,7 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { addDays, num, todayIn } from '../lib/format';
-  import { loadSession, session, SHARE_CATEGORIES, tz } from '../lib/session.svelte';
+  import { loadSession, session, SHARE_CATEGORIES, signOut, tz } from '../lib/session.svelte';
   import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
   import type { ImportPreview, ImportResult, UserSettings } from '../lib/types';
 
@@ -76,6 +76,33 @@
   let result = $state<ImportResult | null>(null);
   let error = $state('');
   let busy = $state(false);
+
+  // Password and account deletion.
+  let pw = $state({ current: '', next: '', repeat: '' });
+  let pwMsg = $state(''); let pwError = $state(''); let pwBusy = $state(false);
+  async function changePassword(e: SubmitEvent) {
+    e.preventDefault();
+    pwMsg = ''; pwError = '';
+    if (pw.next !== pw.repeat) { pwError = "The new passwords don't match."; return; }
+    pwBusy = true;
+    try {
+      await api.post('/account/password', { current: pw.current, new: pw.next });
+      pw = { current: '', next: '', repeat: '' };
+      pwMsg = 'Password changed. Your other devices are signed out.';
+    } catch (err) { pwError = err instanceof Error ? err.message : 'Could not change it'; }
+    finally { pwBusy = false; }
+  }
+  let deleting = $state(false);
+  let delPassword = $state(''); let delConfirm = $state(''); let delError = $state(''); let delBusy = $state(false);
+  async function deleteAccount(e: SubmitEvent) {
+    e.preventDefault();
+    delError = ''; delBusy = true;
+    try {
+      await api.post('/account/delete', { password: delPassword });
+      await signOut();
+    } catch (err) { delError = err instanceof Error ? err.message : 'Could not delete it'; }
+    finally { delBusy = false; }
+  }
 
   async function doExport() {
     exporting = true; error = '';
@@ -243,6 +270,42 @@
       <p role="status" class="small">
         Imported {num(result.imported)} records{result.unchanged ? `, ${num(result.unchanged)} were already here` : ''}{result.skipped ? `, ${num(result.skipped)} skipped by your choices` : ''}{result.rejected ? `, ${num(result.rejected)} could not be imported` : ''}{result.settingsImported ? '. Settings imported' : ''}.
       </p>
+    {/if}
+  </section>
+</div>
+
+<div class="two-col section">
+  <section class="card">
+    <h2>Password</h2>
+    <form class="grid" onsubmit={changePassword}>
+      <label>Current password <input type="password" autocomplete="current-password" bind:value={pw.current} required /></label>
+      <label>New password <input type="password" autocomplete="new-password" minlength="10" bind:value={pw.next} required /></label>
+      <label>New password again <input type="password" autocomplete="new-password" minlength="10" bind:value={pw.repeat} required /></label>
+      <p class="muted small">At least 10 characters. Changing it signs out your other devices, including the app.</p>
+      {#if pwError}<p class="error small" role="alert">{pwError}</p>{/if}
+      {#if pwMsg}<p class="small" role="status">{pwMsg}</p>{/if}
+      <div><button class="primary" disabled={pwBusy}>{pwBusy ? 'Changing…' : 'Change password'}</button></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Delete account</h2>
+    <p class="muted small">
+      Deletes this account on this server and everything in it: records, check-ins, photos, settings, tasks,
+      and the comments and messages you wrote. It can't be undone. Download an export first if you might want your data later.
+    </p>
+    {#if !deleting}
+      <button class="danger" onclick={() => (deleting = true)}>Delete my account…</button>
+    {:else}
+      <form class="grid" onsubmit={deleteAccount}>
+        <label>Type DELETE to confirm <input bind:value={delConfirm} autocomplete="off" /></label>
+        <label>Password <input type="password" autocomplete="current-password" bind:value={delPassword} required /></label>
+        {#if delError}<p class="error small" role="alert">{delError}</p>{/if}
+        <div class="row">
+          <button class="danger" disabled={delBusy || delConfirm.trim() !== 'DELETE' || !delPassword}>{delBusy ? 'Deleting…' : 'Delete everything'}</button>
+          <button type="button" onclick={() => { deleting = false; delPassword = ''; delConfirm = ''; delError = ''; }}>Cancel</button>
+        </div>
+      </form>
     {/if}
   </section>
 </div>

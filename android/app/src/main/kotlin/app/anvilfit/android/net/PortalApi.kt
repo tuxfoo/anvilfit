@@ -25,6 +25,7 @@ class ApiException(val status: Int, message: String) : IOException(message)
 @Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
 @Serializable data class Branding(val name: String? = null)
 @Serializable data class Registration(val open: Boolean = false)
+@Serializable data class PasswordOnly(val password: String)
 
 /**
  * The portal's REST API (the same one the web app uses). Plain HttpURLConnection: no extra
@@ -46,6 +47,11 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun branding(): Branding = runCatching { call("GET", "/branding", Branding.serializer()) }.getOrDefault(Branding())
 
     suspend fun me(): Me = call("GET", "/me", Me.serializer())
+
+    /** Deletes the account and all its data on the server. */
+    suspend fun deleteAccount(password: String) {
+        call<Unit>("POST", "/account/delete", null, json.encodeToString(PasswordOnly.serializer(), PasswordOnly(password)))
+    }
 
     suspend fun logout() { runCatching { call<Unit>("POST", "/auth/logout", null) } }
 

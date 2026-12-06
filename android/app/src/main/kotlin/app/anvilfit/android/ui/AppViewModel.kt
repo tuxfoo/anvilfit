@@ -88,6 +88,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         a.accounts.remove(id)
     }
 
+    /** Deletes the account on its server, then removes it here. Returns an error message, or null. */
+    suspend fun deleteOnServer(id: String, password: String): String? = runCatching {
+        val acc = a.accounts.get(id) ?: return null
+        val token = acc.token ?: return "Sign in again first"
+        PortalApi(acc.serverUrl, token).deleteAccount(password)
+        a.db.forget(id)
+        a.accounts.remove(id)
+        message.value = "${acc.label} deleted"
+        null
+    }.getOrElse { it.message ?: "Could not delete it" }
+
     /** Logs water for an account now (sent with the next sync, which starts straight away). */
     fun addWater(id: String, ml: Int) {
         a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(), Clock.System.now(),

@@ -168,6 +168,68 @@ class Accounts(
         }
     }
 
+    fun checkPassword(userId: UUID, password: String): Boolean {
+        val hash = ds.connection.use { c ->
+            c.prepareStatement("SELECT password_hash FROM users WHERE id = ?").use { st ->
+                st.setObject(1, userId)
+                st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+            }
+        } ?: return false
+        return BCrypt.verifyer().verify(password.toCharArray(), hash).verified
+    }
+
+    /** Changes the password and signs out every other device (all tokens but [keepToken]). */
+    fun changePassword(userId: UUID, current: String, new: String, keepToken: String?) {
+        if (!checkPassword(userId, current)) throw AccountException("current password is wrong")
+        if (new.length < MIN_PASSWORD) throw AccountException("password must be at least $MIN_PASSWORD characters")
+        ds.transaction { c ->
+            c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ?").use { st ->
+                st.setString(1, BCrypt.withDefaults().hashToString(12, new.toCharArray()))
+                st.setObject(2, userId)
+                st.executeUpdate()
+            }
+            c.prepareStatement("DELETE FROM api_tokens WHERE user_id = ? AND token_hash IS DISTINCT FROM ?").use { st ->
+                st.setObject(1, userId)
+                st.setBytes(2, keepToken?.let(::sha256))
+                st.executeUpdate()
+            }
+        }
+    }
+
+    /**
+     * Deletes an account and everything in it: records, photos, settings, check-ins, tasks, devices,
+     * notifications (all cascade from `users`), plus what the person wrote on other people's pages
+     * (comments, messages, group posts), which would otherwise stay behind without an author.
+     * Refuses to delete the last admin.
+     */
+    fun delete(userId: UUID) = ds.transaction { c ->
+        c.createStatement().use { it.execute("LOCK TABLE users IN EXCLUSIVE MODE") }
+        val role = c.prepareStatement("SELECT role FROM users WHERE id = ?").use { st ->
+            st.setObject(1, userId)
+            st.executeQuery().use { if (it.next()) Role.fromDb(it.getString(1)) else null }
+        } ?: throw AccountException("no such user")
+        if (role == Role.ADMIN) {
+            val admins = c.createStatement().use { st ->
+                st.executeQuery("SELECT count(*) FROM users WHERE role = 'admin'").use { it.next(); it.getInt(1) }
+            }
+            if (admins <= 1) throw AccountException("a server needs at least one admin: make someone else admin first")
+        }
+        fun run(sql: String) = c.prepareStatement(sql).use { st -> st.setObject(1, userId); st.executeUpdate() }
+        // Photos attached to their comments belong to the member whose entry it was.
+        run(
+            """
+            DELETE FROM media WHERE id::text IN (
+              SELECT jsonb_array_elements_text(photos) FROM comments WHERE author_id = ? AND jsonb_typeof(photos) = 'array')
+            """.trimIndent(),
+        )
+        // Direct messages live in comments keyed by the conversation; the conversation itself cascades.
+        run("DELETE FROM comments WHERE record_id IN (SELECT id FROM conversations c, (SELECT ?::uuid AS u) x WHERE c.coach_id = x.u OR c.member_id = x.u)")
+        run("DELETE FROM comments WHERE author_id = ?")
+        run("DELETE FROM group_posts WHERE author_id = ?")
+        run("DELETE FROM notifications WHERE actor_id = ?")
+        run("DELETE FROM users WHERE id = ?")
+    }
+
     fun revoke(token: String) {
         ds.connection.use { c ->
             c.prepareStatement("DELETE FROM api_tokens WHERE token_hash = ?").use { st ->

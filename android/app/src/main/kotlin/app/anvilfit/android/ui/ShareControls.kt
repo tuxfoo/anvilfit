@@ -47,10 +47,14 @@ fun ShareControls(share: SharePolicy, onChange: (SharePolicy) -> Unit) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text("GPS routes of workouts")
-                Text("Off: this account gets distance, pace and heart rate, but not where you went.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (share.routes) "On: this account sees maps of where you went." else "Off: this account gets distance, pace and heart rate, but not where you went.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = share.routes, onCheckedChange = null)
         }
     }
 }
 
+/** No suggestions or learning for password fields. */
+val PASSWORD_KEYBOARD = androidx.compose.foundation.text.KeyboardOptions(
+    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false,
+)
