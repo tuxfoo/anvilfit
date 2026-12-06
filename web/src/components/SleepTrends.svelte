@@ -4,9 +4,9 @@
 <script lang="ts">
   import { barPath, linear } from '../lib/chart';
   import { duration } from '../lib/format';
-  import { clockFromNoon, minutesFromNoon, STAGE_ROWS, type Night, type StageKey } from '../lib/sleep';
+  import { clockFromNoon, minutesFromNoon, scoreLabel, STAGE_ROWS, type Night, type SleepScore, type StageKey } from '../lib/sleep';
 
-  let { nights, tz, onopen }: { nights: Night[]; tz: string; onopen?: (n: Night) => void } = $props();
+  let { nights, tz, onopen, scores = new Map() }: { nights: Night[]; tz: string; onopen?: (n: Night) => void; scores?: Map<string, SleepScore> } = $props();
 
   let width = $state(800);
   let showTable = $state(false);
@@ -68,13 +68,14 @@
   {#if showTable}
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Night (woke up)</th><th class="num">Bedtime</th><th class="num">Woke</th><th class="num">Asleep</th><th class="num">In bed</th>
+        <thead><tr><th>Night (woke up)</th><th class="num">Bedtime</th><th class="num">Woke</th><th class="num">Score</th><th class="num">Asleep</th><th class="num">In bed</th>
           {#each presentKeys as k (k)}<th class="num">{label(k)}</th>{/each}</tr></thead>
         <tbody>
           {#each [...nights].reverse() as x (x.date)}
             <tr>
               <td>{#if onopen}<button class="entry" onclick={() => onopen(x)}>{fmtDate(x.date)}</button>{:else}{fmtDate(x.date)}{/if}{x.periods.length > 1 ? ` (+${x.periods.length - 1} nap${x.periods.length > 2 ? 's' : ''})` : ''}</td>
               <td class="num">{clockFromNoon(minutesFromNoon(x.start, tz))}</td><td class="num">{clockFromNoon(minutesFromNoon(x.end, tz))}</td>
+              <td class="num">{scores.get(x.date)?.score ?? '—'}</td>
               <td class="num">{duration(Math.round(x.asleepMin))}</td><td class="num">{duration(Math.round(x.inBedMin))}</td>
               {#each presentKeys as k (k)}<td class="num">{x.minutes[k] ? duration(Math.round(x.minutes[k]!)) : '—'}</td>{/each}
             </tr>
@@ -135,6 +136,7 @@
         <div class="strong">{fmtDate(x.date)}</div>
         <div>{clockFromNoon(beds[hover])}–{clockFromNoon(wakes[hover])}{x.periods.length > 1 ? ` · +${x.periods.length - 1} nap${x.periods.length > 2 ? 's' : ''}` : ''}</div>
         <div>Asleep {duration(Math.round(x.asleepMin))} · in bed {duration(Math.round(x.inBedMin))}</div>
+        {#if scores.get(x.date)}{@const sc = scores.get(x.date)!}<div>Score <strong>{sc.score}</strong> · {scoreLabel(sc.score)}</div>{/if}
         {#each STACK.filter((k) => x.minutes[k]) as k (k)}<div><i class="sw st-{k}"></i> {label(k)} {duration(Math.round(x.minutes[k]!))}</div>{/each}
         {#if onopen}<div class="muted">Click to open</div>{/if}
       </div>

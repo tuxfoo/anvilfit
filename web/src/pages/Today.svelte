@@ -13,7 +13,8 @@
   import SleepDialog from '../components/SleepDialog.svelte';
   import CommentThread from '../components/CommentThread.svelte';
   import MoodCard from '../components/MoodCard.svelte';
-  import type { HrTimelineResponse } from '../lib/types';
+  import type { HrTimelineResponse, SyncRecord } from '../lib/types';
+  import { nights, scoreLabel, scoreNights, type SleepScore } from '../lib/sleep';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
@@ -30,8 +31,8 @@
     try {
       const from = new Date(Date.parse(s.start) - 60_000).toISOString(), to = new Date(Date.parse(s.end) + 60_000).toISOString();
       const tl = await api.get<HrTimelineResponse>(`/hr/timeline?from=${from}&to=${to}`);
-      sleepDialog.open(tl.sleeps.find((x) => x.start === s.start) ?? s);
-    } catch { sleepDialog.open(s); }
+      sleepDialog.open(tl.sleeps.find((x) => x.start === s.start) ?? s, sleepScore);
+    } catch { sleepDialog.open(s, sleepScore); }
   }
   const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : 'Could not open the workout'));
 
@@ -41,6 +42,16 @@
     catch (e) { error = e instanceof Error ? e.message : 'Could not load the day'; }
   }
   $effect(() => { void date; load(); });
+
+  // The night's sleep score: judged against the week before, so that week's sleep is needed too.
+  let sleepScore = $state<SleepScore | null>(null);
+  async function loadScore(d: string) {
+    const from = new Date(zonedToIso(`${addDays(d, -8)}T12:00`, tz())).toISOString();
+    const to = new Date(zonedToIso(`${addDays(d, 1)}T00:00`, tz())).toISOString();
+    const recs = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.sleep}&from=${from}&to=${to}`).catch(() => []);
+    if (d === date) sleepScore = scoreNights(nights(recs, tz()), tz()).get(d) ?? null;
+  }
+  $effect(() => { sleepScore = null; loadScore(date); });
 
   // The comment thread on this whole day (food, activity, check-ins): for a coach's notes on the day.
   // Only when there's a coach to talk to: a member on their own has no use for it.
@@ -143,7 +154,7 @@
       <StatTile label="Active calories" value={`${num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0))} kcal`} note={`${day.sessions.length} workout${day.sessions.length === 1 ? '' : 's'}`} />
       <StatTile label="Steps" value={num(day.steps)} />
       <StatTile label="Resting HR" value={day.restingHr ? `${day.restingHr} bpm` : '—'} />
-      <StatTile label="Sleep" value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}` : 'Not recorded: add it'}
+      <StatTile label="Sleep" value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}${sleepScore ? ` · score ${sleepScore.score} (${scoreLabel(sleepScore.score).toLowerCase()})` : ''}` : 'Not recorded: add it'}
         onclick={day.sleep ? () => openSleep(day!.sleep!) : () => go('log', { date })} />
       <StatTile label="Weight" value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? `trend ${weight(day.weightTrendKg, units())}` : ''} />
       <StatTile label="Body fat" value={day.latestBodyFatPct ? `${num(day.latestBodyFatPct, 1)} %` : '—'} />

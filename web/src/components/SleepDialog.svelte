@@ -4,10 +4,11 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { duration, isoToZoned, originLabel, time, zonedToIso } from '../lib/format';
-  import { STAGE_ROWS, summarize, type SleepSummary } from '../lib/sleep';
+  import { STAGE_ROWS, summarize, type SleepScore, type SleepSummary } from '../lib/sleep';
   import type { SyncRecord, TimelineSleep } from '../lib/types';
   import SleepStages from './SleepStages.svelte';
   import CommentThread from './CommentThread.svelte';
+  import SleepScoreView from './SleepScoreView.svelte';
 
   let { tz, onchanged, oncomments }: { tz: string; onchanged?: () => void; oncomments?: () => void } = $props();
   let thread = $state<HTMLElement>();
@@ -16,13 +17,15 @@
   let sleep = $state<TimelineSleep | null>(null);
   let record = $state<SyncRecord | null>(null);
   let summary = $state<SleepSummary | null>(null);
+  let score = $state<SleepScore | null>(null);
   let editing = $state(false);
   let form = $state({ bed: '', wake: '' });
   let error = $state('');
   let busy = $state(false);
 
-  export function open(s: TimelineSleep) {
-    sleep = s; record = null; editing = false; error = '';
+  /** [sc]: the night's score, when the caller worked it out (the Sleep page). */
+  export function open(s: TimelineSleep, sc: SleepScore | null = null) {
+    sleep = s; record = null; editing = false; error = ''; score = sc;
     summary = summarize(s.start, s.end, null);
     dialog.showModal();
     if (s.id) api.get<SyncRecord>(`/records/${encodeURIComponent(s.id)}`).then((r) => {
@@ -55,6 +58,7 @@
       sleep = { ...sleep!, start, end, avgHr: null, minHr: null };
       record = { ...record, startTime: start, endTime: end, payload };
       summary = summarize(start, end, payload);
+      score = null; // out of date; the Sleep page works it out again
       editing = false;
       onchanged?.();
     } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
@@ -110,6 +114,7 @@
           <div><dt>{r.label}</dt><dd>{duration(Math.round(summary.minutes[r.key]!))}</dd></div>
         {/each}
       </dl>
+      {#if score}<h3>Score</h3><SleepScoreView {score} />{/if}
       {#if summary.segments.length}
         <h3>Stages</h3>
         <SleepStages {summary} start={sleep.start} end={sleep.end} {tz} />

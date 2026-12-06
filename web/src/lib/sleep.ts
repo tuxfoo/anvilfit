@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Sleep stages as Health Connect (and others) send them, turned into rows for the hypnogram and totals.
-import { isoToZoned } from './format';
+import { addDays, isoToZoned } from './format';
 
 export type StageKey = 'awake' | 'rem' | 'light' | 'asleep' | 'deep';
 
@@ -107,4 +107,61 @@ export function sleepStats(list: Night[], tz: string): SleepStats | null {
     bedSpreadMin: list.length > 1 ? Math.sqrt(mean(beds.map((b) => (b - avgBed) ** 2))) : null,
     stagedNights: staged.length, avgStage,
   };
+}
+
+/**
+ * A night's sleep score, 0–100, from parts anyone can check:
+ * - duration (50): full marks for 7–9 h asleep, nothing at 4 h or less, a little off past 9 h;
+ * - regularity (20): bedtime within 30 min of the usual one (the median of the 7 nights before),
+ *   nothing at 2 h or more off; needs 3 earlier nights;
+ * - deep and REM (20): their share of time asleep, full marks at 40 %, nothing at 15 % or less;
+ * - awake (10): time awake in bed, full marks at 5 % or less, nothing at 20 %.
+ * Parts the device didn't send (stages) or that can't be worked out yet are left out and the rest
+ * scaled to 100, so a watch without stages still gets a fair score.
+ */
+export interface ScorePart { key: 'duration' | 'regularity' | 'restorative' | 'awake'; label: string; points: number; max: number; detail: string }
+export interface SleepScore { score: number; parts: ScorePart[]; missing: string[] }
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const ramp = (v: number, zeroAt: number, fullAt: number) => clamp01((v - zeroAt) / (fullAt - zeroAt));
+export const scoreLabel = (s: number) => (s >= 85 ? 'Great' : s >= 70 ? 'Good' : s >= 50 ? 'Fair' : 'Poor');
+
+export function sleepScore(n: Night, earlierBeds: number[], tz: string): SleepScore {
+  const parts: ScorePart[] = [];
+  const missing: string[] = [];
+  const h = n.asleepMin / 60;
+  const dur = h > 9 ? Math.max(0.7, 1 - (h - 9) * 0.15) : ramp(h, 4, 7);
+  parts.push({ key: 'duration', label: 'Duration', points: 50 * dur, max: 50, detail: `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min asleep (7–9 h is the aim)` });
+
+  if (earlierBeds.length >= 3) {
+    const sorted = [...earlierBeds].sort((a, b) => a - b);
+    const usual = sorted[Math.floor(sorted.length / 2)];
+    const off = Math.abs(minutesFromNoon(n.start, tz) - usual);
+    parts.push({ key: 'regularity', label: 'Regularity', points: 20 * ramp(-off, -120, -30), max: 20,
+      detail: off <= 5 ? 'Bed at your usual time' : `Bed ${Math.round(off)} min ${minutesFromNoon(n.start, tz) > usual ? 'later' : 'earlier'} than usual (${clockFromNoon(usual)})` });
+  } else missing.push('regularity (needs 3 earlier nights)');
+
+  const deepRem = (n.minutes.deep ?? 0) + (n.minutes.rem ?? 0);
+  if (n.minutes.deep != null || n.minutes.rem != null) {
+    const share = n.asleepMin ? deepRem / n.asleepMin : 0;
+    parts.push({ key: 'restorative', label: 'Deep and REM', points: 20 * ramp(share, 0.15, 0.4), max: 20, detail: `${Math.round(share * 100)} % of sleep (40 % or more is full marks)` });
+  } else missing.push('deep and REM (no stages recorded)');
+
+  if (Object.keys(n.minutes).length) {
+    const share = n.inBedMin ? (n.minutes.awake ?? 0) / n.inBedMin : 0;
+    parts.push({ key: 'awake', label: 'Awake in bed', points: 10 * ramp(-share, -0.2, -0.05), max: 10, detail: `${Math.round(n.minutes.awake ?? 0)} min awake (${Math.round(share * 100)} % of time in bed)` });
+  } else missing.push('time awake (no stages recorded)');
+
+  const max = parts.reduce((a, p) => a + p.max, 0);
+  return { score: Math.round((parts.reduce((a, p) => a + p.points, 0) / max) * 100), parts, missing };
+}
+
+/** Scores for each night, each judged against the nights before it in [all] (oldest first). */
+export function scoreNights(all: Night[], tz: string): Map<string, SleepScore> {
+  const out = new Map<string, SleepScore>();
+  all.forEach((n, i) => {
+    const week = addDays(n.date, -7);
+    out.set(n.date, sleepScore(n, all.slice(0, i).filter((x) => x.date >= week).map((x) => minutesFromNoon(x.start, tz)), tz));
+  });
+  return out;
 }
