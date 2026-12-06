@@ -21,6 +21,12 @@ import app.anvilfit.core.routes.RouteParseException
 import app.anvilfit.server.routes.RouteImportConflict
 import app.anvilfit.server.routes.RouteImporter
 import app.anvilfit.server.coach.CoachAssignments
+import app.anvilfit.server.comments.CommentException
+import app.anvilfit.server.comments.CommentInput
+import app.anvilfit.server.comments.Comments
+import app.anvilfit.server.comments.NewComment
+import app.anvilfit.server.notify.MarkRead
+import app.anvilfit.server.notify.Notifications
 import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.PushResponse
@@ -130,6 +136,11 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     }
     val routeImporter = RouteImporter(dataSource, sync)
     val coaching = CoachAssignments(dataSource)
+    val comments = Comments(dataSource)
+    val notifications = Notifications(dataSource)
+    fun coachIds(member: UUID) = coaching.coachesOf(member).map { UUID.fromString(it.id) }
+    /** Notifications never get in the way of saving: failures are logged. */
+    fun tell(what: String, block: () -> Unit) = runCatching(block).onFailure { log.warn("notification ($what) failed", it) }
 
     /**
      * Whose data a read is for: the caller's own, or with `?member=<id>`, a member the caller
@@ -143,11 +154,12 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         if (!p.isStaff || !coaching.isAssigned(p.userId, member)) throw ForbiddenException("you are not this member's coach")
         return member
     }
-    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media)
+    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
     launch(Dispatchers.IO) {
         while (isActive) {
             runCatching { media.deleteUnusedPhotos() }.onFailure { log.warn("photo cleanup failed", it) }
+            runCatching { notifications.prune() }.onFailure { log.warn("notification cleanup failed", it) }
             delay(1.hours)
         }
     }
@@ -156,6 +168,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
     }
     install(StatusPages) {
+        exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<SerializationException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
@@ -163,6 +176,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         exception<RouteParseException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "could not read the file")) }
         exception<RouteImportConflict> { call, e -> call.respond(HttpStatusCode.Conflict, ErrorResponse(e.message ?: "already imported")) }
         exception<MediaException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad image")) }
+        exception<MissingException> { call, e -> call.respond(HttpStatusCode.NotFound, ErrorResponse(e.message ?: "not found")) }
         exception<ForbiddenException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "forbidden")) }
         exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "invalid request")) }
     }
@@ -304,6 +318,68 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     call.response.header("X-Content-Type-Options", "nosniff")
                     call.respondBytes(img.bytes, ContentType.parse(img.contentType))
                 }
+                // Comment threads on a member's workouts and food: the member and their assigned
+                // coaches (?member=<id>) read and write them.
+                fun ApplicationCall.commentable(recordId: String?): app.anvilfit.core.sync.SyncRecord {
+                    val rec = recordId?.let { queries.byId(subjectId(), it) }
+                    if (rec == null || rec.kind !in Comments.COMMENTABLE) throw MissingException("no such entry")
+                    return rec
+                }
+                fun checkPhotos(member: UUID, photos: List<String>) {
+                    val ids = photos.map(UUID::fromString)
+                    if (media.owned(member, ids).size != ids.toSet().size) throw CommentException("unknown photo")
+                }
+                get("/comments") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val record = UUID.fromString(call.commentable(call.request.queryParameters["record"]).id)
+                    val list = comments.list(call.subjectId(), record, p.userId)
+                    comments.markRead(p.userId, record)
+                    tell("read") { notifications.markThreadRead(p.userId, record) }
+                    call.respond(list)
+                }
+                post("/comments") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val req = call.receive<NewComment>()
+                    val member = call.subjectId()
+                    val rec = call.commentable(req.recordId)
+                    val input = CommentInput(req.body, req.photos)
+                    runCatching { checkPhotos(member, input.photos) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
+                    val added = comments.add(member, UUID.fromString(rec.id), p.userId, input)
+                    tell("comment") { notifications.comment(member, coachIds(member), p.userId, rec) }
+                    call.respond(HttpStatusCode.Created, added)
+                }
+                put("/comments/{id}") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such comment")
+                    val member = call.subjectId()
+                    val input = call.receive<CommentInput>()
+                    runCatching { checkPhotos(member, input.photos) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
+                    val updated = comments.edit(member, id, p.userId, input) ?: throw MissingException("no such comment of yours")
+                    call.respond(updated)
+                }
+                delete("/comments/{id}") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such comment")
+                    if (!comments.delete(call.subjectId(), id, p.userId)) throw MissingException("no such comment you may delete")
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                // Counts for entry lists: ?records=<id>,<id>... (200 max).
+                get("/comments/counts") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val ids = call.request.queryParameters["records"].orEmpty().split(',').filter { it.isNotBlank() }.take(200)
+                        .mapNotNull { runCatching { UUID.fromString(it.trim()) }.getOrNull() }
+                    call.respond(comments.counts(call.subjectId(), ids, p.userId))
+                }
+                // Threads with comments I haven't read: mine and my members'.
+                get("/notifications") {
+                    val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 100) ?: 30
+                    call.respond(notifications.list(call.principal<UserPrincipal>()!!.userId, limit))
+                }
+                post("/notifications/read") {
+                    notifications.markRead(call.principal<UserPrincipal>()!!.userId, call.receive<MarkRead>())
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                get("/comments/inbox") { call.respond(comments.inbox(call.principal<UserPrincipal>()!!.userId)) }
                 get("/meta/map") { call.respond(instance.get().map) }
                 // Members a coach may view (read-only, with ?member=<id> on read endpoints).
                 get("/coach/members") {
@@ -369,6 +445,16 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     }
                     call.respond(recs)
                 }
+                // One record (to open it from a summary). Same progress-photo rule as /records.
+                get("/records/{id}") {
+                    val uid = call.subjectId()
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    val rec = queries.byId(uid, call.parameters["id"].orEmpty())
+                    val hidden = rec != null && uid != me && rec.kind == RecordKinds.PROGRESS_PHOTO && !settingsRepo.get(uid).shareProgressPhotos &&
+                        (rec.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content != Payloads.coachTag(me.toString())
+                    if (rec == null || hidden) throw MissingException("no such entry")
+                    call.respond(rec)
+                }
                 get("/account/export") {
                     val p = call.principal<UserPrincipal>()!!
                     val date = Clock.System.now().toLocalDateTime(TimeZone.UTC).date
@@ -423,7 +509,11 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     }
                     val subject = call.subjectId()
                     if (subject == p.userId) {
-                        call.respond(sync.push(p.userId, "user:${p.userId}", req.changes))
+                        val res = sync.push(p.userId, "user:${p.userId}", req.changes)
+                        if (res.accepted.any { it.version == 1L }) tell("member entries") {
+                            notifications.memberEntries(p.userId, coachIds(p.userId), res.accepted, settingsRepo.get(p.userId).shareProgressPhotos)
+                        }
+                        call.respond(res)
                         return@post
                     }
                     // A coach entering data for an assigned member: check-ins and progress photos only,
@@ -446,6 +536,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         )
                     }
                     val res = if (allowed.isEmpty()) PushResponse(emptyList(), emptyList()) else sync.push(subject, tag, allowed)
+                    tell("coach entries") { notifications.coachEntries(subject, p.userId, res.accepted) }
                     call.respond(res.copy(rejected = res.rejected + rejected))
                 }
             }
@@ -457,6 +548,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
 private val COACH_WRITABLE = setOf(RecordKinds.BODY_MEASUREMENT, RecordKinds.PROGRESS_PHOTO)
 
 class ForbiddenException(message: String) : Exception(message)
+class MissingException(message: String) : Exception(message)
 
 @Serializable
 data class RegistrationStatus(val open: Boolean, val firstUser: Boolean)

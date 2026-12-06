@@ -26,6 +26,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 import java.util.zip.ZipEntry
+import app.anvilfit.server.comments.CommentView
+import app.anvilfit.server.comments.Comments
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.sql.DataSource
@@ -86,13 +88,17 @@ class ImportException(message: String) : Exception(message)
  * - `manifest.json`: [ExportManifest]
  * - `settings.json`: [UserSettings]
  * - `records.jsonl`: one [SyncRecord] per line (live records only, no tombstones)
- * - `photos/<media id>.jpg`: photos the records refer to (payload `photos`), after records.jsonl
+ * - `comments.jsonl`: one [CommentView] per line, the threads on this account's entries (with authors'
+ *   names and emails, as the account holder saw them). Exported for the record; not imported, since
+ *   coaches' accounts don't exist on another server.
+ * - `photos/<media id>.jpg`: photos the records and comments refer to, after the JSONL files
  */
 class AccountTransfer(
     private val ds: DataSource,
     private val sync: SyncRepository,
     private val settings: SettingsRepository,
     private val media: MediaStore,
+    private val comments: Comments? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -116,6 +122,12 @@ class AccountTransfer(
                 cursor = page.cursor
             } while (page.hasMore)
             zip.closeEntry()
+
+            comments?.allFor(userId)?.takeIf { it.isNotEmpty() }?.let { list ->
+                zip.putNextEntry(ZipEntry("comments.jsonl"))
+                for (c in list) { zip.write(json.encodeToString(CommentView.serializer(), c).toByteArray()); zip.write('\n'.code) }
+                zip.closeEntry()
+            }
 
             media.forEachPhoto(userId) { id, bytes ->
                 zip.putNextEntry(ZipEntry("photos/$id.jpg"))

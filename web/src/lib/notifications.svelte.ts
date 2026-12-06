@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The bell: unread count (polled) and what each notification says and opens.
+import { api } from './api';
+import { isoToZoned } from './format';
+import { go } from './router.svelte';
+import { session, stopViewing, tz, viewMember, type PersonRef } from './session.svelte';
+
+export interface Notification {
+  id: string; type: 'comment' | 'coach_entry' | 'member_entry'; member: PersonRef; actor: PersonRef | null;
+  recordKind?: string | null; recordId?: string | null; startTime?: string | null;
+  count: number; createdAt: string; updatedAt: string; read: boolean;
+}
+
+export const bell = $state<{ unread: number; items: Notification[] }>({ unread: 0, items: [] });
+
+export async function refreshBell() {
+  try { Object.assign(bell, await api.get<{ unread: number; items: Notification[] }>('/notifications')); }
+  catch { /* offline or signed out: keep what we have */ }
+}
+
+export async function markRead(ids: string[] | 'all') {
+  await api.post('/notifications/read', ids === 'all' ? { all: true } : { ids });
+  await refreshBell();
+}
+
+const name = (p: PersonRef | null) => (p ? p.displayName || p.email : 'Someone');
+const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? `a ${one}` : `${n} ${many}`);
+
+function thing(kind: string | null | undefined, n: number): string {
+  switch (kind) {
+    case 'exercise_session': return plural(n, 'workout');
+    case 'nutrition': return n === 1 ? 'a food' : `${n} foods`;
+    case 'body_measurement': return n === 1 ? 'a measurement' : `${n} measurements`;
+    case 'progress_photo': return plural(n, 'progress photo');
+    default: return plural(n, 'entry', 'entries');
+  }
+}
+
+/** One line, from the reader's point of view. */
+export function describe(n: Notification): string {
+  const me = session.me?.userId;
+  const mine = n.member.id === me;
+  const entry = n.recordKind === 'exercise_session' ? 'workout' : n.recordKind === 'nutrition' ? 'food entry' : 'entry';
+  switch (n.type) {
+    case 'comment': {
+      const whose = mine ? 'your' : n.actor?.id === n.member.id ? 'their' : `${name(n.member)}'s`;
+      return n.count > 1 ? `${n.count} new comments on ${whose} ${entry}` : `${name(n.actor)} commented on ${whose} ${entry}`;
+    }
+    case 'coach_entry':
+      return n.recordKind === 'body_measurement'
+        ? `${name(n.actor)} did a check-in for you (${thing(n.recordKind, n.count)})`
+        : `${name(n.actor)} added ${thing(n.recordKind, n.count)} for you`;
+    case 'member_entry':
+      return n.recordKind === 'body_measurement'
+        ? `${name(n.member)} did a check-in (${thing(n.recordKind, n.count)})`
+        : `${name(n.member)} logged ${thing(n.recordKind, n.count)}`;
+  }
+}
+
+/** Opens what a notification is about: as the member's coach if it's a member's entry. */
+export async function openNotification(n: Notification) {
+  if (!n.read) markRead([n.id]).catch(() => {});
+  const mine = n.member.id === session.me?.userId;
+  if (mine && session.viewing) stopViewing();
+  else if (!mine && session.viewing?.id !== n.member.id) await viewMember(n.member);
+  if (n.recordKind === 'exercise_session' || n.recordKind === 'nutrition') {
+    const date = n.startTime ? isoToZoned(n.startTime, tz()).slice(0, 10) : undefined;
+    go('log', { ...(date ? { date } : {}), ...(n.recordId ? { open: n.recordId } : {}) });
+  } else {
+    go('checkins');
+  }
+}

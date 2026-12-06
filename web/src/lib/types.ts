@@ -90,7 +90,7 @@ export interface HrZone { number: number; minBpm: number; maxBpm: number }
 export interface HrTimelineResponse {
   from: string; to: string; points: TimelinePoint[]; buckets: HrBucket[] | null; bucketMinutes: number | null;
   sessions: { id: string; type: string; title: string | null; start: string; end: string }[];
-  sleeps: { start: string; end: string }[];
+  sleeps: TimelineSleep[];
   stats: { restingAvg: number | null; peak: number | null; average: number | null; workoutsWithHr: number };
   elevated: { time: string; bpm: number }[];
   zones: HrZone[]; maxHr: number;
@@ -113,3 +113,6 @@ export const KINDS = {
 } as const;
 
 export const ORIGIN_ANVILFIT = 'anvilfit';
+
+/** A sleep period on the heart-rate timeline. */
+export interface TimelineSleep { start: string; end: string; id?: string | null; origin?: string | null; avgHr?: number | null; minHr?: number | null }

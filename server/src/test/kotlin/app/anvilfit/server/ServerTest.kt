@@ -7,6 +7,14 @@ import app.anvilfit.core.sync.PushRequest
 import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.server.comments.CommentInput
+import app.anvilfit.server.notify.MarkRead
+import app.anvilfit.server.notify.NotificationList
+import app.anvilfit.server.notify.NotificationType
+import app.anvilfit.server.comments.CommentView
+import app.anvilfit.server.comments.InboxThread
+import app.anvilfit.server.comments.NewComment
+import app.anvilfit.server.comments.ThreadCount
 import app.anvilfit.server.admin.InstanceSettings
 import app.anvilfit.server.admin.PublicBranding
 import app.anvilfit.server.auth.IssuedToken
@@ -44,6 +52,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.TestInstance
 import java.util.UUID
 import kotlin.test.Test
+import kotlin.test.assertNotNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -270,6 +280,115 @@ class ServerTest {
         }
         assertEquals(HttpStatusCode.Forbidden, read(coach, memberId).status)
         assertTrue(client.get("/api/v1/me/coaches") { bearerAuth(member) }.body<List<app.anvilfit.server.coach.PersonRef>>().isEmpty())
+    }
+
+    @Test
+    fun `members and their coaches comment on workouts and food`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val other = client.newUser("other@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        client.put("/api/v1/admin/users/${ids.getValue("coach@example.com")}/role") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH))
+        }
+        client.put("/api/v1/admin/assignments") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(ids.getValue("coach@example.com"), memberId))
+        }
+        val runId = UUID.randomUUID().toString()
+        client.push(member, SyncChange(runId, RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), t, t + 30.minutes,
+            buildJsonObject { put("type", "RUNNING") }))
+        val drink = water()
+        client.push(member, drink)
+
+        suspend fun comment(token: String, record: String, body: String, asMember: Boolean = false) = client.post("/api/v1/comments${if (asMember) "?member=$memberId" else ""}") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(NewComment(record, body))
+        }
+        val first = comment(member, runId, "Felt **great** today")
+        assertEquals(HttpStatusCode.Created, first.status)
+        assertEquals(HttpStatusCode.NotFound, comment(member, drink.id, "water").status, "only workouts and food")
+        assertEquals(HttpStatusCode.Forbidden, comment(other, runId, "hi", asMember = true).status)
+        assertEquals(HttpStatusCode.NotFound, comment(other, runId, "hi").status, "someone else's entry")
+        assertEquals(HttpStatusCode.BadRequest, comment(member, runId, "   ").status)
+
+        // The coach sees it as unread, replies; the member then has an unread reply.
+        val inbox = client.get("/api/v1/comments/inbox") { bearerAuth(coach) }.body<List<InboxThread>>()
+        assertEquals(listOf(runId), inbox.map { it.recordId })
+        assertEquals(1, inbox.single().unread)
+        val thread = client.get("/api/v1/comments?record=$runId&member=$memberId") { bearerAuth(coach) }.body<List<CommentView>>()
+        assertEquals("Felt **great** today", thread.single().body)
+        assertTrue(client.get("/api/v1/comments/inbox") { bearerAuth(coach) }.body<List<InboxThread>>().isEmpty(), "read now")
+        val reply = comment(coach, runId, "Nice pacing", asMember = true).body<CommentView>()
+        assertTrue(reply.mine)
+        val counts = client.get("/api/v1/comments/counts?records=$runId") { bearerAuth(member) }.body<Map<String, ThreadCount>>()
+        assertEquals(ThreadCount(2, 1), counts[runId])
+
+        // Only the author edits; the member may delete any comment on their own entries.
+        assertEquals(HttpStatusCode.NotFound, client.put("/api/v1/comments/${reply.id}") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(CommentInput("changed"))
+        }.status)
+        val edited = client.put("/api/v1/comments/${reply.id}?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(CommentInput("Nice pacing!"))
+        }.body<CommentView>()
+        assertNotNull(edited.editedAt)
+        assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/comments/${first.body<CommentView>().id}?member=$memberId") { bearerAuth(coach) }.status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/comments/${reply.id}") { bearerAuth(member) }.status)
+        assertEquals(1, client.get("/api/v1/comments?record=$runId") { bearerAuth(member) }.body<List<CommentView>>().size)
+
+        // Unassigned: the coach loses the thread.
+        client.delete("/api/v1/admin/assignments?coachId=${ids.getValue("coach@example.com")}&memberId=$memberId") { bearerAuth(admin) }
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/comments?record=$runId&member=$memberId") { bearerAuth(coach) }.status)
+    }
+
+    @Test
+    fun `the bell tells members about coach entries and coaches about member entries`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
+        suspend fun bell(token: String) = client.get("/api/v1/notifications") { bearerAuth(token) }.body<NotificationList>()
+        val now = kotlin.time.Clock.System.now()
+
+        // Two foods today are one grouped item for the coach; water isn't worth a notification.
+        fun food(name: String) = SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), now,
+            payload = buildJsonObject { put("name", name); put("kcal", 200) })
+        val toast = food("Fake toast")
+        client.push(member, toast, food("Fake apple"), water())
+        val coachBell = bell(coach)
+        assertEquals(1, coachBell.unread)
+        with(coachBell.items.single()) {
+            assertEquals(NotificationType.MEMBER_ENTRY, type); assertEquals(RecordKinds.NUTRITION, recordKind); assertEquals(2, count)
+        }
+        assertEquals(0, bell(member).unread, "nothing for the member about their own entries")
+
+        // The coach does a check-in for the member: the member is told, once for both measurements.
+        fun measure(type: String, v: Double) = SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), now,
+            payload = buildJsonObject { put("type", type); put("value", v) })
+        client.post("/api/v1/sync/changes?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(PushRequest(listOf(measure("WEIGHT", 80.0), measure("WAIST", 85.0))))
+        }
+        with(bell(member).items.single()) {
+            assertEquals(NotificationType.COACH_ENTRY, type); assertEquals(coachId, actor?.id); assertEquals(2, count)
+        }
+
+        // A coach's comment: the member is told; opening the thread clears it.
+        client.post("/api/v1/comments?member=$memberId") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(toast.id, "Add some protein")) }
+        assertEquals(2, bell(member).unread)
+        client.get("/api/v1/comments?record=${toast.id}") { bearerAuth(member) }
+        assertEquals(1, bell(member).unread)
+        client.post("/api/v1/notifications/read") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(MarkRead(all = true)) }
+        assertEquals(0, bell(member).unread)
+
+        // Unassigned coaches stop seeing the member's items.
+        client.delete("/api/v1/admin/assignments?coachId=$coachId&memberId=$memberId") { bearerAuth(admin) }
+        assertTrue(bell(coach).items.isEmpty())
     }
 
     @Test

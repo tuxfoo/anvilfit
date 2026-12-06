@@ -7,6 +7,7 @@
   import { session, tz, units } from '../lib/session.svelte';
   import StatTile from '../components/StatTile.svelte';
   import WaterCard from '../components/WaterCard.svelte';
+  import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
@@ -16,6 +17,8 @@
   let error = $state('');
   let quickKcal = $state<number | null>(null);
   let quickName = $state('');
+  let workoutDialog: WorkoutDialog;
+  const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : 'Could not open the workout'));
 
   async function load() {
     error = '';
@@ -131,7 +134,7 @@
             {#each day.sessions as s}
               <li>
                 <div class="spread">
-                  <strong>{s.title ?? exerciseLabel(s.type)}</strong>
+                  <button class="entry" onclick={() => openWorkout(s.id)}>{s.title ?? exerciseLabel(s.type)}</button>
                   <span class="small muted">{time(s.start, tz())} · {duration(s.durationMin)}</span>
                 </div>
                 <div class="small row stats">
@@ -154,6 +157,8 @@
   <p class="muted">Loading…</p>
 {/if}
 
+<WorkoutDialog bind:this={workoutDialog} onsaved={load} />
+
 <style>
   .head { margin-bottom: 16px; }
   .three-col { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 16px; }
@@ -163,6 +168,8 @@
   .meter div { height: 100%; background: var(--series-1); border-radius: 999px; }
   .meter div.over { background: var(--danger); }
   details table { margin-top: 8px; }
+  .entry { border: 0; background: none; padding: 0; color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+  .entry:hover { color: var(--accent-text); text-decoration: underline; }
   .sessions { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 12px; }
   .sessions li { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
   .stats { gap: 4px 14px; }

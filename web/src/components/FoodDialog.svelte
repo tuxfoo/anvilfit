@@ -11,11 +11,12 @@
   import { MAX_PHOTOS, photoUrl, uploadPhoto } from '../lib/media';
   import { renderMarkdown } from '../lib/markdown';
   import Photo from './Photo.svelte';
+  import CommentThread from './CommentThread.svelte';
   import { MEAL_TIMES, MEALS, allNutrients, amount, mainNutrients, mealOf, moreByGroup, payloadOf, shortLabel, type Meal, type NutritionPayload } from '../lib/nutrition';
   import { tz } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
 
-  let { onsaved }: { onsaved: () => void } = $props();
+  let { onsaved, oncomments }: { onsaved: () => void; oncomments?: () => void } = $props();
 
   let dialog: HTMLDialogElement;
   let record = $state<SyncRecord | null>(null);
@@ -260,9 +261,11 @@
       </div>
     </div>
   </form>
+  {#if record}<CommentThread recordId={record.id} onchange={oncomments} />{/if}
 </dialog>
 
 <style>
+  dialog > :global(.thread) { margin-top: 14px; }
   dialog {
     border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: min(680px, calc(100vw - 24px));
     background: var(--surface-1); color: var(--text-primary); max-height: calc(100vh - 32px);

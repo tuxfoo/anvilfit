@@ -6,9 +6,11 @@
 <script lang="ts">
   import { exerciseLabel, time } from '../lib/format';
   import { linear, nearestIndex, niceTicks, timeTicks } from '../lib/chart';
-  import type { HrTimelineResponse } from '../lib/types';
+  import type { HrTimelineResponse, TimelineSleep } from '../lib/types';
 
-  let { data, tz }: { data: HrTimelineResponse; tz: string } = $props();
+  let { data, tz, onworkout, onsleep }: {
+    data: HrTimelineResponse; tz: string; onworkout?: (id: string) => void; onsleep?: (s: TimelineSleep) => void;
+  } = $props();
 
   let width = $state(800);
   const height = 300;
@@ -67,7 +69,27 @@
   // ---- hover ----
   let hover = $state<{ px: number; py: number; lines: string[] } | null>(null);
 
+  /** The workout (or else sleep) under a point in time, for clicks and the pointer. */
+  function bandAt(t: number) {
+    const w = data.sessions.find((s) => Date.parse(s.start) <= t && t <= Date.parse(s.end));
+    if (w) return { workout: w };
+    const s = data.sleeps.find((s) => Date.parse(s.start) <= t && t <= Date.parse(s.end));
+    return s ? { sleep: s } : null;
+  }
+  let overBand = $state(false);
+  function timeAt(e: MouseEvent) {
+    const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+    return from + ((e.clientX - rect.left - m.l) / innerW) * (to - from);
+  }
+  function onClick(e: MouseEvent) {
+    const b = bandAt(timeAt(e));
+    if (b?.workout && onworkout) onworkout(b.workout.id);
+    else if (b?.sleep && onsleep) onsleep(b.sleep);
+  }
+
   function onMove(e: PointerEvent) {
+    const hit = bandAt(timeAt(e));
+    overBand = !!((hit?.workout && onworkout) || (hit?.sleep && onsleep));
     const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
     const px = e.clientX - rect.left;
     if (px < m.l || px > m.l + innerW) { hover = null; return; }
@@ -81,6 +103,7 @@
           `${new Date(p.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: tz })} ${time(p.time, tz)}`,
           `${p.bpm} bpm`,
           ...(s ? [`${exerciseLabel(s.type)}${p.zone ? ` · Zone ${p.zone}` : ''}`] : []),
+          ...(overBand ? ['Click to open'] : []),
         ],
       };
     } else if (buckets.length) {
@@ -102,7 +125,9 @@
 </script>
 
 <div class="chart" bind:clientWidth={width}>
-  <svg {width} {height} role="img" aria-label={summary} onpointermove={onMove} onpointerleave={() => (hover = null)}>
+  <!-- Clicking a band is a shortcut: the same workouts and nights are buttons in the lists below the chart. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <svg {width} {height} role="img" aria-label={summary} onpointermove={onMove} onpointerleave={() => (hover = null)} onclick={onClick} style:cursor={overBand ? 'pointer' : undefined}>
     <!-- bands -->
     {#each sleepBands as b}
       <rect x={b.x0} y={m.t} width={Math.max(0, b.x1 - b.x0)} height={height - m.t - m.b} fill="var(--sleep-wash)" />

@@ -79,7 +79,8 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
 
     /**
      * A member's photo a coach may see: one used by a live record of the member's, except progress
-     * photos, which need the member's consent ([shared]) unless the coach took them ([coachTag]).
+     * photos, which need the member's consent ([shared]) unless the coach took them ([coachTag]);
+     * or one attached to a comment on the member's entries.
      */
     fun coachMayView(member: UUID, id: UUID, coachTag: String, shared: Boolean): Boolean = ds.connection.use { c ->
         c.prepareStatement(
@@ -87,10 +88,14 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
             SELECT 1 FROM records r
             WHERE r.user_id = ? AND NOT r.deleted AND r.payload -> 'photos' @> jsonb_build_array(?::text)
               AND (r.kind <> 'progress_photo' OR ? OR r.payload ->> 'enteredBy' = ?)
+            UNION ALL
+            SELECT 1 FROM comments c
+            WHERE c.member_id = ? AND NOT c.deleted AND c.photos @> jsonb_build_array(?::text)
             LIMIT 1
             """.trimIndent(),
         ).use { st ->
             st.setObject(1, member); st.setString(2, id.toString()); st.setBoolean(3, shared); st.setString(4, coachTag)
+            st.setObject(5, member); st.setString(6, id.toString())
             st.executeQuery().use { it.next() }
         }
     }
@@ -132,6 +137,10 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
               AND NOT EXISTS (
                 SELECT 1 FROM records r
                 WHERE r.user_id = m.owner_id AND NOT r.deleted AND r.payload -> 'photos' @> jsonb_build_array(m.id::text)
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM comments c
+                WHERE c.member_id = m.owner_id AND NOT c.deleted AND c.photos @> jsonb_build_array(m.id::text)
               )
             """.trimIndent(),
         ).use { st -> st.setInt(1, graceHours); st.executeUpdate() }

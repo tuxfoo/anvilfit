@@ -18,7 +18,7 @@ export const auth = {
  * server would write to the coach's own account). Set via session.svelte.ts.
  */
 export const viewAs: { memberId: string | null } = { memberId: null };
-const OWN_ONLY = ['/me', '/meta', '/branding', '/coach', '/admin', '/auth', '/sync', '/account'];
+const OWN_ONLY = ['/comments/inbox', '/me', '/meta', '/branding', '/coach', '/admin', '/auth', '/sync', '/account'];
 
 /** Adds `member=` to a read path while viewing a member. */
 export function withMember(path: string): string {

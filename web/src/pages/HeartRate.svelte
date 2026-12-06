@@ -4,6 +4,9 @@
   import { tz } from '../lib/session.svelte';
   import HrChart from '../components/HrChart.svelte';
   import StatTile from '../components/StatTile.svelte';
+  import WorkoutDialog from '../components/WorkoutDialog.svelte';
+  import SleepDialog from '../components/SleepDialog.svelte';
+  import { duration } from '../lib/format';
   import { exerciseLabel, dateTime } from '../lib/format';
   import type { HrTimelineResponse } from '../lib/types';
 
@@ -16,6 +19,9 @@
   let range = $state('3D');
   let data = $state<HrTimelineResponse | null>(null);
   let error = $state('');
+  let workoutDialog: WorkoutDialog;
+  let sleepDialog: SleepDialog;
+  const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : 'Could not open the workout'));
 
   async function load() {
     error = '';
@@ -54,7 +60,7 @@
   </div>
   <div class="card chart-card">
     {#if data.points.length || data.buckets?.length}
-      <HrChart {data} tz={tz()} />
+      <HrChart {data} tz={tz()} onworkout={openWorkout} onsleep={(s) => sleepDialog.open(s)} />
     {:else}
       <p class="muted">No heart-rate data in this period. It arrives from Health Connect through the Android app, or from an import.</p>
     {/if}
@@ -68,8 +74,25 @@
           {#each [...data.sessions].reverse() as s}
             <tr>
               <td>{dateTime(s.start, tz())}</td>
-              <td>{s.title ?? exerciseLabel(s.type)}</td>
+              <td><button class="entry" onclick={() => openWorkout(s.id)}>{s.title ?? exerciseLabel(s.type)}</button></td>
               <td class="num">{Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
+  {#if data.sleeps.length}
+    <div class="card">
+      <h2>Sleep in this period</h2>
+      <table>
+        <thead><tr><th>Night</th><th class="num">Duration</th><th class="num">Avg HR</th></tr></thead>
+        <tbody>
+          {#each [...data.sleeps].reverse() as s}
+            <tr>
+              <td><button class="entry" onclick={() => sleepDialog.open(s)}>{dateTime(s.start, tz())}</button></td>
+              <td class="num">{duration((Date.parse(s.end) - Date.parse(s.start)) / 60000)}</td>
+              <td class="num">{s.avgHr ?? '—'}</td>
             </tr>
           {/each}
         </tbody>
@@ -80,7 +103,13 @@
   <p class="muted">Loading…</p>
 {/if}
 
+<WorkoutDialog bind:this={workoutDialog} onsaved={load} />
+<SleepDialog bind:this={sleepDialog} tz={tz()} />
+
 <style>
+  .entry { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; cursor: pointer; text-align: left; }
+  .entry:hover { text-decoration: underline; }
   .head { margin-bottom: 16px; }
   .chart-card { margin: 16px 0; }
+  .card + .card { margin-top: 16px; }
 </style>

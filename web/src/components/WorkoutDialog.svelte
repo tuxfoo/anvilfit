@@ -6,7 +6,10 @@
   import { tz, units } from '../lib/session.svelte';
   import { ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
   import RouteMap from './RouteMap.svelte';
+  import CommentThread from './CommentThread.svelte';
   import WorkoutCharts, { type Row, type SeriesPoint } from './WorkoutCharts.svelte';
+
+  const DEFAULT_TYPES = ['RUNNING', 'WALKING', 'HIKING', 'BIKING', 'STRENGTH_TRAINING', 'HIIT', 'YOGA', 'PILATES', 'GROUP_FITNESS', 'SWIMMING', 'ROWING', 'ELLIPTICAL', 'OTHER'];
 
   interface ZoneTime { zone: number; minBpm: number; maxBpm: number; seconds: number }
   interface Split { index: number; distanceM: number; seconds: number; climbM: number | null; avgHr: number | null }
@@ -15,7 +18,7 @@
     avgHr: number | null; maxHr: number | null; steps: number | null; maxSpeedMps: number | null; splitsKm: Split[]; splitsMi: Split[];
   }
 
-  let { onsaved, types }: { onsaved: () => void; types: string[] } = $props();
+  let { onsaved, types = DEFAULT_TYPES, oncomments }: { onsaved?: () => void; types?: string[]; oncomments?: () => void } = $props();
 
   interface Session {
     type: string; title?: string; activeKcal?: number; totalKcal?: number; distanceM?: number; elevationGainM?: number;
@@ -52,6 +55,11 @@
       .catch((e) => (detailError = e instanceof Error ? e.message : 'Could not load the charts'));
   }
 
+  /** Opens a workout from a summary (Today, Heart rate). */
+  export async function openById(id: string) {
+    open(await api.get<SyncRecord>(`/records/${encodeURIComponent(id)}`));
+  }
+
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (!record) return;
@@ -59,7 +67,7 @@
     try {
       const payload = { ...record.payload, type, title: title.trim() || undefined };
       await api.push([{ ...record, payload: JSON.parse(JSON.stringify(payload)), baseVersion: record.version }]);
-      dialog.close(); onsaved();
+      dialog.close(); onsaved?.();
     } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
     finally { busy = false; }
   }
@@ -95,7 +103,7 @@
   async function remove() {
     if (!record) return;
     busy = true; error = '';
-    try { await api.remove(record); dialog.close(); onsaved(); }
+    try { await api.remove(record); dialog.close(); onsaved?.(); }
     catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
     finally { busy = false; }
   }
@@ -171,7 +179,7 @@
         </section>
       {/if}
       <fieldset class="writes" disabled={busy}>
-        <label>Type <select bind:value={type}>{#each types as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select></label>
+        <label>Type <select bind:value={type}>{#each types.includes(type) ? types : [...types, type] as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select></label>
         <label>Title <input bind:value={title} maxlength="200" placeholder={exerciseLabel(type)} /></label>
       </fieldset>
       {#if record.provenance.origin !== ORIGIN_ANVILFIT && !record.provenance.origin.startsWith('import:')}
@@ -186,6 +194,7 @@
         </div>
       </div>
     </form>
+    <CommentThread recordId={record.id} onchange={oncomments} />
   {/if}
 </dialog>
 
@@ -194,6 +203,7 @@
     border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: min(760px, calc(100vw - 24px));
     background: var(--surface-1); color: var(--text-primary); max-height: calc(100vh - 32px); overflow: auto;
   }
+  dialog > :global(.thread) { margin-top: 14px; }
   dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
   h2 { margin: 0; }
   form { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }

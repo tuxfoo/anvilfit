@@ -9,6 +9,8 @@
   import FoodDiary from '../components/FoodDiary.svelte';
   import FoodDialog from '../components/FoodDialog.svelte';
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
+  import CommentBadge from '../components/CommentBadge.svelte';
+  import { commentable, type ThreadCount } from '../lib/comments';
   import { MEAL_TIMES, mealForTime, type Meal } from '../lib/nutrition';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
@@ -70,11 +72,26 @@
         api.get<DaySummary>(`/dashboard/day?date=${date}`),
       ]);
       records = recs;
+      loadCounts();
+      // ?open=<id> (from a notification or another page): show that entry.
+      const want = route.params.get('open');
+      if (want) {
+        const r = recs.find((x) => x.id === want);
+        history.replaceState(null, '', location.hash.replace(/[?&]open=[^&]*/, '').replace(/#\/log&/, '#/log?'));
+        if (r?.kind === KINDS.session) workoutDialog.open(r);
+        else if (r?.kind === KINDS.nutrition) foodDialog.open(r);
+      }
       targetKcal = day.energy?.target.targetKcal ?? null;
       macroTargets = day.energy?.macroTargets ?? null;
     } catch (e) { error = e instanceof Error ? e.message : 'Could not load entries'; }
   }
   $effect(() => { void date; load(); });
+
+  let counts = $state<Record<string, ThreadCount>>({});
+  async function loadCounts() {
+    const ids = records.filter(commentable).map((r) => r.id);
+    counts = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch(() => ({})) : {};
+  }
 
   async function save(fn: () => Promise<unknown>) {
     busy = true; error = '';
@@ -119,8 +136,8 @@
   <h2>Food</h2>
   <button class="primary writes" onclick={() => addFood()}>Add food</button>
 </div>
-<FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} {macroTargets} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} />
-<FoodDialog bind:this={foodDialog} onsaved={load} />
+<FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} {macroTargets} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} {counts} />
+<FoodDialog bind:this={foodDialog} onsaved={load} oncomments={loadCounts} />
 
 <div class="two-col lower">
   <section class="card">
@@ -164,7 +181,7 @@
     <ul class="entries">
       {#each byKind(KINDS.session) as r}
         <li class="spread">
-          <span><button class="entry" onclick={() => workoutDialog.open(r)}>{p(r).title ?? exerciseLabel(p(r).type)}</button> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
+          <span><button class="entry" onclick={() => workoutDialog.open(r)}>{p(r).title ?? exerciseLabel(p(r).type)}</button><CommentBadge count={counts[r.id]} /> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
           <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>Delete</button>
         </li>
       {:else}<li class="muted small">No workouts this day.</li>{/each}
@@ -172,7 +189,7 @@
   </section>
 </div>
 
-<WorkoutDialog bind:this={workoutDialog} onsaved={load} {types} />
+<WorkoutDialog bind:this={workoutDialog} onsaved={load} oncomments={loadCounts} {types} />
 
 <style>
   .head { margin-bottom: 16px; }

@@ -15,6 +15,7 @@
   import Admin from './pages/Admin.svelte';
   import Members from './pages/Members.svelte';
   import BrandMark from './components/BrandMark.svelte';
+  import Bell from './components/Bell.svelte';
   import { loadBranding } from './lib/branding.svelte';
 
   setUnauthorizedHandler(signOut);
@@ -46,7 +47,7 @@
 {:else}
   <div class="shell">
     <nav aria-label="Main">
-      <div class="brand"><BrandMark /></div>
+      <div class="top"><div class="brand"><BrandMark /></div><Bell /></div>
       <ul>
         {#each nav as item}
           <li><a href={`#/${item.page}`} aria-current={route.page === item.page ? 'page' : undefined}>{item.label}</a></li>
@@ -98,7 +99,8 @@
     top: 0;
     height: 100vh;
   }
-  .brand { padding: 0 8px; }
+  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
+  .brand { padding: 0 8px; min-width: 0; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   ul a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text-primary); text-decoration: none; }
   ul a:hover { background: var(--surface-2); }
@@ -117,6 +119,7 @@
     .brand :global(img) { max-height: 32px; }
     .brand :global(.name) { font-size: 1rem; white-space: nowrap; }
     nav > * { flex-shrink: 0; }
+    .top { align-items: center; }
     .who { margin: 0 0 0 auto; padding: 0; word-break: normal; }
     .who button { white-space: nowrap; }
     main { padding: 16px; }

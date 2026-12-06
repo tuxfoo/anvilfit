@@ -1,0 +1,142 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The comment thread on one entry (workout or food): the member and their coaches talk about it.
+     Coaches viewing a member can comment too; comments are saved on the member's entry. -->
+<script lang="ts">
+  import { api, forMember } from '../lib/api';
+  import { dateTime } from '../lib/format';
+  import { MAX_COMMENT_PHOTOS, type Comment } from '../lib/comments';
+  import { renderMarkdown } from '../lib/markdown';
+  import { uploadPhoto } from '../lib/media';
+  import { session, tz } from '../lib/session.svelte';
+  import Photo from './Photo.svelte';
+
+  let { recordId, onchange }: { recordId: string; onchange?: () => void } = $props();
+
+  let comments = $state<Comment[]>([]);
+  let loading = $state(true);
+  let error = $state('');
+  let body = $state('');
+  let photos = $state<string[]>([]);
+  let busy = $state(false);
+  let editing = $state<string | null>(null);
+  let editBody = $state('');
+  const viewing = $derived(session.viewing);
+  const ownEntry = $derived(!viewing);
+
+  async function load() {
+    try { comments = await api.get<Comment[]>(`/comments?record=${encodeURIComponent(recordId)}`); onchange?.(); }
+    catch (e) { error = e instanceof Error ? e.message : 'Could not load comments'; }
+    finally { loading = false; }
+  }
+  $effect(() => { void recordId; loading = true; comments = []; load(); });
+
+  async function addPhotos(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const files = [...(input.files ?? [])].slice(0, MAX_COMMENT_PHOTOS - photos.length);
+    input.value = '';
+    busy = true; error = '';
+    try { for (const f of files) photos = [...photos, (await uploadPhoto(f, { asMember: !!viewing })).id]; }
+    catch (err) { error = err instanceof Error ? err.message : 'Could not upload the photo'; }
+    finally { busy = false; }
+  }
+
+  async function send(e: SubmitEvent) {
+    e.preventDefault();
+    if (!body.trim() && !photos.length) return;
+    busy = true; error = '';
+    try {
+      await api.post(forMember('/comments'), { recordId, body, photos });
+      body = ''; photos = [];
+      await load();
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not post the comment'; }
+    finally { busy = false; }
+  }
+
+  async function saveEdit(c: Comment) {
+    busy = true; error = '';
+    try { await api.put(forMember(`/comments/${c.id}`), { body: editBody, photos: c.photos }); editing = null; await load(); }
+    catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    finally { busy = false; }
+  }
+
+  async function remove(c: Comment) {
+    if (!confirm(c.mine ? 'Delete your comment?' : `Delete ${c.author?.displayName ?? 'this'}'s comment from your entry?`)) return;
+    busy = true; error = '';
+    try { await api.del(forMember(`/comments/${c.id}`)); await load(); }
+    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    finally { busy = false; }
+  }
+
+  const who = (c: Comment) => (c.mine ? 'You' : c.author ? c.author.displayName || c.author.email : 'Deleted account');
+</script>
+
+<section class="thread" aria-label="Comments">
+  <h3>Comments{comments.length ? ` (${comments.length})` : ''}</h3>
+  {#if loading}
+    <p class="small muted">Loading…</p>
+  {:else}
+    {#each comments as c (c.id)}
+      <article class="comment" class:mine={c.mine}>
+        <div class="meta small">
+          <strong>{who(c)}</strong>
+          <span class="muted">{dateTime(c.createdAt, tz())}{c.editedAt ? ' · edited' : ''}</span>
+          <span class="acts">
+            {#if c.mine && editing !== c.id}<button type="button" class="link" onclick={() => { editing = c.id; editBody = c.body; }}>Edit</button>{/if}
+            {#if c.mine || ownEntry}<button type="button" class="link danger" onclick={() => remove(c)}>Delete</button>{/if}
+          </span>
+        </div>
+        {#if editing === c.id}
+          <textarea bind:value={editBody} rows="3" maxlength="4000" aria-label="Edit comment"></textarea>
+          <div class="row"><button type="button" onclick={() => (editing = null)}>Cancel</button><button type="button" class="primary" disabled={busy} onclick={() => saveEdit(c)}>Save</button></div>
+        {:else}
+          {#if c.body}<div class="md">{@html renderMarkdown(c.body)}</div>{/if}
+        {/if}
+        {#if c.photos.length}
+          <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt="Photo in comment" size={96} />{/each}</div>
+        {/if}
+      </article>
+    {:else}
+      <p class="small muted">{viewing ? `No comments yet. ${viewing.displayName || viewing.email} will see yours.` : 'No comments yet. Your coaches can see and reply to comments here.'}</p>
+    {/each}
+    <form class="new" onsubmit={send}>
+      <textarea bind:value={body} rows="2" maxlength="4000" placeholder={viewing ? 'Write a comment for your member…' : 'Write a comment…'} aria-label="New comment"></textarea>
+      {#if photos.length}
+        <div class="photos">
+          {#each photos as p (p)}
+            <span class="pending"><Photo id={p} thumb alt="Photo to attach" size={64} /><button type="button" class="x" aria-label="Remove photo" onclick={() => (photos = photos.filter((x) => x !== p))}>✕</button></span>
+          {/each}
+        </div>
+      {/if}
+      <div class="spread">
+        <label class="attach small" class:disabled={busy || photos.length >= MAX_COMMENT_PHOTOS}>
+          + Photo
+          <input type="file" accept="image/*" multiple onchange={addPhotos} disabled={busy || photos.length >= MAX_COMMENT_PHOTOS} />
+        </label>
+        <button class="primary" disabled={busy || (!body.trim() && !photos.length)}>Post</button>
+      </div>
+    </form>
+  {/if}
+  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+</section>
+
+<style>
+  .thread { display: grid; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+  h3 { font-size: 0.85rem; margin: 0; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .comment { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; }
+  .comment.mine { border-left: 3px solid var(--accent); }
+  .meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .acts { margin-left: auto; display: flex; gap: 8px; }
+  .md :global(p) { margin: 0.2em 0; }
+  .md :global(ul), .md :global(ol) { margin: 0.2em 0; padding-left: 1.3em; }
+  .photos { display: flex; gap: 6px; flex-wrap: wrap; }
+  .new { display: grid; gap: 6px; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
+  .link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent-text); font-size: inherit; }
+  .link.danger { color: var(--danger, #c0392b); }
+  .attach { position: relative; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+  .attach.disabled { opacity: 0.5; cursor: default; }
+  .attach input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .attach:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pending { position: relative; }
+  .x { position: absolute; top: 2px; right: 2px; border: 0; border-radius: 50%; width: 20px; height: 20px; padding: 0; font-size: 0.7rem; background: rgba(0,0,0,0.6); color: #fff; cursor: pointer; }
+</style>

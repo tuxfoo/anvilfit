@@ -4,11 +4,13 @@
   import { num, originLabel, time } from '../lib/format';
   import { renderMarkdown } from '../lib/markdown';
   import Photo from './Photo.svelte';
+  import CommentBadge from './CommentBadge.svelte';
+  import type { ThreadCount } from '../lib/comments';
   import { MEALS, amount, energySplit, goalsFrom, mainNutrients, mealOf, moreByGroup, payloadOf, shortLabel, totals, type Meal } from '../lib/nutrition';
   import { ORIGIN_ANVILFIT, type MacroTargets, type SyncRecord } from '../lib/types';
 
-  let { entries, tz, targetKcal, macroTargets = null, onopen, onadd }: {
-    entries: SyncRecord[]; tz: string; targetKcal: number | null; macroTargets?: MacroTargets | null;
+  let { entries, tz, targetKcal, macroTargets = null, onopen, onadd, counts = {} }: {
+    entries: SyncRecord[]; tz: string; targetKcal: number | null; macroTargets?: MacroTargets | null; counts?: Record<string, ThreadCount>;
     onopen: (r: SyncRecord) => void; onadd: (meal: Meal) => void;
   } = $props();
 
@@ -117,7 +119,7 @@
                       <button class="pic" onclick={() => onopen(r)} tabindex="-1" aria-hidden="true"><Photo id={p.photos[0]} thumb alt="" size={40} /></button>
                     {/if}
                     <div>
-                      <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button>
+                      <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button><CommentBadge count={counts[r.id]} />
                       <div class="small muted">
                         {when(r)} · {r.provenance.origin === ORIGIN_ANVILFIT ? 'AnvilFit' : originLabel(r.provenance.origin)}{r.userEdited ? ' (edited)' : ''}{p.photos?.length ? ` · ${p.photos.length} photo${p.photos.length > 1 ? 's' : ''}` : ''}
                       </div>
@@ -149,7 +151,7 @@
             <div class="spread nowrap">
               <span class="food">
                 {#if p.photos?.length}<Photo id={p.photos[0]} thumb alt="" size={32} />{/if}
-                <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button>
+                <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button><CommentBadge count={counts[r.id]} />
               </span>
               <span class="strong num">{num(p.kcal)} kcal</span>
             </div>

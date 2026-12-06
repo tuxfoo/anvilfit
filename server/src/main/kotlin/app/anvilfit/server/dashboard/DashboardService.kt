@@ -38,6 +38,7 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
+import kotlin.math.roundToInt
 import app.anvilfit.core.hr.WorkoutAnalysis
 import app.anvilfit.core.hr.WorkoutDetail
 import java.util.UUID
@@ -121,7 +122,16 @@ data class EnergyDay(
 data class TimelineSession(val id: String, val type: ExerciseType, val title: String?, val start: Instant, val end: Instant)
 
 @Serializable
-data class TimelineSleep(val start: Instant, val end: Instant)
+data class TimelineSleep(
+    val start: Instant,
+    val end: Instant,
+    /** The sleep record (opens it). */
+    val id: String? = null,
+    val origin: String? = null,
+    /** Heart rate while asleep, from the readings in the period. */
+    val avgHr: Int? = null,
+    val minHr: Int? = null,
+)
 
 @Serializable
 data class HrTimelineResponse(
@@ -242,7 +252,8 @@ class DashboardService(
         val samples = recs.filter { it.kind == RecordKinds.HEART_RATE_SERIES }.flatMap(Payloads::heartRate)
             .filter { it.time >= from && it.time < to }
         val sessions = recs.filter { it.kind == RecordKinds.EXERCISE_SESSION }.map(Payloads::session)
-        val sleeps = recs.filter { it.kind == RecordKinds.SLEEP_SESSION }.map(Payloads::sleep)
+        val sleepRecs = recs.filter { it.kind == RecordKinds.SLEEP_SESSION }
+        val sleeps = sleepRecs.map(Payloads::sleep)
         val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE }.map(Payloads::restingHeartRate)
         val zones = zonesFor(settings, resting.map { it.bpm }.average().takeIf { !it.isNaN() }?.toInt())
         val timeline = HrTimelineBuilder.build(samples, sessions, sleeps, resting, zones)
@@ -260,7 +271,11 @@ class DashboardService(
             buckets = bucketMinutes?.let { HrTimelineBuilder.downsample(timeline.points, it.minutes) },
             bucketMinutes = bucketMinutes,
             sessions = sessions.map { TimelineSession(it.id, it.type, it.title, it.start, it.end) },
-            sleeps = sleeps.map { TimelineSleep(it.start, it.end) },
+            sleeps = sleepRecs.zip(sleeps) { r, s ->
+                val during = samples.filter { it.time >= s.start && it.time < s.end }.map { it.bpm }
+                TimelineSleep(s.start, s.end, r.id, r.provenance.origin,
+                    during.takeIf { it.isNotEmpty() }?.average()?.roundToInt(), during.minOrNull())
+            },
             stats = timeline.stats,
             elevated = timeline.elevated,
             zones = zones.zones,
