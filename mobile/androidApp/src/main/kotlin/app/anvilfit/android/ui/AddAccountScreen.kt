@@ -59,6 +59,9 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
     var history by remember { mutableStateOf<Int?>(30) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Asked for only when the server says the account has two-step sign-in.
+    var needCode by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     Scaffold(topBar = {
@@ -84,6 +87,7 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD,
                     modifier = Modifier.fillMaxWidth())
+                if (needCode) TwoStepCodeField(code) { code = it }
 
                 HorizontalDivider()
                 Text("What this account gets from Health Connect", style = MaterialTheme.typography.titleSmall)
@@ -105,17 +109,33 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
                     onClick = {
                         busy = true; error = null
                         scope.launch {
-                            error = vm.addAccount(url, email, password, create, name, share, history)
+                            val result = vm.addAccount(url, email, password, create, name, share, history, code.takeIf { needCode })
                             busy = false
-                            if (error == null) onDone()
+                            when (result) {
+                                null -> onDone()
+                                NEEDS_CODE -> {
+                                    error = if (needCode) "That code isn't right, or it was already used. Wait for the next one." else null
+                                    needCode = true; code = ""
+                                }
+                                else -> error = result
+                            }
                         }
                     },
-                    enabled = !busy && url.isNotBlank() && email.isNotBlank() && password.isNotEmpty() && (!create || password.length >= MIN_PASSWORD),
+                    enabled = !busy && url.isNotBlank() && email.isNotBlank() && password.isNotEmpty() && (!create || password.length >= MIN_PASSWORD) && (!needCode || code.isNotBlank()),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (busy) "Signing in…" else if (create) "Create account and add" else "Sign in and add") }
             }
         }
     }
+}
+
+/** The code from an authenticator app, or a recovery code, for accounts with two-step sign-in. */
+@Composable
+fun TwoStepCodeField(code: String, onChange: (String) -> Unit) {
+    Text("Two-step sign-in is on for this account.", style = MaterialTheme.typography.bodyMedium)
+    OutlinedTextField(code, { onChange(it.take(20)) }, label = { Text("Code from your authenticator app") }, singleLine = true,
+        supportingText = { Text("Lost your phone? Enter a recovery code instead.") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), modifier = Modifier.fillMaxWidth())
 }
 
 /** The server's minimum for new passwords. */

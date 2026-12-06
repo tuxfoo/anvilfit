@@ -17,9 +17,12 @@ import java.net.HttpURLConnection
 import java.net.URI
 import kotlin.time.Instant
 
-class ApiException(val status: Int, message: String) : IOException(message)
+/** [code]: the server's stable reason when it gives one, e.g. [TWO_FACTOR_REQUIRED]. */
+class ApiException(val status: Int, message: String, val code: String? = null) : IOException(message)
 
-@Serializable data class LoginRequest(val email: String, val password: String, val deviceLabel: String)
+const val TWO_FACTOR_REQUIRED = "two_factor_required"
+
+@Serializable data class LoginRequest(val email: String, val password: String, val deviceLabel: String, val code: String? = null)
 @Serializable data class RegisterRequest(val email: String, val password: String, val displayName: String = "")
 @Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
 @Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
@@ -41,8 +44,9 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     val base: String = normalize(baseUrl)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; explicitNulls = false }
 
-    suspend fun login(email: String, password: String, device: String): IssuedToken =
-        call("POST", "/auth/login", IssuedToken.serializer(), json.encodeToString(LoginRequest.serializer(), LoginRequest(email.trim(), password, device)))
+    /** [code]: from the authenticator app (or a recovery code), for accounts with two-step sign-in. */
+    suspend fun login(email: String, password: String, device: String, code: String? = null): IssuedToken =
+        call("POST", "/auth/login", IssuedToken.serializer(), json.encodeToString(LoginRequest.serializer(), LoginRequest(email.trim(), password, device, code?.trim()?.takeIf { it.isNotEmpty() })))
 
     suspend fun register(email: String, password: String, name: String) {
         call<Unit>("POST", "/auth/register", null, json.encodeToString(RegisterRequest.serializer(), RegisterRequest(email.trim(), password, name)))
@@ -100,8 +104,10 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
             val status = conn.responseCode
             val text = (if (status in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
             if (status !in 200..299) {
-                val msg = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
-                throw ApiException(status, msg ?: "HTTP $status")
+                val body = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                val msg = runCatching { body?.get("error")?.jsonPrimitive?.content }.getOrNull()
+                val code = runCatching { body?.get("code")?.jsonPrimitive?.content }.getOrNull()
+                throw ApiException(status, msg ?: "HTTP $status", code)
             }
             @Suppress("UNCHECKED_CAST")
             if (out == null) Unit as T else json.decodeFromString(out, text)

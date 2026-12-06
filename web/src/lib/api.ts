@@ -4,7 +4,8 @@ import type { PushResponse, SyncChange, SyncRecord } from './types';
 const TOKEN_KEY = 'anvilfit.token';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  /** code: the server's stable reason, e.g. 'two_factor_required'. */
+  constructor(public status: number, message: string, public code?: string) { super(message); }
 }
 
 export const auth = {
@@ -56,8 +57,9 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bo
   }
   if (!res.ok) {
     let msg = res.statusText;
-    try { msg = (await res.json()).error ?? msg; } catch { /* not JSON */ }
-    throw new ApiError(res.status, msg);
+    let code: string | undefined;
+    try { const body = await res.json(); msg = body.error ?? msg; code = body.code ?? undefined; } catch { /* not JSON */ }
+    throw new ApiError(res.status, msg, code);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;

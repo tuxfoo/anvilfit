@@ -57,6 +57,8 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var resend by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var signInError by remember { mutableStateOf<String?>(null) }
+    var needCode by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
     val activity = LocalActivity.current
@@ -80,8 +82,21 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 if (a.lastError?.startsWith("Signed out") == true) {
                     Text("This account's sign-in has ended. Enter your password to continue syncing.", color = MaterialTheme.colorScheme.error)
                     OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD, modifier = Modifier.fillMaxWidth())
+                    if (needCode) TwoStepCodeField(code) { code = it }
                     signInError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    Button(onClick = { scope.launch { signInError = vm.reSignIn(a.id, password); if (signInError == null) password = "" } }, enabled = password.isNotEmpty()) { Text("Sign in") }
+                    Button(onClick = {
+                        scope.launch {
+                            val result = vm.reSignIn(a.id, password, code.takeIf { needCode })
+                            when (result) {
+                                null -> { signInError = null; password = ""; code = ""; needCode = false }
+                                NEEDS_CODE -> {
+                                    signInError = if (needCode) "That code isn't right, or it was already used. Wait for the next one." else null
+                                    needCode = true; code = ""
+                                }
+                                else -> signInError = result
+                            }
+                        }
+                    }, enabled = password.isNotEmpty() && (!needCode || code.isNotBlank())) { Text("Sign in") }
                 }
 
                 HorizontalDivider()

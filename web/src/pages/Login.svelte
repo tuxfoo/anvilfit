@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { browserName } from '../lib/device';
-  import { untrack } from 'svelte';
-  import { api, auth } from '../lib/api';
+  import { tick, untrack } from 'svelte';
+  import { ApiError, api, auth } from '../lib/api';
   import { loadSession } from '../lib/session.svelte';
   import { branding } from '../lib/branding.svelte';
   import BrandMark from '../components/BrandMark.svelte';
@@ -20,6 +20,10 @@
   let displayName = $state('');
   let error = $state('');
   let busy = $state(false);
+  // Second step for accounts with two-step sign-in: a code from the authenticator app, or a recovery code.
+  let needCode = $state(false);
+  let code = $state('');
+  let codeInput = $state<HTMLInputElement | null>(null);
   // Whether "Create account" is offered. Assume open until the server says otherwise.
   let registration = $state({ open: true, firstUser: false });
   api.get<{ open: boolean; firstUser: boolean }>('/auth/registration')
@@ -35,10 +39,18 @@
     busy = true;
     try {
       if (mode === 'register') await api.post('/auth/register', { email, password, displayName, ...(offer ? { invite } : {}) });
-      const res = await api.post<{ token: string }>('/auth/login', { email, password, deviceLabel: browserName(navigator.userAgent) });
+      const res = await api.post<{ token: string }>('/auth/login', {
+        email, password, deviceLabel: browserName(navigator.userAgent), ...(needCode ? { code } : {}),
+      });
       auth.set(res.token);
       await loadSession();
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'two_factor_required') {
+        needCode = true; code = '';
+        await tick(); codeInput?.focus();
+        return;
+      }
+      if (needCode && err instanceof ApiError && err.status === 401) { error = "That code isn't right, or it was already used. Wait for the next one."; code = ''; return; }
       error = err instanceof Error ? err.message : 'Something went wrong';
     } finally {
       busy = false;
@@ -63,14 +75,24 @@
     {#if mode === 'register'}
       <label>Name <input bind:value={displayName} autocomplete="name" /></label>
     {/if}
-    <label>Email <input type="email" bind:value={email} required autocomplete="email" readonly={!!(offer?.email && mode === 'register')} /></label>
-    <label>Password
-      <input type="password" bind:value={password} required minlength={mode === 'register' ? 10 : undefined}
-        autocomplete={mode === 'signin' ? 'current-password' : 'new-password'} />
-    </label>
+    {#if needCode}
+      <p class="small">Two-step sign-in is on for {email}.</p>
+      <label>Code from your authenticator app
+        <input bind:this={codeInput} bind:value={code} required autocomplete="one-time-code" maxlength="20" spellcheck="false" placeholder="123456" />
+      </label>
+      <p class="muted small">Lost your phone? Enter one of your recovery codes instead.</p>
+    {:else}
+      <label>Email <input type="email" bind:value={email} required autocomplete="email" readonly={!!(offer?.email && mode === 'register')} /></label>
+      <label>Password
+        <input type="password" bind:value={password} required minlength={mode === 'register' ? 10 : undefined}
+          autocomplete={mode === 'signin' ? 'current-password' : 'new-password'} />
+      </label>
+    {/if}
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
-    <button class="primary" disabled={busy}>{mode === 'signin' ? 'Sign in' : 'Create account'}</button>
-    {#if offer}
+    <button class="primary" disabled={busy}>{needCode ? 'Continue' : mode === 'signin' ? 'Sign in' : 'Create account'}</button>
+    {#if needCode}
+      <button type="button" onclick={() => { needCode = false; code = ''; password = ''; error = ''; }}>Back</button>
+    {:else if offer}
       <button type="button" onclick={() => { mode = mode === 'signin' ? 'register' : 'signin'; error = ''; }}>
         {mode === 'signin' ? 'Use the invite: create an account' : 'I already have an account'}
       </button>

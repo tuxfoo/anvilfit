@@ -139,7 +139,20 @@ data class RegisterRequest(val email: String, val password: String, val displayN
 data class RegisterResponse(val userId: String)
 
 @Serializable
-data class LoginRequest(val email: String, val password: String, val deviceLabel: String = "unknown")
+data class LoginRequest(
+    val email: String,
+    val password: String,
+    val deviceLabel: String = "unknown",
+    /** The authenticator app's code (or a recovery code) for accounts with two-step sign-in. */
+    val code: String? = null,
+)
+
+/** Confirming who's asking before a two-step sign-in change: the password, and a code when it's on. */
+@Serializable
+data class TwoFactorConfirm(val password: String, val code: String? = null)
+
+@Serializable
+data class TwoFactorCode(val code: String)
 
 @Serializable
 data class MeResponse(val userId: String, val email: String, val role: Role, val isAdmin: Boolean, val isStaff: Boolean)
@@ -184,7 +197,8 @@ data class StorageUsage(val usedBytes: Long, val quotaBytes: Long?)
 data class BrandingUpdate(val name: String? = null, val welcome: String? = null, val accentColor: String? = null)
 
 @Serializable
-data class ErrorResponse(val error: String)
+/** [code] is a stable value for clients to act on, e.g. "two_factor_required". */
+data class ErrorResponse(val error: String, val code: String? = null)
 
 @Serializable
 data class BarcodeResult(
@@ -214,7 +228,9 @@ fun Application.anvilfit(
     val settingsRepo = SettingsRepository(dataSource)
     val queries = RecordQueries(dataSource)
     val dashboard = DashboardService(queries, settingsRepo)
-    val media = MediaStore(dataSource, config.mediaKeyFile?.let(MediaCrypto::fromKeyFile))
+    val mediaCrypto = config.mediaKeyFile?.let(MediaCrypto::fromKeyFile)
+    val media = MediaStore(dataSource, mediaCrypto)
+    val twoFactor = app.anvilfit.server.auth.TwoFactor(dataSource, mediaCrypto)
     if (config.mediaKeyFile == null) log.warn("ANVILFIT_MEDIA_KEY_FILE is not set: photos are stored unencrypted")
     else launch(Dispatchers.IO) {
         runCatching { media.encryptExisting() }
@@ -331,6 +347,7 @@ fun Application.anvilfit(
     val loginFailuresByEmail = RateLimiter(100, 60.minutes)    // one email from anywhere
     val signupsByAddress = RateLimiter(20, 60.minutes)
     val tokenMissesByAddress = RateLimiter(30, 15.minutes)     // reset links and invites that don't work
+    val secondStepFailures = RateLimiter(10, 60.minutes)       // wrong two-step codes (and passwords to change it), per account
     val foodLookupsByUser = RateLimiter(60, 10.minutes)        // barcode lookups (each may ask Open Food Facts)
     fun guard(vararg waits: Long?) { waits.filterNotNull().maxOrNull()?.let { throw TooManyAttemptsException(it) } }
 
@@ -440,7 +457,20 @@ fun Application.anvilfit(
                 val addr = call.clientAddress(config.trustProxy)
                 val email = req.email.trim().lowercase()
                 guard(loginFailuresByAddress.retryAfter(addr), loginFailuresByAccount.retryAfter("$email|$addr"), loginFailuresByEmail.retryAfter(email))
-                val token = accounts.login(req.email, req.password, req.deviceLabel)
+                val token = try {
+                    accounts.login(req.email, req.password, req.deviceLabel) { id ->
+                        if (!twoFactor.isEnabled(id)) true
+                        else req.code?.takeIf { it.isNotBlank() }?.let { code ->
+                            val key = id.toString()
+                            guard(secondStepFailures.retryAfter(key))
+                            twoFactor.check(id, code).also { ok -> if (!ok) secondStepFailures.hit(key) }
+                        }
+                    }
+                } catch (e: app.anvilfit.server.auth.TwoFactorRequiredException) {
+                    // The password was right: not a failed attempt, the next step.
+                    call.respond(HttpStatusCode.Unauthorized, ErrorResponse(e.message!!, "two_factor_required"))
+                    return@post
+                }
                 if (token == null) {
                     loginFailuresByAddress.hit(addr); loginFailuresByAccount.hit("$email|$addr"); loginFailuresByEmail.hit(email)
                     call.respond(HttpStatusCode.Unauthorized, ErrorResponse("invalid email or password"))
@@ -542,6 +572,14 @@ fun Application.anvilfit(
                         if (id == p.userId) throw AccountException("you can't disable your own account")
                         accounts.setDisabled(id, call.receive<DisableRequest>().disabled)
                         call.respond(accounts.listUsers())
+                    }
+                    // For someone who lost their phone and their recovery codes (check it's really them first).
+                    delete("/users/{id}/two-factor") {
+                        call.requireAdmin()
+                        val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            ?: throw IllegalArgumentException("bad user id")
+                        twoFactor.disable(id)
+                        call.respond(HttpStatusCode.NoContent)
                     }
                     post("/users/{id}/reset") {
                         val p = call.requireAdmin()
@@ -937,6 +975,46 @@ fun Application.anvilfit(
                     val req = call.receive<PasswordChange>()
                     accounts.changePassword(p.userId, req.current, req.new, call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer "))
                     call.respond(HttpStatusCode.NoContent)
+                }
+                // Two-step sign-in with an authenticator app.
+                route("/account/two-factor") {
+                    /** The password (and, when it's on, a current code) before any change; wrong ones count toward a limit. */
+                    fun confirm(userId: UUID, req: TwoFactorConfirm, needCode: Boolean) {
+                        val key = userId.toString()
+                        guard(secondStepFailures.retryAfter(key))
+                        val ok = accounts.checkPassword(userId, req.password) &&
+                            (!needCode || req.code?.let { twoFactor.check(userId, it) } == true)
+                        if (!ok) {
+                            secondStepFailures.hit(key)
+                            throw AccountException(if (needCode) "the password or code isn't right" else "the password isn't right")
+                        }
+                    }
+                    get { call.respond(twoFactor.status(call.principal<UserPrincipal>()!!.userId)) }
+                    post("/setup") {
+                        val p = call.principal<UserPrincipal>()!!
+                        confirm(p.userId, call.receive(), needCode = false)
+                        val issuer = instance.get().branding.name?.takeIf { it.isNotBlank() } ?: "AnvilFit"
+                        call.respond(twoFactor.begin(p.userId, issuer, p.email))
+                    }
+                    post("/enable") {
+                        val p = call.principal<UserPrincipal>()!!
+                        val key = p.userId.toString()
+                        guard(secondStepFailures.retryAfter(key))
+                        val codes = try { twoFactor.enable(p.userId, call.receive<TwoFactorCode>().code) }
+                        catch (e: AccountException) { secondStepFailures.hit(key); throw e }
+                        call.respond(codes)
+                    }
+                    post("/recovery-codes") {
+                        val p = call.principal<UserPrincipal>()!!
+                        confirm(p.userId, call.receive(), needCode = true)
+                        call.respond(twoFactor.regenerateRecoveryCodes(p.userId))
+                    }
+                    post("/disable") {
+                        val p = call.principal<UserPrincipal>()!!
+                        confirm(p.userId, call.receive(), needCode = true)
+                        twoFactor.disable(p.userId)
+                        call.respond(HttpStatusCode.NoContent)
+                    }
                 }
                 // Where this account is signed in, and signing devices out (a lost phone, a shared computer).
                 fun ApplicationCall.bearer() = request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")

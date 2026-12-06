@@ -9,7 +9,9 @@ import app.anvilfit.android.AnvilFitApp
 import app.anvilfit.android.data.Account
 import app.anvilfit.android.data.Secrets
 import app.anvilfit.core.sync.SharePolicy
+import app.anvilfit.android.net.ApiException
 import app.anvilfit.android.net.PortalApi
+import app.anvilfit.android.net.TWO_FACTOR_REQUIRED
 import app.anvilfit.android.sync.SyncWorker
 import app.anvilfit.core.day.DayView
 import app.anvilfit.core.model.Provenance
@@ -55,25 +57,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Signs in (or creates the account first) and adds it. Returns an error message, or null. */
-    suspend fun addAccount(url: String, email: String, password: String, create: Boolean, name: String, share: SharePolicy, historyDays: Int?): String? = runCatching {
+    /**
+     * Signs in (or creates the account first) and adds it. Returns an error message, null, or
+     * [NEEDS_CODE] when the account has two-step sign-in and [code] is needed.
+     */
+    suspend fun addAccount(url: String, email: String, password: String, create: Boolean, name: String, share: SharePolicy, historyDays: Int?, code: String? = null): String? = runCatching {
         val server = PortalApi.normalize(url)
         if (accounts.value.any { it.serverUrl == server && it.email.equals(email.trim(), ignoreCase = true) }) return "This account is already added."
         if (create) PortalApi(server).register(email, password, name)
-        val (token, label) = a.engine.signIn(server, email, password)
+        val (token, label) = a.engine.signIn(server, email, password, code)
         a.accounts.add(Account(serverUrl = server, email = email.trim(), label = label, encryptedToken = Secrets.encrypt(token), share = share, historyDays = historyDays, historyDone = historyDays == null))
         SyncWorker.now(getApplication())
         syncNow()
         null
-    }.getOrElse { it.message ?: "Could not sign in" }
+    }.getOrElse(::signInError)
 
-    suspend fun reSignIn(id: String, password: String): String? = runCatching {
+    suspend fun reSignIn(id: String, password: String, code: String? = null): String? = runCatching {
         val acc = a.accounts.get(id) ?: return "No such account"
-        val (token, _) = a.engine.signIn(acc.serverUrl, acc.email, password)
+        val (token, _) = a.engine.signIn(acc.serverUrl, acc.email, password, code)
         a.accounts.update(id) { it.copy(encryptedToken = Secrets.encrypt(token), lastError = null) }
         syncNow()
         null
-    }.getOrElse { it.message ?: "Could not sign in" }
+    }.getOrElse(::signInError)
+
+    private fun signInError(e: Throwable): String = when {
+        e is ApiException && e.code == TWO_FACTOR_REQUIRED -> NEEDS_CODE
+        else -> e.message ?: "Could not sign in"
+    }
 
     fun setShare(id: String, share: SharePolicy) = a.accounts.update(id) { it.copy(share = share) }
     fun setPaused(id: String, paused: Boolean) = a.accounts.update(id) { it.copy(paused = paused) }
@@ -183,3 +193,6 @@ private val DAY_KINDS = listOf(
     RecordKinds.STEPS, RecordKinds.HYDRATION, RecordKinds.NUTRITION, RecordKinds.EXERCISE_SESSION, RecordKinds.SLEEP_SESSION,
     RecordKinds.RESTING_HEART_RATE, RecordKinds.MOOD, RecordKinds.FAST, RecordKinds.BODY_MEASUREMENT,
 )
+
+/** Returned by sign-in when the account needs a code from an authenticator app. */
+const val NEEDS_CODE = "two-step sign-in"

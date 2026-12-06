@@ -177,9 +177,9 @@ class SyncEngine(
     /** A water entry (or any change) made in the app, for one account. */
     fun record(account: String, change: SyncChange) = db.enqueue(account, listOf(change))
 
-    suspend fun signIn(serverUrl: String, email: String, password: String): Pair<String, String> {
+    suspend fun signIn(serverUrl: String, email: String, password: String, code: String? = null): Pair<String, String> {
         val api = PortalApi(serverUrl)
-        val issued = api.login(email, password, "AnvilFit app · $deviceLabel")
+        val issued = api.login(email, password, "AnvilFit app · $deviceLabel", code)
         val name = api.branding().name?.takeIf { it.isNotBlank() } ?: java.net.URI(api.base).host
         return issued.token to name
     }

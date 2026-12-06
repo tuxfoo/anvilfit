@@ -114,6 +114,10 @@ What the server does on its own:
   from the server plus the map tile server you set. The pages can't be framed by other sites.
 - **Passwords are stored as bcrypt hashes and sign-in tokens as SHA-256 hashes.** A database leak
   doesn't give anyone a working token.
+- **Two-step sign-in (optional, per account).** Members can turn on codes from any authenticator app
+  (TOTP) on the Account page, with 10 one-time recovery codes. Each code works once, and wrong codes
+  are limited to 10 an hour per account. The secrets are encrypted with the server's key in the data
+  volume. An admin can turn it off for someone who lost their phone and their recovery codes.
 
 To try it with fake data (never real health data):
 

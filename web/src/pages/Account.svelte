@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { api } from '../lib/api';
+  import TwoFactorCard from '../components/TwoFactorCard.svelte';
   import { addDays, num, relativeTime, todayIn } from '../lib/format';
   import { deviceLabel } from '../lib/device';
   import { loadSession, session, SHARE_CATEGORIES, signOut, tz } from '../lib/session.svelte';
@@ -318,6 +319,8 @@
     {/if}
   </section>
 </div>
+
+<TwoFactorCard />
 
 <section class="card section" aria-labelledby="sessions-h">
   <div class="spread">

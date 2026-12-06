@@ -18,7 +18,7 @@
   let mapMessage = $state('');
 
   interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; foodLookup: boolean }
-  interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean }
+  interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean; twoFactor?: boolean }
 
   const ROLES: { role: Role; label: string }[] = [
     { role: 'MEMBER', label: 'Member' }, { role: 'COACH', label: 'Coach' }, { role: 'ADMIN', label: 'Admin' },
@@ -156,6 +156,16 @@
       refreshTable();
       message = disabled ? `${u.email} is disabled and signed out everywhere. Their data is kept.` : `${u.email} can sign in again.`;
     } catch (e) { error = e instanceof Error ? e.message : 'Could not change it'; }
+    finally { busy = false; }
+  }
+  async function turnOffTwoFactor(u: UserSummary) {
+    if (!confirm(`Turn off two-step sign-in for ${u.email}? Only do this once you're sure it's really them (they lost their phone and recovery codes). They can sign in with just their password until they turn it on again.`)) return;
+    busy = true; error = ''; message = '';
+    try {
+      await api.del(`/admin/users/${u.id}/two-factor`);
+      refreshTable();
+      message = `Two-step sign-in is off for ${u.email}.`;
+    } catch (e) { error = e instanceof Error ? e.message : 'Could not turn it off'; }
     finally { busy = false; }
   }
   // The latest reset link, shown once to pass on (by chat, in person…). Only its hash is stored.
@@ -362,6 +372,7 @@
                 <td class="small num">{mb(storage[u.id])}</td>
                 <td class="small">{new Date(u.createdAt).toLocaleDateString()}</td>
                 <td>{#if u.id !== session.me?.userId}<div class="actions">
+                  {#if u.twoFactor}<button class="small-btn" disabled={busy} onclick={() => turnOffTwoFactor(u)} aria-label={`Turn off two-step sign-in for ${u.email}`}>Turn off 2-step</button>{/if}
                   {#if !u.disabled}<button class="small-btn" disabled={busy} onclick={() => resetLink(u)} aria-label={`Password reset link for ${u.email}`}>Reset password</button>{/if}
                   <button class="small-btn" disabled={busy} onclick={() => setDisabled(u, !u.disabled)} aria-label={`${u.disabled ? 'Enable' : 'Disable'} ${u.email}`}>{u.disabled ? 'Enable' : 'Disable'}</button>
                   <button class="small-btn danger" disabled={busy} onclick={() => removeUser(u)} aria-label={`Delete ${u.email}`}>Delete</button>

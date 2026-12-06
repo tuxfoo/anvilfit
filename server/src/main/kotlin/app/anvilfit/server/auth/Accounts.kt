@@ -33,7 +33,7 @@ data class UserPrincipal(val userId: UUID, val email: String, val role: Role) {
 }
 
 @Serializable
-data class UserSummary(val id: String, val email: String, val displayName: String, val role: Role, val createdAt: Instant, val disabled: Boolean = false)
+data class UserSummary(val id: String, val email: String, val displayName: String, val role: Role, val createdAt: Instant, val disabled: Boolean = false, val twoFactor: Boolean = false)
 
 /** One page of a user search, and how many match in all. */
 @Serializable
@@ -49,6 +49,9 @@ data class IssuedToken(val token: String, val expiresAt: Instant)
 /** A signed-in device or browser (an API token), as its owner sees it. [id] identifies it, not the token. */
 @Serializable
 data class SessionView(val id: String, val label: String, val createdAt: Instant, val lastUsed: Instant?, val expiresAt: Instant, val current: Boolean)
+
+/** The password was right; the account also needs a code from an authenticator app (or a recovery code). */
+class TwoFactorRequiredException : Exception("enter the code from your authenticator app")
 
 open class AccountException(message: String) : Exception(message)
 
@@ -123,7 +126,7 @@ class Accounts(
         }
         role?.let { where += "role = ?"; args += it.db }
         disabled?.let { where += "disabled = ?"; args += it }
-        val sql = "SELECT id, email, display_name, role, created_at, disabled, count(*) OVER () FROM users" +
+        val sql = "SELECT id, email, display_name, role, created_at, disabled, count(*) OVER (), totp_secret IS NOT NULL FROM users" +
             (if (where.isEmpty()) "" else " WHERE " + where.joinToString(" AND ")) + " ORDER BY created_at, id LIMIT ? OFFSET ?"
         c.prepareStatement(sql).use { st ->
             args.forEachIndexed { i, a -> st.setObject(i + 1, a) }
@@ -135,7 +138,7 @@ class Accounts(
                         total = rs.getInt(7)
                         UserSummary(
                             rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3), Role.fromDb(rs.getString(4)),
-                            rs.getTimestamp(5).toInstant().let { Instant.fromEpochMilliseconds(it.toEpochMilli()) }, rs.getBoolean(6),
+                            rs.getTimestamp(5).toInstant().let { Instant.fromEpochMilliseconds(it.toEpochMilli()) }, rs.getBoolean(6), rs.getBoolean(8),
                         )
                     }
                 }.toList()
@@ -148,20 +151,24 @@ class Accounts(
 
     fun listUsers(): List<UserSummary> = ds.connection.use { c ->
         c.createStatement().use { st ->
-            st.executeQuery("SELECT id, email, display_name, role, created_at, disabled FROM users ORDER BY created_at").use { rs ->
+            st.executeQuery("SELECT id, email, display_name, role, created_at, disabled, totp_secret IS NOT NULL FROM users ORDER BY created_at").use { rs ->
                 generateSequence {
                     if (!rs.next()) null else UserSummary(
                         rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3), Role.fromDb(rs.getString(4)),
                         rs.getTimestamp(5).toInstant().let { Instant.fromEpochMilliseconds(it.toEpochMilli()) },
-                        rs.getBoolean(6),
+                        rs.getBoolean(6), rs.getBoolean(7),
                     )
                 }.toList()
             }
         }
     }
 
-    /** Checks the password and issues a new bearer token, or returns null. */
-    fun login(email: String, password: String, label: String): IssuedToken? {
+    /**
+     * Checks the password and issues a new bearer token, or returns null. [secondStep] is asked only
+     * after the password is right: true to go ahead, false for a wrong code (null is returned), null
+     * when a code is needed but wasn't given ([TwoFactorRequiredException]).
+     */
+    fun login(email: String, password: String, label: String, secondStep: (UUID) -> Boolean? = { true }): IssuedToken? {
         // No account can have one (bcrypt reads 72 bytes), so there's nothing to check.
         if (password.toByteArray().size > MAX_PASSWORD_BYTES) return null
         val row = ds.connection.use { c ->
@@ -178,6 +185,11 @@ class Accounts(
         if (!BCrypt.verifyer().verify(password.toCharArray(), row.second).verified) return null
         // Only someone who knows the password learns the account is disabled.
         if (row.third) throw AccountDisabledException()
+        when (secondStep(row.first)) {
+            null -> throw TwoFactorRequiredException()
+            false -> return null
+            true -> {}
+        }
 
         val bytes = ByteArray(32).also(random::nextBytes)
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
