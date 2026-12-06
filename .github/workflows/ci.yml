@@ -2,6 +2,8 @@ name: CI
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '17 6 * * 1'
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -13,3 +15,23 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew build --console=plain
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cd web && npm ci && npx svelte-check --threshold warning && npm run build
+  # Published advisories for the server's, the app's and the website's dependencies (OSV.dev, npm).
+  # Also weekly, since new advisories appear for unchanged dependencies.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cd web && npm ci
+      - run: SKIP_ANDROID=1 scripts/audit-deps.sh

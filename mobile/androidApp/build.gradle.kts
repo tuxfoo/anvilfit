@@ -47,6 +47,11 @@ kotlin {
 }
 
 dependencies {
+    constraints {
+        // Health Connect and coroutines-guava pull Guava 32.0.0 (GHSA-xxph-c9ww-hj94); the app never
+        // deserializes untrusted Java objects, but the fixed release costs nothing.
+        implementation("com.google.guava:guava:33.8.0-android") { because("GHSA-xxph-c9ww-hj94") }
+    }
     implementation(project(":core"))
     implementation(androidx.core.ktx)
     implementation(androidx.activity.compose)

@@ -21,6 +21,9 @@ dependencies {
     implementation(project(":core"))
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.netty)
+    // Ktor 3.5.1 brings Netty 4.2.15, which has published advisories (HTTP/2, TLS SNI, pipelining).
+    // Newer 4.2.x patches them; drop this once Ktor ships a Netty at least this new.
+    implementation(platform("io.netty:netty-bom:4.2.21.Final"))
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.server.auth)
     implementation(libs.ktor.server.status.pages)
