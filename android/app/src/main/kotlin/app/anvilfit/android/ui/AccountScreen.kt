@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+    val accounts by vm.accounts.collectAsState()
+    val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
+    var confirmRemove by remember { mutableStateOf(false) }
+    var resend by remember { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var signInError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+
+    Scaffold(topBar = {
+        TopAppBar(title = { Text(a.label) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
+    }) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("${a.email}\n${a.serverUrl}", style = MaterialTheme.typography.bodyMedium)
+                Text("Sent ${a.sent} · received ${a.received} · waiting ${vm.pending(a.id)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { uri.openUri(a.serverUrl) }) { Text("Open the website") }
+
+                if (a.lastError?.startsWith("Signed out") == true) {
+                    Text("This account's sign-in has ended. Enter your password to continue syncing.", color = MaterialTheme.colorScheme.error)
+                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    signInError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Button(onClick = { scope.launch { signInError = vm.reSignIn(a.id, password); if (signInError == null) password = "" } }, enabled = password.isNotEmpty()) { Text("Sign in") }
+                }
+
+                HorizontalDivider()
+                Text("What this account gets from Health Connect", style = MaterialTheme.typography.titleSmall)
+                ShareControls(a.share) { vm.setShare(a.id, it) }
+                Text("Changes apply to new data. To send older data of a newly ticked kind, send history again.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { resend = true }) { Text("Send history again…") }
+
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth().toggleable(a.paused, role = Role.Switch) { vm.setPaused(a.id, it) }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Pause syncing")
+                        Text("Nothing is sent or received until you resume; new data waits on the phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(a.paused, null)
+                }
+                HorizontalDivider()
+                TextButton(onClick = { confirmRemove = true }) { Text("Remove account from this phone", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+
+    if (resend) AlertDialog(
+        onDismissRequest = { resend = false },
+        title = { Text("Send history again") },
+        text = {
+            Column { Text("How far back? Records already on the server aren't duplicated.") }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                for ((days, label) in HISTORY_CHOICES.drop(1)) TextButton(onClick = { vm.resendHistory(a.id, days!!); resend = false }) { Text(label) }
+            }
+        },
+        dismissButton = { TextButton(onClick = { resend = false }) { Text("Cancel") } },
+    )
+    if (confirmRemove) AlertDialog(
+        onDismissRequest = { confirmRemove = false },
+        title = { Text("Remove ${a.label}?") },
+        text = { Text("The phone stops syncing with this account and signs out. Your data stays on the server.") },
+        confirmButton = { TextButton(onClick = { vm.remove(a.id); confirmRemove = false; onBack() }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
+    )
+}

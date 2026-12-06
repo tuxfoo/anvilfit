@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.anvilfit.android.AnvilFitApp
+import app.anvilfit.android.data.Account
+import app.anvilfit.android.data.Secrets
+import app.anvilfit.android.data.SharePolicy
+import app.anvilfit.android.net.PortalApi
+import app.anvilfit.android.sync.SyncWorker
+import app.anvilfit.core.model.Provenance
+import app.anvilfit.core.sync.Payloads
+import app.anvilfit.core.sync.RecordKinds
+import app.anvilfit.core.sync.SyncChange
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.util.UUID
+import kotlin.time.Clock
+
+data class HcState(val available: Boolean = false, val granted: Int = 0, val wanted: Int = 0, val history: Boolean = false, val background: Boolean = false)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val a = app as AnvilFitApp
+    val accounts: StateFlow<List<Account>> = a.accounts.accounts
+    val hcState = MutableStateFlow(HcState())
+    val syncing = MutableStateFlow(false)
+    val message = MutableStateFlow<String?>(null)
+    val hcPermissions: Set<String> get() = a.hc.wanted
+
+    init { refreshHc() }
+
+    fun refreshHc() = viewModelScope.launch {
+        val hc = a.hc
+        hcState.value = if (!hc.available) HcState()
+        else HcState(true, hc.readableTypes().size, app.anvilfit.android.hc.HcMapper.TYPES.size, hc.canReadHistory(), hc.canReadInBackground())
+    }
+
+    fun pending(id: String): Long = a.db.pending(id)
+
+    fun syncNow() = viewModelScope.launch {
+        if (accounts.value.isEmpty()) return@launch
+        syncing.value = true
+        val r = runCatching { a.engine.syncAll() }.getOrNull()
+        syncing.value = false
+        message.value = when {
+            r == null -> "Sync failed"
+            r.errors.isNotEmpty() -> r.errors.joinToString("\n")
+            else -> "Synced: ${r.sent} sent, ${r.received} received" + if (r.hcRead > 0) " (${r.hcRead} from Health Connect)" else ""
+        }
+    }
+
+    /** Signs in (or creates the account first) and adds it. Returns an error message, or null. */
+    suspend fun addAccount(url: String, email: String, password: String, create: Boolean, name: String, share: SharePolicy, historyDays: Int?): String? = runCatching {
+        val server = PortalApi.normalize(url)
+        if (accounts.value.any { it.serverUrl == server && it.email.equals(email.trim(), ignoreCase = true) }) return "This account is already added."
+        if (create) PortalApi(server).register(email, password, name)
+        val (token, label) = a.engine.signIn(server, email, password)
+        a.accounts.add(Account(serverUrl = server, email = email.trim(), label = label, encryptedToken = Secrets.encrypt(token), share = share, historyDays = historyDays, historyDone = historyDays == null))
+        SyncWorker.now(getApplication())
+        syncNow()
+        null
+    }.getOrElse { it.message ?: "Could not sign in" }
+
+    suspend fun reSignIn(id: String, password: String): String? = runCatching {
+        val acc = a.accounts.get(id) ?: return "No such account"
+        val (token, _) = a.engine.signIn(acc.serverUrl, acc.email, password)
+        a.accounts.update(id) { it.copy(encryptedToken = Secrets.encrypt(token), lastError = null) }
+        syncNow()
+        null
+    }.getOrElse { it.message ?: "Could not sign in" }
+
+    fun setShare(id: String, share: SharePolicy) = a.accounts.update(id) { it.copy(share = share) }
+    fun setPaused(id: String, paused: Boolean) = a.accounts.update(id) { it.copy(paused = paused) }
+
+    /** Sends Health Connect history again (e.g. after sharing a new category). */
+    fun resendHistory(id: String, days: Int) {
+        a.accounts.update(id) { it.copy(historyDays = days, historyDone = false) }
+        syncNow()
+    }
+
+    fun remove(id: String) = viewModelScope.launch {
+        val acc = a.accounts.get(id) ?: return@launch
+        acc.token?.let { runCatching { PortalApi(acc.serverUrl, it).logout() } }
+        a.db.forget(id)
+        a.accounts.remove(id)
+    }
+
+    /** Logs water for an account now (sent with the next sync, which starts straight away). */
+    fun addWater(id: String, ml: Int) {
+        a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(), Clock.System.now(),
+            payload = Payloads.encode(Payloads.Hydration.serializer(), Payloads.Hydration(ml.toDouble()))))
+        message.value = "$ml ml added"
+        syncNow()
+    }
+
+    /** Today's totals for an account from what the phone has pulled (works offline). */
+    fun today(id: String): Today {
+        val zone = java.time.ZoneId.systemDefault()
+        val start = java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant()
+        val end = start.plus(java.time.Duration.ofDays(1))
+        val recs = a.db.records(id, listOf(RecordKinds.STEPS, RecordKinds.HYDRATION, RecordKinds.NUTRITION, RecordKinds.EXERCISE_SESSION), start.toString(), end.toString())
+        return Today(
+            steps = recs.filter { it.kind == RecordKinds.STEPS }.sumOf { Payloads.steps(it).count },
+            waterMl = recs.filter { it.kind == RecordKinds.HYDRATION }.sumOf { Payloads.decode(Payloads.Hydration.serializer(), it).volumeMl }.toInt(),
+            kcal = recs.filter { it.kind == RecordKinds.NUTRITION }.sumOf { Payloads.decode(Payloads.Nutrition.serializer(), it).kcal }.toInt(),
+            workouts = recs.count { it.kind == RecordKinds.EXERCISE_SESSION },
+        )
+    }
+}
+
+data class Today(val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int)

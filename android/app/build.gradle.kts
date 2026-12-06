@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+plugins {
+    alias(androidx.plugins.android.application)
+    alias(androidx.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+android {
+    namespace = "app.anvilfit.android"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "app.anvilfit.android"
+        // Health Connect is part of Android from 14 (API 34), including on GrapheneOS.
+        minSdk = 34
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    buildTypes {
+        release {
+            // R8 drops the unused parts of Compose and the icon set (debug builds are ~70 MB).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { compose = true }
+    packaging {
+        resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+    compilerOptions { optIn.add("kotlin.time.ExperimentalTime") }
+}
+
+dependencies {
+    implementation(project(":core"))
+    implementation(androidx.core.ktx)
+    implementation(androidx.activity.compose)
+    implementation(platform(androidx.compose.bom))
+    implementation(androidx.compose.ui)
+    implementation(androidx.compose.ui.tooling.preview)
+    implementation(androidx.compose.material3)
+    implementation(androidx.compose.material.icons)
+    implementation(androidx.lifecycle.runtime.compose)
+    implementation(androidx.lifecycle.viewmodel.compose)
+    implementation(androidx.work.runtime)
+    implementation(androidx.health.connect)
+    implementation(androidx.coroutines.android)
+    debugImplementation(androidx.compose.ui.tooling)
+
+    testImplementation(androidx.junit4)
+    testImplementation(kotlin("test-junit"))
+}

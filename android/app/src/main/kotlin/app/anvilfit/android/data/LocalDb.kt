@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.core.sync.SyncRecord
+import kotlinx.serialization.json.Json
+
+/**
+ * The phone's own store:
+ * - `outbox`: changes waiting to be sent, per account (so one offline portal doesn't hold up the others);
+ * - `hc_index`: Health Connect record id → our record id, kind and origin (HC tells us only the id
+ *   when something is deleted, and the server needs the rest);
+ * - `records`: what each account's change feed has sent us (for offline views);
+ * - `meta`: small values such as the Health Connect changes token.
+ */
+class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null, 1) {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL, change TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX outbox_account ON outbox (account, seq)")
+        db.execSQL("CREATE TABLE hc_index (hc_id TEXT PRIMARY KEY, id TEXT NOT NULL, kind TEXT NOT NULL, origin TEXT NOT NULL, start TEXT NOT NULL, end_time TEXT)")
+        db.execSQL(
+            "CREATE TABLE records (account TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, start TEXT NOT NULL, end_time TEXT, " +
+                "deleted INTEGER NOT NULL, record TEXT NOT NULL, PRIMARY KEY (account, id))",
+        )
+        db.execSQL("CREATE INDEX records_kind_start ON records (account, kind, start)")
+        db.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    // ---- outbox ----
+    fun enqueue(account: String, changes: List<SyncChange>) {
+        if (changes.isEmpty()) return
+        writableDatabase.transaction {
+            for (c in changes) insert("outbox", null, ContentValues().apply { put("account", account); put("change", json.encodeToString(SyncChange.serializer(), c)) })
+        }
+    }
+
+    fun peek(account: String, limit: Int): List<Pair<Long, SyncChange>> =
+        readableDatabase.rawQuery("SELECT seq, change FROM outbox WHERE account = ? ORDER BY seq LIMIT ?", arrayOf(account, limit.toString())).use { c ->
+            buildList { while (c.moveToNext()) add(c.getLong(0) to json.decodeFromString(SyncChange.serializer(), c.getString(1))) }
+        }
+
+    fun ack(seqs: List<Long>) {
+        if (seqs.isEmpty()) return
+        writableDatabase.transaction { for (s in seqs) delete("outbox", "seq = ?", arrayOf(s.toString())) }
+    }
+
+    fun pending(account: String): Long =
+        readableDatabase.rawQuery("SELECT count(*) FROM outbox WHERE account = ?", arrayOf(account)).use { c -> c.moveToFirst(); c.getLong(0) }
+
+    // ---- Health Connect index ----
+    data class HcEntry(val id: String, val kind: String, val origin: String, val start: String, val end: String?)
+
+    fun remember(hcId: String, e: HcEntry) {
+        writableDatabase.insertWithOnConflict("hc_index", null, ContentValues().apply {
+            put("hc_id", hcId); put("id", e.id); put("kind", e.kind); put("origin", e.origin); put("start", e.start); put("end_time", e.end)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun lookup(hcId: String): HcEntry? =
+        readableDatabase.rawQuery("SELECT id, kind, origin, start, end_time FROM hc_index WHERE hc_id = ?", arrayOf(hcId)).use { c ->
+            if (c.moveToFirst()) HcEntry(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4)) else null
+        }
+
+    // ---- pulled records ----
+    fun store(account: String, records: List<SyncRecord>) {
+        writableDatabase.transaction {
+            for (r in records) insertWithOnConflict("records", null, ContentValues().apply {
+                put("account", account); put("id", r.id); put("kind", r.kind); put("start", r.startTime.toString())
+                put("end_time", r.endTime?.toString()); put("deleted", if (r.deleted) 1 else 0)
+                put("record", json.encodeToString(SyncRecord.serializer(), r))
+            }, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    /** Live records of [kinds] starting in [fromIso, toIso). ISO-8601 UTC strings sort by time. */
+    fun records(account: String, kinds: List<String>, fromIso: String, toIso: String): List<SyncRecord> {
+        val marks = kinds.joinToString(",") { "?" }
+        return readableDatabase.rawQuery(
+            "SELECT record FROM records WHERE account = ? AND deleted = 0 AND kind IN ($marks) AND start >= ? AND start < ? ORDER BY start",
+            arrayOf(account, *kinds.toTypedArray(), fromIso, toIso),
+        ).use { c -> buildList { while (c.moveToNext()) add(json.decodeFromString(SyncRecord.serializer(), c.getString(0))) } }
+    }
+
+    fun forget(account: String) {
+        writableDatabase.transaction {
+            delete("outbox", "account = ?", arrayOf(account))
+            delete("records", "account = ?", arrayOf(account))
+        }
+    }
+
+    // ---- meta ----
+    fun meta(key: String): String? =
+        readableDatabase.rawQuery("SELECT value FROM meta WHERE key = ?", arrayOf(key)).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+    fun setMeta(key: String, value: String?) {
+        if (value == null) writableDatabase.delete("meta", "key = ?", arrayOf(key))
+        else writableDatabase.insertWithOnConflict("meta", null, ContentValues().apply { put("key", key); put("value", value) }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private inline fun SQLiteDatabase.transaction(block: SQLiteDatabase.() -> Unit) {
+        beginTransaction()
+        try { block(); setTransactionSuccessful() } finally { endTransaction() }
+    }
+}

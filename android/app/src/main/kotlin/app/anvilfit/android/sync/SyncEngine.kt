@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.sync
+
+import android.os.Build
+import android.util.Log
+import androidx.health.connect.client.records.Record
+import app.anvilfit.android.data.Account
+import app.anvilfit.android.data.AccountStore
+import app.anvilfit.android.data.LocalDb
+import app.anvilfit.android.hc.HcMapper
+import app.anvilfit.android.hc.HcReader
+import app.anvilfit.android.net.ApiException
+import app.anvilfit.android.net.PortalApi
+import app.anvilfit.core.sync.RecordKinds
+import app.anvilfit.core.sync.SyncChange
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Duration
+import java.time.Instant
+import kotlin.time.Clock
+
+/**
+ * Two-way sync between Health Connect, this phone and every account:
+ * 1. A new account first gets Health Connect history for the window chosen when it was added.
+ * 2. New and changed HC records (and deletions) since the last run go to every account whose
+ *    share settings allow that kind of data.
+ * 3. Each account's outbox is sent, then its change feed is pulled (edits made on the portal's
+ *    website, coach entries) into the local store.
+ * Each account has its own outbox and cursor, so one offline or signed-out portal doesn't hold
+ * up the others.
+ */
+class SyncEngine(
+    private val accounts: AccountStore,
+    private val db: LocalDb,
+    private val hc: HcReader,
+    private val deviceLabel: String = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+) {
+    private val lock = Mutex()
+
+    data class Report(val hcRead: Int = 0, val sent: Int = 0, val received: Int = 0, val errors: List<String> = emptyList())
+
+    suspend fun syncAll(readHealthConnect: Boolean = true): Report = lock.withLock {
+        var hcRead = 0
+        val errors = ArrayList<String>()
+        if (readHealthConnect && hc.available) {
+            runCatching { hcRead = readHealthConnect() }.onFailure { Log.w(TAG, "health connect read failed", it); errors += "Health Connect: ${it.message}" }
+        }
+        var sent = 0; var received = 0
+        for (a in accounts.accounts.value.filter { !it.paused }) {
+            runCatching { sync(a) }
+                .onSuccess { (s, r) -> sent += s; received += r }
+                .onFailure { e ->
+                    val msg = if (e is ApiException && e.status == 401) "Signed out: sign in again" else e.message ?: "sync failed"
+                    accounts.update(a.id) { it.copy(lastError = msg) }
+                    errors += "${a.label}: $msg"
+                }
+        }
+        Report(hcRead, sent, received, errors)
+    }
+
+    // ---- Health Connect → outboxes ----
+
+    private suspend fun readHealthConnect(): Int {
+        val types = hc.readableTypes()
+        if (types.isEmpty()) return 0
+        var count = 0
+        // History for accounts that haven't had it yet. It reaches up to now, so those accounts skip
+        // this run's change list (which would only repeat it).
+        val justImported = HashSet<String>()
+        for (a in accounts.accounts.value.filter { !it.historyDone }) {
+            justImported += a.id
+            val days = a.historyDays
+            if (days != null && days > 0) {
+                val maxDays = if (hc.canReadHistory()) days.toLong() else minOf(days.toLong(), 30)
+                val to = Instant.now()
+                val from = if (days >= ALL_HISTORY) Instant.EPOCH else to.minus(Duration.ofDays(maxDays))
+                for (type in types) hc.readRange(type, from, to) { page -> count += page.size; enqueue(listOf(a), page, emptyList()) }
+            }
+            accounts.update(a.id) { it.copy(historyDone = true) }
+        }
+        // Changes since last time, for everyone who's had their history.
+        val key = "hc_token:" + types.mapNotNull { it.simpleName }.sorted().joinToString(",")
+        val token = db.meta(key)
+        if (token == null) {
+            db.setMeta(key, hc.changesToken(types))
+            return count
+        }
+        val ch = hc.changes(token)
+        if (ch.expired) {
+            // HC keeps changes for 30 days; after that, re-read the last 30 days (the server de-duplicates).
+            val fresh = hc.changesToken(types)
+            val to = Instant.now(); val from = to.minus(Duration.ofDays(30))
+            val ready = accounts.accounts.value.filter { it.historyDone && it.id !in justImported }
+            for (type in types) hc.readRange(type, from, to) { page -> count += page.size; enqueue(ready, page, emptyList()) }
+            db.setMeta(key, fresh)
+            return count
+        }
+        enqueue(accounts.accounts.value.filter { it.historyDone && it.id !in justImported }, ch.upserts, ch.deletedIds)
+        db.setMeta(key, ch.token)
+        return count + ch.upserts.size + ch.deletedIds.size
+    }
+
+    /** Maps HC records (and deletions) and queues them for each account that may have them. */
+    private fun enqueue(targets: List<Account>, records: List<Record>, deletedIds: List<String>) {
+        if (targets.isEmpty()) return
+        val changes = records.mapNotNull { r -> HcMapper.toChange(r) }
+        for (c in changes) {
+            val hcId = c.provenance.hcRecordId ?: continue
+            db.remember(hcId, LocalDb.HcEntry(c.id, c.kind, c.provenance.origin, c.startTime.toString(), c.endTime?.toString()))
+        }
+        val deletions = deletedIds.mapNotNull { id ->
+            db.lookup(id)?.let { e ->
+                SyncChange(e.id, e.kind, app.anvilfit.core.model.Provenance(e.origin, hcRecordId = id), kotlin.time.Instant.parse(e.start),
+                    e.end?.let(kotlin.time.Instant::parse), deleted = true, fromSource = true)
+            }
+        }
+        for (a in targets) db.enqueue(a.id, (changes + deletions).mapNotNull { a.share.apply(it) })
+    }
+
+    // ---- outbox → portal, portal feed → local store ----
+
+    private suspend fun sync(a: Account): Pair<Int, Int> {
+        val token = a.token ?: throw ApiException(401, "no token")
+        val api = PortalApi(a.serverUrl, token)
+        var sent = 0
+        while (true) {
+            val batch = db.peek(a.id, BATCH)
+            if (batch.isEmpty()) break
+            val res = api.push(batch.map { it.second })
+            if (res.rejected.isNotEmpty()) Log.w(TAG, "${a.label}: ${res.rejected.size} changes rejected, e.g. ${res.rejected.first().reason}")
+            db.ack(batch.map { it.first }) // rejected ones are dropped, so one bad record can't block the queue
+            sent += res.accepted.size - res.unchanged.size
+        }
+        var cursor = a.cursor
+        var received = 0
+        repeat(MAX_PAGES) {
+            val page = api.pull(cursor)
+            db.store(a.id, page.records)
+            received += page.records.size
+            cursor = page.cursor
+            if (!page.hasMore) return@repeat
+        }
+        accounts.update(a.id) { it.copy(cursor = cursor, lastSyncAt = Clock.System.now(), lastError = null, sent = it.sent + sent, received = it.received + received) }
+        return sent to received
+    }
+
+    /** A water entry (or any change) made in the app, for one account. */
+    fun record(account: String, change: SyncChange) = db.enqueue(account, listOf(change))
+
+    suspend fun signIn(serverUrl: String, email: String, password: String): Pair<String, String> {
+        val api = PortalApi(serverUrl)
+        val issued = api.login(email, password, "AnvilFit app · $deviceLabel")
+        val name = api.branding().name?.takeIf { it.isNotBlank() } ?: java.net.URI(api.base).host
+        return issued.token to name
+    }
+
+    companion object {
+        private const val TAG = "AnvilFitSync"
+        private const val BATCH = 500
+        private const val MAX_PAGES = 40
+        /** historyDays at or above this means "all history". */
+        const val ALL_HISTORY = 36500
+    }
+}

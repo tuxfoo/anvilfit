@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.net
+
+import app.anvilfit.core.sync.ChangesResponse
+import app.anvilfit.core.sync.PushRequest
+import app.anvilfit.core.sync.PushResponse
+import app.anvilfit.core.sync.SyncChange
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import kotlin.time.Instant
+
+class ApiException(val status: Int, message: String) : IOException(message)
+
+@Serializable data class LoginRequest(val email: String, val password: String, val deviceLabel: String)
+@Serializable data class RegisterRequest(val email: String, val password: String, val displayName: String = "")
+@Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
+@Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
+@Serializable data class Branding(val name: String? = null)
+@Serializable data class Registration(val open: Boolean = false)
+
+/**
+ * The portal's REST API (the same one the web app uses). Plain HttpURLConnection: no extra
+ * networking library, nothing that phones home.
+ */
+class PortalApi(baseUrl: String, private val token: String? = null) {
+    val base: String = normalize(baseUrl)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; explicitNulls = false }
+
+    suspend fun login(email: String, password: String, device: String): IssuedToken =
+        call("POST", "/auth/login", IssuedToken.serializer(), json.encodeToString(LoginRequest.serializer(), LoginRequest(email.trim(), password, device)))
+
+    suspend fun register(email: String, password: String, name: String) {
+        call<Unit>("POST", "/auth/register", null, json.encodeToString(RegisterRequest.serializer(), RegisterRequest(email.trim(), password, name)))
+    }
+
+    suspend fun registrationOpen(): Boolean = runCatching { call("GET", "/auth/registration", Registration.serializer()).open }.getOrDefault(false)
+
+    suspend fun branding(): Branding = runCatching { call("GET", "/branding", Branding.serializer()) }.getOrDefault(Branding())
+
+    suspend fun me(): Me = call("GET", "/me", Me.serializer())
+
+    suspend fun logout() { runCatching { call<Unit>("POST", "/auth/logout", null) } }
+
+    suspend fun push(changes: List<SyncChange>): PushResponse =
+        call("POST", "/sync/changes", PushResponse.serializer(), json.encodeToString(PushRequest.serializer(), PushRequest(changes)))
+
+    suspend fun pull(since: Long, limit: Int = 500): ChangesResponse = call("GET", "/sync/changes?since=$since&limit=$limit", ChangesResponse.serializer())
+
+    private suspend fun <T> call(method: String, path: String, out: KSerializer<T>?, body: String? = null): T = withContext(Dispatchers.IO) {
+        val conn = URI("$base/api/v1$path").toURL().openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 60_000
+            conn.instanceFollowRedirects = false
+            conn.setRequestProperty("Accept", "application/json")
+            token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val status = conn.responseCode
+            val text = (if (status in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
+            if (status !in 200..299) {
+                val msg = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
+                throw ApiException(status, msg ?: "HTTP $status")
+            }
+            @Suppress("UNCHECKED_CAST")
+            if (out == null) Unit as T else json.decodeFromString(out, text)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    companion object {
+        /** "fit.example.com" → "https://fit.example.com"; trailing slashes and a pasted "/api/v1" dropped. */
+        fun normalize(url: String): String {
+            var u = url.trim().trimEnd('/')
+            if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
+            return u.removeSuffix("/api/v1").trimEnd('/')
+        }
+    }
+}
