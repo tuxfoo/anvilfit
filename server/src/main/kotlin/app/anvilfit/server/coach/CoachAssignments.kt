@@ -32,6 +32,13 @@ class CoachAssignments(private val ds: DataSource) {
         }
     }
 
+    /** Whether [id] is a coach or admin (and so may be given members). */
+    fun canCoach(id: UUID): Boolean = ds.connection.use { c ->
+        c.prepareStatement("SELECT role FROM users WHERE id = ? AND NOT disabled").use { st ->
+            st.setObject(1, id); st.executeQuery().use { it.next() && Role.fromDb(it.getString(1)) != Role.MEMBER }
+        }
+    }
+
     fun assign(coach: UUID, member: UUID, by: UUID) {
         if (coach == member) throw AccountException("a coach can't be assigned to themselves")
         ds.connection.use { c ->

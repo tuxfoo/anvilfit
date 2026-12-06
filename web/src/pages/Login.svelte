@@ -1,9 +1,17 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { api, auth } from '../lib/api';
   import { loadSession } from '../lib/session.svelte';
   import { branding } from '../lib/branding.svelte';
   import BrandMark from '../components/BrandMark.svelte';
+
+  /** From an invite link (#/join?invite=…): sign up with it even when sign-ups are closed. */
+  let { invite: inviteProp = '' }: { invite?: string } = $props();
+  const invite = untrack(() => inviteProp);
+  interface InvitePreview { role: 'MEMBER' | 'COACH'; coach: string | null; group: string | null; email: string | null }
+  let offer = $state<InvitePreview | null>(null);
+  let inviteError = $state('');
 
   let mode = $state<'signin' | 'register'>('signin');
   let email = $state('');
@@ -16,13 +24,16 @@
   api.get<{ open: boolean; firstUser: boolean }>('/auth/registration')
     .then((r) => { registration = r; if (r.firstUser) mode = 'register'; })
     .catch(() => {});
+  if (invite) api.get<InvitePreview>(`/auth/invite?token=${encodeURIComponent(invite)}`)
+    .then((o) => { offer = o; mode = 'register'; if (o.email) email = o.email; })
+    .catch((e) => (inviteError = e instanceof Error ? e.message : 'This invite can’t be used.'));
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     error = '';
     busy = true;
     try {
-      if (mode === 'register') await api.post('/auth/register', { email, password, displayName });
+      if (mode === 'register') await api.post('/auth/register', { email, password, displayName, ...(offer ? { invite } : {}) });
       const res = await api.post<{ token: string }>('/auth/login', { email, password, deviceLabel: `Web (${navigator.userAgent.slice(0, 60)})` });
       auth.set(res.token);
       await loadSession();
@@ -38,6 +49,11 @@
   <form class="card" onsubmit={submit}>
     <BrandMark size="login" />
     {#if branding.welcome}<p class="welcome">{branding.welcome}</p>{/if}
+    {#if offer && mode === 'register'}
+      <p class="invite small" role="status">
+        You're invited to join {offer.role === 'COACH' ? 'as a coach' : 'as a member'}{offer.coach ? `, coached by ${offer.coach}` : ''}{offer.group ? ` (${offer.group})` : ''}.
+      </p>
+    {:else if inviteError}<p class="error small" role="alert">{inviteError}</p>{/if}
     <p class="muted small">
       {#if mode === 'signin'}Sign in to your account.
       {:else if registration.firstUser}Create the first account. It becomes this server's admin.
@@ -46,14 +62,18 @@
     {#if mode === 'register'}
       <label>Name <input bind:value={displayName} autocomplete="name" /></label>
     {/if}
-    <label>Email <input type="email" bind:value={email} required autocomplete="email" /></label>
+    <label>Email <input type="email" bind:value={email} required autocomplete="email" readonly={!!(offer?.email && mode === 'register')} /></label>
     <label>Password
       <input type="password" bind:value={password} required minlength={mode === 'register' ? 10 : undefined}
         autocomplete={mode === 'signin' ? 'current-password' : 'new-password'} />
     </label>
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     <button class="primary" disabled={busy}>{mode === 'signin' ? 'Sign in' : 'Create account'}</button>
-    {#if registration.open && !registration.firstUser}
+    {#if offer}
+      <button type="button" onclick={() => { mode = mode === 'signin' ? 'register' : 'signin'; error = ''; }}>
+        {mode === 'signin' ? 'Use the invite: create an account' : 'I already have an account'}
+      </button>
+    {:else if registration.open && !registration.firstUser}
       <button type="button" onclick={() => { mode = mode === 'signin' ? 'register' : 'signin'; error = ''; }}>
         {mode === 'signin' ? 'Create an account' : 'I already have an account'}
       </button>
@@ -67,4 +87,5 @@
   .wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
   form { width: min(380px, 100%); display: grid; gap: 12px; }
   .welcome { margin: 0; white-space: pre-line; text-align: center; }
+  .invite { margin: 0; background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
 </style>

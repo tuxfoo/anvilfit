@@ -17,6 +17,7 @@
   import Members from './pages/Members.svelte';
   import Coaching from './pages/Coaching.svelte';
   import Sleep from './pages/Sleep.svelte';
+  import Join from './pages/Join.svelte';
   import Messages from './pages/Messages.svelte';
   import BrandMark from './components/BrandMark.svelte';
   import Bell from './components/Bell.svelte';
@@ -52,6 +53,8 @@
   <p class="muted loading">Loading…</p>
 {:else if route.page === 'reset'}
   <ResetPassword />
+{:else if route.page === 'join'}
+  <Join />
 {:else if !session.me}
   <Login />
 {:else}

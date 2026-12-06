@@ -1,0 +1,30 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Opened from an invite link: #/join?invite=… Signed out: sign up with it. Signed in: say so. -->
+<script lang="ts">
+  import { go, route } from '../lib/router.svelte';
+  import { session, signOut } from '../lib/session.svelte';
+  import BrandMark from '../components/BrandMark.svelte';
+  import Login from './Login.svelte';
+
+  const invite = route.params.get('invite') ?? '';
+</script>
+
+{#if session.me}
+  <div class="wrap">
+    <div class="card box">
+      <BrandMark size="login" />
+      <p>This is an invite to create a new account, but you're signed in as <strong>{session.me.email}</strong>.</p>
+      <p class="small muted">To use it, sign out first. To keep using this account, carry on.</p>
+      <button class="primary" onclick={async () => { await signOut(); location.hash = `#/join?invite=${encodeURIComponent(invite)}`; }}>Sign out and use the invite</button>
+      <button onclick={() => go('today')}>Keep using {session.me.email}</button>
+    </div>
+  </div>
+{:else}
+  <Login {invite} />
+{/if}
+
+<style>
+  .wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+  .box { width: min(420px, 100%); display: grid; gap: 12px; }
+  p { margin: 0; }
+</style>

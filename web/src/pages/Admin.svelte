@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import CoachAssignments from '../components/CoachAssignments.svelte';
+  import InviteLinks from '../components/InviteLinks.svelte';
   import { api } from '../lib/api';
   import { applyBranding, branding, contrastOnWhite, setBranding, type Branding } from '../lib/branding.svelte';
   import { session, type Role } from '../lib/session.svelte';
@@ -71,6 +72,10 @@
   interface Assignment { coach: { id: string; email: string; displayName: string }; member: { id: string; email: string; displayName: string }; createdAt: string }
   let assignments = $state<Assignment[]>([]);
   const coaches = $derived(users.filter((u) => u.role !== 'MEMBER'));
+  // Groups for invite links (a member invited into a group gets that group's coach).
+  let adminGroups = $state<{ id: string; name: string; coachId: string }[]>([]);
+  if (session.me?.isAdmin) api.get<{ id: string; name: string; createdBy: { id: string } | null }[]>('/admin/groups')
+    .then((gs) => (adminGroups = gs.filter((g) => g.createdBy).map((g) => ({ id: g.id, name: g.name, coachId: g.createdBy!.id })))).catch(() => {});
 
   async function load() {
     try {
@@ -363,6 +368,7 @@
     </section>
       {#if message}<p class="small" role="status">{message}</p>{/if}
       <CoachAssignments {coaches} bind:assignments />
+      <InviteLinks {coaches} groups={adminGroups} />
     </div>
   {/if}
 {/if}

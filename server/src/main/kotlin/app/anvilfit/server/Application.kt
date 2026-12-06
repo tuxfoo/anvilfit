@@ -38,6 +38,7 @@ import app.anvilfit.server.comments.Reactions
 import app.anvilfit.server.comments.Conversations
 import app.anvilfit.server.notify.MarkRead
 import app.anvilfit.server.notify.NotificationType
+import app.anvilfit.server.auth.NewInvite
 import app.anvilfit.server.tasks.AnnouncementInput
 import app.anvilfit.server.tasks.DayData
 import app.anvilfit.server.tasks.DoneRequest
@@ -124,7 +125,7 @@ import kotlinx.serialization.json.Json
 import javax.sql.DataSource
 
 @Serializable
-data class RegisterRequest(val email: String, val password: String, val displayName: String = "")
+data class RegisterRequest(val email: String, val password: String, val displayName: String = "", val invite: String? = null)
 
 @Serializable
 data class RegisterResponse(val userId: String)
@@ -238,6 +239,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
     val reactions = Reactions(dataSource)
     val conversations = Conversations(dataSource, comments)
     val dayThreads = app.anvilfit.server.comments.DayThreads(dataSource)
+    val invites = app.anvilfit.server.auth.Invites(dataSource)
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
     fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
         val from = day.atStartOfDayIn(tz)
@@ -337,8 +339,13 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         route("/api/v1") {
             post("/auth/register") {
                 val req = call.receive<RegisterRequest>()
-                val id = accounts.register(req.email, req.password, req.displayName)
+                val id = accounts.register(req.email, req.password, req.displayName, req.invite?.takeIf { it.isNotBlank() }?.let(invites::hook))
                 call.respond(HttpStatusCode.Created, RegisterResponse(id.toString()))
+            }
+            // What an invite link offers, for the sign-up page.
+            get("/auth/invite") {
+                val preview = invites.preview(call.requireParam("token")) ?: throw MissingException("this invite has expired or been used up: ask for a new one")
+                call.respond(preview)
             }
             // The nutrient list clients use for forms and totals (one source: core's NutrientCatalog).
             get("/meta/nutrients") { call.respond(NutrientCatalog.all) }
@@ -775,6 +782,18 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                         val tzOf = members.associate { UUID.fromString(it.id) to TimeZone.of(settingsRepo.get(UUID.fromString(it.id)).timeZone) }
                         call.respond(tasks.progress(p.userId, { Clock.System.now().toLocalDateTime(tzOf.getValue(it)).date }, members) { m, d -> dayData(m, d, tzOf.getValue(m)) })
                     }
+                }
+                // Invite links: admins invite members (any coach) and coaches; coaches invite members to themselves.
+                get("/invites") { val p = call.requireStaff(); call.respond(invites.visibleTo(p.userId, p.isAdmin)) }
+                post("/invites") {
+                    val p = call.requireStaff()
+                    call.respond(HttpStatusCode.Created, invites.create(p.userId, p.isAdmin, call.receive<NewInvite>(), coaching::canCoach, tasks::groupOwner))
+                }
+                delete("/invites/{id}") {
+                    val p = call.requireStaff()
+                    val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such invite")
+                    if (!invites.revoke(p.userId, p.isAdmin, id)) throw MissingException("no such invite of yours")
+                    call.respond(HttpStatusCode.NoContent)
                 }
                 // Members a coach may view (read-only, with ?member=<id> on read endpoints).
                 get("/coach/members") {

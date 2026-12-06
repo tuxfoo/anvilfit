@@ -1,0 +1,153 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Invite links: people sign up with them even when sign-ups are closed. Coaches invite members to
+     themselves (optionally into a group); admins also pick the coach, or invite coaches. -->
+<script lang="ts">
+  import { api } from '../lib/api';
+  import { relativeTime } from '../lib/format';
+  import { session, type PersonRef } from '../lib/session.svelte';
+
+  interface Group { id: string; name: string; coachId: string }
+  interface Invite {
+    id: string; token: string; role: 'MEMBER' | 'COACH'; coach: PersonRef | null; group: { id: string; name: string } | null;
+    email: string | null; note: string | null; maxUses: number; uses: number; expiresAt: string; revoked: boolean;
+    createdBy: PersonRef | null; createdAt: string; usable: boolean;
+  }
+  let { coaches = [], groups = [] }: {
+    /** Admins: who new members can be given to. */
+    coaches?: PersonRef[];
+    groups?: Group[];
+  } = $props();
+
+  const isAdmin = $derived(!!session.me?.isAdmin);
+  const blank = () => ({ role: 'MEMBER' as 'MEMBER' | 'COACH', coachId: isAdmin ? '' : session.me?.userId ?? '', groupId: '', email: '', note: '', maxUses: 1, days: 14 });
+  let form = $state(blank());
+  let list = $state<Invite[] | null>(null);
+  let error = $state('');
+  let busy = $state(false);
+  let fresh = $state<Invite | null>(null);
+  let copied = $state('');
+  let showOld = $state(false);
+
+  const linkOf = (i: Invite) => `${location.origin}/#/join?invite=${encodeURIComponent(i.token)}`;
+  const coachGroups = $derived(groups.filter((g) => g.coachId === (form.coachId || session.me?.userId)));
+  const name = (p: PersonRef | null) => (p ? p.displayName || p.email : '');
+
+  async function load() { list = await api.get<Invite[]>('/invites').catch(() => list ?? []); }
+  load();
+
+  async function create(e: SubmitEvent) {
+    e.preventDefault();
+    busy = true; error = ''; fresh = null;
+    try {
+      const body = { role: form.role, maxUses: form.maxUses, days: form.days, email: form.email.trim() || null, note: form.note.trim() || null,
+        ...(form.role === 'MEMBER' ? { coachId: form.coachId || null, groupId: form.groupId || null } : {}) };
+      fresh = await api.post<Invite>('/invites', body);
+      form = { ...blank(), coachId: form.coachId, role: form.role };
+      await load();
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not create the invite'; }
+    finally { busy = false; }
+  }
+  async function copy(i: Invite) {
+    try { await navigator.clipboard.writeText(linkOf(i)); copied = i.id; setTimeout(() => (copied = ''), 2000); }
+    catch { prompt('Copy this link:', linkOf(i)); }
+  }
+  async function revoke(i: Invite) {
+    if (!confirm('Stop this invite working? People who already joined keep their accounts.')) return;
+    try { await api.del(`/invites/${i.id}`); if (fresh?.id === i.id) fresh = null; await load(); }
+    catch (err) { error = err instanceof Error ? err.message : 'Could not revoke'; }
+  }
+  const status = (i: Invite) => i.revoked ? 'Revoked' : i.uses >= i.maxUses ? 'Used up' : Date.parse(i.expiresAt) <= Date.now() ? 'Expired' : `Expires ${new Date(i.expiresAt).toLocaleDateString()}`;
+  const live = $derived((list ?? []).filter((i) => i.usable));
+  const old = $derived((list ?? []).filter((i) => !i.usable));
+</script>
+
+<section class="card">
+  <h2>Invite links</h2>
+  <p class="small muted">People sign up with the link even when sign-ups are closed{isAdmin ? '' : ', and become your members'}. Send it however you like: by message, email or a QR code at the front desk.</p>
+  <form class="form" onsubmit={create}>
+    <div class="form-grid">
+      {#if isAdmin}
+        <label>Joins as
+          <select bind:value={form.role}><option value="MEMBER">Member</option><option value="COACH">Coach</option></select>
+        </label>
+      {/if}
+      {#if form.role === 'MEMBER'}
+        {#if isAdmin}
+          <label>Coach
+            <select bind:value={form.coachId} onchange={() => (form.groupId = '')}>
+              <option value="">No coach yet</option>
+              {#each coaches as c (c.id)}<option value={c.id}>{name(c)}</option>{/each}
+            </select>
+          </label>
+        {/if}
+        {#if coachGroups.length && (form.coachId || !isAdmin)}
+          <label>Group (optional)
+            <select bind:value={form.groupId}><option value="">None</option>{#each coachGroups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select>
+          </label>
+        {/if}
+      {/if}
+      <label>Can be used
+        <select bind:value={form.maxUses}>
+          <option value={1}>Once (one person)</option><option value={10}>10 times</option><option value={50}>50 times</option><option value={200}>200 times</option>
+        </select>
+      </label>
+      <label>Works for
+        <select bind:value={form.days}><option value={1}>1 day</option><option value={7}>7 days</option><option value={14}>14 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select>
+      </label>
+      {#if form.maxUses === 1}
+        <label>Only for this email (optional) <input type="email" bind:value={form.email} placeholder="name@example.com" /></label>
+      {/if}
+      <label>Note to yourself (optional) <input bind:value={form.note} maxlength="200" placeholder="e.g. January intake" /></label>
+    </div>
+    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    <div><button class="primary" disabled={busy}>Create invite link</button></div>
+  </form>
+
+  {#if fresh}
+    <div class="fresh" role="status">
+      <span class="small">New invite link{fresh.email ? ` for ${fresh.email}` : ''}:</span>
+      <code>{linkOf(fresh)}</code>
+      <button class="small-btn" onclick={() => copy(fresh!)}>{copied === fresh.id ? 'Copied' : 'Copy'}</button>
+    </div>
+  {/if}
+
+  {#if live.length}
+    <h3>Working</h3>
+    <ul>
+      {#each live as i (i.id)}
+        <li class="spread">
+          <span>
+            <strong>{i.role === 'COACH' ? 'Coach' : 'Member'}</strong>{i.coach ? ` · coach ${name(i.coach)}` : ''}{i.group ? ` · ${i.group.name}` : ''}{i.email ? ` · ${i.email}` : ''}{i.note ? ` · ${i.note}` : ''}
+            <span class="small muted"> · used {i.uses} of {i.maxUses} · {status(i)}{isAdmin && i.createdBy ? ` · by ${name(i.createdBy)}` : ''}</span>
+          </span>
+          <span class="row">
+            <button class="small-btn" onclick={() => copy(i)}>{copied === i.id ? 'Copied' : 'Copy link'}</button>
+            <button class="small-btn danger" onclick={() => revoke(i)}>Revoke</button>
+          </span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  {#if old.length}
+    <button class="link small" onclick={() => (showOld = !showOld)} aria-expanded={showOld}>{showOld ? 'Hide' : 'Show'} {old.length} used, expired or revoked</button>
+    {#if showOld}
+      <ul>
+        {#each old as i (i.id)}
+          <li class="small muted">{i.role === 'COACH' ? 'Coach' : 'Member'}{i.coach ? ` · coach ${name(i.coach)}` : ''}{i.group ? ` · ${i.group.name}` : ''}{i.email ? ` · ${i.email}` : ''}{i.note ? ` · ${i.note}` : ''} · used {i.uses} of {i.maxUses} · {status(i)} · made {relativeTime(i.createdAt)}</li>
+        {/each}
+      </ul>
+    {/if}
+  {/if}
+</section>
+
+<style>
+  .form { display: grid; gap: 10px; margin-top: 8px; }
+  .fresh { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding: 10px; border-radius: 8px; background: var(--surface-2); }
+  .fresh code { word-break: break-all; font-size: 0.85rem; flex: 1; min-width: 200px; }
+  h3 { font-size: 0.85rem; margin: 18px 0 6px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { border-top: 1px solid var(--border); padding: 8px 0; gap: 12px; }
+  .row { display: flex; gap: 6px; }
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; white-space: nowrap; }
+  .link { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; margin-top: 10px; }
+</style>

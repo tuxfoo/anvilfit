@@ -4,14 +4,15 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { go, route } from '../lib/router.svelte';
-  import type { PersonRef } from '../lib/session.svelte';
+  import { session, type PersonRef } from '../lib/session.svelte';
   import type { Group } from '../lib/tasks';
   import CoachAnnouncements from '../components/CoachAnnouncements.svelte';
   import CoachTasks from '../components/CoachTasks.svelte';
   import CoachGroups from '../components/CoachGroups.svelte';
+  import InviteLinks from '../components/InviteLinks.svelte';
 
-  type Tab = 'announcements' | 'tasks' | 'groups';
-  const TABS: [Tab, string][] = [['announcements', 'Announcements'], ['tasks', 'Tasks'], ['groups', 'Groups']];
+  type Tab = 'announcements' | 'tasks' | 'groups' | 'invites';
+  const TABS: [Tab, string][] = [['announcements', 'Announcements'], ['tasks', 'Tasks'], ['groups', 'Groups'], ['invites', 'Invite members']];
   const tab = $derived<Tab>((TABS.find(([t]) => t === route.params.get('tab'))?.[0]) ?? 'announcements');
   const preset = $derived.by(() => {
     const to = (route.params.get('to') ?? '').split(',').filter(Boolean);
@@ -37,10 +38,12 @@
   {/each}
 </div>
 
-{#if members == null}
+{#if tab === 'invites'}
+  <InviteLinks groups={groups.map((g) => ({ id: g.id, name: g.name, coachId: session.me?.userId ?? '' }))} />
+{:else if members == null}
   <p class="muted small">Loading…</p>
 {:else if !members.length}
-  <section class="card"><p class="muted">No members are assigned to you yet. Ask your server's admin.</p></section>
+  <section class="card"><p class="muted">No members are assigned to you yet. Invite some (Invite members), or ask your server's admin to assign them.</p></section>
 {:else}
   <!-- Keyed on the preset so following a "Give a task" link starts with those people chosen. -->
   {#key `${tab}|${route.params.get('to') ?? ''}`}

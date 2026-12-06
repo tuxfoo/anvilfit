@@ -703,6 +703,58 @@ class ServerTest {
     }
 
     @Test
+    fun `invite links let people sign up when registration is closed`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/settings") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(InstanceSettings(registrationOpen = false)) }
+        val group = client.post("/api/v1/coach/groups") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Beginners")) }.body<GroupView>()
+        suspend fun invite(who: String, i: app.anvilfit.server.auth.NewInvite) = client.post("/api/v1/invites") { bearerAuth(who); contentType(ContentType.Application.Json); setBody(i) }
+        suspend fun register(email: String, token: String?) = client.post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json); setBody(RegisterRequest(email, "correct horse battery", "Fake", token))
+        }
+
+        // Closed without an invite.
+        assertEquals(HttpStatusCode.BadRequest, register("walkin@example.com", null).status)
+
+        // A coach's invite: two uses, into their group; the new members are theirs.
+        val inv = invite(coach, app.anvilfit.server.auth.NewInvite(groupId = group.id, maxUses = 2)).body<app.anvilfit.server.auth.InviteView>()
+        assertEquals(coachId, inv.coach?.id); assertTrue(inv.usable)
+        with(client.get("/api/v1/auth/invite?token=${inv.token}").body<app.anvilfit.server.auth.InvitePreview>()) { assertEquals(Role.MEMBER, role); assertEquals("Beginners", this.group) }
+        assertEquals(HttpStatusCode.Created, register("ann@example.com", inv.token).status)
+        assertEquals(HttpStatusCode.BadRequest, register("ann@example.com", inv.token).status, "same email again")
+        assertEquals(HttpStatusCode.Created, register("bob@example.com", inv.token).status)
+        assertEquals(HttpStatusCode.BadRequest, register("cat@example.com", inv.token).status, "used up")
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/auth/invite?token=${inv.token}").status)
+        assertEquals(setOf("ann@example.com", "bob@example.com"), client.get("/api/v1/coach/members") { bearerAuth(coach) }.body<List<app.anvilfit.server.coach.PersonRef>>().map { it.email }.toSet())
+        assertEquals(2, client.get("/api/v1/coach/groups") { bearerAuth(coach) }.body<List<GroupView>>().single().members.size)
+        assertEquals(2, client.get("/api/v1/invites") { bearerAuth(coach) }.body<List<app.anvilfit.server.auth.InviteView>>().single().uses)
+
+        // Coaches only invite members to themselves; nobody invites admins; members can't invite.
+        assertEquals(HttpStatusCode.BadRequest, invite(coach, app.anvilfit.server.auth.NewInvite(role = Role.COACH)).status)
+        assertEquals(HttpStatusCode.BadRequest, invite(coach, app.anvilfit.server.auth.NewInvite(coachId = ids.getValue("admin@example.com"))).status)
+        assertEquals(HttpStatusCode.BadRequest, invite(admin, app.anvilfit.server.auth.NewInvite(role = Role.ADMIN)).status)
+        val ann = client.post("/api/v1/auth/login") { contentType(ContentType.Application.Json); setBody(LoginRequest("ann@example.com", "correct horse battery", "t")) }.body<IssuedToken>().token
+        assertEquals(HttpStatusCode.Forbidden, invite(ann, app.anvilfit.server.auth.NewInvite()).status)
+
+        // An admin's coach invite, bound to one address; revoking stops it.
+        val forCoach = invite(admin, app.anvilfit.server.auth.NewInvite(role = Role.COACH, email = "newcoach@example.com")).body<app.anvilfit.server.auth.InviteView>()
+        assertEquals(HttpStatusCode.BadRequest, register("someoneelse@example.com", forCoach.token).status)
+        assertEquals(HttpStatusCode.Created, register("NewCoach@example.com", forCoach.token).status)
+        assertEquals(Role.COACH, client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().single { it.email == "NewCoach@example.com" }.role)
+        val spare = invite(admin, app.anvilfit.server.auth.NewInvite(coachId = coachId)).body<app.anvilfit.server.auth.InviteView>()
+        with(client.get("/api/v1/invites") { bearerAuth(admin) }.body<List<app.anvilfit.server.auth.InviteView>>()) {
+            assertEquals(3, size, "admins see everyone's"); assertEquals(listOf(spare.id), filter { it.usable }.map { it.id })
+        }
+        assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/invites/${spare.id}") { bearerAuth(coach) }.status, "not the coach's")
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/invites/${spare.id}") { bearerAuth(admin) }.status)
+        assertEquals(HttpStatusCode.BadRequest, register("dan@example.com", spare.token).status)
+    }
+
+    @Test
     fun `devices get push notifications, encrypted for them`() = testApplication {
         data class Sent(val endpoint: String, val headers: Map<String, String>, val body: ByteArray)
         val sent = java.util.concurrent.CopyOnWriteArrayList<Sent>()

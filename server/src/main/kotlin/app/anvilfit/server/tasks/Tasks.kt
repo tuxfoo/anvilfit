@@ -192,6 +192,13 @@ class Tasks(private val ds: DataSource) {
         GroupView(id.toString(), name, c.groupMembers(id), null)
     }
 
+    /** The coach who made a group. */
+    fun groupOwner(id: UUID): UUID? = ds.connection.use { c ->
+        c.prepareStatement("SELECT created_by FROM member_groups WHERE id = ?").use { st ->
+            st.setObject(1, id); st.executeQuery().use { if (it.next()) it.getObject(1, UUID::class.java) else null }
+        }
+    }
+
     fun deleteGroup(coach: UUID, id: UUID): Boolean = ds.connection.use { c ->
         c.prepareStatement("DELETE FROM member_groups WHERE id = ? AND created_by = ?").use { st ->
             st.setObject(1, id); st.setObject(2, coach); st.executeUpdate() > 0

@@ -60,7 +60,17 @@ class Accounts(
     private val random = SecureRandom()
 
     /** Creates an account. The first account on a server becomes its admin. */
-    fun register(email: String, password: String, displayName: String): UUID = ds.transaction { c ->
+    /**
+     * Lets registration go through an invite: [claim] checks it (throwing [AccountException] if it
+     * can't be used) and returns the new account's role; [created] then does the rest (coach, group).
+     * Both run in the registration's transaction, so a failed sign-up doesn't use the invite up.
+     */
+    interface InviteHook {
+        fun claim(c: java.sql.Connection, email: String): Role
+        fun created(c: java.sql.Connection, userId: UUID)
+    }
+
+    fun register(email: String, password: String, displayName: String, invite: InviteHook? = null): UUID = ds.transaction { c ->
         val normalized = email.trim()
         if (!normalized.contains('@')) throw AccountException("invalid email")
         if (password.length < MIN_PASSWORD) throw AccountException("password must be at least $MIN_PASSWORD characters")
@@ -69,7 +79,8 @@ class Accounts(
         val isFirst = c.createStatement().use { st ->
             st.executeQuery("SELECT NOT EXISTS (SELECT 1 FROM users)").use { it.next(); it.getBoolean(1) }
         }
-        if (!isFirst && !registrationOpen()) throw AccountException("registration is closed")
+        val invitedAs = if (!isFirst) invite?.claim(c, normalized) else null
+        if (!isFirst && invitedAs == null && !registrationOpen()) throw AccountException("registration is closed")
         val exists = c.prepareStatement("SELECT 1 FROM users WHERE lower(email) = lower(?)").use { st ->
             st.setString(1, normalized)
             st.executeQuery().use { it.next() }
@@ -83,9 +94,10 @@ class Accounts(
             st.setString(2, normalized)
             st.setString(3, displayName.trim().ifEmpty { normalized })
             st.setString(4, BCrypt.withDefaults().hashToString(12, password.toCharArray()))
-            st.setString(5, if (isFirst) Role.ADMIN.db else Role.MEMBER.db)
+            st.setString(5, if (isFirst) Role.ADMIN.db else (invitedAs ?: Role.MEMBER).db)
             st.executeUpdate()
         }
+        if (invitedAs != null) invite?.created(c, id)
         id
     }
 
