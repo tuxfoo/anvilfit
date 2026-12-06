@@ -9,10 +9,12 @@
   import { uploadPhoto } from '../lib/media';
   import { session, tz } from '../lib/session.svelte';
   import Photo from './Photo.svelte';
+  import ReactionBar, { type ReactionCount } from './ReactionBar.svelte';
 
   let { recordId, onchange }: { recordId: string; onchange?: () => void } = $props();
 
   let comments = $state<Comment[]>([]);
+  let reactions = $state<Record<string, ReactionCount[]>>({});
   let loading = $state(true);
   let error = $state('');
   let body = $state('');
@@ -24,7 +26,12 @@
   const ownEntry = $derived(!viewing);
 
   async function load() {
-    try { comments = await api.get<Comment[]>(`/comments?record=${encodeURIComponent(recordId)}`); onchange?.(); }
+    try {
+      comments = await api.get<Comment[]>(`/comments?record=${encodeURIComponent(recordId)}`);
+      const ids = [recordId, ...comments.map((c) => c.id)].join(',');
+      reactions = await api.get<Record<string, ReactionCount[]>>(`/reactions?targets=${ids}`).catch(() => ({}));
+      onchange?.();
+    }
     catch (e) { error = e instanceof Error ? e.message : 'Could not load comments'; }
     finally { loading = false; }
   }
@@ -71,7 +78,10 @@
 </script>
 
 <section class="thread" aria-label="Comments">
-  <h3>Comments{comments.length ? ` (${comments.length})` : ''}</h3>
+  <div class="spread head">
+    <h3>Comments{comments.length ? ` (${comments.length})` : ''}</h3>
+    {#if !loading}<ReactionBar targetId={recordId} reactions={reactions[recordId]} />{/if}
+  </div>
   {#if loading}
     <p class="small muted">Loading…</p>
   {:else}
@@ -94,6 +104,7 @@
         {#if c.photos.length}
           <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt="Photo in comment" size={96} />{/each}</div>
         {/if}
+        <ReactionBar targetId={c.id} reactions={reactions[c.id]} small />
       </article>
     {:else}
       <p class="small muted">{viewing ? `No comments yet. ${viewing.displayName || viewing.email} will see yours.` : 'No comments yet. Your coaches can see and reply to comments here.'}</p>
@@ -120,6 +131,7 @@
 </section>
 
 <style>
+  .head { gap: 8px; flex-wrap: wrap; }
   .thread { display: grid; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
   h3 { font-size: 0.85rem; margin: 0; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   .comment { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; }

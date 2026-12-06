@@ -6,7 +6,7 @@ import { go } from './router.svelte';
 import { session, stopViewing, tz, viewMember, type PersonRef } from './session.svelte';
 
 export interface Notification {
-  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done'; member: PersonRef; actor: PersonRef | null;
+  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction'; member: PersonRef; actor: PersonRef | null;
   recordKind?: string | null; recordId?: string | null; startTime?: string | null;
   count: number; createdAt: string; updatedAt: string; read: boolean;
 }
@@ -52,6 +52,9 @@ export function describe(n: Notification): string {
         : `${name(n.actor)} added ${thing(n.recordKind, n.count)} for you`;
     case 'task':
       return n.count > 1 ? `${name(n.actor)} gave you ${n.count} tasks` : `${name(n.actor)} gave you a task`;
+    case 'reaction':
+      // Members get reactions on their entries (or their comments); coaches only on their own comments.
+      return mine ? `${name(n.actor)} reacted to your ${entry}` : `${name(n.actor)} reacted to your comment on ${n.actor?.id === n.member.id ? 'their' : `${name(n.member)}'s`} ${entry}`;
     case 'task_done':
       return `${name(n.member)} ticked off a task`;
     case 'member_entry':

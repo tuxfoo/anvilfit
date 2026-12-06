@@ -25,6 +25,8 @@ import app.anvilfit.server.comments.CommentException
 import app.anvilfit.server.comments.CommentInput
 import app.anvilfit.server.comments.Comments
 import app.anvilfit.server.comments.NewComment
+import app.anvilfit.server.comments.ReactionRequest
+import app.anvilfit.server.comments.Reactions
 import app.anvilfit.server.notify.MarkRead
 import app.anvilfit.server.notify.NotificationType
 import app.anvilfit.server.tasks.DayData
@@ -152,6 +154,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val comments = Comments(dataSource)
     val notifications = Notifications(dataSource)
     val tasks = Tasks(dataSource)
+    val reactions = Reactions(dataSource)
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
     fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
         val from = day.atStartOfDayIn(tz)
@@ -429,6 +432,28 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 post("/notifications/read") {
                     notifications.markRead(call.principal<UserPrincipal>()!!.userId, call.receive<MarkRead>())
                     call.respond(HttpStatusCode.NoContent)
+                }
+                // Reactions on an entry, a task day or a comment (the member and their coaches).
+                put("/reactions") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val member = call.subjectId()
+                    val req = call.receive<ReactionRequest>()
+                    val target = runCatching { UUID.fromString(req.targetId) }.getOrNull() ?: throw MissingException("no such entry")
+                    // The thing reacted to: an entry or task day (owned by the member), or a comment (owned by its author).
+                    val thread = runCatching { call.commentable(req.targetId) }.getOrNull()
+                    val comment = if (thread == null) comments.get(member, target, p.userId) else null
+                    val on = thread ?: comment?.let { runCatching { call.commentable(it.recordId) }.getOrNull() } ?: throw MissingException("no such entry")
+                    val owner = if (comment != null) comment.author?.id?.let(UUID::fromString) else member
+                    if (reactions.set(member, target, p.userId, req.emoji, req.on) && req.on && owner != null) tell("reaction") {
+                        notifications.notify(listOf(owner), NotificationType.REACTION, member, p.userId, on.kind, on.id, on.startTime, "reaction:$target")
+                    }
+                    call.respond(reactions.on(member, listOf(target), p.userId)[target.toString()].orEmpty())
+                }
+                get("/reactions") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val ids = call.request.queryParameters["targets"].orEmpty().split(',').filter { it.isNotBlank() }.take(300)
+                        .mapNotNull { runCatching { UUID.fromString(it.trim()) }.getOrNull() }
+                    call.respond(reactions.on(call.subjectId(), ids, p.userId))
                 }
                 get("/comments/inbox") { call.respond(comments.inbox(call.principal<UserPrincipal>()!!.userId)) }
                 get("/meta/map") { call.respond(instance.get().map) }

@@ -1,0 +1,53 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Quick reactions on an entry or comment: existing ones as toggles, plus a picker. -->
+<script lang="ts">
+  import { api, forMember } from '../lib/api';
+  import type { PersonRef } from '../lib/session.svelte';
+
+  export interface ReactionCount { emoji: string; count: number; mine: boolean; who: PersonRef[] }
+  const ALLOWED = ['👍', '💪', '🔥', '👏', '❤️'];
+
+  let { targetId, reactions = [], small = false }: { targetId: string; reactions?: ReactionCount[]; small?: boolean } = $props();
+  let current = $state<ReactionCount[]>([]);
+  $effect(() => { current = reactions; });
+  let picking = $state(false);
+  let busy = $state(false);
+
+  async function toggle(emoji: string) {
+    picking = false;
+    if (busy) return;
+    busy = true;
+    const on = !current.find((r) => r.emoji === emoji)?.mine;
+    try { current = await api.put<ReactionCount[]>(forMember('/reactions'), { targetId, emoji, on }); }
+    catch { /* leave as it was */ }
+    finally { busy = false; }
+  }
+  const names = (r: ReactionCount) => r.who.map((p) => p.displayName || p.email).join(', ');
+</script>
+
+<div class="bar" class:small>
+  {#each current as r (r.emoji)}
+    <button type="button" class="chip" class:mine={r.mine} aria-pressed={r.mine} title={names(r)} onclick={() => toggle(r.emoji)}
+      aria-label={`${r.emoji} ${r.count}: ${names(r)}${r.mine ? ' (including you; click to remove yours)' : ''}`}>{r.emoji} {r.count}</button>
+  {/each}
+  <span class="pick">
+    <button type="button" class="chip add" aria-label="Add a reaction" aria-expanded={picking} onclick={() => (picking = !picking)}>+ 🙂</button>
+    {#if picking}
+      <span class="menu" role="group" aria-label="Reactions">
+        {#each ALLOWED as e}<button type="button" onclick={() => toggle(e)} aria-label={`React ${e}`}>{e}</button>{/each}
+      </span>
+    {/if}
+  </span>
+</div>
+
+<style>
+  .bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .chip { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 1px 8px; font-size: 0.85rem; cursor: pointer; color: var(--text-primary); line-height: 1.5; }
+  .chip.mine { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); }
+  .small .chip { font-size: 0.75rem; padding: 0 6px; }
+  .add { color: var(--text-secondary); }
+  .pick { position: relative; }
+  .menu { position: absolute; z-index: 5; bottom: calc(100% + 4px); left: 0; display: flex; gap: 2px; padding: 4px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,0.15); }
+  .menu button { border: 0; background: none; font-size: 1.15rem; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+  .menu button:hover, .menu button:focus-visible { background: var(--surface-2); }
+</style>

@@ -8,6 +8,8 @@ import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.server.comments.CommentInput
+import app.anvilfit.server.comments.ReactionCount
+import app.anvilfit.server.comments.ReactionRequest
 import app.anvilfit.server.notify.MarkRead
 import app.anvilfit.server.tasks.AutoCheck
 import app.anvilfit.server.tasks.DoneRequest
@@ -344,6 +346,24 @@ class ServerTest {
         assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/comments/${first.body<CommentView>().id}?member=$memberId") { bearerAuth(coach) }.status)
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/comments/${reply.id}") { bearerAuth(member) }.status)
         assertEquals(1, client.get("/api/v1/comments?record=$runId") { bearerAuth(member) }.body<List<CommentView>>().size)
+
+        // Reactions: on the entry (the member is told) and on a comment (its author is told).
+        suspend fun react(token: String, target: String, emoji: String, asMember: Boolean = false, on: Boolean = true) =
+            client.put("/api/v1/reactions${if (asMember) "?member=$memberId" else ""}") {
+                bearerAuth(token); contentType(ContentType.Application.Json); setBody(ReactionRequest(target, emoji, on))
+            }
+        assertEquals(HttpStatusCode.OK, react(coach, runId, "💪", asMember = true).status)
+        assertEquals(HttpStatusCode.BadRequest, react(coach, runId, "🤡", asMember = true).status)
+        assertEquals(HttpStatusCode.NotFound, react(other, runId, "💪").status)
+        val firstId = first.body<CommentView>().id
+        react(coach, firstId, "👍", asMember = true)
+        val seen = client.get("/api/v1/reactions?targets=$runId,$firstId") { bearerAuth(member) }.body<Map<String, List<ReactionCount>>>()
+        assertEquals("💪", seen.getValue(runId).single().emoji)
+        assertEquals(1, seen.getValue(firstId).single().count)
+        assertFalse(seen.getValue(firstId).single().mine)
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(member) }.body<NotificationList>().items.count { it.type == NotificationType.REACTION } == 2)
+        react(coach, runId, "💪", asMember = true, on = false)
+        assertTrue(client.get("/api/v1/reactions?targets=$runId") { bearerAuth(member) }.body<Map<String, List<ReactionCount>>>().isEmpty())
 
         // Unassigned: the coach loses the thread.
         client.delete("/api/v1/admin/assignments?coachId=${ids.getValue("coach@example.com")}&memberId=$memberId") { bearerAuth(admin) }

@@ -24,6 +24,8 @@ object NotificationType {
     const val TASK = "task"
     /** A member ticked off a task the coach set. */
     const val TASK_DONE = "task_done"
+    /** Someone reacted to your entry or comment. */
+    const val REACTION = "reaction"
 }
 
 @Serializable
