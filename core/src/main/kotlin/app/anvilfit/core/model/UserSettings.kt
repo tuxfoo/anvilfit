@@ -79,7 +79,7 @@ val SHARE_CATEGORIES: Map<String, Set<String>> = mapOf(
     "body" to setOf("body_measurement"),
     "sleep" to setOf("sleep_session"),
     "heart" to setOf("heart_rate_series", "resting_heart_rate"),
-    "workouts" to setOf("exercise_session"),
+    "workouts" to setOf("exercise_session", "steps_cadence_series", "cycling_cadence_series"),
     "activity" to setOf("steps", "distance", "active_calories", "total_calories", "elevation_gained"),
 )
 

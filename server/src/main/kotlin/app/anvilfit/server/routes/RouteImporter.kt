@@ -30,7 +30,15 @@ data class RouteImportResult(
     val heartRateSamples: Int,
     /** The route was added to a workout already in the account (e.g. synced from a watch app) instead of making a new one. */
     val merged: Boolean = false,
+    val cadenceSamples: Int = 0,
 )
+
+private fun cadenceChange(w: app.anvilfit.core.routes.ImportedWorkout, provenance: Provenance): SyncChange? {
+    val c = w.cadence ?: return null
+    val kind = w.cadenceKind ?: return null
+    return SyncChange(UUID.randomUUID().toString(), kind, provenance, c.samples.first().t, c.samples.last().t,
+        Payloads.encode(Payloads.CadenceSeries.serializer(), c))
+}
 
 class RouteImportConflict(message: String) : Exception(message)
 
@@ -69,10 +77,11 @@ class RouteImporter(private val ds: DataSource, private val sync: SyncRepository
                     hr.samples.first().t, hr.samples.last().t, Payloads.encode(Payloads.HeartRateSeries.serializer(), hr),
                 ))
             }
+            cadenceChange(w, Provenance(origin, clientRecordId = "$hash:cad"))?.let(::add)
         }
         val res = sync.push(userId, "import", changes)
         if (res.rejected.isNotEmpty()) throw RouteParseException(res.rejected.joinToString("; ") { it.reason })
-        return RouteImportResult(res.accepted.first { it.kind == RecordKinds.EXERCISE_SESSION }, w.heartRate?.samples?.size ?: 0)
+        return RouteImportResult(res.accepted.first { it.kind == RecordKinds.EXERCISE_SESSION }, w.heartRate?.samples?.size ?: 0, cadenceSamples = w.cadence?.samples?.size ?: 0)
     }
 
     /** The workout that overlaps [start]–[end] the most, if it overlaps by at least half of the shorter of the two. */
@@ -104,8 +113,11 @@ class RouteImporter(private val ds: DataSource, private val sync: SyncRepository
         val payload = JsonObject(target.payload + fills)
         val hasHr = w.heartRate != null && queries.inRange(userId, listOf(RecordKinds.HEART_RATE_SERIES), target.startTime - 1.days, target.endTime ?: w.end)
             .any { it.endTime != null && it.endTime!! > w.start && it.startTime < w.end }
+        val hasCadence = w.cadenceKind != null && queries.inRange(userId, listOf(w.cadenceKind!!), target.startTime - 1.days, target.endTime ?: w.end)
+            .any { it.endTime != null && it.endTime!! > w.start && it.startTime < w.end }
         val changes = buildList {
             add(SyncChange(target.id, target.kind, target.provenance, target.startTime, target.endTime, payload, baseVersion = target.version))
+            if (!hasCadence) cadenceChange(w, Provenance("import:route", clientRecordId = "$hash:cad"))?.let(::add)
             if (!hasHr) w.heartRate?.let { hr ->
                 add(SyncChange(
                     UUID.randomUUID().toString(), RecordKinds.HEART_RATE_SERIES, Provenance("import:route", clientRecordId = "$hash:hr"),
@@ -118,6 +130,7 @@ class RouteImporter(private val ds: DataSource, private val sync: SyncRepository
         return RouteImportResult(
             res.accepted.first { it.kind == RecordKinds.EXERCISE_SESSION },
             if (hasHr) 0 else w.heartRate?.samples?.size ?: 0, merged = true,
+            cadenceSamples = if (hasCadence) 0 else w.cadence?.samples?.size ?: 0,
         )
     }
 

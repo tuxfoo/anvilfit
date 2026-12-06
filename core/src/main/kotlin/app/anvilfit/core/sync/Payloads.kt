@@ -31,6 +31,9 @@ import kotlin.time.Instant
 object Payloads {
     @Serializable data class HrPoint(val t: Instant, val bpm: Int)
     @Serializable data class HeartRateSeries(val samples: List<HrPoint>)
+    /** One cadence reading: steps per minute or pedal revolutions per minute, by record kind. */
+    @Serializable data class RatePoint(val t: Instant, val rate: Double)
+    @Serializable data class CadenceSeries(val samples: List<RatePoint>)
     @Serializable data class Bpm(val bpm: Int)
     @Serializable data class Count(val count: Long)
     @Serializable data class Kcal(val kcal: Double)
@@ -233,12 +236,14 @@ object Payloads {
             RecordKinds.NUTRITION -> Nutrition.serializer()
             RecordKinds.HYDRATION -> Hydration.serializer()
             RecordKinds.PROGRESS_PHOTO -> ProgressPhoto.serializer()
+            RecordKinds.STEPS_CADENCE_SERIES, RecordKinds.CYCLING_CADENCE_SERIES -> CadenceSeries.serializer()
             else -> return "unknown kind '$kind'"
         }
         val value = runCatching { json.decodeFromJsonElement(serializer, payload) }
             .getOrElse { return "invalid payload for $kind" }
         return when (value) {
             is Nutrition -> value.problem()
+            is CadenceSeries -> if (value.samples.any { it.rate < 0 || it.rate > 10_000 || !it.rate.isFinite() }) "cadence out of range" else null
             is ProgressPhoto -> when {
                 value.photos.size != 1 -> "a progress photo has exactly one photo"
                 (value.note?.length ?: 0) > 2000 -> "note is too long"

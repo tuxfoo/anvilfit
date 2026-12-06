@@ -12,6 +12,9 @@ data class RawPoint(val t: Instant?, val lat: Double, val lon: Double, val alt: 
 
 data class RawHr(val t: Instant, val bpm: Int)
 
+/** Cadence as the file gives it: FIT and Garmin GPX/TCX give running cadence in strides (per foot) a minute. */
+data class RawCadence(val t: Instant, val value: Double)
+
 /** Everything a route file told us, before times are filled in and totals worked out. */
 data class ParsedRoute(
     val format: RouteFormat,
@@ -19,6 +22,9 @@ data class ParsedRoute(
     val type: ExerciseType? = null,
     val points: List<RawPoint> = emptyList(),
     val heartRate: List<RawHr> = emptyList(),
+    val cadence: List<RawCadence> = emptyList(),
+    /** True when [cadence] is known to be strides (half of steps) for foot sports, as in FIT files. */
+    val cadenceIsStrides: Boolean? = null,
     /** Totals the file states (device-measured); preferred over values computed from the points. */
     val kcal: Double? = null,
     val distanceM: Double? = null,

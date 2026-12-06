@@ -38,8 +38,12 @@ data class WorkoutDetail(
     val elevation: List<SeriesPoint>,
     /** Metres per second, smoothed. */
     val speed: List<SeriesPoint>,
-    /** Steps per minute; only when step data is fine-grained enough to show it. */
+    /** Steps a minute (or pedal rpm when [cadenceUnit] is "rpm"); from a cadence record, else fine-grained step data. */
     val cadence: List<SeriesPoint>,
+    /** "spm" (steps a minute) or "rpm" (cycling). */
+    val cadenceUnit: String = "spm",
+    /** Time-weighted average of [cadence] over the workout. */
+    val avgCadence: Int? = null,
     val avgHr: Int?,
     val maxHr: Int?,
     val steps: Long?,
@@ -59,6 +63,9 @@ object WorkoutAnalysis {
         hr: List<HeartRateSample>,
         steps: List<StepsInterval>,
         zones: HrZones,
+        /** Recorded cadence (from a cadence record), with its unit; preferred over cadence from steps. */
+        recordedCadence: List<Pair<Instant, Double>> = emptyList(),
+        recordedUnit: String = "spm",
     ): WorkoutDetail {
         val start = session.start
         val end = session.end
@@ -93,10 +100,15 @@ object WorkoutAnalysis {
 
         // Cadence only from short step intervals (watches log per-minute steps during workouts).
         val fine = steps.filter { it.end > start && it.start < end && (it.end - it.start) <= 300.seconds && it.end > it.start }
-        val cadence = fine.sortedBy { it.start }.map {
+        val recorded = recordedCadence.filter { it.first >= start && it.first <= end }.sortedBy { it.first }
+        val cadence = if (recorded.size >= 2) recorded.map { SeriesPoint(sec(it.first).roundToInt(), it.second) }
+        else fine.sortedBy { it.start }.map {
             val mins = (it.end - it.start).inWholeMilliseconds / 60_000.0
             SeriesPoint(sec(it.start + (it.end - it.start) / 2).roundToInt(), it.count / mins)
         }
+        // Average over moving time: readings of 0 (standing at a light) don't count.
+        val moving = cadence.filter { it.v > 0 }
+        val avgCadence = moving.takeIf { it.size >= 2 }?.let { m -> (m.sumOf { it.v } / m.size).roundToInt() }
         val stepTotal = steps.filter { it.end > start && it.start < end }.sumOf { s ->
             val len = (s.end - s.start).inWholeMilliseconds.toDouble()
             if (len <= 0) s.count.toDouble()
@@ -113,6 +125,8 @@ object WorkoutAnalysis {
             elevation = thin(elevation),
             speed = thin(speed),
             cadence = thin(cadence),
+            cadenceUnit = if (recorded.size >= 2) recordedUnit else "spm",
+            avgCadence = avgCadence,
             avgHr = timeWeightedAvg(samples),
             maxHr = samples.maxOfOrNull { it.bpm },
             steps = stepTotal,

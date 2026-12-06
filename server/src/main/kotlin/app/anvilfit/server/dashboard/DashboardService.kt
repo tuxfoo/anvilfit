@@ -289,14 +289,21 @@ class DashboardService(
         val session = Payloads.session(rec)
         val settings = settingsRepo.get(userId)
         val recs = records.inRange(
-            userId, listOf(RecordKinds.HEART_RATE_SERIES, RecordKinds.STEPS, RecordKinds.RESTING_HEART_RATE),
+            userId, listOf(RecordKinds.HEART_RATE_SERIES, RecordKinds.STEPS, RecordKinds.RESTING_HEART_RATE,
+                RecordKinds.STEPS_CADENCE_SERIES, RecordKinds.CYCLING_CADENCE_SERIES),
             session.start - 1.days, session.end,
         )
+        val cadRecs = recs.filter { it.kind == RecordKinds.STEPS_CADENCE_SERIES || it.kind == RecordKinds.CYCLING_CADENCE_SERIES }
+        // Pedal cadence for rides, step cadence otherwise (whichever the workout has).
+        val cadKind = if (session.type == app.anvilfit.core.model.ExerciseType.BIKING && cadRecs.any { it.kind == RecordKinds.CYCLING_CADENCE_SERIES })
+            RecordKinds.CYCLING_CADENCE_SERIES else RecordKinds.STEPS_CADENCE_SERIES
+        val cadence = cadRecs.filter { it.kind == cadKind }
+            .flatMap { Payloads.decode(Payloads.CadenceSeries.serializer(), it).samples }.map { it.t to it.rate }
         val hr = recs.filter { it.kind == RecordKinds.HEART_RATE_SERIES && (it.endTime ?: it.startTime) >= session.start }.flatMap(Payloads::heartRate)
         val steps = recs.filter { it.kind == RecordKinds.STEPS && (it.endTime ?: it.startTime) > session.start }.map(Payloads::steps)
         val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE }.map { Payloads.restingHeartRate(it).bpm }
         val zones = zonesFor(settings, resting.average().takeIf { !it.isNaN() }?.toInt())
-        return WorkoutAnalysis.analyze(session, hr, steps, zones)
+        return WorkoutAnalysis.analyze(session, hr, steps, zones, cadence, if (cadKind == RecordKinds.CYCLING_CADENCE_SERIES) "rpm" else "spm")
     }
 
     /** Plain-language feedback on the last weeks of heart rate (see HrInsights). */

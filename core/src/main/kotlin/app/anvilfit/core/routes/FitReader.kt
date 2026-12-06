@@ -22,6 +22,7 @@ internal object FitReader {
     private class Acc {
         val pts = ArrayList<RawPoint>()
         val hr = ArrayList<RawHr>()
+        val cad = ArrayList<RawCadence>()
         var sport: ExerciseType? = null
         var start: Instant? = null
         var duration: Double? = null
@@ -36,6 +37,8 @@ internal object FitReader {
                     val alt = v[78]?.let { it / 5.0 - 500 } ?: v[2]?.let { it / 5.0 - 500 }
                     if (lat != null && lon != null) pts += RawPoint(t, lat * SEMICIRCLE, lon * SEMICIRCLE, alt)
                     v[3]?.toInt()?.takeIf { it in 20..250 }?.let { hr += RawHr(t, it) }
+                    // cadence (rpm; strides a minute for foot sports) plus fractional_cadence (1/128).
+                    v[4]?.takeIf { it in 1..249 }?.let { cad += RawCadence(t, it + (v[53]?.takeIf { f -> f < 128 } ?: 0L) / 128.0) }
                 }
                 MSG_SESSION -> {
                     v[5]?.let { sport = sport(it) }
@@ -94,7 +97,7 @@ internal object FitReader {
             }
         }
         return ParsedRoute(
-            RouteFormat.FIT, type = acc.sport, points = acc.pts, heartRate = acc.hr,
+            RouteFormat.FIT, type = acc.sport, points = acc.pts, heartRate = acc.hr, cadence = acc.cad, cadenceIsStrides = true,
             kcal = acc.kcal, distanceM = acc.distance, start = acc.start, durationS = acc.duration,
         )
     }

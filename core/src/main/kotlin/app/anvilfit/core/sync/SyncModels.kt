@@ -20,13 +20,17 @@ object RecordKinds {
     const val BODY_MEASUREMENT = "body_measurement"
     const val NUTRITION = "nutrition"
     const val HYDRATION = "hydration"
+    /** Steps per minute over a workout (Health Connect StepsCadenceRecord). */
+    const val STEPS_CADENCE_SERIES = "steps_cadence_series"
+    /** Pedal revolutions per minute (Health Connect CyclingPedalingCadenceRecord). */
+    const val CYCLING_CADENCE_SERIES = "cycling_cadence_series"
     /** AnvilFit only (no Health Connect equivalent). */
     const val PROGRESS_PHOTO = "progress_photo"
 
     val ALL = setOf(
         HEART_RATE_SERIES, RESTING_HEART_RATE, STEPS, EXERCISE_SESSION, ACTIVE_CALORIES,
         TOTAL_CALORIES, DISTANCE, ELEVATION_GAINED, SLEEP_SESSION, BODY_MEASUREMENT, NUTRITION,
-        HYDRATION, PROGRESS_PHOTO,
+        HYDRATION, PROGRESS_PHOTO, STEPS_CADENCE_SERIES, CYCLING_CADENCE_SERIES,
     )
 }
 

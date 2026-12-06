@@ -98,13 +98,13 @@ class RouteFilesTest {
     private fun fit(): ByteArray {
         val body = ByteArrayOutputStream()
         fun buf(n: Int) = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
-        // Definition, local 0 = record(20): timestamp u32, lat s32, long s32, heart_rate u8.
-        body.write(byteArrayOf(0x40, 0, 0, 20, 0, 4, 253.toByte(), 4, 0x86.toByte(), 0, 4, 0x85.toByte(), 1, 4, 0x85.toByte(), 3, 1, 2))
+        // Definition, local 0 = record(20): timestamp u32, lat s32, long s32, heart_rate u8, cadence u8 (strides/min).
+        body.write(byteArrayOf(0x40, 0, 0, 20, 0, 5, 253.toByte(), 4, 0x86.toByte(), 0, 4, 0x85.toByte(), 1, 4, 0x85.toByte(), 3, 1, 2, 4, 1, 2))
         val fitT0 = t0.epochSeconds - 631_065_600L
         for ((i, lat) in listOf(51.0, 51.001).withIndex()) {
             body.write(0x00)
-            body.write(buf(13).putInt((fitT0 + i * 60).toInt()).putInt((lat / 180 * 2147483648.0).toInt())
-                .putInt((-0.1 / 180 * 2147483648.0).toInt()).put(130.toByte()).array())
+            body.write(buf(14).putInt((fitT0 + i * 60).toInt()).putInt((lat / 180 * 2147483648.0).toInt())
+                .putInt((-0.1 / 180 * 2147483648.0).toInt()).put(130.toByte()).put(85.toByte()).array())
         }
         // Definition, local 1 = session(18): start_time u32, sport enum, total_elapsed_time u32 (ms), total_calories u16.
         body.write(byteArrayOf(0x41, 0, 0, 18, 0, 4, 2, 4, 0x86.toByte(), 5, 1, 0, 7, 4, 0x86.toByte(), 11, 2, 0x84.toByte()))
@@ -128,6 +128,29 @@ class RouteFilesTest {
         assertEquals(t0, w.start)
         assertEquals(t0.plus(1.minutes), w.end)
         assertNotNull(w.session.distanceM)
+        // FIT running cadence is strides a minute: stored as steps a minute.
+        assertEquals(app.anvilfit.core.sync.RecordKinds.STEPS_CADENCE_SERIES, w.cadenceKind)
+        assertEquals(listOf(170.0, 170.0), w.cadence!!.samples.map { it.rate })
+    }
+
+    @Test
+    fun `gpx and tcx cadence`() {
+        fun gpxWith(type: String, cad: Int) = """<gpx><trk><type>$type</type><trkseg>
+            <trkpt lat="51.0" lon="-0.1"><time>2026-11-01T07:00:00Z</time><extensions><gpxtpx:TrackPointExtension xmlns:gpxtpx="x"><gpxtpx:cad>$cad</gpxtpx:cad></gpxtpx:TrackPointExtension></extensions></trkpt>
+            <trkpt lat="51.01" lon="-0.1"><time>2026-11-01T07:06:00Z</time><extensions><gpxtpx:TrackPointExtension xmlns:gpxtpx="x"><gpxtpx:cad>$cad</gpxtpx:cad></gpxtpx:TrackPointExtension></extensions></trkpt>
+            </trkseg></trk></gpx>""".toByteArray()
+        fun rates(type: String, cad: Int) = RouteImport.toWorkout(RouteFiles.parse("a.gpx", gpxWith(type, cad))).let { it.cadenceKind to it.cadence?.samples?.map { s -> s.rate } }
+        assertEquals(app.anvilfit.core.sync.RecordKinds.STEPS_CADENCE_SERIES to listOf(176.0, 176.0), rates("running", 88), "Garmin-style strides are doubled")
+        assertEquals(listOf(172.0, 172.0), rates("running", 172).second, "steps a minute stay as they are")
+        assertEquals(app.anvilfit.core.sync.RecordKinds.CYCLING_CADENCE_SERIES to listOf(88.0, 88.0), rates("biking", 88), "pedal rpm for rides")
+        assertEquals(null to null, rates("swimming", 30), "no cadence record for other sports")
+        assertEquals(null to null, rates("running", 250), "filler values are dropped")
+
+        val tcx = """<TrainingCenterDatabase><Activities><Activity Sport="Running"><Id>2026-11-01T07:00:00Z</Id><Lap StartTime="2026-11-01T07:00:00Z"><Track>
+            <Trackpoint><Time>2026-11-01T07:00:00Z</Time><Position><LatitudeDegrees>51</LatitudeDegrees><LongitudeDegrees>-0.1</LongitudeDegrees></Position><Extensions><TPX><RunCadence>84</RunCadence></TPX></Extensions></Trackpoint>
+            <Trackpoint><Time>2026-11-01T07:06:00Z</Time><Position><LatitudeDegrees>51.01</LatitudeDegrees><LongitudeDegrees>-0.1</LongitudeDegrees></Position><Extensions><TPX><RunCadence>86</RunCadence></TPX></Extensions></Trackpoint>
+            </Track></Lap></Activity></Activities></TrainingCenterDatabase>""".toByteArray()
+        assertEquals(listOf(168.0, 172.0), RouteImport.toWorkout(RouteFiles.parse("a.tcx", tcx)).cadence!!.samples.map { it.rate })
     }
 
     @Test

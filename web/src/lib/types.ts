@@ -106,6 +106,8 @@ export interface ImportResult { imported: number; unchanged: number; skipped: nu
 
 export const KINDS = {
   heartRate: 'heart_rate_series',
+  stepsCadence: 'steps_cadence_series',
+  cyclingCadence: 'cycling_cadence_series',
   restingHr: 'resting_heart_rate',
   steps: 'steps',
   session: 'exercise_session',

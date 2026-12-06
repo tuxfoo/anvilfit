@@ -47,6 +47,7 @@ internal object XmlRoutes {
         val trk = root.all("trk").firstOrNull()
         val pts = ArrayList<RawPoint>()
         val hr = ArrayList<RawHr>()
+        val cad = ArrayList<RawCadence>()
         val nodes = root.all("trkpt").toList().ifEmpty { root.all("rtept").toList() }
         for (p in nodes) {
             val lat = p.getAttribute("lat").toDoubleOrNull() ?: continue
@@ -55,9 +56,11 @@ internal object XmlRoutes {
             pts += RawPoint(t, lat, lon, p.text("ele")?.toDoubleOrNull())
             val bpm = p.all("hr").firstOrNull()?.textContent?.trim()?.toDoubleOrNull()?.toInt()
             if (t != null && bpm != null && bpm in 20..250) hr += RawHr(t, bpm)
+            val c = p.all("cad").firstOrNull()?.textContent?.trim()?.toDoubleOrNull()
+            if (t != null && c != null && c > 0 && c < 250) cad += RawCadence(t, c)
         }
         return ParsedRoute(
-            RouteFormat.GPX,
+            RouteFormat.GPX, cadence = cad,
             name = trk?.text("name") ?: root.all("metadata").firstOrNull()?.text("name"),
             type = RouteFiles.typeFromName(trk?.text("type")),
             points = pts, heartRate = hr,
@@ -69,6 +72,7 @@ internal object XmlRoutes {
         val activity = root.all("Activity").firstOrNull() ?: throw RouteParseException("no activity in the TCX file")
         val pts = ArrayList<RawPoint>()
         val hr = ArrayList<RawHr>()
+        val cad = ArrayList<RawCadence>()
         for (tp in activity.all("Trackpoint")) {
             val t = time(tp.text("Time"))
             val pos = tp.child("Position")
@@ -77,11 +81,14 @@ internal object XmlRoutes {
             if (lat != null && lon != null) pts += RawPoint(t, lat, lon, tp.text("AltitudeMeters")?.toDoubleOrNull())
             val bpm = tp.child("HeartRateBpm")?.text("Value")?.toIntOrNull()
             if (t != null && bpm != null && bpm in 20..250) hr += RawHr(t, bpm)
+            // <Cadence> (cycling rpm) or the RunCadence extension (Garmin: strides a minute).
+            val c = (tp.text("Cadence") ?: tp.all("RunCadence").firstOrNull()?.textContent?.trim())?.toDoubleOrNull()
+            if (t != null && c != null && c > 0 && c < 250) cad += RawCadence(t, c)
         }
         val laps = activity.all("Lap").toList()
         val start = laps.firstOrNull()?.getAttribute("StartTime")?.let(::time) ?: time(activity.text("Id"))
         return ParsedRoute(
-            RouteFormat.TCX,
+            RouteFormat.TCX, cadence = cad,
             name = activity.all("Notes").firstOrNull()?.textContent?.trim()?.takeIf { it.isNotEmpty() },
             type = RouteFiles.typeFromName(activity.getAttribute("Sport")),
             points = pts, heartRate = hr,

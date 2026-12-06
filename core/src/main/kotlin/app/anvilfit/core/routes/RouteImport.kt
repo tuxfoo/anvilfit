@@ -19,6 +19,9 @@ data class ImportedWorkout(
     val end: Instant,
     val session: Payloads.Session,
     val heartRate: Payloads.HeartRateSeries?,
+    /** Steps a minute (foot sports) or pedal rpm (cycling), see [cadenceKind]. */
+    val cadence: Payloads.CadenceSeries? = null,
+    val cadenceKind: String? = null,
 )
 
 object RouteImport {
@@ -63,8 +66,33 @@ object RouteImport {
         )
         val hr = route.heartRate.sortedBy { it.t }.takeIf { it.isNotEmpty() }
             ?.let { Payloads.HeartRateSeries(it.map { s -> Payloads.HrPoint(s.t, s.bpm) }) }
-        return ImportedWorkout(sessionStart, sessionEnd, session, hr)
+        val (cadKind, cad) = cadence(route, session.type)
+        return ImportedWorkout(sessionStart, sessionEnd, session, hr, cad, cadKind)
     }
+
+    /**
+     * Cadence as a record: pedal rpm for cycling, steps a minute otherwise. FIT gives foot cadence
+     * in strides (one foot) a minute, so it's doubled; GPX and TCX don't say, so values that are
+     * too low to be steps for the sport (under 100 running, under 70 walking or hiking; Garmin
+     * writes strides) are doubled. Values of 250 or more (reserved/filler in some exports) and
+     * series that never change are dropped.
+     */
+    private fun cadence(route: ParsedRoute, type: ExerciseType): Pair<String?, Payloads.CadenceSeries?> {
+        val raw = route.cadence.sortedBy { it.t }.distinctBy { it.t }
+        if (raw.size < 2) return null to null
+        // Some apps fill the field with one placeholder value (e.g. 250 on every point): not real cadence.
+        if (raw.size >= 10 && raw.all { it.value == raw[0].value }) return null to null
+        if (type == ExerciseType.BIKING) {
+            return app.anvilfit.core.sync.RecordKinds.CYCLING_CADENCE_SERIES to Payloads.CadenceSeries(raw.map { Payloads.RatePoint(it.t, round1(it.value)) })
+        }
+        if (type !in FOOT) return null to null
+        val median = raw.map { it.value }.sorted()[raw.size / 2]
+        val strides = route.cadenceIsStrides ?: (median < if (type == ExerciseType.RUNNING) 100.0 else 70.0)
+        val k = if (strides) 2.0 else 1.0
+        return app.anvilfit.core.sync.RecordKinds.STEPS_CADENCE_SERIES to Payloads.CadenceSeries(raw.map { Payloads.RatePoint(it.t, round1(it.value * k)) })
+    }
+
+    private val FOOT = setOf(ExerciseType.RUNNING, ExerciseType.WALKING, ExerciseType.HIKING)
 
     private fun spreadTimes(pts: List<RawPoint>, start: Instant, duration: Duration): List<RawPoint> {
         if (pts.isEmpty()) return pts

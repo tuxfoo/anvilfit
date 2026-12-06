@@ -36,6 +36,8 @@ class RealRouteFilesTest {
             val hrSamples = w.heartRate?.samples.orEmpty().map { app.anvilfit.core.model.HeartRateSample(it.t, it.bpm, session.provenance) }
             val d = app.anvilfit.core.hr.WorkoutAnalysis.analyze(session, hrSamples, emptyList(), app.anvilfit.core.hr.HrZones(185))
             val gaps = hrSamples.zipWithNext { a, b -> (b.t() - a.t()).inWholeSeconds }
+            val cad = w.cadence?.samples?.map { it.rate }?.filter { it > 0 }
+            println("      cadence ${w.cadenceKind ?: "none"} n=${cad?.size ?: 0} avg=${cad?.average()?.toInt()}")
             println("      zones(s)=${d.zones.map { it.seconds }} total=${d.zones.sumOf { it.seconds }} of ${d.durationS}s  hr gap median=${gaps.sorted().getOrNull(gaps.size / 2)}s max=${gaps.maxOrNull()}s  avg=${d.avgHr} drawn=${d.heartRate.size}  splits=${d.splitsKm.map { it.seconds }}")
         }
     }

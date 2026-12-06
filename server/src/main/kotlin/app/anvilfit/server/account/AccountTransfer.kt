@@ -317,6 +317,7 @@ class AccountTransfer(
 
         fun labelFor(kind: String): String = when (kind) {
             RecordKinds.HEART_RATE_SERIES -> "Heart rate"
+            RecordKinds.STEPS_CADENCE_SERIES, RecordKinds.CYCLING_CADENCE_SERIES -> "Cadence"
             RecordKinds.RESTING_HEART_RATE -> "Resting heart rate"
             RecordKinds.STEPS -> "Steps"
             RecordKinds.EXERCISE_SESSION -> "Workouts"
