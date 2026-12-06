@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Android app: a separate build (so the server's build never needs the Android SDK) that
-// shares the `core` module and the root version catalog with the server.
+// The phone apps: a separate build (so the server's build never needs the Android SDK) that shares
+// the `core` module and the root version catalog with the server. Android is in androidApp/; an
+// iPhone app would sit beside it in iosApp/, sharing core once core becomes Kotlin Multiplatform.
 
 pluginManagement {
     repositories {
@@ -22,8 +23,8 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "anvilfit-android"
+rootProject.name = "anvilfit-mobile"
 
 include(":core")
 project(":core").projectDir = file("../core")
-include(":app")
+include(":androidApp")

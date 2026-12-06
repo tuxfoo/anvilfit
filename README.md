@@ -14,7 +14,7 @@ your gym or coach.
 | `core/` | Shared Kotlin domain library: data model, calorie engine, HR analytics, fake-data generator. Used by the server and the Android app. |
 | `server/` | Ktor API server (PostgreSQL). |
 | `web/` | Svelte web app, served by the server. |
-| `android/` | Android app: Health Connect sync with one or more servers. See [android/README.md](android/README.md). |
+| `mobile/` | Phone apps: the Android app (Health Connect sync with one or more servers), room for an iPhone app. See [mobile/README.md](mobile/README.md). |
 | `docs/` | Plan, clean-room policy, Health Connect mapping. |
 
 ## Building
