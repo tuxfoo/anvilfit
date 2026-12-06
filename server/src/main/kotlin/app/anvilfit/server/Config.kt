@@ -24,6 +24,11 @@ data class Config(
     val pushKeyFile: String? = null,
     /** Contact push services can reach about this server (VAPID `sub`): a mailto: or https: URL. */
     val pushContact: String = "mailto:admin@example.com",
+    /**
+     * The address members open the site at, e.g. https://fit.example.org. Passkeys are tied to it.
+     * Null = taken from each request's Host (fine unless a proxy changes the Host header).
+     */
+    val publicUrl: String? = null,
     /** Allow push endpoints on private addresses or plain HTTP (a UnifiedPush distributor on your own network). */
     val pushAllowPrivate: Boolean = false,
     /**
@@ -47,6 +52,7 @@ data class Config(
             pushContact = env["ANVILFIT_PUSH_CONTACT"]?.takeIf { it.isNotBlank() } ?: "mailto:admin@example.com",
             pushAllowPrivate = env["ANVILFIT_PUSH_ALLOW_PRIVATE"]?.toBooleanStrict() ?: false,
             trustProxy = env["ANVILFIT_TRUST_PROXY"]?.toBooleanStrict() ?: false,
+            publicUrl = env["ANVILFIT_PUBLIC_URL"]?.takeIf { it.isNotBlank() }?.trimEnd('/'),
             foodDbUrl = env["ANVILFIT_FOOD_DB_URL"]?.takeIf { it.isNotBlank() }?.trimEnd('/') ?: "https://world.openfoodfacts.org",
         )
     }

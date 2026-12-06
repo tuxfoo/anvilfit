@@ -190,14 +190,31 @@ class Accounts(
             false -> return null
             true -> {}
         }
+        return issueToken(row.first, label)
+    }
 
+    /**
+     * A new bearer token for [userId], once something else has proven who it is (a passkey).
+     * Refuses disabled accounts.
+     */
+    fun signInVerified(userId: UUID, label: String): IssuedToken {
+        val disabled = ds.connection.use { c ->
+            c.prepareStatement("SELECT disabled FROM users WHERE id = ?").use { st ->
+                st.setObject(1, userId); st.executeQuery().use { if (it.next()) it.getBoolean(1) else null }
+            }
+        } ?: throw AccountException("no such user")
+        if (disabled) throw AccountDisabledException()
+        return issueToken(userId, label)
+    }
+
+    private fun issueToken(userId: UUID, label: String): IssuedToken {
         val bytes = ByteArray(32).also(random::nextBytes)
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         val expires = clock.now() + tokenLifetime
         ds.connection.use { c ->
             c.prepareStatement("INSERT INTO api_tokens (token_hash, user_id, label, expires_at) VALUES (?, ?, ?, ?)").use { st ->
                 st.setBytes(1, sha256(token))
-                st.setObject(2, row.first)
+                st.setObject(2, userId)
                 st.setString(3, label.take(100))
                 st.setTimestamp(4, expires.toSql())
                 st.executeUpdate()

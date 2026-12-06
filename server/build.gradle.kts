@@ -32,11 +32,13 @@ dependencies {
     implementation(libs.ktor.serialization.json)
     implementation(libs.postgresql)
     implementation(libs.hikari)
+    implementation(libs.webauthn4j.core)
     implementation(libs.flyway.core)
     implementation(libs.flyway.postgresql)
     implementation(libs.bcrypt)
     implementation(libs.logback)
 
+    testImplementation(libs.webauthn4j.test)
     testImplementation(kotlin("test"))
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

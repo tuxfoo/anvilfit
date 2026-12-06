@@ -116,6 +116,11 @@ What the server does on its own:
   from the server plus the map tile server you set. The pages can't be framed by other sites.
 - **Passwords are stored as bcrypt hashes and sign-in tokens as SHA-256 hashes.** A database leak
   doesn't give anyone a working token.
+- **Passkeys (optional, per account).** Members can add passkeys on the Account page and then sign
+  in with their phone's or computer's screen lock: no password, and nothing a look-alike site could
+  reuse. A passkey counts as both sign-in steps. Passkeys need HTTPS with a domain name (or
+  `localhost`); set `ANVILFIT_PUBLIC_URL` to the address members use (e.g.
+  `https://fit.example.org`), especially behind a proxy that changes the Host header.
 - **Two-step sign-in (optional, per account).** Members can turn on codes from any authenticator app
   (TOTP) on the Account page, with 10 one-time recovery codes. Each code works once, and wrong codes
   are limited to 10 an hour per account. The secrets are encrypted with the server's key in the data

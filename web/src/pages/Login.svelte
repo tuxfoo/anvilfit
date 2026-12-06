@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { browserName } from '../lib/device';
+  import { passkeyError, passkeysAvailable, signInWithPasskey } from '../lib/passkeys';
   import { tick, untrack } from 'svelte';
   import { ApiError, api, auth } from '../lib/api';
   import { loadSession } from '../lib/session.svelte';
@@ -32,6 +33,16 @@
   if (invite) api.get<InvitePreview>(`/auth/invite?token=${encodeURIComponent(invite)}`)
     .then((o) => { offer = o; mode = 'register'; if (o.email) email = o.email; })
     .catch((e) => (inviteError = e instanceof Error ? e.message : 'This invite can’t be used.'));
+
+  async function withPasskey() {
+    error = ''; busy = true;
+    try {
+      const res = await signInWithPasskey(browserName(navigator.userAgent));
+      auth.set(res.token);
+      await loadSession();
+    } catch (err) { error = passkeyError(err); }
+    finally { busy = false; }
+  }
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -90,6 +101,9 @@
     {/if}
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     <button class="primary" disabled={busy}>{needCode ? 'Continue' : mode === 'signin' ? 'Sign in' : 'Create account'}</button>
+    {#if mode === 'signin' && !needCode && passkeysAvailable()}
+      <button type="button" disabled={busy} onclick={withPasskey}>Sign in with a passkey</button>
+    {/if}
     {#if needCode}
       <button type="button" onclick={() => { needCode = false; code = ''; password = ''; error = ''; }}>Back</button>
     {:else if offer}

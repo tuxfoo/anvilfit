@@ -154,6 +154,16 @@ data class TwoFactorConfirm(val password: String, val code: String? = null)
 @Serializable
 data class TwoFactorCode(val code: String)
 
+/** [credential]: the browser's PublicKeyCredential.toJSON(). */
+@Serializable
+data class PasskeySignIn(val challengeId: String, val credential: kotlinx.serialization.json.JsonObject, val deviceLabel: String = "unknown")
+
+@Serializable
+data class PasskeyAdd(val challengeId: String, val credential: kotlinx.serialization.json.JsonObject, val label: String = "")
+
+@Serializable
+data class PasswordOnly(val password: String)
+
 @Serializable
 data class MeResponse(val userId: String, val email: String, val role: Role, val isAdmin: Boolean, val isStaff: Boolean)
 
@@ -221,6 +231,7 @@ fun Application.anvilfit(
     val mediaCrypto = config.mediaKeyFile?.let(MediaCrypto::fromKeyFile)
     val media = MediaStore(dataSource, mediaCrypto)
     val twoFactor = app.anvilfit.server.auth.TwoFactor(dataSource, mediaCrypto)
+    val passkeys = app.anvilfit.server.auth.Passkeys(dataSource)
     if (config.mediaKeyFile == null) log.warn("ANVILFIT_MEDIA_KEY_FILE is not set: photos are stored unencrypted")
     else launch(Dispatchers.IO) {
         runCatching { media.encryptExisting() }
@@ -298,6 +309,18 @@ fun Application.anvilfit(
      * Whose data a read is for: the caller's own, or with `?member=<id>`, a member the caller
      * (a coach or admin) is assigned to. Anything else is refused, whatever the caller's role.
      */
+    /** This server as browsers see it, for passkeys: the configured public address, or the request's Host. */
+    fun ApplicationCall.relyingParty(): app.anvilfit.server.auth.RelyingParty {
+        val name = instance.get().branding.name?.takeIf { it.isNotBlank() } ?: "AnvilFit"
+        config.publicUrl?.let { u ->
+            val uri = java.net.URI(u)
+            return app.anvilfit.server.auth.RelyingParty(setOf("${uri.scheme}://${uri.rawAuthority}"), uri.host, name)
+        }
+        val host = request.headers[HttpHeaders.Host]?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("no Host header")
+        val hostname = if (host.startsWith("[")) host.substringBefore("]") + "]" else host.substringBefore(':')
+        return app.anvilfit.server.auth.RelyingParty(setOf("http://$host", "https://$host"), hostname, name)
+    }
+
     fun ApplicationCall.subjectId(): UUID {
         val p = principal<UserPrincipal>()!!
         val raw = request.queryParameters["member"]?.takeIf { it.isNotBlank() } ?: return p.userId
@@ -340,6 +363,7 @@ fun Application.anvilfit(
     // Per account: wrong two-step codes, and wrong passwords from a signed-in session (changing the
     // password, deleting the account, two-step settings), so a stolen session can't guess the password.
     val secondStepFailures = RateLimiter(10, 60.minutes)
+    val passkeyRequestsByAddress = RateLimiter(60, 15.minutes)  // passkey sign-in challenges handed out
     val foodLookupsByUser = RateLimiter(60, 10.minutes)        // barcode lookups (each may ask Open Food Facts)
     fun guard(vararg waits: Long?) { waits.filterNotNull().maxOrNull()?.let { throw TooManyAttemptsException(it) } }
 
@@ -470,6 +494,22 @@ fun Application.anvilfit(
                     loginFailuresByAccount.clear("$email|$addr")
                     call.respond(token)
                 }
+            }
+
+            // Signing in with a passkey: a challenge, then the browser's signed answer. A passkey needs
+            // user verification on the device, so it stands in for both the password and a code.
+            post("/auth/passkey/options") {
+                val addr = call.clientAddress(config.trustProxy)
+                guard(passkeyRequestsByAddress.retryAfter(addr)); passkeyRequestsByAddress.hit(addr)
+                call.respond(passkeys.authenticationOptions(call.relyingParty()))
+            }
+            post("/auth/passkey") {
+                val req = call.receive<PasskeySignIn>()
+                val addr = call.clientAddress(config.trustProxy)
+                guard(loginFailuresByAddress.retryAfter(addr))
+                val userId = try { passkeys.authenticate(req.challengeId, req.credential.toString(), call.relyingParty()) }
+                    catch (e: app.anvilfit.server.auth.PasskeyException) { loginFailuresByAddress.hit(addr); throw e }
+                call.respond(accounts.signInVerified(userId, req.deviceLabel))
             }
 
             // Public: the link an admin passed on is the credential.
@@ -1008,6 +1048,28 @@ fun Application.anvilfit(
                         val p = call.principal<UserPrincipal>()!!
                         confirm(p.userId, call.receive(), needCode = true)
                         twoFactor.disable(p.userId)
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                }
+                // Passkeys on this account: list, add (needs the password), remove.
+                route("/account/passkeys") {
+                    get { call.respond(passkeys.list(call.principal<UserPrincipal>()!!.userId)) }
+                    post("/options") {
+                        val p = call.principal<UserPrincipal>()!!
+                        val key = p.userId.toString()
+                        guard(secondStepFailures.retryAfter(key))
+                        if (!accounts.checkPassword(p.userId, call.receive<PasswordOnly>().password)) {
+                            secondStepFailures.hit(key); throw AccountException("the password isn't right")
+                        }
+                        call.respond(passkeys.registrationOptions(p.userId, p.email, p.email, call.relyingParty()))
+                    }
+                    post {
+                        val p = call.principal<UserPrincipal>()!!
+                        val req = call.receive<PasskeyAdd>()
+                        call.respond(HttpStatusCode.Created, passkeys.register(p.userId, req.challengeId, req.credential.toString(), req.label, call.relyingParty()))
+                    }
+                    delete("/{id}") {
+                        if (!passkeys.remove(call.principal<UserPrincipal>()!!.userId, call.parameters["id"].orEmpty())) throw MissingException("no such passkey")
                         call.respond(HttpStatusCode.NoContent)
                     }
                 }

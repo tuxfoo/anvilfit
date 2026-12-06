@@ -2,6 +2,7 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import TwoFactorCard from '../components/TwoFactorCard.svelte';
+  import PasskeysCard from '../components/PasskeysCard.svelte';
   import { addDays, num, relativeTime, todayIn } from '../lib/format';
   import { deviceLabel } from '../lib/device';
   import { loadSession, session, SHARE_CATEGORIES, signOut, tz } from '../lib/session.svelte';
@@ -319,6 +320,8 @@
     {/if}
   </section>
 </div>
+
+<PasskeysCard />
 
 <TwoFactorCard />
 
