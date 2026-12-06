@@ -88,6 +88,13 @@ data class TaskProgress(val task: TaskView, val day: String, val done: List<Pers
 @Serializable
 data class DoneRequest(val done: Boolean)
 
+@Serializable
+data class PostInput(val body: String)
+
+/** An announcement from a coach to a group. */
+@Serializable
+data class GroupPost(val id: String, val group: GroupRef, val author: PersonRef?, val body: String, val createdAt: Instant)
+
 class TaskException(message: String) : Exception(message)
 
 /** The day's data a task can check itself against. */
@@ -158,6 +165,61 @@ class Tasks(private val ds: DataSource) {
             st.setObject(1, id)
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) PersonRef(rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3)) else null }.toList() }
         }
+
+    // ---- announcements ----
+
+    /** Posts to a coach's own group; returns the post and its members (to tell them). */
+    fun post(coach: UUID, groupId: UUID, input: PostInput, mayAdd: (UUID) -> Boolean): Pair<GroupPost, List<UUID>>? {
+        val body = input.body.trim()
+        if (body.isEmpty() || body.length > 4000) throw TaskException("write something (4,000 characters max)")
+        val group = groupsOf(coach).firstOrNull { it.id == groupId.toString() } ?: return null
+        val id = UUID.randomUUID()
+        ds.connection.use { c ->
+            c.prepareStatement("INSERT INTO group_posts (id, group_id, author_id, body) VALUES (?, ?, ?, ?)").use { st ->
+                st.setObject(1, id); st.setObject(2, groupId); st.setObject(3, coach); st.setString(4, body); st.executeUpdate()
+            }
+        }
+        return posts("WHERE p.id = ?", id).single() to group.members.map { UUID.fromString(it.id) }.filter(mayAdd)
+    }
+
+    fun postsOf(coach: UUID, groupId: UUID): List<GroupPost> =
+        posts("WHERE p.group_id = ? AND g.created_by = ? AND NOT p.deleted ORDER BY p.created_at DESC LIMIT 50", groupId, coach)
+
+    fun deletePost(coach: UUID, id: UUID): Boolean = ds.connection.use { c ->
+        c.prepareStatement("UPDATE group_posts SET deleted = TRUE WHERE id = ? AND author_id = ? AND NOT deleted").use { st ->
+            st.setObject(1, id); st.setObject(2, coach); st.executeUpdate() > 0
+        }
+    }
+
+    /** Announcements to a member's groups from coaches still assigned to them, newest first. */
+    fun announcementsFor(member: UUID, limit: Int = 20): List<GroupPost> = posts(
+        """
+        WHERE NOT p.deleted AND p.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)
+          AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = p.author_id AND a.member_id = ?)
+        ORDER BY p.created_at DESC LIMIT ?
+        """.trimIndent(), member, member, limit,
+    )
+
+    private fun posts(where: String, vararg args: Any): List<GroupPost> = ds.connection.use { c ->
+        c.prepareStatement(
+            """
+            SELECT p.id, g.id, g.name, u.id, u.email, u.display_name, p.body, p.created_at
+            FROM group_posts p JOIN member_groups g ON g.id = p.group_id LEFT JOIN users u ON u.id = p.author_id
+            $where
+            """.trimIndent(),
+        ).use { st ->
+            args.forEachIndexed { i, a -> st.setObject(i + 1, a) }
+            st.executeQuery().use { rs ->
+                generateSequence {
+                    if (!rs.next()) null else GroupPost(
+                        rs.getObject(1, UUID::class.java).toString(), GroupRef(rs.getObject(2, UUID::class.java).toString(), rs.getString(3)),
+                        rs.getObject(4, UUID::class.java)?.let { PersonRef(it.toString(), rs.getString(5), rs.getString(6)) },
+                        rs.getString(7), rs.getTimestamp(8).toKotlin(),
+                    )
+                }.toList()
+            }
+        }
+    }
 
     // ---- tasks ----
 

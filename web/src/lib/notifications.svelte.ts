@@ -6,7 +6,7 @@ import { go } from './router.svelte';
 import { session, stopViewing, tz, viewMember, type PersonRef } from './session.svelte';
 
 export interface Notification {
-  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction'; member: PersonRef; actor: PersonRef | null;
+  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction' | 'announcement'; member: PersonRef; actor: PersonRef | null;
   recordKind?: string | null; recordId?: string | null; startTime?: string | null;
   count: number; createdAt: string; updatedAt: string; read: boolean;
 }
@@ -56,6 +56,8 @@ export function describe(n: Notification): string {
     case 'reaction':
       // Members get reactions on their entries (or their comments); coaches only on their own comments.
       return mine ? `${name(n.actor)} reacted to your ${entry}` : `${name(n.actor)} reacted to your comment on ${n.actor?.id === n.member.id ? 'their' : `${name(n.member)}'s`} ${entry}`;
+    case 'announcement':
+      return `${name(n.actor)} posted an announcement`;
     case 'task_done':
       return `${name(n.member)} ticked off a task`;
     case 'member_entry':
@@ -79,7 +81,7 @@ export async function openNotification(n: Notification) {
   if (n.recordKind === 'exercise_session' || n.recordKind === 'nutrition') {
     const date = n.startTime ? isoToZoned(n.startTime, tz()).slice(0, 10) : undefined;
     go('log', { ...(date ? { date } : {}), ...(n.recordId ? { open: n.recordId } : {}) });
-  } else if (n.recordKind === 'task') {
+  } else if (n.recordKind === 'task' || n.recordKind === 'announcement') {
     go('today', n.startTime ? { date: isoToZoned(n.startTime, tz()).slice(0, 10) } : {});
   } else {
     go('checkins');

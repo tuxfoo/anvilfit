@@ -13,6 +13,8 @@ import app.anvilfit.server.comments.ReactionCount
 import app.anvilfit.server.comments.ReactionRequest
 import app.anvilfit.server.notify.MarkRead
 import app.anvilfit.server.tasks.AutoCheck
+import app.anvilfit.server.tasks.GroupPost
+import app.anvilfit.server.tasks.PostInput
 import app.anvilfit.server.tasks.DoneRequest
 import app.anvilfit.server.tasks.GroupInput
 import app.anvilfit.server.tasks.GroupView
@@ -502,6 +504,17 @@ class ServerTest {
         val progress = client.get("/api/v1/coach/tasks/progress") { bearerAuth(coach) }.body<List<TaskProgress>>()
         assertEquals(setOf("Mobility routine", "2,000 steps"), progress.map { it.task.title }.toSet())
         assertTrue(progress.all { p -> p.done.map { it.id } == listOf(memberId) })
+
+        // Announcements reach the group's members; others can't post to the group.
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/coach/groups/${group.id}/posts") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(PostInput("Gym closed Monday for cleaning."))
+        }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/coach/groups/${group.id}/posts") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(PostInput("Hi all"))
+        }.status)
+        assertEquals(listOf("Gym closed Monday for cleaning."), client.get("/api/v1/announcements") { bearerAuth(member) }.body<List<GroupPost>>().map { it.body })
+        assertTrue(client.get("/api/v1/announcements") { bearerAuth(other) }.body<List<GroupPost>>().isEmpty())
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(member) }.body<NotificationList>().items.any { it.type == NotificationType.ANNOUNCEMENT })
 
         // A task day has its own comment thread.
         assertEquals(HttpStatusCode.Created, client.post("/api/v1/comments") {

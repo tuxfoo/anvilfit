@@ -34,6 +34,7 @@ import app.anvilfit.server.tasks.DayData
 import app.anvilfit.server.tasks.DoneRequest
 import app.anvilfit.server.tasks.GroupInput
 import app.anvilfit.server.tasks.NewTask
+import app.anvilfit.server.tasks.PostInput
 import app.anvilfit.server.tasks.TaskException
 import app.anvilfit.server.tasks.Tasks
 import app.anvilfit.server.notify.Notifications
@@ -435,6 +436,8 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     call.respond(comments.counts(call.subjectId(), ids, p.userId))
                 }
                 // Threads with comments I haven't read: mine and my members'.
+                // Announcements to my groups (members; a coach viewing a member sees theirs).
+                get("/announcements") { call.respond(tasks.announcementsFor(call.subjectId())) }
                 // ---- tasks: a member's day (theirs, or a coach viewing them) ----
                 get("/tasks/day") {
                     val subject = call.subjectId()
@@ -509,6 +512,28 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
                         if (!tasks.deleteGroup(p.userId, id)) throw MissingException("no such group of yours")
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    get("/groups/{id}/posts") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
+                        call.respond(tasks.postsOf(p.userId, id))
+                    }
+                    post("/groups/{id}/posts") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
+                        val (post, members) = tasks.post(p.userId, id, call.receive<PostInput>()) { coaching.isAssigned(p.userId, it) }
+                            ?: throw MissingException("no such group of yours")
+                        tell("announcement") {
+                            for (m in members) notifications.notify(listOf(m), NotificationType.ANNOUNCEMENT, m, p.userId, "announcement",
+                                UUID.fromString(post.id), post.createdAt, "announcement:${post.id}")
+                        }
+                        call.respond(HttpStatusCode.Created, post)
+                    }
+                    delete("/posts/{id}") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such post")
+                        if (!tasks.deletePost(p.userId, id)) throw MissingException("no such post of yours")
                         call.respond(HttpStatusCode.NoContent)
                     }
                     get("/tasks") { call.respond(tasks.createdBy(call.requireStaff().userId)) }

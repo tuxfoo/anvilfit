@@ -9,6 +9,7 @@
   import WaterCard from '../components/WaterCard.svelte';
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import TodayTasks from '../components/TodayTasks.svelte';
+  import Announcements from '../components/Announcements.svelte';
   import SleepDialog from '../components/SleepDialog.svelte';
   import type { HrTimelineResponse } from '../lib/types';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
@@ -113,6 +114,7 @@
       </div>
     {/if}
 
+    {#if isToday}<Announcements />{/if}
     <TodayTasks {date} />
 
     <div class="tiles">

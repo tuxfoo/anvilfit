@@ -9,6 +9,30 @@
   let editing = $state<{ id: string | null; name: string; memberIds: string[] } | null>(null);
   let error = $state('');
   let busy = $state(false);
+  // Announcements: the group being posted to, and its recent posts.
+  interface Post { id: string; body: string; createdAt: string }
+  let posting = $state<string | null>(null);
+  let postBody = $state('');
+  let posts = $state<Record<string, Post[]>>({});
+  async function openPosts(g: Group) {
+    posting = posting === g.id ? null : g.id; postBody = '';
+    if (posting) posts[g.id] = await api.get<Post[]>(`/coach/groups/${g.id}/posts`).catch(() => []);
+  }
+  async function sendPost(e: SubmitEvent, g: Group) {
+    e.preventDefault();
+    busy = true; error = '';
+    try {
+      await api.post(`/coach/groups/${g.id}/posts`, { body: postBody });
+      postBody = '';
+      posts[g.id] = await api.get<Post[]>(`/coach/groups/${g.id}/posts`);
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not post'; }
+    finally { busy = false; }
+  }
+  async function deletePost(g: Group, p: Post) {
+    if (!confirm('Delete this announcement?')) return;
+    await api.del(`/coach/posts/${p.id}`).catch(() => {});
+    posts[g.id] = (posts[g.id] ?? []).filter((x) => x.id !== p.id);
+  }
 
   async function load() { groups = await api.get<Group[]>('/coach/groups').catch(() => groups); }
   load();
@@ -57,10 +81,22 @@
         <li class="spread">
           <span><strong>{g.name}</strong> <span class="small muted">{g.members.length} member{g.members.length === 1 ? '' : 's'}{g.members.length ? `: ${g.members.map((m) => m.displayName || m.email).join(', ')}` : ''}</span></span>
           <span class="row">
+            <button class="small-btn" aria-expanded={posting === g.id} onclick={() => openPosts(g)}>Announce</button>
             <button class="small-btn" onclick={() => (editing = { id: g.id, name: g.name, memberIds: g.members.map((m) => m.id) })}>Edit</button>
             <button class="small-btn danger" onclick={() => remove(g)}>Delete</button>
           </span>
         </li>
+        {#if posting === g.id}
+          <li class="posts">
+            <form onsubmit={(e) => sendPost(e, g)}>
+              <textarea bind:value={postBody} rows="2" maxlength="4000" placeholder={`Announcement to ${g.name} (Markdown). Members reply to you privately.`} aria-label="Announcement"></textarea>
+              <div><button class="primary" disabled={busy || !postBody.trim()}>Post to {g.members.length} member{g.members.length === 1 ? '' : 's'}</button></div>
+            </form>
+            {#each posts[g.id] ?? [] as p (p.id)}
+              <div class="post small"><span>{p.body}</span><span class="muted">{new Date(p.createdAt).toLocaleDateString()}</span><button class="link danger" onclick={() => deletePost(g, p)}>Delete</button></div>
+            {/each}
+          </li>
+        {/if}
       {/each}
     </ul>
   {:else if !editing}
@@ -76,4 +112,9 @@
   ul { list-style: none; padding: 0; margin: 8px 0 0; }
   li { border-top: 1px solid var(--border); padding: 8px 0; gap: 12px; }
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .posts { display: grid; gap: 6px; }
+  .posts form { display: grid; gap: 6px; }
+  .posts textarea { width: 100%; font: inherit; }
+  .post { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: baseline; }
+  .link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--danger); }
 </style>
