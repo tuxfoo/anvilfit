@@ -773,6 +773,11 @@ fun Application.anvilfit(
                     })
                 }
                 get("/meta/map") { call.respond(instance.get().map) }
+                // The member's recent distinct foods, to log again with one tap.
+                get("/food/recent") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    call.respond(withContext(Dispatchers.IO) { food.recentEntryIds(me).mapNotNull { queries.byId(me, it) } })
+                }
                 // A packaged food by barcode: the member's own earlier entry, and Open Food Facts (asked by this server).
                 get("/food/barcode/{code}") {
                     val me = call.principal<UserPrincipal>()!!.userId

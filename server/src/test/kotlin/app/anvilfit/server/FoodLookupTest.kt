@@ -146,6 +146,15 @@ class FoodLookupTest {
         assertEquals("not_found", r.lookup)
         assertEquals(newer.id, r.mine?.id, "the latest of their own entries")
         assertNull(client.lookup(other, missing).body<BarcodeResult>().mine, "never someone else's")
+
+        // Recent foods: one per barcode (the latest), newest first, only the member's own.
+        val soup = SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), kotlin.time.Clock.System.now(),
+            payload = buildJsonObject { put("kcal", 90); put("name", "Fake apple") })
+        val recentA = entry(missing, 260, kotlin.time.Clock.System.now().minus(kotlin.time.Duration.parse("1h")).toString())
+        assertEquals(2, push(member, soup, recentA).accepted.size)
+        val recent = client.get("/api/v1/food/recent") { bearerAuth(member) }.body<List<app.anvilfit.core.sync.SyncRecord>>()
+        assertEquals(listOf(soup.id, recentA.id), recent.map { it.id }, "older entries of the same barcode are left out (and ones over 90 days old)")
+        assertTrue(client.get("/api/v1/food/recent") { bearerAuth(other) }.body<List<app.anvilfit.core.sync.SyncRecord>>().isEmpty())
     }
 
     @Test

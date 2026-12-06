@@ -58,6 +58,23 @@ class FoodLookup(
         }
     }
 
+    /**
+     * The member's most recent distinct foods (one per barcode, or per name for foods without one),
+     * newest first, from the last [days] days: for re-logging with one tap.
+     */
+    fun recentEntryIds(userId: UUID, limit: Int = 12, days: Int = 90): List<String> = ds.connection.use { c ->
+        c.prepareStatement(
+            "SELECT id FROM (SELECT DISTINCT ON (COALESCE(payload ->> 'barcode', lower(trim(payload ->> 'name')))) id, start_time " +
+                "FROM records WHERE user_id = ? AND kind = ? AND NOT deleted AND start_time > now() - make_interval(days => ?) " +
+                "AND COALESCE(payload ->> 'barcode', trim(payload ->> 'name'), '') <> '' " +
+                "ORDER BY COALESCE(payload ->> 'barcode', lower(trim(payload ->> 'name'))), start_time DESC) t " +
+                "ORDER BY start_time DESC LIMIT ?",
+        ).use { st ->
+            st.setObject(1, userId); st.setString(2, RecordKinds.NUTRITION); st.setInt(3, days); st.setInt(4, limit)
+            st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getObject(1, UUID::class.java).toString()) } }
+        }
+    }
+
     /** The database's answer for [barcode] (null = not found), from the cache while it's fresh. */
     private fun response(barcode: String): JsonObject? {
         cached(barcode)?.let { (found, at) ->

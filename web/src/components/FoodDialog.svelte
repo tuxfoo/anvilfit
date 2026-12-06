@@ -54,6 +54,9 @@
   let photoCredits = $state<Record<string, string>>({});
   let fetchingPhoto = $state(false);
   let fromMine = $state(false);
+  // The member's recent distinct foods, for logging the same thing again with one tap.
+  let recent = $state<SyncRecord[]>([]);
+  let recentFrom = $state<string | null>(null);
 
   const external = $derived(record != null && record.provenance.origin !== ORIGIN_ANVILFIT);
   const round = (v: number) => Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 2));
@@ -66,8 +69,16 @@
     servings = 1; servingSize = '';
     values = Object.fromEntries(allNutrients().map((n) => [n.key, null]));
     showMore = false;
-    barcode = null; brand = ''; product = null; scanMsg = ''; photoCredits = {};
+    barcode = null; brand = ''; product = null; scanMsg = ''; photoCredits = {}; recentFrom = null;
     dialog.showModal();
+    api.get<SyncRecord[]>('/food/recent').then((r) => { recent = r; }).catch(() => { recent = []; });
+  }
+
+  /** Fill the form from a recent food (not its photos: those belong to that entry). */
+  function useRecent(r: SyncRecord) {
+    const p = payloadOf(r);
+    fillFrom(p);
+    barcode = p.barcode ?? null; product = null; scanMsg = ''; fromMine = false; recentFrom = r.id;
   }
 
   /** A scanned (or typed) barcode: the member's own last entry for it first, else the food database. */
@@ -254,6 +265,16 @@
       {:else if barcode}
         <p class="small muted base">Barcode {barcode}</p>
       {/if}
+      {#if !record && recent.length}
+        <div class="recent" role="group" aria-label="Recent foods">
+          <span class="small muted">Recent</span>
+          {#each recent.slice(0, 8) as r (r.id)}
+            {@const p = payloadOf(r)}
+            <button type="button" class="chip" aria-pressed={recentFrom === r.id} onclick={() => useRecent(r)}
+              title={`${Math.round(p.kcal)} kcal${p.servingSize ? ` · ${p.servingSize}` : ''}`}>{p.name}{p.brand ? ` (${p.brand})` : ''}</button>
+          {/each}
+        </div>
+      {/if}
       {#if scanMsg}<p class="small" role="status">{scanMsg}</p>{/if}
       {#if product && !record}
         <div class="product" aria-label="From Open Food Facts">
@@ -399,6 +420,9 @@
 
 <style>
   dialog > :global(.thread) { margin-top: 14px; }
+  .recent { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 0.85rem; background: var(--surface-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip[aria-pressed='true'] { border-color: var(--accent); }
   .scan-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .product { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface-2); }
   .product p { margin: 0; }
