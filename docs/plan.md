@@ -141,6 +141,7 @@ What Sparky's HR view does well, built our own way:
 
 **Family sharing**
 - Granular per-category permissions (view or manage) for diary, body, health telemetry, meds, reports and libraries, with an optional expiry date. Cycle data and medications are never shared unless explicitly granted.
+  - *Status (Dec 2026):* members choose, per category, what their coaches see: workouts, food and water, check-ins, sleep, heart rate, daily activity (Account → Who can see your data). Hidden kinds disappear from a coach's view everywhere: records, day view, charts and totals, insights, comments, and the bell. Whatever a coach entered for the member stays visible to that coach. Family sharing and expiry dates are still to do.
 
 **Gym portal (Everfit-like, minus the parts I disliked)**
 - Org model: organisation → admins → coaches → members. Invites by link or email.

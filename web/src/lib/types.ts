@@ -39,6 +39,7 @@ export interface UserSettings {
   shareRoutes?: boolean;
   routePrivacyM?: number;
   mutedMemberKinds?: string[];
+  hiddenFromCoaches?: string[];
 }
 
 export interface WaterGoal { enabled: boolean; mode: 'FIXED' | 'BY_WEIGHT'; fixedMl: number; mlPerKg: number }

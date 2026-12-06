@@ -72,6 +72,7 @@ import app.anvilfit.core.model.UserSettings
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.server.dashboard.DashboardService
 import app.anvilfit.server.dashboard.RecordQueries
+import app.anvilfit.core.model.kindsHiddenFromCoaches
 import app.anvilfit.server.settings.SettingsRepository
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -186,6 +187,19 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         if (member == p.userId) return member
         if (!p.isStaff || !coaching.isAssigned(p.userId, member)) throw ForbiddenException("you are not this member's coach")
         return member
+    }
+    /**
+     * The record queries and dashboard for whoever's data this request is about: everything for the
+     * member themself; for a coach, without the kinds the member keeps from coaches.
+     */
+    fun ApplicationCall.recordsView(): Pair<RecordQueries, DashboardService> {
+        val subject = subjectId()
+        val me = principal<UserPrincipal>()!!.userId
+        if (subject == me) return queries to dashboard
+        val hidden = settingsRepo.get(subject).kindsHiddenFromCoaches()
+        if (hidden.isEmpty()) return queries to dashboard
+        val q = queries.hiding(hidden, Payloads.coachTag(me.toString()))
+        return q to DashboardService(q, settingsRepo)
     }
     val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
@@ -376,7 +390,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 data class Thread(val id: UUID, val kind: String, val startTime: Instant?, val participants: List<UUID>? = null)
                 fun ApplicationCall.commentable(recordId: String?): Thread {
                     val subject = subjectId()
-                    val rec = recordId?.let { queries.byId(subject, it) }
+                    val rec = recordId?.let { recordsView().first.byId(subject, it) }
                     if (rec != null && rec.kind in Comments.COMMENTABLE) return Thread(UUID.fromString(rec.id), rec.kind, rec.startTime)
                     val uuid = recordId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: throw MissingException("no such entry")
                     tasks.instance(subject, uuid)?.let { return Thread(uuid, "task", noonUtc(it.second)) }
@@ -591,24 +605,24 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     val uid = call.subjectId()
                     val date = call.request.queryParameters["date"]?.let(LocalDate::parse)
                         ?: Clock.System.now().toLocalDateTime(TimeZone.of(settingsRepo.get(uid).timeZone)).date
-                    call.respond(dashboard.day(uid, date))
+                    call.respond(call.recordsView().second.day(uid, date))
                 }
                 get("/dashboard/workout") {
-                    val detail = dashboard.workout(call.subjectId(), call.requireParam("id"))
+                    val detail = call.recordsView().second.workout(call.subjectId(), call.requireParam("id"))
                     if (detail == null) call.respond(HttpStatusCode.NotFound, ErrorResponse("no such workout")) else call.respond(detail)
                 }
                 get("/energy/days") {
                     val uid = call.subjectId()
                     val from = LocalDate.parse(call.requireParam("from"))
                     val to = LocalDate.parse(call.requireParam("to"))
-                    call.respond(dashboard.energyDays(uid, from, to))
+                    call.respond(call.recordsView().second.energyDays(uid, from, to))
                 }
-                get("/hr/insights") { call.respond(dashboard.hrInsights(call.subjectId())) }
+                get("/hr/insights") { call.respond(call.recordsView().second.hrInsights(call.subjectId())) }
                 get("/hr/timeline") {
                     val uid = call.subjectId()
                     val from = Instant.parse(call.requireParam("from"))
                     val to = Instant.parse(call.requireParam("to"))
-                    call.respond(dashboard.hrTimeline(uid, from, to))
+                    call.respond(call.recordsView().second.hrTimeline(uid, from, to))
                 }
                 get("/records") {
                     val uid = call.subjectId()
@@ -616,7 +630,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     require(kinds.all { it in RecordKinds.ALL }) { "unknown kind" }
                     val from = Instant.parse(call.requireParam("from"))
                     val to = Instant.parse(call.requireParam("to"))
-                    var recs = queries.inRange(uid, kinds, from, to, limit = 5000)
+                    var recs = call.recordsView().first.inRange(uid, kinds, from, to, limit = 5000)
                     val me = call.principal<UserPrincipal>()!!.userId
                     if (uid != me && !settingsRepo.get(uid).shareProgressPhotos) {
                         // Progress photos are private unless the member shares them; a coach sees the ones they took.
@@ -630,7 +644,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 get("/records/{id}") {
                     val uid = call.subjectId()
                     val me = call.principal<UserPrincipal>()!!.userId
-                    val rec = queries.byId(uid, call.parameters["id"].orEmpty())
+                    val rec = call.recordsView().first.byId(uid, call.parameters["id"].orEmpty())
                     val hidden = rec != null && uid != me && rec.kind == RecordKinds.PROGRESS_PHOTO && !settingsRepo.get(uid).shareProgressPhotos &&
                         (rec.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content != Payloads.coachTag(me.toString())
                     if (rec == null || hidden) throw MissingException("no such entry")
@@ -692,7 +706,9 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     if (subject == p.userId) {
                         val res = sync.push(p.userId, "user:${p.userId}", req.changes)
                         if (res.accepted.any { it.version == 1L }) tell("member entries") {
-                            notifications.memberEntries(p.userId, coachIds(p.userId), res.accepted, settingsRepo.get(p.userId).shareProgressPhotos) { settingsRepo.get(it).mutedMemberKinds }
+                            val mine = settingsRepo.get(p.userId)
+                            val hidden = mine.kindsHiddenFromCoaches()
+                            notifications.memberEntries(p.userId, coachIds(p.userId), res.accepted.filter { it.kind !in hidden }, mine.shareProgressPhotos) { settingsRepo.get(it).mutedMemberKinds }
                         }
                         call.respond(res)
                         return@post

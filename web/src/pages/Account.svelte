@@ -2,7 +2,7 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { addDays, num, todayIn } from '../lib/format';
-  import { loadSession, session, tz } from '../lib/session.svelte';
+  import { loadSession, session, SHARE_CATEGORIES, tz } from '../lib/session.svelte';
   import type { ImportPreview, ImportResult, UserSettings } from '../lib/types';
 
   let coaches = $state<{ id: string; email: string; displayName: string }[] | null>(null);
@@ -23,6 +23,15 @@
     error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, mutedMemberKinds: [...muted] }); }
     catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+  }
+  async function setShared(category: string, shared: boolean) {
+    if (!session.settings) return;
+    const hidden = new Set(session.settings.hiddenFromCoaches ?? []);
+    if (shared) hidden.delete(category); else hidden.add(category);
+    sharingBusy = true; error = '';
+    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, hiddenFromCoaches: [...hidden] }); }
+    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    finally { sharingBusy = false; }
   }
   async function setPrivacy(m: number) {
     if (!session.settings) return;
@@ -93,8 +102,15 @@
   {:else if !coaches.length}<p class="small">Only you. No coach is assigned to you.</p>
   {:else}
     <p class="small">These coaches can view your data. They can comment and react, give you tasks, and add check-ins and progress photos for you (marked as theirs, and you can delete them). They can't change your own entries. Your gym's admin assigns coaches; ask them to remove one.</p>
-    <ul class="coaches">{#each coaches as c (c.id)}<li><strong>{c.displayName || c.email}</strong>{#if c.displayName} <span class="muted small">{c.email}</span>{/if}</li>{/each}</ul>
+    <ul class="coaches">{#each coaches as c (c.id)}<li><strong>{c.displayName || c.email}</strong>{#if c.displayName}<span class="muted small email">{c.email}</span>{/if}</li>{/each}</ul>
     {#if session.settings}
+      <fieldset class="share">
+        <legend class="small">What my coaches can see</legend>
+        {#each SHARE_CATEGORIES as [category, label]}
+          <label class="check"><input type="checkbox" checked={!(session.settings.hiddenFromCoaches ?? []).includes(category)} disabled={sharingBusy} onchange={(e) => setShared(category, e.currentTarget.checked)} /> {label}</label>
+        {/each}
+        <p class="small muted">Unticked: coaches don't see those entries or the charts and totals made from them, and aren't notified about them. Anything a coach entered for you stays visible to that coach.</p>
+      </fieldset>
       <label class="check">
         <input type="checkbox" checked={session.settings.shareProgressPhotos} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget.checked)} />
         Let my coaches see all my progress photos
@@ -104,7 +120,7 @@
         <input type="checkbox" checked={!!session.settings.shareRoutes} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget.checked, 'shareRoutes')} />
         Let my coaches see my GPS routes
       </label>
-      <p class="small muted">Off: coaches see a workout's distance, pace, elevation and heart rate, but not where you went. You can still share one workout's route from the workout itself. Check-ins, food and other data are visible to them either way.</p>
+      <p class="small muted">Off: coaches see a workout's distance, pace, elevation and heart rate, but not where you went. You can still share one workout's route from the workout itself.</p>
       <label class="privacy small">Hide the start and end of shared routes:
         <select value={String(session.settings.routePrivacyM ?? 200)} disabled={sharingBusy} onchange={(e) => setPrivacy(+e.currentTarget.value)}>
           <option value="0">Don't hide</option><option value="200">200 m</option><option value="500">500 m</option><option value="1000">1 km</option>
@@ -181,6 +197,8 @@
 </div>
 
 <style>
+  .email { margin-left: 6px; }
+  .share { border: 0; padding: 0; margin: 8px 0; display: grid; gap: 2px; }
   .usage { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; margin-bottom: 10px; }
   .usage span { display: block; height: 100%; background: var(--accent); }
   .privacy { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }

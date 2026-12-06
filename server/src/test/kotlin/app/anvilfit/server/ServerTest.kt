@@ -69,6 +69,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.hours
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -447,6 +448,54 @@ class ServerTest {
         // Unassigned coaches stop seeing the member's items.
         client.delete("/api/v1/admin/assignments?coachId=$coachId&memberId=$memberId") { bearerAuth(admin) }
         assertTrue(bell(coach).items.isEmpty())
+    }
+
+    @Test
+    fun `members choose which kinds of data their coaches see`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
+        val now = kotlin.time.Clock.System.now()
+        val toast = SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), now,
+            payload = buildJsonObject { put("name", "Fake toast"); put("kcal", 200) })
+        val weigh = SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), now,
+            payload = buildJsonObject { put("type", "WEIGHT"); put("value", 80.0) })
+        client.push(member, toast, weigh)
+        val coachWeigh = client.post("/api/v1/sync/changes?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json)
+            setBody(PushRequest(listOf(weigh.copy(id = UUID.randomUUID().toString(), startTime = now - 1.hours))))
+        }.body<PushResponse>().accepted.single()
+        suspend fun coachSees(kind: String) = client.get("/api/v1/records?kinds=$kind&from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&member=$memberId") {
+            bearerAuth(coach)
+        }.body<List<app.anvilfit.core.sync.SyncRecord>>().map { it.id }.toSet()
+        assertEquals(setOf(toast.id), coachSees(RecordKinds.NUTRITION))
+
+        val settings = client.get("/api/v1/settings") { bearerAuth(member) }.body<app.anvilfit.core.model.UserSettings>()
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/settings") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(settings.copy(hiddenFromCoaches = setOf("diary")))
+        }.status)
+        client.put("/api/v1/settings") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(settings.copy(hiddenFromCoaches = setOf("food", "body"))) }
+
+        assertTrue(coachSees(RecordKinds.NUTRITION).isEmpty())
+        assertEquals(setOf(coachWeigh.id), coachSees(RecordKinds.BODY_MEASUREMENT), "what the coach entered stays visible to them")
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/records/${toast.id}?member=$memberId") { bearerAuth(coach) }.status)
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/comments?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(toast.id, "Nice"))
+        }.status)
+        // The member still sees everything.
+        assertEquals(1, client.get("/api/v1/records?kinds=${RecordKinds.NUTRITION}&from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z") {
+            bearerAuth(member)
+        }.body<List<app.anvilfit.core.sync.SyncRecord>>().size)
+        // ...and the coach isn't told about new hidden entries.
+        client.post("/api/v1/notifications/read") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(MarkRead(all = true)) }
+        client.push(member, toast.copy(id = UUID.randomUUID().toString()))
+        assertEquals(0, client.get("/api/v1/notifications") { bearerAuth(coach) }.body<NotificationList>().unread)
     }
 
     @Test

@@ -11,11 +11,24 @@ import java.util.UUID
 import javax.sql.DataSource
 import kotlin.time.Instant
 
-/** Read-side queries over the synced records (live, non-deleted rows only). */
-class RecordQueries(private val ds: DataSource) {
+/**
+ * Read-side queries over the synced records (live, non-deleted rows only). [hidden] kinds are left out
+ * (a coach's view of a member who doesn't share them), except records whose payload `enteredBy` is
+ * [enteredBy] (what that coach entered themselves).
+ */
+class RecordQueries(private val ds: DataSource, private val hidden: Set<String> = emptySet(), private val enteredBy: String? = null) {
+
+    /** The same queries without [kinds] (unless entered by [enteredBy]). */
+    fun hiding(kinds: Set<String>, enteredBy: String?) = if (kinds.isEmpty()) this else RecordQueries(ds, kinds, enteredBy)
+
+    private fun visible(r: SyncRecord) = r.kind !in hidden ||
+        (enteredBy != null && (r.payload["enteredBy"] as? kotlinx.serialization.json.JsonPrimitive)?.content == enteredBy)
 
     /** Records of the given kinds that overlap `[from, to)`. */
     fun inRange(userId: UUID, kinds: Collection<String>, from: Instant, to: Instant, limit: Int = 200_000): List<SyncRecord> =
+        if (hidden.isNotEmpty()) inRangeAll(userId, kinds, from, to, limit).filter(::visible) else inRangeAll(userId, kinds, from, to, limit)
+
+    private fun inRangeAll(userId: UUID, kinds: Collection<String>, from: Instant, to: Instant, limit: Int): List<SyncRecord> =
         ds.connection.use { c ->
             c.prepareStatement(
                 """
@@ -45,7 +58,7 @@ class RecordQueries(private val ds: DataSource) {
                 st.setObject(1, userId); st.setObject(2, uuid)
                 st.executeQuery().use { rs -> if (rs.next()) rs.toRecord() else null }
             }
-        }
+        }?.takeIf(::visible)
     }
 
     private fun java.sql.ResultSet.toRecord(): SyncRecord {

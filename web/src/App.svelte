@@ -2,7 +2,7 @@
 <script lang="ts">
   import { setUnauthorizedHandler } from './lib/api';
   import { route, type Page } from './lib/router.svelte';
-  import { loadSession, session, signOut, stopViewing } from './lib/session.svelte';
+  import { loadSession, session, SHARE_CATEGORIES, signOut, stopViewing } from './lib/session.svelte';
   import { go } from './lib/router.svelte';
   import Login from './pages/Login.svelte';
   import Today from './pages/Today.svelte';
@@ -64,6 +64,7 @@
       {#if session.viewing}
         <div class="viewing" role="status">
           <span>Viewing <strong>{session.viewing.displayName || session.viewing.email}</strong>'s data · you can comment, react and add check-ins and progress photos; their own entries are read-only</span>
+          {#if session.settings?.hiddenFromCoaches?.length}<span class="small">Not shared with you: {SHARE_CATEGORIES.filter(([c]) => session.settings?.hiddenFromCoaches?.includes(c)).map(([, l]) => l.toLowerCase()).join(', ')}.</span>{/if}
           <button onclick={backToMine}>Back to my data</button>
         </div>
       {/if}

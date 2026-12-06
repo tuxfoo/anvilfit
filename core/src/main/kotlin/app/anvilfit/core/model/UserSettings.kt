@@ -49,11 +49,14 @@ data class UserSettings(
     val shareRoutes: Boolean = false,
     /** When a route is shared, the first and last this-many metres around its start and end are cut off (0 = none). */
     val routePrivacyM: Int = 200,
+    /** Kinds of data my coaches can't see (see [SHARE_CATEGORIES]): e.g. "food", "sleep". */
+    val hiddenFromCoaches: Set<String> = emptySet(),
     /** For coaches: kinds of member entries not to be notified about (e.g. "nutrition"). */
     val mutedMemberKinds: Set<String> = emptySet(),
 ) {
     fun validationError(): String? = when {
         !MUTABLE_MEMBER_KINDS.containsAll(mutedMemberKinds) -> "unknown notification kind"
+        !SHARE_CATEGORIES.keys.containsAll(hiddenFromCoaches) -> "unknown data category"
         routePrivacyM !in 0..2000 -> "route privacy distance must be 0–2,000 m"
         activityFactor !in 1.0..2.5 -> "activityFactor must be between 1.0 and 2.5"
         maxHrOverride != null && maxHrOverride !in 100..240 -> "maxHrOverride must be between 100 and 240"
@@ -66,3 +69,19 @@ data class UserSettings(
 
 /** Member entry kinds a coach can mute notifications for. */
 val MUTABLE_MEMBER_KINDS = setOf("exercise_session", "nutrition", "body_measurement", "progress_photo")
+
+/**
+ * What a member can keep from their coaches, and the record kinds each covers. Progress photos and GPS
+ * routes have their own settings (shareProgressPhotos, shareRoutes).
+ */
+val SHARE_CATEGORIES: Map<String, Set<String>> = mapOf(
+    "food" to setOf("nutrition", "hydration"),
+    "body" to setOf("body_measurement"),
+    "sleep" to setOf("sleep_session"),
+    "heart" to setOf("heart_rate_series", "resting_heart_rate"),
+    "workouts" to setOf("exercise_session"),
+    "activity" to setOf("steps", "distance", "active_calories", "total_calories", "elevation_gained"),
+)
+
+/** The record kinds hidden by [UserSettings.hiddenFromCoaches]. */
+fun UserSettings.kindsHiddenFromCoaches(): Set<String> = hiddenFromCoaches.flatMap { SHARE_CATEGORIES[it].orEmpty() }.toSet()
