@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One workout: its numbers, its route on a map, and editing (any workout, whichever app made it). -->
 <script lang="ts">
+  import RevertButton from './RevertButton.svelte';
   import { api } from '../lib/api';
   import { distance, duration, exerciseLabel, num, originLabel, time } from '../lib/format';
   import { session, tz, units } from '../lib/session.svelte';
@@ -132,6 +133,7 @@
       <p class="small muted">
         {new Date(record.startTime).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz() })},
         {time(record.startTime, tz())}{record.endTime ? `–${time(record.endTime, tz())}` : ''} · {originLabel(record.provenance.origin)}{record.userEdited ? ' (edited)' : ''}
+        <RevertButton {record} onreverted={(r) => { open(r); onsaved?.(); }} />
       </p>
       <dl class="stats">
         {#if minutes}<div><dt>Duration</dt><dd>{duration(minutes)}</dd></div>{/if}

@@ -18,6 +18,7 @@ import java.sql.Connection
 import java.sql.ResultSet
 import java.util.UUID
 import javax.sql.DataSource
+import kotlin.time.Instant
 
 /**
  * Two-way sync storage. Every write takes the next value of `record_seq`, so a client's pull is
@@ -91,7 +92,9 @@ class SyncRepository(private val ds: DataSource) {
             val existing = byId?.second ?: ch.provenance.hcRecordId?.let { c.findByHc(userId, ch.provenance.origin, it) }
 
             if (existing == null) {
-                accepted += c.insert(userId, id, ch, actor, userEdited = !ch.fromSource && ch.provenance.isExternal && ch.userEdited == true)
+                val rec = c.insert(userId, id, ch, actor, userEdited = !ch.fromSource && ch.provenance.isExternal && ch.userEdited == true)
+                if (ch.fromSource) c.keepSource(id, ch)
+                accepted += rec
                 continue
             }
             val ex = existing.provenance
@@ -101,6 +104,8 @@ class SyncRepository(private val ds: DataSource) {
             if (ch.fromSource && (ch.provenance.origin != ex.origin || ch.provenance.hcRecordId != ex.hcRecordId)) {
                 rejected += Rejection(ch.id, "source change does not match this record's origin"); continue
             }
+            // What the source app says now, kept for "revert to the app's version".
+            if (ch.fromSource) c.keepSource(id = UUID.fromString(existing.id), ch = ch)
             if (ch.fromSource && existing.userEdited) {
                 // The user's own edit (or deletion) wins over later changes in the source app.
                 accepted += existing; unchanged += existing.id; continue
@@ -119,6 +124,40 @@ class SyncRepository(private val ds: DataSource) {
             accepted += c.update(UUID.fromString(existing.id), change, existing.version + 1, actor, userEdited)
         }
         PushResponse(accepted, rejected, stale, unchanged)
+    }
+
+    /** A source app's version of a record, as it sent it: see [revert]. */
+    @kotlinx.serialization.Serializable
+    data class SourceVersion(val startTime: Instant, val endTime: Instant? = null, val payload: JsonObject, val deleted: Boolean = false)
+
+    private fun Connection.keepSource(id: UUID, ch: SyncChange) {
+        val v = SourceVersion(ch.startTime, ch.endTime, ch.payload, ch.deleted)
+        prepareStatement("UPDATE records SET source_version = ?::jsonb WHERE id = ?").use { st ->
+            st.setString(1, json.encodeToString(SourceVersion.serializer(), v)); st.setObject(2, id); st.executeUpdate()
+        }
+    }
+
+    /** The source app's latest version of a record the user edited, if it was kept. */
+    fun sourceVersion(userId: UUID, id: UUID): SourceVersion? = ds.connection.use { c ->
+        c.prepareStatement("SELECT source_version FROM records WHERE id = ? AND user_id = ? AND user_edited AND source_version IS NOT NULL").use { st ->
+            st.setObject(1, id); st.setObject(2, userId)
+            st.executeQuery().use { rs -> if (rs.next()) json.decodeFromString(SourceVersion.serializer(), rs.getString(1)) else null }
+        }
+    }
+
+    /**
+     * Undoes the user's edits (or deletion) of another app's record: puts back the source app's latest
+     * version and lets the source's later changes through again. Null if there's nothing to revert to.
+     */
+    fun revert(userId: UUID, actor: String, id: UUID): SyncRecord? = ds.transaction { c ->
+        c.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").use { st -> st.setString(1, userId.toString()); st.executeQuery().close() }
+        val (owner, existing) = c.findById(id) ?: return@transaction null
+        if (owner != userId || !existing.userEdited) return@transaction null
+        val src = c.prepareStatement("SELECT source_version FROM records WHERE id = ?").use { st ->
+            st.setObject(1, id); st.executeQuery().use { rs -> rs.next(); rs.getString(1) }
+        }?.let { json.decodeFromString(SourceVersion.serializer(), it) } ?: return@transaction null
+        val ch = SyncChange(existing.id, existing.kind, existing.provenance, src.startTime, src.endTime, src.payload, deleted = src.deleted)
+        c.update(id, ch, existing.version + 1, actor, userEdited = false)
     }
 
     private fun SyncRecord.sameContent(ch: SyncChange) =

@@ -9,6 +9,7 @@
   import SleepStages from './SleepStages.svelte';
   import CommentThread from './CommentThread.svelte';
   import SleepScoreView from './SleepScoreView.svelte';
+  import RevertButton from './RevertButton.svelte';
 
   let { tz, onchanged, oncomments }: { tz: string; onchanged?: () => void; oncomments?: () => void } = $props();
   let thread = $state<HTMLElement>();
@@ -81,6 +82,7 @@
       <div class="row">
         {#if record && !editing}
           <button class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Comments</button>
+          <RevertButton {record} onreverted={(r) => { record = r; sleep = { ...sleep!, start: r.startTime, end: r.endTime ?? r.startTime, avgHr: null, minHr: null }; summary = summarize(r.startTime, r.endTime ?? r.startTime, r.payload); score = null; onchanged?.(); }} />
           <button class="small-btn writes" onclick={startEdit}>Edit</button>
           <button class="small-btn danger writes" disabled={busy} onclick={remove}>Delete</button>
         {/if}

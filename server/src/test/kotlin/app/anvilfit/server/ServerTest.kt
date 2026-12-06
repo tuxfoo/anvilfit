@@ -1171,6 +1171,22 @@ class ServerTest {
         val resurrect = client.push(token, session.copy(id = UUID.randomUUID().toString()))
         assertTrue(resurrect.accepted.single().deleted)
 
+        // Revert: the source app's latest version (kept through the edit and deletion) comes back.
+        val src = client.get("/api/v1/records/${first.id}/source") { bearerAuth(token) }
+        assertEquals(HttpStatusCode.OK, src.status)
+        val reverted = client.post("/api/v1/records/${first.id}/revert") { bearerAuth(token) }.body<app.anvilfit.core.sync.SyncRecord>()
+        assertFalse(reverted.userEdited)
+        assertFalse(reverted.deleted)
+        // The last the source sent was the re-import above (420 kcal).
+        assertEquals(420.0, reverted.payload["activeKcal"]!!.jsonPrimitive.double)
+        // ...and the source's changes go through again; nothing left to revert.
+        val after = client.push(token, session.copy(payload = buildJsonObject { put("type", "RUNNING"); put("activeKcal", 500.0) }))
+        assertEquals(500.0, after.accepted.single().payload["activeKcal"]!!.jsonPrimitive.double)
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/records/${first.id}/revert") { bearerAuth(token) }.status)
+        // Someone else can't revert it.
+        val other = client.newUser("other@example.com")
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/records/${first.id}/revert") { bearerAuth(other) }.status)
+
         // A source change claiming a different origin for the record is refused.
         val wrongSource = client.push(token, session.copy(id = first.id, provenance = Provenance("other.app", "hc-123")))
         assertTrue(wrongSource.rejected.single().reason.startsWith("source change"))

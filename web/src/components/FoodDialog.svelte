@@ -6,6 +6,7 @@
   Photos, a Markdown note, and an optional clock time (Clear = just the day and meal).
 -->
 <script lang="ts">
+  import RevertButton from './RevertButton.svelte';
   import { api, newId } from '../lib/api';
   import { isoToZoned, nowZoned, num, originLabel, zonedToIso } from '../lib/format';
   import { MAX_PHOTOS, photoUrl, uploadPhoto } from '../lib/media';
@@ -156,6 +157,7 @@
         From {originLabel(record.provenance.origin)} via Health Connect{record.userEdited ? ', edited in AnvilFit' : ''}.
         Changes you make here are kept in AnvilFit; later syncs from {originLabel(record.provenance.origin)} won't overwrite them.
       </p>
+      <RevertButton {record} onreverted={(r) => { open(r); onsaved(); }} />
     {/if}
 
     <fieldset disabled={busy}>

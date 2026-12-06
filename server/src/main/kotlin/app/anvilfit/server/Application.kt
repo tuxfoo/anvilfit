@@ -874,6 +874,19 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                     if (uid != me) { val s = settingsRepo.get(uid); recs = recs.map { it.routeFor(s) } }
                     call.respond(recs)
                 }
+                // Another app's record the member edited: the app's own latest version, and undoing the edit.
+                get("/records/{id}/source") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    val v = id?.let { sync.sourceVersion(me, it) } ?: throw MissingException("the app's version of this entry wasn't kept")
+                    call.respond(v)
+                }
+                post("/records/{id}/revert") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    val rec = id?.let { sync.revert(me, "user:$me", it) } ?: throw MissingException("the app's version of this entry wasn't kept")
+                    call.respond(rec)
+                }
                 // One record (to open it from a summary). Same progress-photo rule as /records.
                 get("/records/{id}") {
                     val uid = call.subjectId()
