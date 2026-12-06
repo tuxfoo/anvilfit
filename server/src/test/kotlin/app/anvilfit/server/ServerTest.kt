@@ -662,6 +662,22 @@ class ServerTest {
         kotlinx.coroutines.delay(300)
         assertEquals(1, sent.size)
 
+        // Kinds the member turned off still reach the bell, but not the device.
+        val settings = client.get("/api/v1/settings") { bearerAuth(member) }.body<app.anvilfit.core.model.UserSettings>()
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/settings") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(settings.copy(pushOff = setOf("everything"))) }.status)
+        client.put("/api/v1/settings") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(settings.copy(pushOff = setOf("reactions"))) }
+        suspend fun react(emoji: String) = client.put("/api/v1/reactions?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(ReactionRequest(run.id, emoji, true))
+        }
+        react("👍")
+        kotlinx.coroutines.delay(300)
+        assertEquals(1, sent.size, "reactions are off")
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(member) }.body<NotificationList>().items.any { it.type == NotificationType.REACTION })
+        client.put("/api/v1/settings") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(settings) }
+        react("🔥")
+        waitFor(2)
+        assertEquals(2, sent.size, "back on")
+
         // A device the push service says is gone is forgotten.
         status = 410
         client.post("/api/v1/push/test") { bearerAuth(member) }

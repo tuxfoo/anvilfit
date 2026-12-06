@@ -53,10 +53,13 @@ data class UserSettings(
     val hiddenFromCoaches: Set<String> = emptySet(),
     /** For coaches: kinds of member entries not to be notified about (e.g. "nutrition"). */
     val mutedMemberKinds: Set<String> = emptySet(),
+    /** Kinds of notification not pushed to my devices (see [PUSH_CATEGORIES]); they still show in the bell. */
+    val pushOff: Set<String> = emptySet(),
 ) {
     fun validationError(): String? = when {
         !MUTABLE_MEMBER_KINDS.containsAll(mutedMemberKinds) -> "unknown notification kind"
         !SHARE_CATEGORIES.keys.containsAll(hiddenFromCoaches) -> "unknown data category"
+        !PUSH_CATEGORIES.containsAll(pushOff) -> "unknown push category"
         routePrivacyM !in 0..2000 -> "route privacy distance must be 0–2,000 m"
         activityFactor !in 1.0..2.5 -> "activityFactor must be between 1.0 and 2.5"
         maxHrOverride != null && maxHrOverride !in 100..240 -> "maxHrOverride must be between 100 and 240"
@@ -66,6 +69,9 @@ data class UserSettings(
         else -> macros.validationError() ?: water.validationError()
     }
 }
+
+/** What a person can turn off for pushes to their devices. */
+val PUSH_CATEGORIES = setOf("messages", "comments", "reactions", "tasks", "announcements", "coach_entries", "member_entries")
 
 /** Member entry kinds a coach can mute notifications for. */
 val MUTABLE_MEMBER_KINDS = setOf("exercise_session", "nutrition", "body_measurement", "progress_photo")

@@ -25,6 +25,19 @@
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, mutedMemberKinds: [...muted] }); }
     catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
   }
+  // Which bell items are pushed to devices (staff also get their members' entries).
+  const PUSH_KINDS = $derived([
+    ['messages', 'Messages'], ['comments', 'Comments'], ['reactions', 'Reactions'], ['tasks', 'Tasks'],
+    ...(session.me?.isStaff ? [['member_entries', 'What your members log']] : [['announcements', 'Group announcements'], ['coach_entries', 'Check-ins and photos your coach adds']]),
+  ]);
+  async function setPushed(kind: string, on: boolean) {
+    if (!session.settings) return;
+    const off = new Set(session.settings.pushOff ?? []);
+    if (on) off.delete(kind); else off.add(kind);
+    error = '';
+    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, pushOff: [...off] }); }
+    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+  }
   async function setShared(category: string, shared: boolean) {
     if (!session.settings) return;
     const hidden = new Set(session.settings.hiddenFromCoaches ?? []);
@@ -198,6 +211,15 @@
     </div>
   {/if}
   {#if pushMsg}<p class="small" role="status">{pushMsg}</p>{/if}
+  {#if devices.length && session.settings}
+    <fieldset class="share">
+      <legend class="small">Send to my devices</legend>
+      {#each PUSH_KINDS as [k, label]}
+        <label class="check"><input type="checkbox" checked={!(session.settings.pushOff ?? []).includes(k)} onchange={(e) => setPushed(k, e.currentTarget.checked)} /> {label}</label>
+      {/each}
+      <span class="small muted">Turned-off kinds still show in the bell.</span>
+    </fieldset>
+  {/if}
   {#if devices.length}
     <ul class="devices small">
       {#each devices as d (d.endpoint)}

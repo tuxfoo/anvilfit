@@ -187,8 +187,18 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
             type == NotificationType.MEMBER_ENTRY -> "#/members"
             else -> "#/today"
         }
+        val category = when (type) {
+            NotificationType.COMMENT -> if (kind == "message") "messages" else "comments"
+            NotificationType.REACTION -> "reactions"
+            NotificationType.TASK, NotificationType.TASK_DONE -> "tasks"
+            NotificationType.ANNOUNCEMENT -> "announcements"
+            NotificationType.COACH_ENTRY -> "coach_entries"
+            NotificationType.MEMBER_ENTRY -> "member_entries"
+            else -> null
+        }
+        val wanted = to.filter { category == null || category !in settingsRepo.get(it).pushOff }
         // The member reads "your workout"; their coaches read "Sam's workout".
-        val (self, others) = to.partition { it == member }
+        val (self, others) = wanted.partition { it == member }
         for ((recipients, whose) in listOf(self to "your", others to "${notifications.nameOf(member) ?: "a member"}'s")) {
             if (recipients.isEmpty()) continue
             val body = when (type) {

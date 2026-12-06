@@ -40,6 +40,7 @@ export interface UserSettings {
   routePrivacyM?: number;
   mutedMemberKinds?: string[];
   hiddenFromCoaches?: string[];
+  pushOff?: string[];
 }
 
 export interface WaterGoal { enabled: boolean; mode: 'FIXED' | 'BY_WEIGHT'; fixedMl: number; mlPerKg: number }
