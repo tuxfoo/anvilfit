@@ -26,16 +26,26 @@ class HcReader(private val context: Context) {
     private val client by lazy { HealthConnectClient.getOrCreate(context) }
 
     /** Read permissions for every type we import, plus history (older than 30 days) and background reads. */
-    val wanted: Set<String> = HcMapper.TYPES.keys.map { HealthPermission.getReadPermission(it) }.toSet() +
+    val wanted: Set<String> get() = supportedTypes.map { HealthPermission.getReadPermission(it) }.toSet() +
         HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY + HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND +
         // Routes recorded by other apps (Android 15+; on 14, Health Connect asks per workout instead).
         (if (android.os.Build.VERSION.SDK_INT >= 35) setOf("android.permission.health.READ_EXERCISE_ROUTES") else emptySet())
+
+    /** The types this phone's Health Connect has (some, like skin temperature, aren't on every version). */
+    private val supportedTypes: List<KClass<out Record>> by lazy {
+        HcMapper.TYPES.keys.filter { t ->
+            val feature = HcMapper.FEATURE_GATED[t] ?: return@filter true
+            available && runCatching { client.features.getFeatureStatus(feature) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE }.getOrDefault(false)
+        }
+    }
+
+    val supportedCount: Int get() = supportedTypes.size
 
     suspend fun granted(): Set<String> = if (!available) emptySet() else client.permissionController.getGrantedPermissions()
 
     suspend fun readableTypes(): List<KClass<out Record>> {
         val g = granted()
-        return HcMapper.TYPES.keys.filter { HealthPermission.getReadPermission(it) in g }
+        return supportedTypes.filter { HealthPermission.getReadPermission(it) in g }
     }
 
     suspend fun canReadHistory(): Boolean = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted() &&

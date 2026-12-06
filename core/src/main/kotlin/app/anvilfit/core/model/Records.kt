@@ -117,7 +117,7 @@ data class SleepSession(
 @Serializable
 enum class MeasurementType(val unit: String) {
     WEIGHT("kg"), BODY_FAT_PCT("%"), LEAN_MASS("kg"), BONE_MASS("kg"), BODY_WATER_MASS("kg"),
-    BMR("kcal/day"),
+    BMR("kcal/day"), HEIGHT("cm"),
     NECK("cm"), CHEST("cm"), WAIST("cm"), HIPS("cm"), ARM("cm"), FOREARM("cm"), THIGH("cm"), CALF("cm"),
     CUSTOM(""),
 }

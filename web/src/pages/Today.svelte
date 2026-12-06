@@ -162,6 +162,9 @@
         onclick={day.sleep ? () => openSleep(day!.sleep!) : () => go('log', { date })} />
       <StatTile label="Weight" value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? `trend ${weight(day.weightTrendKg, units())}` : ''} />
       <StatTile label="Body fat" value={day.latestBodyFatPct ? `${num(day.latestBodyFatPct, 1)} %` : '—'} />
+      {#if day.floors}<StatTile label="Floors climbed" value={num(day.floors)} />{/if}
+      {#if day.wheelchairPushes}<StatTile label="Wheelchair pushes" value={num(day.wheelchairPushes)} />{/if}
+      {#if day.mindfulSessions}<StatTile label="Mindfulness" value={`${day.mindfulMinutes} min`} note={`${day.mindfulSessions} session${day.mindfulSessions === 1 ? '' : 's'}`} />{/if}
     </div>
 
     <div class="three-col">

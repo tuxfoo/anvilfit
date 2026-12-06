@@ -38,7 +38,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshHc() = viewModelScope.launch {
         val hc = a.hc
         hcState.value = if (!hc.available) HcState()
-        else HcState(true, hc.readableTypes().size, app.anvilfit.android.hc.HcMapper.TYPES.size, hc.canReadHistory(), hc.canReadInBackground())
+        else HcState(true, hc.readableTypes().size, hc.supportedCount, hc.canReadHistory(), hc.canReadInBackground())
     }
 
     fun pending(id: String): Long = a.db.pending(id)

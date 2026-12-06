@@ -50,6 +50,10 @@ data class WorkoutDetail(
     val maxSpeedMps: Double?,
     val splitsKm: List<Split>,
     val splitsMi: List<Split>,
+    /** Watts, from a power meter (Health Connect PowerRecord). */
+    val power: List<SeriesPoint> = emptyList(),
+    val avgPowerW: Int? = null,
+    val maxPowerW: Int? = null,
 )
 
 /** Turns a workout and the heart rate and steps recorded during it into charts and zone times. */
@@ -66,6 +70,9 @@ object WorkoutAnalysis {
         /** Recorded cadence (from a cadence record), with its unit; preferred over cadence from steps. */
         recordedCadence: List<Pair<Instant, Double>> = emptyList(),
         recordedUnit: String = "spm",
+        /** Speed from the recording app (m/s), used when there's no GPS route to work it out from. */
+        recordedSpeed: List<Pair<Instant, Double>> = emptyList(),
+        recordedPower: List<Pair<Instant, Double>> = emptyList(),
     ): WorkoutDetail {
         val start = session.start
         val end = session.end
@@ -97,6 +104,11 @@ object WorkoutAnalysis {
             val dt = sec(route[hi].time) - sec(route[lo].time)
             if (dt >= 5) speed += SeriesPoint(t.roundToInt(), (cum[hi] - cum[lo]) / dt)
         }
+        if (speed.size < 2) {
+            speed.clear()
+            recordedSpeed.filter { it.first >= start && it.first <= end }.sortedBy { it.first }.forEach { speed += SeriesPoint(sec(it.first).roundToInt(), it.second) }
+        }
+        val power = recordedPower.filter { it.first >= start && it.first <= end }.sortedBy { it.first }.map { SeriesPoint(sec(it.first).roundToInt(), it.second) }
 
         // Cadence only from short step intervals (watches log per-minute steps during workouts).
         val fine = steps.filter { it.end > start && it.start < end && (it.end - it.start) <= 300.seconds && it.end > it.start }
@@ -133,6 +145,9 @@ object WorkoutAnalysis {
             maxSpeedMps = speed.maxOfOrNull { it.v },
             splitsKm = splits(route.map { sec(it.time) }, cum, route.map { it.altitudeM }, samples.map { sec(it.time) to it.bpm }, 1000.0),
             splitsMi = splits(route.map { sec(it.time) }, cum, route.map { it.altitudeM }, samples.map { sec(it.time) to it.bpm }, 1609.344),
+            power = thin(power),
+            avgPowerW = power.takeIf { it.size >= 2 }?.let { p -> p.sumOf { it.v } / p.size }?.roundToInt(),
+            maxPowerW = power.maxOfOrNull { it.v }?.roundToInt(),
         )
     }
 

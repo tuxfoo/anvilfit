@@ -34,6 +34,9 @@ data class SharePolicy(
         /** Categories only entered in AnvilFit itself, never read from the phone's health data. */
         val APP_ONLY = setOf("mood", "fasting")
 
+        /** Read from the phone only when someone ticks them: health details a gym seldom needs. */
+        val OPT_IN = setOf("vitals", "mindfulness")
+
         /** The categories in the order apps show them, with their labels. */
         val LABELS: List<Pair<String, String>> = listOf(
             "workouts" to "Workouts",
@@ -42,6 +45,8 @@ data class SharePolicy(
             "sleep" to "Sleep",
             "body" to "Weight and body measurements",
             "food" to "Food and water",
+            "vitals" to "Vitals (heart-rate variability, blood pressure, glucose, oxygen, breathing, temperature)",
+            "mindfulness" to "Mindfulness sessions",
         )
     }
 }

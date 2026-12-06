@@ -2,6 +2,20 @@
 package app.anvilfit.android.hc
 
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.BasalBodyTemperatureRecord
+import androidx.health.connect.client.records.BloodGlucoseRecord
+import androidx.health.connect.client.records.BloodPressureRecord
+import androidx.health.connect.client.records.BodyTemperatureRecord
+import androidx.health.connect.client.records.FloorsClimbedRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.HeightRecord
+import androidx.health.connect.client.records.MindfulnessSessionRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.PowerRecord
+import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
+import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.WheelchairPushesRecord
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.BodyWaterMassRecord
@@ -62,6 +76,26 @@ object HcMapper {
         HydrationRecord::class to RecordKinds.HYDRATION,
         StepsCadenceRecord::class to RecordKinds.STEPS_CADENCE_SERIES,
         CyclingPedalingCadenceRecord::class to RecordKinds.CYCLING_CADENCE_SERIES,
+        HeightRecord::class to RecordKinds.BODY_MEASUREMENT,
+        HeartRateVariabilityRmssdRecord::class to RecordKinds.VITAL,
+        BloodPressureRecord::class to RecordKinds.VITAL,
+        BloodGlucoseRecord::class to RecordKinds.VITAL,
+        OxygenSaturationRecord::class to RecordKinds.VITAL,
+        RespiratoryRateRecord::class to RecordKinds.VITAL,
+        BodyTemperatureRecord::class to RecordKinds.VITAL,
+        BasalBodyTemperatureRecord::class to RecordKinds.VITAL,
+        SkinTemperatureRecord::class to RecordKinds.VITAL,
+        FloorsClimbedRecord::class to RecordKinds.FLOORS,
+        WheelchairPushesRecord::class to RecordKinds.WHEELCHAIR_PUSHES,
+        SpeedRecord::class to RecordKinds.SPEED_SERIES,
+        PowerRecord::class to RecordKinds.POWER_SERIES,
+        MindfulnessSessionRecord::class to RecordKinds.MINDFULNESS,
+    )
+
+    /** Types Health Connect only has on some phones (checked with HealthConnectFeatures). */
+    val FEATURE_GATED: Map<KClass<out Record>, Int> = mapOf(
+        SkinTemperatureRecord::class to androidx.health.connect.client.HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE,
+        MindfulnessSessionRecord::class to androidx.health.connect.client.HealthConnectFeatures.FEATURE_MINDFULNESS_SESSION,
     )
 
     /** Our own id for an HC record: the same on every phone and for every account. */
@@ -75,6 +109,11 @@ object HcMapper {
         val prov = Provenance(origin, hcRecordId = hcId, clientRecordId = r.metadata.clientRecordId)
         fun change(kind: String, start: java.time.Instant, end: java.time.Instant?, payload: JsonObject) =
             SyncChange(idFor(origin, hcId), kind, prov, start.toKotlinInstant(), end?.toKotlinInstant(), payload, fromSource = true)
+        fun vital(type: Payloads.VitalType, time: java.time.Instant, value: Double, value2: Double? = null, details: Map<String, String> = emptyMap(), end: java.time.Instant? = null) =
+            Payloads.Vital(type, value, value2, details.filterValues { it.isNotEmpty() }).takeIf { it.problem() == null }
+                ?.let { change(RecordKinds.VITAL, time, end, Payloads.encode(Payloads.Vital.serializer(), it)) }
+        fun series(kind: String, start: java.time.Instant, end: java.time.Instant, points: List<Payloads.RatePoint>) =
+            points.takeIf { it.isNotEmpty() }?.let { change(kind, start, end, Payloads.encode(Payloads.CadenceSeries.serializer(), Payloads.CadenceSeries(it))) }
         fun measurement(type: MeasurementType, time: java.time.Instant, value: Double) =
             change(RecordKinds.BODY_MEASUREMENT, time, null, Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(type, value)))
 
@@ -113,9 +152,64 @@ object HcMapper {
                 change(RecordKinds.CYCLING_CADENCE_SERIES, r.startTime, r.endTime, Payloads.encode(Payloads.CadenceSeries.serializer(),
                     Payloads.CadenceSeries(s.map { Payloads.RatePoint(it.time.toKotlinInstant(), it.revolutionsPerMinute) })))
             }
+            is HeightRecord -> measurement(MeasurementType.HEIGHT, r.time, r.height.inMeters * 100)
+            is HeartRateVariabilityRmssdRecord -> vital(Payloads.VitalType.HRV_RMSSD, r.time, r.heartRateVariabilityMillis)
+            is BloodPressureRecord -> vital(Payloads.VitalType.BLOOD_PRESSURE, r.time, r.systolic.inMillimetersOfMercury, r.diastolic.inMillimetersOfMercury,
+                mapOf("position" to (BP_POSITION[r.bodyPosition] ?: ""), "location" to (BP_LOCATION[r.measurementLocation] ?: "")))
+            is BloodGlucoseRecord -> vital(Payloads.VitalType.BLOOD_GLUCOSE, r.time, r.level.inMillimolesPerLiter, null,
+                mapOf("relationToMeal" to (MEAL_RELATION[r.relationToMeal] ?: ""), "specimen" to (SPECIMEN[r.specimenSource] ?: "")))
+            is OxygenSaturationRecord -> vital(Payloads.VitalType.OXYGEN_SATURATION, r.time, r.percentage.value)
+            is RespiratoryRateRecord -> vital(Payloads.VitalType.RESPIRATORY_RATE, r.time, r.rate)
+            is BodyTemperatureRecord -> vital(Payloads.VitalType.BODY_TEMPERATURE, r.time, r.temperature.inCelsius, null, mapOf("location" to (TEMP_LOCATION[r.measurementLocation] ?: "")))
+            is BasalBodyTemperatureRecord -> vital(Payloads.VitalType.BASAL_BODY_TEMPERATURE, r.time, r.temperature.inCelsius, null, mapOf("location" to (TEMP_LOCATION[r.measurementLocation] ?: "")))
+            is SkinTemperatureRecord -> r.deltas.takeIf { it.isNotEmpty() }?.let { d ->
+                vital(Payloads.VitalType.SKIN_TEMPERATURE_DELTA, r.startTime, d.map { it.delta.inCelsius }.average(), null,
+                    mapOf("baseline" to (r.baseline?.inCelsius?.let { "%.2f".format(java.util.Locale.ROOT, it) } ?: "")), end = r.endTime)
+            }
+            is FloorsClimbedRecord -> change(RecordKinds.FLOORS, r.startTime, r.endTime, Payloads.encode(Payloads.Floors.serializer(), Payloads.Floors(r.floors)))
+            is WheelchairPushesRecord -> change(RecordKinds.WHEELCHAIR_PUSHES, r.startTime, r.endTime, Payloads.encode(Payloads.Count.serializer(), Payloads.Count(r.count)))
+            is SpeedRecord -> series(RecordKinds.SPEED_SERIES, r.startTime, r.endTime, r.samples.map { Payloads.RatePoint(it.time.toKotlinInstant(), it.speed.inMetersPerSecond) })
+            is PowerRecord -> series(RecordKinds.POWER_SERIES, r.startTime, r.endTime, r.samples.map { Payloads.RatePoint(it.time.toKotlinInstant(), it.power.inWatts) })
+            is MindfulnessSessionRecord -> change(RecordKinds.MINDFULNESS, r.startTime, r.endTime, Payloads.encode(Payloads.Mindfulness.serializer(),
+                Payloads.Mindfulness(MINDFULNESS_TYPE[r.mindfulnessSessionType], r.title?.take(200), r.notes?.take(2000))))
             else -> null
         }
     }
+
+    private val MEAL_RELATION = mapOf(
+        BloodGlucoseRecord.RELATION_TO_MEAL_FASTING to "FASTING", BloodGlucoseRecord.RELATION_TO_MEAL_BEFORE_MEAL to "BEFORE_MEAL",
+        BloodGlucoseRecord.RELATION_TO_MEAL_AFTER_MEAL to "AFTER_MEAL", BloodGlucoseRecord.RELATION_TO_MEAL_GENERAL to "GENERAL",
+    )
+    private val SPECIMEN = mapOf(
+        BloodGlucoseRecord.SPECIMEN_SOURCE_CAPILLARY_BLOOD to "CAPILLARY_BLOOD", BloodGlucoseRecord.SPECIMEN_SOURCE_INTERSTITIAL_FLUID to "INTERSTITIAL_FLUID",
+        BloodGlucoseRecord.SPECIMEN_SOURCE_PLASMA to "PLASMA", BloodGlucoseRecord.SPECIMEN_SOURCE_SERUM to "SERUM",
+        BloodGlucoseRecord.SPECIMEN_SOURCE_WHOLE_BLOOD to "WHOLE_BLOOD", BloodGlucoseRecord.SPECIMEN_SOURCE_TEARS to "TEARS",
+    )
+    private val BP_POSITION = mapOf(
+        BloodPressureRecord.BODY_POSITION_STANDING_UP to "STANDING", BloodPressureRecord.BODY_POSITION_SITTING_DOWN to "SITTING",
+        BloodPressureRecord.BODY_POSITION_LYING_DOWN to "LYING", BloodPressureRecord.BODY_POSITION_RECLINING to "RECLINING",
+    )
+    private val BP_LOCATION = mapOf(
+        BloodPressureRecord.MEASUREMENT_LOCATION_LEFT_WRIST to "LEFT_WRIST", BloodPressureRecord.MEASUREMENT_LOCATION_RIGHT_WRIST to "RIGHT_WRIST",
+        BloodPressureRecord.MEASUREMENT_LOCATION_LEFT_UPPER_ARM to "LEFT_UPPER_ARM", BloodPressureRecord.MEASUREMENT_LOCATION_RIGHT_UPPER_ARM to "RIGHT_UPPER_ARM",
+    )
+    private val TEMP_LOCATION = mapOf(
+        androidx.health.connect.client.records.BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_ARMPIT to "ARMPIT",
+        androidx.health.connect.client.records.BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_EAR to "EAR",
+        androidx.health.connect.client.records.BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_FOREHEAD to "FOREHEAD",
+        androidx.health.connect.client.records.BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_MOUTH to "MOUTH",
+        androidx.health.connect.client.records.BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_RECTUM to "RECTUM",
+        androidx.health.connect.client.records.BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_WRIST to "WRIST",
+        androidx.health.connect.client.records.BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_FINGER to "FINGER",
+        androidx.health.connect.client.records.BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_TOE to "TOE",
+        androidx.health.connect.client.records.BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_VAGINA to "VAGINA",
+        androidx.health.connect.client.records.BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_TEMPORAL_ARTERY to "TEMPORAL_ARTERY",
+    )
+    private val MINDFULNESS_TYPE = mapOf(
+        MindfulnessSessionRecord.MINDFULNESS_SESSION_TYPE_MEDITATION to "MEDITATION", MindfulnessSessionRecord.MINDFULNESS_SESSION_TYPE_BREATHING to "BREATHING",
+        MindfulnessSessionRecord.MINDFULNESS_SESSION_TYPE_MUSIC to "MUSIC", MindfulnessSessionRecord.MINDFULNESS_SESSION_TYPE_MOVEMENT to "MOVEMENT",
+        MindfulnessSessionRecord.MINDFULNESS_SESSION_TYPE_UNGUIDED to "UNGUIDED",
+    )
 
     /** Health Connect's stage numbers → the names AnvilFit stores ("unknown" stages are left out). */
     private val STAGES = mapOf(

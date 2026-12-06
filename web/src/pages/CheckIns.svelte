@@ -14,7 +14,7 @@
   ] as const;
   const labels: Record<string, string> = {
     WEIGHT: 'Weight', BODY_FAT_PCT: 'Body fat', LEAN_MASS: 'Lean mass', BONE_MASS: 'Bone mass',
-    BODY_WATER_MASS: 'Body water', BMR: 'BMR', ...Object.fromEntries(tape),
+    BODY_WATER_MASS: 'Body water', BMR: 'BMR', HEIGHT: 'Height', ...Object.fromEntries(tape),
   };
 
   let at = $state(nowZoned(tz()));
@@ -79,6 +79,7 @@
     if (['WEIGHT', 'LEAN_MASS', 'BONE_MASS', 'BODY_WATER_MASS'].includes(p.type)) return `${name} ${num(fromKg(p.value, units()), 1)} ${weightUnit(units())}`;
     if (p.type === 'BODY_FAT_PCT') return `${name} ${num(p.value, 1)} %`;
     if (p.type === 'BMR') return `${name} ${num(p.value)} kcal`;
+    if (p.type === 'HEIGHT' && units() === 'IMPERIAL') { const inch = Math.round(p.value / 2.54); return `${name} ${Math.floor(inch / 12)} ft ${inch % 12} in`; }
     return `${name} ${num(p.value, 1)}${p.type === 'CUSTOM' ? '' : ' cm'}`;
   }
 </script>

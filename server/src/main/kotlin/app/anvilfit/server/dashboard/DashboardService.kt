@@ -106,6 +106,11 @@ data class DaySummary(
     val latestWeightKg: Double?,
     val weightTrendKg: Double?,
     val latestBodyFatPct: Double?,
+    val floors: Double = 0.0,
+    val wheelchairPushes: Long = 0,
+    /** Mindfulness sessions that started this day. */
+    val mindfulMinutes: Long = 0,
+    val mindfulSessions: Int = 0,
 )
 
 @Serializable
@@ -167,6 +172,7 @@ class DashboardService(
             listOf(
                 RecordKinds.EXERCISE_SESSION, RecordKinds.STEPS, RecordKinds.NUTRITION, RecordKinds.HYDRATION,
                 RecordKinds.RESTING_HEART_RATE, RecordKinds.HEART_RATE_SERIES, RecordKinds.ACTIVE_CALORIES,
+                RecordKinds.FLOORS, RecordKinds.WHEELCHAIR_PUSHES, RecordKinds.MINDFULNESS,
             ),
             dayStart, dayEnd,
         )
@@ -232,6 +238,13 @@ class DashboardService(
             latestBodyFatPct = history.measurements
                 .filter { it.type == MeasurementType.BODY_FAT_PCT && it.time < dayEnd }
                 .maxByOrNull { it.time }?.value,
+            floors = recs.filter { it.kind == RecordKinds.FLOORS && it.startTime >= dayStart }
+                .sumOf { runCatching { Payloads.decode(Payloads.Floors.serializer(), it).floors }.getOrDefault(0.0) },
+            wheelchairPushes = recs.filter { it.kind == RecordKinds.WHEELCHAIR_PUSHES && it.startTime >= dayStart }
+                .sumOf { runCatching { Payloads.decode(Payloads.Count.serializer(), it).count }.getOrDefault(0L) },
+            mindfulMinutes = recs.filter { it.kind == RecordKinds.MINDFULNESS && it.startTime >= dayStart }
+                .sumOf { ((it.endTime ?: it.startTime) - it.startTime).inWholeMinutes },
+            mindfulSessions = recs.count { it.kind == RecordKinds.MINDFULNESS && it.startTime >= dayStart },
         )
     }
 
@@ -290,7 +303,7 @@ class DashboardService(
         val settings = settingsRepo.get(userId)
         val recs = records.inRange(
             userId, listOf(RecordKinds.HEART_RATE_SERIES, RecordKinds.STEPS, RecordKinds.RESTING_HEART_RATE,
-                RecordKinds.STEPS_CADENCE_SERIES, RecordKinds.CYCLING_CADENCE_SERIES),
+                RecordKinds.STEPS_CADENCE_SERIES, RecordKinds.CYCLING_CADENCE_SERIES, RecordKinds.SPEED_SERIES, RecordKinds.POWER_SERIES),
             session.start - 1.days, session.end,
         )
         val cadRecs = recs.filter { it.kind == RecordKinds.STEPS_CADENCE_SERIES || it.kind == RecordKinds.CYCLING_CADENCE_SERIES }
@@ -303,7 +316,9 @@ class DashboardService(
         val steps = recs.filter { it.kind == RecordKinds.STEPS && (it.endTime ?: it.startTime) > session.start }.map(Payloads::steps)
         val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE }.map { Payloads.restingHeartRate(it).bpm }
         val zones = zonesFor(settings, resting.average().takeIf { !it.isNaN() }?.toInt())
-        return WorkoutAnalysis.analyze(session, hr, steps, zones, cadence, if (cadKind == RecordKinds.CYCLING_CADENCE_SERIES) "rpm" else "spm")
+        fun rates(kind: String) = recs.filter { it.kind == kind }.flatMap { Payloads.decode(Payloads.CadenceSeries.serializer(), it).samples }.map { it.t to it.rate }
+        return WorkoutAnalysis.analyze(session, hr, steps, zones, cadence, if (cadKind == RecordKinds.CYCLING_CADENCE_SERIES) "rpm" else "spm",
+            rates(RecordKinds.SPEED_SERIES), rates(RecordKinds.POWER_SERIES))
     }
 
     /** Plain-language feedback on the last weeks of heart rate (see HrInsights). */

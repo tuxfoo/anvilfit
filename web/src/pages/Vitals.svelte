@@ -1,0 +1,125 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Vital signs from the phone (Health Connect): heart-rate variability, blood pressure, glucose, blood
+     oxygen, breathing rate and temperatures. Each has its latest reading, the period's average and
+     range, a chart, and the readings. Numbers only: no judgements of what's healthy. -->
+<script lang="ts">
+  import { api } from '../lib/api';
+  import { addDays, dateTime, originLabel, todayIn, zonedToIso } from '../lib/format';
+  import { session, tz, units } from '../lib/session.svelte';
+  import { convert, detailText, digits, format, unitOf, VITALS, type VitalPayload, type VitalType } from '../lib/vitals';
+  import { KINDS, type SyncRecord } from '../lib/types';
+  import VitalChart from '../components/VitalChart.svelte';
+
+  const RANGES = [7, 30, 90];
+  let range = $state(30);
+  let records = $state<SyncRecord[] | null>(null);
+  let error = $state('');
+  let open = $state<Record<string, boolean>>({});
+
+  const to = $derived(Date.parse(zonedToIso(`${addDays(todayIn(tz()), 1)}T00:00`, tz())));
+  const from = $derived(Date.parse(zonedToIso(`${addDays(todayIn(tz()), -range + 1)}T00:00`, tz())));
+
+  async function load() {
+    error = '';
+    try { records = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.vital}&from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}`); }
+    catch (e) { error = e instanceof Error ? e.message : 'Could not load vitals'; }
+  }
+  $effect(() => { void range; load(); });
+
+  const byType = $derived.by(() => {
+    const m = new Map<VitalType, SyncRecord[]>();
+    for (const r of records ?? []) {
+      const p = r.payload as unknown as VitalPayload;
+      m.set(p.type, [...(m.get(p.type) ?? []), r]);
+    }
+    for (const list of m.values()) list.sort((a, b) => a.startTime.localeCompare(b.startTime));
+    return m;
+  });
+  const shown = $derived(VITALS.filter((v) => byType.has(v.type)));
+
+  function stats(list: SyncRecord[], t: VitalType) {
+    const u = units();
+    const vs = list.map((r) => convert(t, (r.payload as unknown as VitalPayload).value, u));
+    const v2 = list.map((r) => (r.payload as unknown as VitalPayload).value2).filter((v): v is number => v != null).map((v) => convert(t, v, u));
+    const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const d = digits(t, u);
+    const one = (xs: number[]) => ({ avg: avg(xs).toFixed(d), lo: Math.min(...xs).toFixed(d), hi: Math.max(...xs).toFixed(d) });
+    return { main: one(vs), second: v2.length ? one(v2) : null };
+  }
+  const pts = (list: SyncRecord[]) => list.map((r) => {
+    const p = r.payload as unknown as VitalPayload;
+    return { t: Date.parse(r.startTime), v: convert(p.type, p.value, units()), v2: p.value2 != null ? convert(p.type, p.value2, units()) : null, label: format(p, units()) };
+  });
+</script>
+
+<div class="spread head">
+  <div>
+    <h1>Vitals</h1>
+    <p class="muted">Readings from watches, rings, blood-pressure cuffs and glucose meters, through Health Connect.</p>
+  </div>
+  <div class="segmented" role="group" aria-label="Period">
+    {#each RANGES as r (r)}<button aria-pressed={range === r} onclick={() => (range = r)}>{r} days</button>{/each}
+  </div>
+</div>
+
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#if records == null}
+  {#if !error}<p class="muted">Loading…</p>{/if}
+{:else if !shown.length}
+  <section class="card">
+    <p>No vitals in the last {range} days.</p>
+    {#if !session.viewing}
+      <p class="small muted">They come from the AnvilFit app on your phone. In the app, open this account and tick <strong>Vitals</strong> under "What this account gets from Health Connect" (it's off unless you choose it), then "Send history again" for older readings.</p>
+    {/if}
+  </section>
+{:else}
+  <div class="grid">
+    {#each shown as v (v.type)}
+      {@const list = byType.get(v.type)!}
+      {@const last = list[list.length - 1]}
+      {@const lp = last.payload as unknown as VitalPayload}
+      {@const s = stats(list, v.type)}
+      <section class="card vital" aria-labelledby={`v-${v.type}`}>
+        <div class="spread top">
+          <h2 id={`v-${v.type}`}>{v.label}</h2>
+          <span class="small muted">{list.length} reading{list.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="latest">
+          <span class="big">{format(lp, units(), false)}</span> <span class="muted">{unitOf(v.type, units())}</span>
+          <div class="small muted">Latest, {dateTime(last.startTime, tz())}{detailText(lp) ? ` · ${detailText(lp)}` : ''}</div>
+        </div>
+        {#if list.length > 1}
+          <p class="small muted">
+            Average {s.main.avg}{s.second ? `/${s.second.avg}` : ''} · range {s.main.lo}–{s.main.hi}{s.second ? ` over ${s.second.lo}–${s.second.hi}` : ''}
+          </p>
+          <VitalChart points={pts(list)} {from} {to} tz={tz()} names={v.type === 'BLOOD_PRESSURE' ? ['Systolic', 'Diastolic'] : null} />
+        {/if}
+        {#if v.about}<p class="small muted about">{v.about}</p>{/if}
+        <button class="link small" aria-expanded={!!open[v.type]} onclick={() => (open[v.type] = !open[v.type])}>{open[v.type] ? 'Hide' : 'Show'} readings</button>
+        {#if open[v.type]}
+          <ul class="readings">
+            {#each [...list].reverse().slice(0, 100) as r (r.id)}
+              {@const p = r.payload as unknown as VitalPayload}
+              <li><span class="num">{format(p, units())}</span> <span class="small muted">{dateTime(r.startTime, tz())}{detailText(p) ? ` · ${detailText(p)}` : ''} · {originLabel(r.provenance.origin)}</span></li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    {/each}
+  </div>
+{/if}
+
+<style>
+  .head { margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 16px; }
+  .vital { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; min-width: 0; }
+  h2 { margin: 0; font-size: 1.05rem; }
+  .top { align-items: baseline; }
+  .big { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  p { margin: 0; }
+  .about { margin-top: 2px; }
+  .link { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; justify-self: start; }
+  .readings { list-style: none; padding: 0; margin: 0; max-height: 260px; overflow: auto; display: grid; gap: 4px; }
+  .num { font-variant-numeric: tabular-nums; font-weight: 600; }
+</style>

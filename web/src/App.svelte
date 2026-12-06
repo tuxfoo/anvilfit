@@ -18,6 +18,7 @@
   import Coaching from './pages/Coaching.svelte';
   import Sleep from './pages/Sleep.svelte';
   import Mood from './pages/Mood.svelte';
+  import Vitals from './pages/Vitals.svelte';
   import Join from './pages/Join.svelte';
   import Messages from './pages/Messages.svelte';
   import BrandMark from './components/BrandMark.svelte';
@@ -33,6 +34,7 @@
     { page: 'heart', label: 'Heart rate' },
     { page: 'sleep', label: 'Sleep' },
     { page: 'mood', label: 'Mood' },
+    { page: 'vitals', label: 'Vitals' },
     { page: 'energy', label: 'Calories & weight' },
     { page: 'log', label: 'Log' },
     { page: 'checkins', label: 'Check-ins' },
@@ -90,6 +92,7 @@
       {:else if route.page === 'heart'}<HeartRate />
       {:else if route.page === 'sleep'}<Sleep />
       {:else if route.page === 'mood'}<Mood />
+      {:else if route.page === 'vitals'}<Vitals />
       {:else if route.page === 'energy'}<Energy />
       {:else if route.page === 'log'}<Log />
       {:else if route.page === 'checkins'}<CheckIns />

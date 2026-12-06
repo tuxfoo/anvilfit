@@ -16,6 +16,7 @@
   interface Split { index: number; distanceM: number; seconds: number; climbM: number | null; avgHr: number | null }
   interface Detail {
     durationS: number; zones: ZoneTime[]; heartRate: SeriesPoint[]; elevation: SeriesPoint[]; speed: SeriesPoint[]; cadence: SeriesPoint[]; cadenceUnit?: 'spm' | 'rpm'; avgCadence?: number | null;
+    power?: SeriesPoint[]; avgPowerW?: number | null; maxPowerW?: number | null;
     avgHr: number | null; maxHr: number | null; steps: number | null; maxSpeedMps: number | null; splitsKm: Split[]; splitsMi: Split[];
   }
 
@@ -104,6 +105,7 @@
       : { key: 'speed', label: 'Speed', unit: imperial ? 'mph' : 'km/h', points: sp, fmt: (v) => num(v * (imperial ? 2.236936 : 3.6), 1), color: 'var(--series-1)' });
     if (detail.elevation.length > 1) out.push({ key: 'ele', label: 'Elevation', unit: imperial ? 'ft' : 'm', points: detail.elevation,
       fmt: (v) => num(imperial ? v * 3.28084 : v), area: true, color: 'var(--series-3)' });
+    if ((detail.power?.length ?? 0) > 1) out.push({ key: 'pow', label: 'Power', unit: 'W', points: detail.power!, fmt: (v) => num(v), color: 'var(--series-2)' });
     if (detail.cadence.length > 1) out.push({ key: 'cad', label: 'Cadence', unit: detail.cadenceUnit === 'rpm' ? 'rpm' : 'steps/min', points: detail.cadence, fmt: (v) => num(v), color: 'var(--text-secondary)' });
     return out;
   });
@@ -144,6 +146,7 @@
         {#if s.activeKcal != null}<div><dt>Active calories</dt><dd>{num(s.activeKcal)} kcal</dd></div>{/if}
         {#if detail?.avgHr}<div><dt>Heart rate</dt><dd>{detail.avgHr} <span class="sub">avg</span> · {detail.maxHr} <span class="sub">max</span></dd></div>{/if}
         {#if detail?.steps}<div><dt>Steps</dt><dd>{num(detail.steps)}</dd></div>{/if}
+        {#if detail?.avgPowerW}<div><dt>Power (W)</dt><dd>{detail.avgPowerW} <span class="sub">avg</span> · {detail.maxPowerW} <span class="sub">max</span></dd></div>{/if}
         {#if detail?.avgCadence}<div><dt>Cadence</dt><dd>{detail.avgCadence} <span class="sub">{detail.cadenceUnit === 'rpm' ? 'rpm' : 'spm'} avg</span></dd></div>{/if}
       </dl>
       {#if s.routeHidden}

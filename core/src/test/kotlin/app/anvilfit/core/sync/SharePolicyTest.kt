@@ -42,7 +42,7 @@ class SharePolicyTest {
     @Test
     fun `labels cover exactly the server's categories`() {
         assertEquals(SHARE_CATEGORIES.keys - SharePolicy.APP_ONLY, SharePolicy.LABELS.map { it.first }.toSet())
-        assertEquals(SHARE_CATEGORIES.keys - SharePolicy.APP_ONLY, SharePolicy.DEFAULT_CATEGORIES)
+        assertEquals(SHARE_CATEGORIES.keys - SharePolicy.APP_ONLY - SharePolicy.OPT_IN, SharePolicy.DEFAULT_CATEGORIES)
     }
 }
 
@@ -116,5 +116,32 @@ class FastPayloadTest {
         assertNull(SharePolicy().apply(change))
         assertNull(app.anvilfit.core.model.UserSettings().validationError())
         assertNotNull(app.anvilfit.core.model.UserSettings(fasting = app.anvilfit.core.model.FastingGoal(true, 0.0)).validationError())
+    }
+}
+
+class VitalPayloadTest {
+    private fun v(build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) = Payloads.validate(RecordKinds.VITAL, buildJsonObject(build))
+
+    @Test
+    fun `vitals are checked by type`() {
+        assertNull(v { put("type", "HRV_RMSSD"); put("value", 48.0) })
+        assertNull(v { put("type", "BLOOD_PRESSURE"); put("value", 122.0); put("value2", 79.0) })
+        assertNull(v { put("type", "BLOOD_GLUCOSE"); put("value", 5.4); put("details", buildJsonObject { put("relationToMeal", "FASTING") }) })
+        assertNull(v { put("type", "SKIN_TEMPERATURE_DELTA"); put("value", -0.4) })
+        assertNotNull(v { put("type", "BLOOD_PRESSURE"); put("value", 122.0) }, "diastolic missing")
+        assertNotNull(v { put("type", "OXYGEN_SATURATION"); put("value", 120.0) })
+        assertNotNull(v { put("type", "HRV_RMSSD"); put("value", 40.0); put("value2", 1.0) })
+        assertNotNull(v { put("type", "NOT_A_VITAL"); put("value", 1.0) })
+    }
+
+    @Test
+    fun `vitals and mindfulness are opt-in on phones, floors count as activity`() {
+        val t = Instant.parse("2026-12-01T08:00:00Z")
+        val vital = SyncChange("v1", RecordKinds.VITAL, Provenance("example.watch", "hc-1"), t, null, buildJsonObject { put("type", "HRV_RMSSD"); put("value", 50.0) })
+        assertNull(SharePolicy().apply(vital))
+        assertNotNull(SharePolicy(SharePolicy.DEFAULT_CATEGORIES + "vitals").apply(vital))
+        val floors = SyncChange("f1", RecordKinds.FLOORS, Provenance("example.watch", "hc-2"), t, t, buildJsonObject { put("floors", 3.0) })
+        assertNotNull(SharePolicy().apply(floors))
+        assertNull(Payloads.validate(RecordKinds.POWER_SERIES, buildJsonObject { put("samples", buildJsonArray { add(buildJsonObject { put("t", "2026-12-01T08:00:00Z"); put("rate", 210.0) }) }) }))
     }
 }

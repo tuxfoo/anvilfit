@@ -39,7 +39,11 @@ android {
 
 kotlin {
     jvmToolchain(17)
-    compilerOptions { optIn.add("kotlin.time.ExperimentalTime") }
+    compilerOptions {
+        optIn.add("kotlin.time.ExperimentalTime")
+        // Mindfulness sessions: experimental in Health Connect 1.1; read only where the phone has the feature.
+        optIn.add("androidx.health.connect.client.feature.ExperimentalMindfulnessSessionApi")
+    }
 }
 
 dependencies {

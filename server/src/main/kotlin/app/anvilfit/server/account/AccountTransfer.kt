@@ -332,6 +332,12 @@ class AccountTransfer(
             RecordKinds.PROGRESS_PHOTO -> "Progress photos"
             RecordKinds.MOOD -> "Mood"
             RecordKinds.FAST -> "Fasts"
+            RecordKinds.VITAL -> "Vitals"
+            RecordKinds.FLOORS -> "Floors climbed"
+            RecordKinds.WHEELCHAIR_PUSHES -> "Wheelchair pushes"
+            RecordKinds.SPEED_SERIES -> "Speed"
+            RecordKinds.POWER_SERIES -> "Power"
+            RecordKinds.MINDFULNESS -> "Mindfulness"
             else -> kind
         }
     }

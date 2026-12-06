@@ -232,6 +232,42 @@ object Payloads {
         }
     }
 
+    /** What a [Vital] measures; values in these units. Blood pressure: [Vital.value] systolic, [Vital.value2] diastolic. */
+    @Serializable
+    enum class VitalType(val unit: String, val range: ClosedFloatingPointRange<Double>) {
+        HRV_RMSSD("ms", 1.0..300.0),
+        BLOOD_PRESSURE("mmHg", 20.0..300.0),
+        BLOOD_GLUCOSE("mmol/L", 0.5..60.0),
+        OXYGEN_SATURATION("%", 50.0..100.0),
+        RESPIRATORY_RATE("/min", 1.0..100.0),
+        BODY_TEMPERATURE("°C", 25.0..45.0),
+        BASAL_BODY_TEMPERATURE("°C", 25.0..45.0),
+        /** Change from the person's baseline skin temperature, averaged over the record's interval. */
+        SKIN_TEMPERATURE_DELTA("°C", -10.0..10.0),
+    }
+
+    /**
+     * One vital-sign reading. [details] carries what the source knew about it, all optional:
+     * "relationToMeal" and "specimen" (glucose), "position" and "location" (blood pressure,
+     * temperature), "baseline" (skin temperature, °C).
+     */
+    @Serializable
+    data class Vital(val type: VitalType, val value: Double, val value2: Double? = null, val details: Map<String, String> = emptyMap(), val note: String? = null) {
+        fun problem(): String? = when {
+            !value.isFinite() || value !in type.range -> "${type.name.lowercase().replace('_', ' ')} out of range"
+            type == VitalType.BLOOD_PRESSURE && (value2 == null || !value2.isFinite() || value2 !in 10.0..250.0) -> "blood pressure needs a diastolic value"
+            type != VitalType.BLOOD_PRESSURE && value2 != null -> "only blood pressure has a second value"
+            details.size > 10 || details.any { (k, v) -> k.length > 40 || v.length > 80 } -> "too many details"
+            (note?.length ?: 0) > 2000 -> "note is too long"
+            else -> null
+        }
+    }
+
+    @Serializable data class Floors(val floors: Double)
+
+    /** A mindfulness session; its times are the record's. [type] is Health Connect's (meditation, breathing...). */
+    @Serializable data class Mindfulness(val type: String? = null, val title: String? = null, val note: String? = null)
+
     const val ENTERED_BY = "enteredBy"
     fun coachTag(coachId: String) = "coach:$coachId"
 
@@ -279,6 +315,11 @@ object Payloads {
             RecordKinds.PROGRESS_PHOTO -> ProgressPhoto.serializer()
             RecordKinds.MOOD -> Mood.serializer()
             RecordKinds.FAST -> Fast.serializer()
+            RecordKinds.VITAL -> Vital.serializer()
+            RecordKinds.FLOORS -> Floors.serializer()
+            RecordKinds.WHEELCHAIR_PUSHES -> Count.serializer()
+            RecordKinds.SPEED_SERIES, RecordKinds.POWER_SERIES -> CadenceSeries.serializer()
+            RecordKinds.MINDFULNESS -> Mindfulness.serializer()
             RecordKinds.STEPS_CADENCE_SERIES, RecordKinds.CYCLING_CADENCE_SERIES -> CadenceSeries.serializer()
             else -> return "unknown kind '$kind'"
         }
@@ -288,6 +329,14 @@ object Payloads {
             is Nutrition -> value.problem()
             is Mood -> value.problem()
             is Fast -> value.problem()
+            is Vital -> value.problem()
+            is Floors -> if (!value.floors.isFinite() || value.floors !in 0.0..10_000.0) "floors out of range" else null
+            is Count -> if (value.count !in 0..10_000_000) "count out of range" else null
+            is Mindfulness -> when {
+                (value.title?.length ?: 0) > 200 || (value.type?.length ?: 0) > 40 -> "title is too long"
+                (value.note?.length ?: 0) > 2000 -> "note is too long"
+                else -> null
+            }
             is Sleep -> when {
                 (value.note?.length ?: 0) > 2000 -> "note is too long"
                 value.stages.size > 2000 -> "too many sleep stages"
@@ -295,7 +344,7 @@ object Payloads {
                 value.stages.any { it.end <= it.start } -> "a sleep stage ends before it starts"
                 else -> null
             }
-            is CadenceSeries -> if (value.samples.any { it.rate < 0 || it.rate > 10_000 || !it.rate.isFinite() }) "cadence out of range" else null
+            is CadenceSeries -> if (value.samples.any { it.rate < 0 || it.rate > 10_000 || !it.rate.isFinite() }) "rate out of range" else null
             is ProgressPhoto -> when {
                 value.photos.size != 1 -> "a progress photo has exactly one photo"
                 (value.note?.length ?: 0) > 2000 -> "note is too long"

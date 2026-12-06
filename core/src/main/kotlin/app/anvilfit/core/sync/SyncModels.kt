@@ -30,11 +30,24 @@ object RecordKinds {
     const val MOOD = "mood"
     /** A fast: started at startTime, ended at endTime (none while it's going). AnvilFit only. */
     const val FAST = "fast"
+    /** One vital-sign reading ([Payloads.Vital]): HRV, blood pressure, glucose, oxygen, breathing, temperature. */
+    const val VITAL = "vital"
+    /** Floors climbed over an interval (Health Connect FloorsClimbedRecord). */
+    const val FLOORS = "floors"
+    /** Wheelchair pushes over an interval (Health Connect WheelchairPushesRecord). */
+    const val WHEELCHAIR_PUSHES = "wheelchair_pushes"
+    /** Speed in m/s over a workout (Health Connect SpeedRecord). */
+    const val SPEED_SERIES = "speed_series"
+    /** Power in watts over a workout (Health Connect PowerRecord). */
+    const val POWER_SERIES = "power_series"
+    /** A meditation or breathing session (Health Connect MindfulnessSessionRecord). */
+    const val MINDFULNESS = "mindfulness_session"
 
     val ALL = setOf(
         HEART_RATE_SERIES, RESTING_HEART_RATE, STEPS, EXERCISE_SESSION, ACTIVE_CALORIES,
         TOTAL_CALORIES, DISTANCE, ELEVATION_GAINED, SLEEP_SESSION, BODY_MEASUREMENT, NUTRITION,
         HYDRATION, PROGRESS_PHOTO, STEPS_CADENCE_SERIES, CYCLING_CADENCE_SERIES, MOOD, FAST,
+        VITAL, FLOORS, WHEELCHAIR_PUSHES, SPEED_SERIES, POWER_SERIES, MINDFULNESS,
     )
 }
 

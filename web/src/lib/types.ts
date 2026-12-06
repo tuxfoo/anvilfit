@@ -83,6 +83,7 @@ export interface DaySummary {
   sleep: { start: string; end: string; minutes: number } | null;
   sessions: SessionSummary[];
   latestWeightKg: number | null; weightTrendKg: number | null; latestBodyFatPct: number | null;
+  floors?: number; wheelchairPushes?: number; mindfulMinutes?: number; mindfulSessions?: number;
 }
 
 export interface EnergyDay {
@@ -121,6 +122,10 @@ export const KINDS = {
   progressPhoto: 'progress_photo',
   mood: 'mood',
   fast: 'fast',
+  vital: 'vital',
+  floors: 'floors',
+  wheelchairPushes: 'wheelchair_pushes',
+  mindfulness: 'mindfulness_session',
 } as const;
 
 export const ORIGIN_ANVILFIT = 'anvilfit';
