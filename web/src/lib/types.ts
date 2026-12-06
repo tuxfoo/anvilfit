@@ -37,6 +37,7 @@ export interface UserSettings {
   /** Coaches assigned to me may see my progress photos (they always see the ones they took). */
   shareProgressPhotos: boolean;
   shareRoutes?: boolean;
+  routePrivacyM?: number;
   mutedMemberKinds?: string[];
 }
 

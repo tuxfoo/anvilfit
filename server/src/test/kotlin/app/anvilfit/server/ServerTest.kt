@@ -364,7 +364,7 @@ class ServerTest {
         assertTrue(listed.none { "route" in it.payload })
         val stored = client.pull(member).records.single { it.id == routed.id }
         client.push(member, routed.copy(payload = JsonObject(routed.payload + ("shareRoute" to JsonPrimitive(true))), baseVersion = stored.version))
-        assertTrue("route" in coachSees(), "shared for this workout")
+        assertTrue((coachSees()["route"] as JsonArray).isEmpty(), "shared, but a one-point route is all inside the privacy zone")
 
         // Reactions: on the entry (the member is told) and on a comment (its author is told).
         suspend fun react(token: String, target: String, emoji: String, asMember: Boolean = false, on: Boolean = true) =

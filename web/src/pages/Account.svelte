@@ -24,6 +24,13 @@
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, mutedMemberKinds: [...muted] }); }
     catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
   }
+  async function setPrivacy(m: number) {
+    if (!session.settings) return;
+    sharingBusy = true; error = '';
+    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, routePrivacyM: m }); }
+    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    finally { sharingBusy = false; }
+  }
   let exporting = $state(false);
   let file = $state<File | null>(null);
   let preview = $state<ImportPreview | null>(null);
@@ -96,6 +103,11 @@
         Let my coaches see my GPS routes
       </label>
       <p class="small muted">Off: coaches see a workout's distance, pace, elevation and heart rate, but not where you went. You can still share one workout's route from the workout itself. Check-ins, food and other data are visible to them either way.</p>
+      <label class="privacy small">Hide the start and end of shared routes:
+        <select value={String(session.settings.routePrivacyM ?? 200)} disabled={sharingBusy} onchange={(e) => setPrivacy(+e.currentTarget.value)}>
+          <option value="0">Don't hide</option><option value="200">200 m</option><option value="500">500 m</option><option value="1000">1 km</option>
+        </select>
+      </label>
     {/if}
   {/if}
 </section>
@@ -163,6 +175,7 @@
 </div>
 
 <style>
+  .privacy { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
   .coaches { margin: 8px 0; padding-left: 18px; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); }
   .section { margin-top: 16px; }

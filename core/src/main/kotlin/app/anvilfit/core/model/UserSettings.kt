@@ -47,11 +47,14 @@ data class UserSettings(
      * elevation, heart rate and so on. A single workout can be shared with `"shareRoute": true`.
      */
     val shareRoutes: Boolean = false,
+    /** When a route is shared, the first and last this-many metres around its start and end are cut off (0 = none). */
+    val routePrivacyM: Int = 200,
     /** For coaches: kinds of member entries not to be notified about (e.g. "nutrition"). */
     val mutedMemberKinds: Set<String> = emptySet(),
 ) {
     fun validationError(): String? = when {
         !MUTABLE_MEMBER_KINDS.containsAll(mutedMemberKinds) -> "unknown notification kind"
+        routePrivacyM !in 0..2000 -> "route privacy distance must be 0–2,000 m"
         activityFactor !in 1.0..2.5 -> "activityFactor must be between 1.0 and 2.5"
         maxHrOverride != null && maxHrOverride !in 100..240 -> "maxHrOverride must be between 100 and 240"
         profile != null && profile.heightCm !in 50.0..260.0 -> "height out of range"

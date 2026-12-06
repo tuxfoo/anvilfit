@@ -562,7 +562,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         val tag = Payloads.coachTag(me.toString())
                         recs = recs.filter { it.kind != RecordKinds.PROGRESS_PHOTO || (it.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content == tag }
                     }
-                    if (uid != me) { val share = settingsRepo.get(uid).shareRoutes; recs = recs.map { it.routeFor(share) } }
+                    if (uid != me) { val s = settingsRepo.get(uid); recs = recs.map { it.routeFor(s) } }
                     call.respond(recs)
                 }
                 // One record (to open it from a summary). Same progress-photo rule as /records.
@@ -573,7 +573,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     val hidden = rec != null && uid != me && rec.kind == RecordKinds.PROGRESS_PHOTO && !settingsRepo.get(uid).shareProgressPhotos &&
                         (rec.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content != Payloads.coachTag(me.toString())
                     if (rec == null || hidden) throw MissingException("no such entry")
-                    call.respond(if (uid != me) rec.routeFor(settingsRepo.get(uid).shareRoutes) else rec)
+                    call.respond(if (uid != me) rec.routeFor(settingsRepo.get(uid)) else rec)
                 }
                 get("/account/export") {
                     val p = call.principal<UserPrincipal>()!!
@@ -693,10 +693,17 @@ private fun noonUtc(day: LocalDate): Instant = LocalDateTime(day, LocalTime(12, 
 
 /**
  * A member's workout as a coach sees it: without the GPS route unless the member shares routes (all, or
- * this one with `"shareRoute": true`). `"routeHidden": true` tells the app there was one.
+ * this one with `"shareRoute": true`), and then without the part around its start and end
+ * (`routePrivacyM`). `"routeHidden": true` tells the app there was one.
  */
-private fun app.anvilfit.core.sync.SyncRecord.routeFor(shareAll: Boolean): app.anvilfit.core.sync.SyncRecord {
+private fun app.anvilfit.core.sync.SyncRecord.routeFor(settings: app.anvilfit.core.model.UserSettings): app.anvilfit.core.sync.SyncRecord {
     if (kind != RecordKinds.EXERCISE_SESSION || "route" !in payload) return this
-    if (shareAll || (payload["shareRoute"] as? JsonPrimitive)?.content == "true") return this
-    return copy(payload = JsonObject(payload - "route" + ("routeHidden" to JsonPrimitive(true))))
+    if (!settings.shareRoutes && (payload["shareRoute"] as? JsonPrimitive)?.content != "true") {
+        return copy(payload = JsonObject(payload - "route" + ("routeHidden" to JsonPrimitive(true))))
+    }
+    // Shared: without the part around the start and end.
+    val route = (payload["route"] as? kotlinx.serialization.json.JsonArray) ?: return this
+    fun num(p: kotlinx.serialization.json.JsonElement, k: String) = ((p as? JsonObject)?.get(k) as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0
+    val trimmed = app.anvilfit.core.routes.RoutePrivacy.trim(route, settings.routePrivacyM, { num(it, "lat") }, { num(it, "lon") })
+    return copy(payload = JsonObject(payload + ("route" to kotlinx.serialization.json.JsonArray(trimmed))))
 }
