@@ -5,6 +5,7 @@
   import { loadSession, session, SHARE_CATEGORIES, signOut, stopViewing } from './lib/session.svelte';
   import { go } from './lib/router.svelte';
   import Login from './pages/Login.svelte';
+  import ResetPassword from './pages/ResetPassword.svelte';
   import Today from './pages/Today.svelte';
   import HeartRate from './pages/HeartRate.svelte';
   import Energy from './pages/Energy.svelte';
@@ -44,6 +45,8 @@
 
 {#if !session.ready}
   <p class="muted loading">Loading…</p>
+{:else if route.page === 'reset'}
+  <ResetPassword />
 {:else if !session.me}
   <Login />
 {:else}

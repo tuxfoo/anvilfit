@@ -747,6 +747,76 @@ class ServerTest {
     }
 
     @Test
+    fun `admins disable accounts and hand out password reset links`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val member = client.newUser("member@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        suspend fun login(password: String) = client.post("/api/v1/auth/login") { contentType(ContentType.Application.Json); setBody(LoginRequest("member@example.com", password, "test")) }
+        suspend fun disable(id: String, on: Boolean, by: String = admin) = client.put("/api/v1/admin/users/$id/disabled") {
+            bearerAuth(by); contentType(ContentType.Application.Json); setBody(DisableRequest(on))
+        }
+
+        // Disabled: signed out everywhere, can't sign in; only the right password reveals why.
+        assertEquals(HttpStatusCode.Forbidden, disable(ids.getValue("admin@example.com"), true, by = member).status, "members can't")
+        assertEquals(HttpStatusCode.BadRequest, disable(ids.getValue("admin@example.com"), true).status, "not yourself")
+        assertTrue(disable(memberId, true).body<List<UserSummary>>().single { it.id == memberId }.disabled)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(member) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, login("wrong password!").status)
+        assertEquals(HttpStatusCode.Forbidden, login("correct horse battery").status)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/admin/users/$memberId/reset") { bearerAuth(admin) }.status, "enable first")
+        disable(memberId, false)
+        assertEquals(HttpStatusCode.OK, login("correct horse battery").status)
+
+        // Reset links: one use, the newest only, and they sign the account out.
+        val stillSignedIn = login("correct horse battery").body<IssuedToken>().token
+        val first = client.post("/api/v1/admin/users/$memberId/reset") { bearerAuth(admin) }.body<app.anvilfit.server.auth.ResetLink>()
+        val link = client.post("/api/v1/admin/users/$memberId/reset") { bearerAuth(admin) }.body<app.anvilfit.server.auth.ResetLink>()
+        suspend fun reset(token: String, password: String) = client.post("/api/v1/auth/reset") { contentType(ContentType.Application.Json); setBody(ResetRequest(token, password)) }.status
+        assertEquals(HttpStatusCode.BadRequest, reset(first.token, "a brand new password"), "replaced by the newer link")
+        assertEquals(HttpStatusCode.BadRequest, reset(link.token, "short"))
+        assertEquals(HttpStatusCode.NoContent, reset(link.token, "a brand new password"))
+        assertEquals(HttpStatusCode.BadRequest, reset(link.token, "another new password"), "used up")
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(stillSignedIn) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, login("correct horse battery").status)
+        assertEquals(HttpStatusCode.OK, login("a brand new password").status)
+
+        // The accounts table searches and pages on the server.
+        for (i in 1..3) client.newUser("runner$i@example.com")
+        disable(ids.getValue("member@example.com"), true)
+        suspend fun search(q: String) = client.get("/api/v1/admin/users/search?$q") { bearerAuth(admin) }.body<app.anvilfit.server.auth.UserPage>()
+        assertEquals(5, search("").total)
+        assertEquals(listOf("runner1@example.com", "runner2@example.com"), search("q=RUNNER&limit=2").users.map { it.email })
+        assertEquals(3, search("q=runner&limit=2&offset=2").let { it.total + it.users.size - 1 })
+        assertEquals(listOf("admin@example.com"), search("role=admin").users.map { it.email })
+        assertEquals(listOf("member@example.com"), search("status=disabled").users.map { it.email })
+        assertEquals(0, search("q=%25").total, "LIKE wildcards are literal")
+        assertEquals(HttpStatusCode.BadRequest, client.get("/api/v1/admin/users/search?role=boss") { bearerAuth(admin) }.status)
+
+        // Assigning many members, or a whole group, in one go.
+        val all = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val (r1, r2, r3) = (1..3).map { all.getValue("runner$it@example.com") }
+        client.put("/api/v1/admin/users/$r1/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        suspend fun bulk(path: String, body: BulkAssignment) = client.post("/api/v1/admin/assignments/$path") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(body)
+        }.body<BulkResult>()
+        assertEquals(2, bulk("bulk", BulkAssignment(r1, listOf(r2, r3, r1))).changed, "the coach themselves is skipped")
+        assertEquals(0, bulk("bulk", BulkAssignment(r1, listOf(r2))).changed, "already assigned")
+        val coachR1 = client.post("/api/v1/auth/login") { contentType(ContentType.Application.Json); setBody(LoginRequest("runner1@example.com", "correct horse battery", "t")) }.body<IssuedToken>().token
+        val crew = client.post("/api/v1/coach/groups") { bearerAuth(coachR1); contentType(ContentType.Application.Json); setBody(GroupInput("Crew", listOf(r2, r3))) }.body<GroupView>()
+        assertEquals(listOf("Crew" to 2), client.get("/api/v1/admin/groups") { bearerAuth(admin) }.body<List<app.anvilfit.server.coach.GroupSummary>>().map { it.name to it.members })
+        val adminId = all.getValue("admin@example.com")
+        val res = bulk("bulk", BulkAssignment(adminId, groupIds = listOf(crew.id)))
+        assertEquals(2, res.changed)
+        assertEquals(setOf(r2, r3), res.assignments.filter { it.coach.id == adminId }.map { it.member.id }.toSet())
+        assertEquals(2, bulk("remove", BulkAssignment(r1, listOf(r2, r3))).changed)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/admin/assignments/bulk") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(BulkAssignment(r2, listOf(r3)))
+        }.status, "members can't coach")
+    }
+
+    @Test
     fun `coaches and members message each other privately`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("admin@example.com")

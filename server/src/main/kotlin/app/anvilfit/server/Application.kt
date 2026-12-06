@@ -56,6 +56,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.days
 import io.ktor.server.response.respondText
 import app.anvilfit.server.auth.AccountException
+import app.anvilfit.server.auth.AccountDisabledException
 import app.anvilfit.server.auth.Accounts
 import app.anvilfit.server.auth.UserPrincipal
 import app.anvilfit.server.sync.SyncRepository
@@ -140,6 +141,23 @@ data class PasswordChange(val current: String, val new: String)
 
 @Serializable
 data class DeleteAccountRequest(val password: String)
+
+@Serializable
+data class DisableRequest(val disabled: Boolean)
+
+@Serializable
+data class ResetRequest(val token: String, val password: String)
+
+@Serializable
+data class BulkAssignment(val coachId: String, val memberIds: List<String> = emptyList(), val groupIds: List<String> = emptyList()) {
+    private fun uuid(s: String) = runCatching { UUID.fromString(s) }.getOrNull() ?: throw IllegalArgumentException("bad id")
+    fun coach(): UUID = uuid(coachId)
+    fun members(): List<UUID> = memberIds.map(::uuid)
+    fun groups(): List<UUID> = groupIds.map(::uuid)
+}
+
+@Serializable
+data class BulkResult(val changed: Int, val assignments: List<app.anvilfit.server.coach.Assignment>)
 
 @Serializable
 data class AssignmentRequest(val coachId: String, val memberId: String) {
@@ -274,6 +292,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         exception<TaskException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
+        exception<AccountDisabledException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "disabled")) }
         exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<SerializationException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
         exception<ImportException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "import failed")) }
@@ -329,6 +348,13 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                 else call.respond(token)
             }
 
+            // Public: the link an admin passed on is the credential.
+            post("/auth/reset") {
+                val req = call.receive<ResetRequest>()
+                accounts.resetPassword(req.token, req.password)
+                call.respond(HttpStatusCode.NoContent)
+            }
+
             authenticate("api") {
                 post("/auth/logout") {
                     call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")?.let(accounts::revoke)
@@ -351,6 +377,14 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                         call.requireAdmin()
                         call.respond(accounts.listUsers())
                     }
+                    // The accounts table: search by name or email, filter by role and status, a page at a time.
+                    get("/users/search") {
+                        call.requireAdmin()
+                        val q = call.request.queryParameters
+                        val role = q["role"]?.takeIf { it.isNotBlank() }?.let { runCatching { Role.fromDb(it) }.getOrNull() ?: throw IllegalArgumentException("unknown role") }
+                        val disabled = when (q["status"]) { "disabled" -> true; "active" -> false; null, "", "all" -> null; else -> throw IllegalArgumentException("unknown status") }
+                        call.respond(accounts.searchUsers(q["q"], role, disabled, q["limit"]?.toIntOrNull() ?: 25, q["offset"]?.toIntOrNull() ?: 0))
+                    }
                     // Photo storage per account (bytes), by user id.
                     get("/storage") {
                         call.requireAdmin()
@@ -366,6 +400,22 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                         coaching.assign(a.coachUuid(), a.memberUuid(), p.userId)
                         call.respond(coaching.all())
                     }
+                    // Many members and/or whole groups at once.
+                    post("/assignments/bulk") {
+                        val p = call.requireAdmin()
+                        val b = call.receive<BulkAssignment>()
+                        val n = coaching.assignMany(b.coach(), b.members(), b.groups(), p.userId)
+                        call.respond(BulkResult(n, coaching.all()))
+                    }
+                    post("/assignments/remove") {
+                        call.requireAdmin()
+                        val b = call.receive<BulkAssignment>()
+                        call.respond(BulkResult(coaching.unassignMany(b.coach(), b.members()), coaching.all()))
+                    }
+                    get("/groups") {
+                        call.requireAdmin()
+                        call.respond(coaching.allGroups())
+                    }
                     delete("/assignments") {
                         call.requireAdmin()
                         val a = AssignmentRequest(call.requireParam("coachId"), call.requireParam("memberId"))
@@ -379,6 +429,20 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                         if (id == p.userId) throw AccountException("delete your own account from the Account page")
                         accounts.delete(id)
                         call.respond(accounts.listUsers())
+                    }
+                    put("/users/{id}/disabled") {
+                        val p = call.requireAdmin()
+                        val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            ?: throw IllegalArgumentException("bad user id")
+                        if (id == p.userId) throw AccountException("you can't disable your own account")
+                        accounts.setDisabled(id, call.receive<DisableRequest>().disabled)
+                        call.respond(accounts.listUsers())
+                    }
+                    post("/users/{id}/reset") {
+                        val p = call.requireAdmin()
+                        val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            ?: throw IllegalArgumentException("bad user id")
+                        call.respond(accounts.issueReset(id, p.userId))
                     }
                     put("/users/{id}/role") {
                         call.requireAdmin()

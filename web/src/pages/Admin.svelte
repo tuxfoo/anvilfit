@@ -4,6 +4,7 @@
   Admins only: sign-ups and account roles. The server enforces all of this too.
 -->
 <script lang="ts">
+  import CoachAssignments from '../components/CoachAssignments.svelte';
   import { api } from '../lib/api';
   import { applyBranding, branding, contrastOnWhite, setBranding, type Branding } from '../lib/branding.svelte';
   import { session, type Role } from '../lib/session.svelte';
@@ -16,7 +17,7 @@
   let mapMessage = $state('');
 
   interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number }
-  interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string }
+  interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean }
 
   const ROLES: { role: Role; label: string }[] = [
     { role: 'MEMBER', label: 'Member' }, { role: 'COACH', label: 'Coach' }, { role: 'ADMIN', label: 'Admin' },
@@ -25,6 +26,30 @@
 
   let settings = $state<InstanceSettings | null>(null);
   let users = $state<UserSummary[]>([]);
+
+  // The accounts table: searched, filtered and paged on the server (a gym can have thousands).
+  const PAGE_SIZE = 25;
+  let tq = $state('');
+  let trole = $state('');
+  let tstatus = $state('all');
+  let toffset = $state(0);
+  let tpage = $state<{ total: number; users: UserSummary[] } | null>(null);
+  let tseq = 0;
+  async function refreshTable() {
+    const seq = ++tseq;
+    const p = new URLSearchParams({ q: tq.trim(), role: trole, status: tstatus, limit: String(PAGE_SIZE), offset: String(toffset) });
+    try {
+      const r = await api.get<{ total: number; users: UserSummary[] }>(`/admin/users/search?${p}`);
+      if (seq === tseq) tpage = r;
+    } catch (e) { error = e instanceof Error ? e.message : 'Could not load accounts'; }
+  }
+  let tTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    void [tq, trole, tstatus, toffset];
+    if (!session.me?.isAdmin) return;
+    clearTimeout(tTimer);
+    tTimer = setTimeout(refreshTable, 250);
+  });
   let storage = $state<Record<string, number>>({});
   let quota = $state<number | null>(null);
   let quotaMessage = $state('');
@@ -43,27 +68,9 @@
   let bBusy = $state(false);
   let fileInput = $state<HTMLInputElement>();
 
-  interface Assignment { coach: { id: string; email: string }; member: { id: string; email: string }; createdAt: string }
+  interface Assignment { coach: { id: string; email: string; displayName: string }; member: { id: string; email: string; displayName: string }; createdAt: string }
   let assignments = $state<Assignment[]>([]);
-  let aCoach = $state('');
-  let aMember = $state('');
   const coaches = $derived(users.filter((u) => u.role !== 'MEMBER'));
-  const byCoach = $derived(coaches.map((c) => ({ coach: c, members: assignments.filter((a) => a.coach.id === c.id) })));
-
-  async function assign(e: SubmitEvent) {
-    e.preventDefault();
-    if (!aCoach || !aMember) return;
-    busy = true; error = ''; message = '';
-    try { assignments = await api.put<Assignment[]>('/admin/assignments', { coachId: aCoach, memberId: aMember }); aMember = ''; }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not assign'; }
-    finally { busy = false; }
-  }
-  async function unassign(a: Assignment) {
-    busy = true; error = ''; message = '';
-    try { assignments = await api.del<Assignment[]>(`/admin/assignments?coachId=${a.coach.id}&memberId=${a.member.id}`); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not remove'; }
-    finally { busy = false; }
-  }
 
   async function load() {
     try {
@@ -117,12 +124,39 @@
     busy = true; error = ''; message = '';
     try {
       users = await api.put<UserSummary[]>(`/admin/users/${u.id}/role`, { role });
+      refreshTable();
       if (role === 'MEMBER') assignments = await api.get<Assignment[]>('/admin/assignments');
       message = `${u.email} is now ${ROLES.find((r) => r.role === role)!.label.toLowerCase()}.`;
     } catch (e) {
       error = e instanceof Error ? e.message : 'Could not change the role';
       users = [...users]; // put the select back
+      refreshTable();
     } finally { busy = false; }
+  }
+
+  async function setDisabled(u: UserSummary, disabled: boolean) {
+    busy = true; error = ''; message = ''; resetFor = null;
+    try {
+      users = await api.put<UserSummary[]>(`/admin/users/${u.id}/disabled`, { disabled });
+      refreshTable();
+      message = disabled ? `${u.email} is disabled and signed out everywhere. Their data is kept.` : `${u.email} can sign in again.`;
+    } catch (e) { error = e instanceof Error ? e.message : 'Could not change it'; }
+    finally { busy = false; }
+  }
+  // The latest reset link, shown once to pass on (by chat, in person…). Only its hash is stored.
+  let resetFor = $state<{ email: string; url: string; expiresAt: string } | null>(null);
+  let copied = $state(false);
+  async function resetLink(u: UserSummary) {
+    busy = true; error = ''; message = ''; copied = false;
+    try {
+      const r = await api.post<{ token: string; expiresAt: string }>(`/admin/users/${u.id}/reset`);
+      resetFor = { email: u.email, url: `${location.origin}${location.pathname}#/reset?token=${r.token}`, expiresAt: r.expiresAt };
+    } catch (e) { error = e instanceof Error ? e.message : 'Could not make a link'; }
+    finally { busy = false; }
+  }
+  async function copyLink() {
+    if (!resetFor) return;
+    try { await navigator.clipboard.writeText(resetFor.url); copied = true; } catch { copied = false; }
   }
 
   async function removeUser(u: UserSummary) {
@@ -130,6 +164,7 @@
     busy = true; error = ''; message = '';
     try {
       users = await api.del<UserSummary[]>(`/admin/users/${u.id}`);
+      refreshTable();
       assignments = await api.get<Assignment[]>('/admin/assignments');
       message = `${u.email} was deleted.`;
     } catch (e) { error = e instanceof Error ? e.message : 'Could not delete'; }
@@ -260,79 +295,93 @@
           {/if}
         </section>
 
-        <section class="card">
-          <h2>Accounts <span class="muted small">({users.length})</span></h2>
-          <div class="scroll">
-            <table>
-              <thead><tr><th>Email</th><th>Name</th><th>Role</th><th class="num">Photos</th><th>Created</th><th><span class="sr-only">Actions</span></th></tr></thead>
-              <tbody>
-                {#each users as u (u.id + u.role)}
-                  <tr>
-                    <td>{u.email}</td><td>{u.displayName}</td>
-                    <td>
-                      <select value={u.role} disabled={busy} aria-label={`Role of ${u.email}`}
-                        onchange={(e) => setRole(u, e.currentTarget.value as Role)}>
-                        {#each ROLES as r}<option value={r.role}>{r.label}</option>{/each}
-                      </select>
-                    </td>
-                    <td class="small num">{mb(storage[u.id])}</td>
-                    <td class="small">{new Date(u.createdAt).toLocaleDateString()}</td>
-                    <td>{#if u.id !== session.me?.userId}<button class="small-btn danger" disabled={busy} onclick={() => removeUser(u)} aria-label={`Delete ${u.email}`}>Delete</button>{/if}</td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          <p class="small muted">
-            Admins run the server. Coaches change the portal's look and work with the members assigned to them (below).
-            There is always at least one admin.
-          </p>
-        </section>
-        <section class="card">
-          <h2>Coach assignments</h2>
-          <p class="small muted">A coach works only with the members assigned here: they see their data, comment, set tasks, and add check-ins and progress photos for them. Admins need an assignment too. Members see their coaches on their Account page.</p>
-          {#if coaches.length}
-            <form class="assign" onsubmit={assign}>
-              <label>Coach <select bind:value={aCoach} required>
-                <option value="" disabled>Choose…</option>
-                {#each coaches as c (c.id)}<option value={c.id}>{c.email}</option>{/each}
-              </select></label>
-              <label>Member <select bind:value={aMember} required>
-                <option value="" disabled>Choose…</option>
-                {#each users.filter((u) => u.id !== aCoach && !assignments.some((a) => a.coach.id === aCoach && a.member.id === u.id)) as u (u.id)}<option value={u.id}>{u.email}</option>{/each}
-              </select></label>
-              <button class="primary" disabled={busy || !aCoach || !aMember}>Assign</button>
-            </form>
-            {#each byCoach as g (g.coach.id)}
-              <div class="group">
-                <strong>{g.coach.email}</strong> <span class="small muted">{g.coach.role === 'ADMIN' ? 'admin' : 'coach'} · {g.members.length} member{g.members.length === 1 ? '' : 's'}</span>
-                {#if g.members.length}
-                  <ul>{#each g.members as a (a.member.id)}<li class="spread"><span>{a.member.email}</span>
-                    <button class="small-btn" disabled={busy} onclick={() => unassign(a)} aria-label={`Remove ${a.member.email} from ${g.coach.email}`}>Remove</button></li>{/each}</ul>
-                {/if}
-              </div>
-            {/each}
-          {:else}
-            <p class="small">No coaches yet: set an account's role to Coach in the table above.</p>
-          {/if}
-        </section>
-        {#if message}<p class="small" role="status">{message}</p>{/if}
       </div>
     {/if}
   </div>
+  {#if session.me.isAdmin}
+    <div class="full">
+    <section class="card">
+      <h2>Accounts <span class="muted small">({tpage?.total ?? users.length})</span></h2>
+      <div class="filters">
+        <label class="grow">Search <input type="search" placeholder="Name or email" bind:value={tq} oninput={() => (toffset = 0)} /></label>
+        <label>Role
+          <select bind:value={trole} onchange={() => (toffset = 0)}>
+            <option value="">All</option><option value="member">Members</option><option value="coach">Coaches</option><option value="admin">Admins</option>
+          </select>
+        </label>
+        <label>Status
+          <select bind:value={tstatus} onchange={() => (toffset = 0)}>
+            <option value="all">All</option><option value="active">Active</option><option value="disabled">Disabled</option>
+          </select>
+        </label>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Email</th><th>Name</th><th>Role</th><th class="num">Photos</th><th>Created</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            {#each tpage?.users ?? [] as u (u.id + u.role + u.disabled)}
+              <tr>
+                <td>{u.email}{#if u.disabled} <span class="badge">Disabled</span>{/if}</td><td>{u.displayName}</td>
+                <td>
+                  <select value={u.role} disabled={busy} aria-label={`Role of ${u.email}`}
+                    onchange={(e) => setRole(u, e.currentTarget.value as Role)}>
+                    {#each ROLES as r}<option value={r.role}>{r.label}</option>{/each}
+                  </select>
+                </td>
+                <td class="small num">{mb(storage[u.id])}</td>
+                <td class="small">{new Date(u.createdAt).toLocaleDateString()}</td>
+                <td>{#if u.id !== session.me?.userId}<div class="actions">
+                  {#if !u.disabled}<button class="small-btn" disabled={busy} onclick={() => resetLink(u)} aria-label={`Password reset link for ${u.email}`}>Reset password</button>{/if}
+                  <button class="small-btn" disabled={busy} onclick={() => setDisabled(u, !u.disabled)} aria-label={`${u.disabled ? 'Enable' : 'Disable'} ${u.email}`}>{u.disabled ? 'Enable' : 'Disable'}</button>
+                  <button class="small-btn danger" disabled={busy} onclick={() => removeUser(u)} aria-label={`Delete ${u.email}`}>Delete</button>
+                </div>{/if}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      {#if tpage}
+        {#if !tpage.users.length}<p class="small muted">No accounts match.</p>
+        {:else}
+          <div class="pager small">
+            <span>{toffset + 1}–{toffset + tpage.users.length} of {tpage.total.toLocaleString()}</span>
+            <button class="small-btn" disabled={toffset === 0} onclick={() => (toffset = Math.max(0, toffset - PAGE_SIZE))}>Previous</button>
+            <button class="small-btn" disabled={toffset + PAGE_SIZE >= tpage.total} onclick={() => (toffset += PAGE_SIZE)}>Next</button>
+          </div>
+        {/if}
+      {/if}
+      <p class="small muted">
+        Admins run the server. Coaches change the portal's look and work with the members assigned to them (below).
+        There is always at least one admin. Disabling an account signs it out and stops sign-ins, but keeps its data.
+      </p>
+      {#if resetFor}
+        <div class="reset" role="status">
+          <p class="small"><strong>Password reset link for {resetFor.email}</strong>. Pass it on privately; it works once, until {new Date(resetFor.expiresAt).toLocaleString()}. Making a new link cancels this one.</p>
+          <div class="row"><input readonly value={resetFor.url} aria-label="Reset link" onfocus={(e) => e.currentTarget.select()} /><button class="small-btn" onclick={copyLink}>{copied ? 'Copied' : 'Copy'}</button><button class="small-btn" onclick={() => (resetFor = null)}>Done</button></div>
+        </div>
+      {/if}
+    </section>
+      {#if message}<p class="small" role="status">{message}</p>{/if}
+      <CoachAssignments {coaches} bind:assignments />
+    </div>
+  {/if}
 {/if}
 
 <style>
   .quota { align-items: flex-end; gap: 8px; flex-wrap: wrap; }
   form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; min-width: 0; }
   .mapform { display: grid; gap: 10px; }
-  .assign { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin-bottom: 12px; }
-  .assign label { flex: 1; min-width: 160px; }
-  .group { border-top: 1px solid var(--border); padding: 8px 0; }
-  .group ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: 4px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 8px; }
+  .filters .grow { flex: 1; min-width: 160px; }
+  .pager { display: flex; gap: 6px; align-items: center; justify-content: flex-end; margin-top: 6px; }
+  .badge { font-size: 0.7rem; padding: 1px 6px; border-radius: 8px; background: var(--surface-2); color: var(--text-secondary); margin-left: 4px; }
+  .reset { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 10px; }
+  .reset input { flex: 1; min-width: 0; font-family: monospace; font-size: 0.8rem; }
   .mapform p { margin: 0; }
-  .stack { display: grid; gap: 16px; align-content: start; }
+  .full { display: grid; gap: 16px; margin-top: 16px; }
+  .stack { display: grid; gap: 16px; align-content: start; min-width: 0; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); }
   .logo-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .preview { border: 1px dashed var(--border); border-radius: var(--radius); padding: 16px; min-width: 180px; display: grid; place-items: center; }

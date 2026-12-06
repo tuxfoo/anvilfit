@@ -32,12 +32,23 @@ data class UserPrincipal(val userId: UUID, val email: String, val role: Role) {
 }
 
 @Serializable
-data class UserSummary(val id: String, val email: String, val displayName: String, val role: Role, val createdAt: Instant)
+data class UserSummary(val id: String, val email: String, val displayName: String, val role: Role, val createdAt: Instant, val disabled: Boolean = false)
+
+/** One page of a user search, and how many match in all. */
+@Serializable
+data class UserPage(val total: Int, val users: List<UserSummary>)
+
+/** A one-time link an admin passes on; the person sets a new password with it. */
+@Serializable
+data class ResetLink(val token: String, val expiresAt: Instant)
 
 @Serializable
 data class IssuedToken(val token: String, val expiresAt: Instant)
 
 class AccountException(message: String) : Exception(message)
+
+/** The password was right, but an admin has disabled the account. */
+class AccountDisabledException : Exception("this account is disabled: ask your server's admin")
 
 class Accounts(
     private val ds: DataSource,
@@ -83,13 +94,46 @@ class Accounts(
         c.createStatement().use { st -> st.executeQuery("SELECT NOT EXISTS (SELECT 1 FROM users)").use { it.next(); it.getBoolean(1) } }
     }
 
+    /** Users matching [query] (name or email), [role] and [disabled], newest last, a page at a time. */
+    fun searchUsers(query: String?, role: Role?, disabled: Boolean?, limit: Int, offset: Int): UserPage = ds.connection.use { c ->
+        val where = mutableListOf<String>(); val args = mutableListOf<Any>()
+        query?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            val like = "%" + it.lowercase().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            where += "(lower(email) LIKE ? OR lower(display_name) LIKE ?)"; args += like; args += like
+        }
+        role?.let { where += "role = ?"; args += it.db }
+        disabled?.let { where += "disabled = ?"; args += it }
+        val sql = "SELECT id, email, display_name, role, created_at, disabled, count(*) OVER () FROM users" +
+            (if (where.isEmpty()) "" else " WHERE " + where.joinToString(" AND ")) + " ORDER BY created_at, id LIMIT ? OFFSET ?"
+        c.prepareStatement(sql).use { st ->
+            args.forEachIndexed { i, a -> st.setObject(i + 1, a) }
+            st.setInt(args.size + 1, limit.coerceIn(1, 200)); st.setInt(args.size + 2, offset.coerceAtLeast(0))
+            st.executeQuery().use { rs ->
+                var total = 0
+                val users = generateSequence {
+                    if (!rs.next()) null else {
+                        total = rs.getInt(7)
+                        UserSummary(
+                            rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3), Role.fromDb(rs.getString(4)),
+                            rs.getTimestamp(5).toInstant().let { Instant.fromEpochMilliseconds(it.toEpochMilli()) }, rs.getBoolean(6),
+                        )
+                    }
+                }.toList()
+                // Past the last page there are no rows to carry the total: count separately.
+                if (users.isEmpty() && offset > 0) total = searchUsers(query, role, disabled, 1, 0).total
+                UserPage(total, users)
+            }
+        }
+    }
+
     fun listUsers(): List<UserSummary> = ds.connection.use { c ->
         c.createStatement().use { st ->
-            st.executeQuery("SELECT id, email, display_name, role, created_at FROM users ORDER BY created_at").use { rs ->
+            st.executeQuery("SELECT id, email, display_name, role, created_at, disabled FROM users ORDER BY created_at").use { rs ->
                 generateSequence {
                     if (!rs.next()) null else UserSummary(
                         rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3), Role.fromDb(rs.getString(4)),
                         rs.getTimestamp(5).toInstant().let { Instant.fromEpochMilliseconds(it.toEpochMilli()) },
+                        rs.getBoolean(6),
                     )
                 }.toList()
             }
@@ -99,9 +143,9 @@ class Accounts(
     /** Checks the password and issues a new bearer token, or returns null. */
     fun login(email: String, password: String, label: String): IssuedToken? {
         val row = ds.connection.use { c ->
-            c.prepareStatement("SELECT id, password_hash FROM users WHERE lower(email) = lower(?)").use { st ->
+            c.prepareStatement("SELECT id, password_hash, disabled FROM users WHERE lower(email) = lower(?)").use { st ->
                 st.setString(1, email.trim())
-                st.executeQuery().use { rs -> if (rs.next()) rs.getObject(1, UUID::class.java) to rs.getString(2) else null }
+                st.executeQuery().use { rs -> if (rs.next()) Triple(rs.getObject(1, UUID::class.java), rs.getString(2), rs.getBoolean(3)) else null }
             }
         }
         if (row == null) {
@@ -110,6 +154,8 @@ class Accounts(
             return null
         }
         if (!BCrypt.verifyer().verify(password.toCharArray(), row.second).verified) return null
+        // Only someone who knows the password learns the account is disabled.
+        if (row.third) throw AccountDisabledException()
 
         val bytes = ByteArray(32).also(random::nextBytes)
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
@@ -131,7 +177,7 @@ class Accounts(
             """
             UPDATE api_tokens t SET last_used = now()
             FROM users u
-            WHERE t.token_hash = ? AND t.user_id = u.id AND t.expires_at > ?
+            WHERE t.token_hash = ? AND t.user_id = u.id AND t.expires_at > ? AND NOT u.disabled
             RETURNING u.id, u.email, u.role
             """.trimIndent(),
         ).use { st ->
@@ -151,10 +197,7 @@ class Accounts(
             st.executeQuery().use { if (it.next()) Role.fromDb(it.getString(1)) else null }
         } ?: throw AccountException("no such user")
         if (current == Role.ADMIN && role != Role.ADMIN) {
-            val admins = c.createStatement().use { st ->
-                st.executeQuery("SELECT count(*) FROM users WHERE role = 'admin'").use { it.next(); it.getInt(1) }
-            }
-            if (admins <= 1) throw AccountException("a server needs at least one admin")
+            if (!otherAdminExists(c, userId)) throw AccountException("a server needs at least one admin")
         }
         c.prepareStatement("UPDATE users SET role = ? WHERE id = ?").use { st ->
             st.setString(1, role.db)
@@ -209,10 +252,7 @@ class Accounts(
             st.executeQuery().use { if (it.next()) Role.fromDb(it.getString(1)) else null }
         } ?: throw AccountException("no such user")
         if (role == Role.ADMIN) {
-            val admins = c.createStatement().use { st ->
-                st.executeQuery("SELECT count(*) FROM users WHERE role = 'admin'").use { it.next(); it.getInt(1) }
-            }
-            if (admins <= 1) throw AccountException("a server needs at least one admin: make someone else admin first")
+            if (!otherAdminExists(c, userId)) throw AccountException("a server needs at least one admin: make someone else admin first")
         }
         fun run(sql: String) = c.prepareStatement(sql).use { st -> st.setObject(1, userId); st.executeUpdate() }
         // Photos attached to their comments belong to the member whose entry it was.
@@ -230,6 +270,59 @@ class Accounts(
         run("DELETE FROM users WHERE id = ?")
     }
 
+    /**
+     * Disables or re-enables an account. Disabling signs it out everywhere and forgets its push devices;
+     * its data stays. The last enabled admin can't be disabled.
+     */
+    fun setDisabled(userId: UUID, disabled: Boolean) = ds.transaction { c ->
+        c.createStatement().use { it.execute("LOCK TABLE users IN EXCLUSIVE MODE") }
+        val role = c.prepareStatement("SELECT role FROM users WHERE id = ?").use { st ->
+            st.setObject(1, userId)
+            st.executeQuery().use { if (it.next()) Role.fromDb(it.getString(1)) else null }
+        } ?: throw AccountException("no such user")
+        if (disabled && role == Role.ADMIN) {
+            if (!otherAdminExists(c, userId)) throw AccountException("a server needs at least one admin")
+        }
+        c.prepareStatement("UPDATE users SET disabled = ? WHERE id = ?").use { st -> st.setBoolean(1, disabled); st.setObject(2, userId); st.executeUpdate() }
+        if (disabled) for (table in listOf("api_tokens", "push_subscriptions", "password_resets")) {
+            c.prepareStatement("DELETE FROM $table WHERE user_id = ?").use { st -> st.setObject(1, userId); st.executeUpdate() }
+        }
+    }
+
+    /** A one-time password reset link for [userId], valid for a day. Earlier links stop working. */
+    fun issueReset(userId: UUID, by: UUID): ResetLink = ds.transaction { c ->
+        val disabled = c.prepareStatement("SELECT disabled FROM users WHERE id = ?").use { st ->
+            st.setObject(1, userId)
+            st.executeQuery().use { if (it.next()) it.getBoolean(1) else null }
+        } ?: throw AccountException("no such user")
+        if (disabled) throw AccountException("enable the account first")
+        c.prepareStatement("DELETE FROM password_resets WHERE user_id = ?").use { st -> st.setObject(1, userId); st.executeUpdate() }
+        val token = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))
+        val expires = clock.now() + RESET_LIFETIME
+        c.prepareStatement("INSERT INTO password_resets (token_hash, user_id, created_by, expires_at) VALUES (?, ?, ?, ?)").use { st ->
+            st.setBytes(1, sha256(token)); st.setObject(2, userId); st.setObject(3, by); st.setTimestamp(4, expires.toSql())
+            st.executeUpdate()
+        }
+        ResetLink(token, expires)
+    }
+
+    /** Sets a new password with a reset link's token, and signs the account out everywhere. */
+    fun resetPassword(token: String, new: String) {
+        if (new.length < MIN_PASSWORD) throw AccountException("password must be at least $MIN_PASSWORD characters")
+        ds.transaction { c ->
+            val userId = c.prepareStatement(
+                "DELETE FROM password_resets r USING users u WHERE r.token_hash = ? AND r.user_id = u.id AND r.expires_at > ? AND NOT u.disabled RETURNING r.user_id",
+            ).use { st ->
+                st.setBytes(1, sha256(token)); st.setTimestamp(2, clock.now().toSql())
+                st.executeQuery().use { if (it.next()) it.getObject(1, UUID::class.java) else null }
+            } ?: throw AccountException("this reset link has expired or was already used: ask your admin for a new one")
+            c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ?").use { st ->
+                st.setString(1, BCrypt.withDefaults().hashToString(12, new.toCharArray())); st.setObject(2, userId); st.executeUpdate()
+            }
+            c.prepareStatement("DELETE FROM api_tokens WHERE user_id = ?").use { st -> st.setObject(1, userId); st.executeUpdate() }
+        }
+    }
+
     fun revoke(token: String) {
         ds.connection.use { c ->
             c.prepareStatement("DELETE FROM api_tokens WHERE token_hash = ?").use { st ->
@@ -239,10 +332,17 @@ class Accounts(
         }
     }
 
+    /** Whether an enabled admin other than [userId] exists, so a server never ends up with none. */
+    private fun otherAdminExists(c: java.sql.Connection, userId: UUID): Boolean =
+        c.prepareStatement("SELECT EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND NOT disabled AND id <> ?)").use { st ->
+            st.setObject(1, userId); st.executeQuery().use { it.next(); it.getBoolean(1) }
+        }
+
     private fun sha256(s: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
 
     companion object {
         const val MIN_PASSWORD = 10
+        val RESET_LIFETIME = kotlin.time.Duration.parse("24h")
         private val DUMMY_HASH = BCrypt.withDefaults().hashToString(12, "not-a-real-password".toCharArray())
     }
 }
