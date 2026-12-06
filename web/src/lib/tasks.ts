@@ -9,9 +9,9 @@ export interface Task {
   id: string; title: string; details: string | null; createdBy: PersonRef | null; member: PersonRef | null; group: GroupRef | null;
   date: string; repeat: Repeat; until: string | null; auto: AutoCheck | null;
 }
-export interface TaskDay { id: string; task: Task; day: string; done: boolean; auto: boolean; doneAt?: string | null; progress?: number | null }
+export interface TaskDay { id: string; task: Task; day: string; done: boolean; auto: boolean; doneAt?: string | null; progress?: number | null; streak?: number | null }
 export interface Group { id: string; name: string; members: PersonRef[] }
-export interface TaskProgress { task: Task; day: string; done: PersonRef[]; notDone: PersonRef[] }
+export interface TaskProgress { task: Task; day: string; done: PersonRef[]; notDone: PersonRef[]; streaks?: Record<string, number> }
 
 export const repeatLabel = (t: Task) =>
   t.repeat === 'DAILY' ? 'Every day' : t.repeat === 'WEEKDAYS' ? 'Weekdays' : `On ${t.date}`;

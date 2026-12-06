@@ -22,6 +22,7 @@ import app.anvilfit.server.tasks.NewTask
 import app.anvilfit.server.tasks.Repeat
 import app.anvilfit.server.tasks.TaskDay
 import app.anvilfit.server.tasks.TaskProgress
+import app.anvilfit.server.tasks.TaskView
 import app.anvilfit.server.notify.NotificationList
 import app.anvilfit.server.notify.NotificationType
 import app.anvilfit.server.comments.CommentView
@@ -68,6 +69,8 @@ import org.junit.jupiter.api.TestInstance
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlinx.datetime.minus
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.hours
 import kotlin.test.assertEquals
@@ -553,6 +556,31 @@ class ServerTest {
         val progress = client.get("/api/v1/coach/tasks/progress") { bearerAuth(coach) }.body<List<TaskProgress>>()
         assertEquals(setOf("Mobility routine", "2,000 steps"), progress.map { it.task.title }.toSet())
         assertTrue(progress.all { p -> p.done.map { it.id } == listOf(memberId) })
+
+        // Streaks: a daily task done the last two days (and not the day before) is on 2, then 3 once today is ticked.
+        val d = { n: Int -> kotlinx.datetime.LocalDate.parse(today).minus(kotlinx.datetime.DatePeriod(days = n)).toString() }
+        val stretch = task(NewTask("Stretch", memberId = memberId, date = d(5), repeat = Repeat.DAILY)).body<TaskView>()
+        suspend fun stretchOn(day: String) = client.get("/api/v1/tasks/day?date=$day") { bearerAuth(member) }.body<List<TaskDay>>().single { it.task.id == stretch.id }
+        for (n in 1..2) client.post("/api/v1/tasks/${stretchOn(d(n)).id}/done") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(DoneRequest(true)) }
+        assertEquals(2, stretchOn(today).streak)
+        client.post("/api/v1/tasks/${stretchOn(today).id}/done") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(DoneRequest(true)) }
+        assertEquals(3, stretchOn(today).streak)
+        assertEquals(3, client.get("/api/v1/coach/tasks/progress") { bearerAuth(coach) }.body<List<TaskProgress>>().single { it.task.id == stretch.id }.streaks[memberId])
+        assertNull(day.single { it.task.auto == null }.streak, "one-off tasks have no streak")
+
+        // Coaches edit their own tasks (not someone else's), keeping who it's for.
+        val edited = client.put("/api/v1/coach/tasks/${stretch.id}") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewTask("Stretch 10 min", details = "Hips and back", date = d(5), repeat = Repeat.WEEKDAYS))
+        }
+        assertEquals(HttpStatusCode.OK, edited.status)
+        with(edited.body<TaskView>()) { assertEquals("Stretch 10 min", title); assertEquals(Repeat.WEEKDAYS, repeat); assertEquals(memberId, this.member?.id) }
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/coach/tasks/${stretch.id}") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewTask(" ", date = today))
+        }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/coach/tasks/${stretch.id}") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewTask("Mine now", date = today))
+        }.status)
+        client.delete("/api/v1/coach/tasks/${stretch.id}") { bearerAuth(coach) }
 
         // Announcements reach the group's members; others can't post to the group.
         assertEquals(HttpStatusCode.Created, client.post("/api/v1/coach/groups/${group.id}/posts") {

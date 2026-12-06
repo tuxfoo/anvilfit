@@ -457,7 +457,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     val subject = call.subjectId()
                     val tz = TimeZone.of(settingsRepo.get(subject).timeZone)
                     val day = call.request.queryParameters["date"]?.let { LocalDate.parse(it) } ?: Clock.System.now().toLocalDateTime(tz).date
-                    call.respond(tasks.day(subject, day) { dayData(subject, day, tz) })
+                    call.respond(tasks.day(subject, day) { dayData(subject, it, tz) })
                 }
                 post("/tasks/{id}/done") {
                     val p = call.principal<UserPrincipal>()!!
@@ -551,6 +551,11 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         call.respond(HttpStatusCode.NoContent)
                     }
                     get("/tasks") { call.respond(tasks.createdBy(call.requireStaff().userId)) }
+                    put("/tasks/{id}") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
+                        call.respond(tasks.update(p.userId, id, call.receive<NewTask>()) ?: throw MissingException("no such task of yours"))
+                    }
                     post("/tasks") {
                         val p = call.requireStaff()
                         val (task, recipients) = tasks.create(p.userId, call.receive<NewTask>()) { coaching.isAssigned(p.userId, it) }

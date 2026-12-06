@@ -49,7 +49,7 @@
             <span class="title">{t.task.title}</span>
           </label>
           <div class="meta small muted">
-            From {t.task.createdBy?.displayName || t.task.createdBy?.email || 'a coach'}{t.task.group ? ` · ${t.task.group.name}` : ''}
+            {#if (t.streak ?? 0) > 1}<span class="streak">{t.streak} days in a row</span>{' · '}{/if}From {t.task.createdBy?.displayName || t.task.createdBy?.email || 'a coach'}{t.task.group ? ` · ${t.task.group.name}` : ''}
             {#if t.task.auto}· {t.auto ? 'done automatically' : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{` (${t.progress.toLocaleString()} so far)`}{/if}{/if}
           </div>
           {#if t.task.details}<div class="md small">{@html renderMarkdown(t.task.details)}</div>{/if}
@@ -71,6 +71,7 @@
   .check { display: flex; gap: 10px; align-items: center; cursor: pointer; }
   .check input { width: 18px; height: 18px; accent-color: var(--accent); }
   .title { font-weight: 600; }
+  .streak { color: var(--good-text); font-weight: 600; }
   li.done .title { text-decoration: line-through; color: var(--text-secondary); }
   .meta, .md { padding-left: 28px; }
   .md :global(p) { margin: 0.2em 0; }
