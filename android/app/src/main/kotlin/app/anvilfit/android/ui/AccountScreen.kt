@@ -29,6 +29,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import android.Manifest
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -55,6 +59,11 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var signInError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
+    val activity = LocalActivity.current
+    // Android 13+ asks before an app may show notifications; turn on only once allowed.
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && activity != null) vm.enablePush(activity, a.id)
+    }
 
     Scaffold(topBar = {
         TopAppBar(title = { Text(a.label) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
@@ -89,6 +98,23 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     }
                     Switch(a.paused, null)
                 }
+                HorizontalDivider()
+                Row(
+                    Modifier.fillMaxWidth().toggleable(a.push, role = Role.Switch) { on ->
+                        if (on) notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.disablePush(a.id)
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Notifications on this phone")
+                        Text(
+                            "Comments, messages, reactions and tasks from this account, through your UnifiedPush distributor (such as ntfy). No Google services involved. Choose which kinds on the website's Account page.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(a.push, null)
+                }
+                a.pushError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 HorizontalDivider()
                 TextButton(onClick = { confirmRemove = true }) { Text("Remove account from this phone", color = MaterialTheme.colorScheme.error) }
             }

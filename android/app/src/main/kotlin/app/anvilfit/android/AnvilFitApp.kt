@@ -13,6 +13,8 @@ class AnvilFitApp : Application() {
     lateinit var db: LocalDb; private set
     lateinit var hc: HcReader; private set
     lateinit var engine: SyncEngine; private set
+    /** For work that outlives a screen or a push callback (subscribing, unsubscribing). */
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()

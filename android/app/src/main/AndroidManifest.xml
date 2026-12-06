@@ -3,6 +3,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Health Connect: read only. Each one is optional; the user chooses in Health Connect's own screen. -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
@@ -46,6 +47,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- UnifiedPush: the connector library hands pushes from the user's distributor to this service. -->
+        <service android:name=".push.AppPushService" android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
 
         <activity android:name=".PermissionsRationaleActivity" android:exported="true">
             <intent-filter>

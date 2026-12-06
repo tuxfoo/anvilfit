@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Status-bar icon: the launcher's anvil, one colour, cropped to fill 24dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="52" android:viewportHeight="52">
+    <group android:translateX="-28" android:translateY="-31">
+        <path android:fillColor="#FFFFFF" android:pathData="M30,42 L78,42 L78,50 C70,50 66,53 64,58 L44,58 C42,53 38,50 30,48 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M46,58 L62,58 L62,66 L46,66 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M38,66 L70,66 L72,72 L36,72 Z" />
+    </group>
+</vector>

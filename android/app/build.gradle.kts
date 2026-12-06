@@ -56,6 +56,7 @@ dependencies {
     implementation(androidx.work.runtime)
     implementation(androidx.health.connect)
     implementation(androidx.coroutines.android)
+    implementation(androidx.unifiedpush.connector)
     debugImplementation(androidx.compose.ui.tooling)
 
     testImplementation(androidx.junit4)

@@ -26,6 +26,11 @@ class ApiException(val status: Int, message: String) : IOException(message)
 @Serializable data class Branding(val name: String? = null)
 @Serializable data class Registration(val open: Boolean = false)
 @Serializable data class PasswordOnly(val password: String)
+@Serializable data class SubscriptionKeys(val p256dh: String, val auth: String)
+@Serializable data class NewSubscription(val endpoint: String, val keys: SubscriptionKeys, val label: String? = null)
+@Serializable data class PushKey(val publicKey: String)
+/** What the server pushes (decrypted). */
+@Serializable data class PushPayload(val title: String, val body: String, val url: String = "#/", val tag: String? = null)
 
 /**
  * The portal's REST API (the same one the web app uses). Plain HttpURLConnection: no extra
@@ -47,6 +52,17 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun branding(): Branding = runCatching { call("GET", "/branding", Branding.serializer()) }.getOrDefault(Branding())
 
     suspend fun me(): Me = call("GET", "/me", Me.serializer())
+
+    /** The server's VAPID public key (base64url), which signs its pushes. */
+    suspend fun pushKey(): String = call("GET", "/push/key", PushKey.serializer()).publicKey
+
+    suspend fun subscribe(s: NewSubscription) {
+        call<Unit>("POST", "/push/subscriptions", null, json.encodeToString(NewSubscription.serializer(), s))
+    }
+
+    suspend fun unsubscribe(endpoint: String) {
+        call<Unit>("DELETE", "/push/subscriptions?endpoint=" + java.net.URLEncoder.encode(endpoint, "UTF-8"), null)
+    }
 
     /** Deletes the account and all its data on the server. */
     suspend fun deleteAccount(password: String) {

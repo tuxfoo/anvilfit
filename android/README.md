@@ -16,7 +16,10 @@ AOSP emulator, where Health Connect is part of Android 14+.
   background reads), on opening the app, and from the sync button.
 - Tokens are encrypted with a key in the Android Keystore. Backups are off.
 
-Not yet: writing back to Health Connect, push notifications (UnifiedPush), offline views of past days.
+- Notifications through UnifiedPush: install a distributor (for example ntfy from F-Droid, which can use its own
+  server or a self-hosted one), then turn on "Notifications on this phone" per account. No Google services.
+
+Not yet: writing back to Health Connect, offline views of past days.
 
 ## Building
 

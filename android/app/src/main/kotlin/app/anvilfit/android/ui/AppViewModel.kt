@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import android.app.Activity
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,6 +18,7 @@ import app.anvilfit.core.sync.SyncChange
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import org.unifiedpush.android.connector.UnifiedPush
 import java.util.UUID
 import kotlin.time.Clock
 
@@ -83,6 +85,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun remove(id: String) = viewModelScope.launch {
         val acc = a.accounts.get(id) ?: return@launch
+        stopPush(acc)
         acc.token?.let { runCatching { PortalApi(acc.serverUrl, it).logout() } }
         a.db.forget(id)
         a.accounts.remove(id)
@@ -93,11 +96,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val acc = a.accounts.get(id) ?: return null
         val token = acc.token ?: return "Sign in again first"
         PortalApi(acc.serverUrl, token).deleteAccount(password)
+        UnifiedPush.unregister(getApplication(), id)
         a.db.forget(id)
         a.accounts.remove(id)
         message.value = "${acc.label} deleted"
         null
     }.getOrElse { it.message ?: "Could not delete it" }
+
+    /** Turns on notifications for an account through the user's UnifiedPush distributor. */
+    fun enablePush(activity: Activity, id: String) = viewModelScope.launch {
+        val acc = a.accounts.get(id) ?: return@launch
+        val token = acc.token ?: return@launch
+        a.accounts.update(id) { it.copy(pushError = null) }
+        if (UnifiedPush.getDistributors(activity).isEmpty()) {
+            a.accounts.update(id) { it.copy(pushError = "Notifications need a UnifiedPush distributor app, such as ntfy (on F-Droid). Install one, then try again.") }
+            return@launch
+        }
+        val key = runCatching { PortalApi(acc.serverUrl, token).pushKey() }.getOrElse { e ->
+            a.accounts.update(id) { it.copy(pushError = e.message ?: "Could not reach the server") }
+            return@launch
+        }
+        // Uses the distributor picked before, the system default, or asks when there are several.
+        UnifiedPush.tryUseCurrentOrDefaultDistributor(activity) { ok ->
+            if (!ok) a.accounts.update(id) { it.copy(pushError = "No distributor was chosen") }
+            else runCatching { UnifiedPush.register(activity, id, null, key) }
+                .onFailure { e -> a.accounts.update(id) { it.copy(pushError = e.message ?: "The distributor refused") } }
+            // The endpoint arrives later, in AppPushService.onNewEndpoint.
+        }
+    }
+
+    fun disablePush(id: String) = viewModelScope.launch { a.accounts.get(id)?.let { stopPush(it) } }
+
+    private suspend fun stopPush(acc: Account) {
+        if (!acc.push && acc.pushEndpoint == null) return
+        UnifiedPush.unregister(getApplication(), acc.id)
+        val token = acc.token
+        if (acc.pushEndpoint != null && token != null) runCatching { PortalApi(acc.serverUrl, token).unsubscribe(acc.pushEndpoint) }
+        a.accounts.update(acc.id) { it.copy(push = false, pushEndpoint = null, pushError = null) }
+    }
 
     /** Logs water for an account now (sent with the next sync, which starts straight away). */
     fun addWater(id: String, ml: Int) {

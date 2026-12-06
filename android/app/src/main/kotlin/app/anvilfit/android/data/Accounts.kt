@@ -60,6 +60,10 @@ data class Account(
     val lastError: String? = null,
     val sent: Long = 0,
     val received: Long = 0,
+    /** Notifications through UnifiedPush are on, and the endpoint the server has for this phone. */
+    val push: Boolean = false,
+    val pushEndpoint: String? = null,
+    val pushError: String? = null,
 ) {
     val token: String? get() = Secrets.decrypt(encryptedToken)
 }
