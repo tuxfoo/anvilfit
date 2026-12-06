@@ -15,6 +15,8 @@ data class InstanceSettings(
     val branding: Branding = Branding(),
     /** Where route maps get their tiles. Admins only. */
     val map: MapSettings = MapSettings(),
+    /** Photo storage per account in MB (photos, progress photos, comment photos); 0 = no limit. Admins only. */
+    val photoQuotaMb: Int = 1024,
 )
 
 /**

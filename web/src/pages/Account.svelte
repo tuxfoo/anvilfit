@@ -31,6 +31,8 @@
     catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
     finally { sharingBusy = false; }
   }
+  let storageUse = $state<{ usedBytes: number; quotaBytes: number | null } | null>(null);
+  api.get<typeof storageUse>('/me/storage').then((s) => (storageUse = s)).catch(() => {});
   let exporting = $state(false);
   let file = $state<File | null>(null);
   let preview = $state<ImportPreview | null>(null);
@@ -125,6 +127,10 @@
 <div class="two-col section">
   <section class="card">
     <h2>Export</h2>
+    {#if storageUse}
+      <p class="small">Photo storage: {(storageUse.usedBytes / 1_048_576).toFixed(1)} MB{storageUse.quotaBytes ? ` of ${Math.round(storageUse.quotaBytes / 1_048_576).toLocaleString()} MB` : ''}</p>
+      {#if storageUse.quotaBytes}<div class="usage" aria-hidden="true"><span style:width={`${Math.min(100, (storageUse.usedBytes / storageUse.quotaBytes) * 100)}%`}></span></div>{/if}
+    {/if}
     <p class="muted small">Download everything in this account (records, check-ins and settings) as one file. You can import it into any AnvilFit server.</p>
     <button class="primary" onclick={doExport} disabled={exporting}>{exporting ? 'Preparing…' : 'Download export'}</button>
   </section>
@@ -175,6 +181,8 @@
 </div>
 
 <style>
+  .usage { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; margin-bottom: 10px; }
+  .usage span { display: block; height: 100%; background: var(--accent); }
   .privacy { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
   .coaches { margin: 8px 0; padding-left: 18px; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); }

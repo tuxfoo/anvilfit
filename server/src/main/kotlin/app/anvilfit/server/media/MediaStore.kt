@@ -100,6 +100,22 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         }
     }
 
+    /** Bytes of photos [owner] has stored (both sizes). */
+    fun usage(owner: UUID): Long = ds.connection.use { c ->
+        c.prepareStatement("SELECT coalesce(sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)), 0) FROM media WHERE owner_id = ? AND purpose = 'photo'").use { st ->
+            st.setObject(1, owner); st.executeQuery().use { it.next(); it.getLong(1) }
+        }
+    }
+
+    /** Photo storage per account, for admins. */
+    fun usageByOwner(): Map<String, Long> = ds.connection.use { c ->
+        c.createStatement().use { st ->
+            st.executeQuery("SELECT owner_id, sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)) FROM media WHERE purpose = 'photo' AND owner_id IS NOT NULL GROUP BY owner_id").use { rs ->
+                generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java).toString() to rs.getLong(2) else null }.toMap()
+            }
+        }
+    }
+
     /** The subset of [ids] that [owner] has. */
     fun owned(owner: UUID, ids: Collection<UUID>): Set<UUID> = if (ids.isEmpty()) emptySet() else ds.connection.use { c ->
         c.prepareStatement("SELECT id FROM media WHERE owner_id = ? AND id = ANY (?)").use { st ->

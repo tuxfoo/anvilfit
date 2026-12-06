@@ -15,7 +15,7 @@
 
   let mapMessage = $state('');
 
-  interface InstanceSettings { registrationOpen: boolean; map: MapSettings }
+  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number }
   interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string }
 
   const ROLES: { role: Role; label: string }[] = [
@@ -25,6 +25,10 @@
 
   let settings = $state<InstanceSettings | null>(null);
   let users = $state<UserSummary[]>([]);
+  let storage = $state<Record<string, number>>({});
+  let quota = $state<number | null>(null);
+  let quotaMessage = $state('');
+  const mb = (b: number | undefined) => (b ? `${(b / 1_048_576).toFixed(b < 10_485_760 ? 1 : 0)} MB` : '—');
   let error = $state('');
   let message = $state('');
   let busy = $state(false);
@@ -69,6 +73,8 @@
         api.get<Assignment[]>('/admin/assignments'),
       ]);
       mapForm = { ...settings!.map };
+      quota = settings!.photoQuotaMb;
+      storage = await api.get<Record<string, number>>('/admin/storage').catch(() => ({}));
     } catch (e) { error = e instanceof Error ? e.message : 'Could not load'; }
   }
   if (session.me?.isAdmin) load();
@@ -82,6 +88,17 @@
       mapForm = { ...settings.map };
       resetMapSettings();
       mapMessage = 'Saved. Maps opened from now on use it.';
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    finally { busy = false; }
+  }
+
+  async function saveQuota(e: SubmitEvent) {
+    e.preventDefault();
+    if (!settings || quota == null) return;
+    busy = true; error = ''; quotaMessage = '';
+    try {
+      settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota });
+      quotaMessage = quota ? `Saved: ${quota.toLocaleString()} MB per account.` : 'Saved: no limit.';
     } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
     finally { busy = false; }
   }
@@ -198,6 +215,18 @@
         </section>
 
         <section class="card">
+          <h2>Photo storage</h2>
+          {#if settings}
+            <form class="row quota" onsubmit={saveQuota}>
+              <label>Per account (MB, 0 = no limit) <input type="number" min="0" max="10000000" bind:value={quota} required /></label>
+              <button class="primary" disabled={busy}>Save</button>
+            </form>
+            <p class="small muted">Food, comment and progress photos count. When an account is full, new photos are refused until some are deleted. Total stored: {mb(Object.values(storage).reduce((a, b) => a + b, 0)) }.</p>
+            {#if quotaMessage}<p class="small" role="status">{quotaMessage}</p>{/if}
+          {/if}
+        </section>
+
+        <section class="card">
           <h2>Maps</h2>
           {#if mapForm}
             <form class="mapform" onsubmit={saveMap}>
@@ -224,7 +253,7 @@
           <h2>Accounts <span class="muted small">({users.length})</span></h2>
           <div class="scroll">
             <table>
-              <thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Created</th></tr></thead>
+              <thead><tr><th>Email</th><th>Name</th><th>Role</th><th class="num">Photos</th><th>Created</th></tr></thead>
               <tbody>
                 {#each users as u (u.id + u.role)}
                   <tr>
@@ -235,6 +264,7 @@
                         {#each ROLES as r}<option value={r.role}>{r.label}</option>{/each}
                       </select>
                     </td>
+                    <td class="small num">{mb(storage[u.id])}</td>
                     <td class="small">{new Date(u.createdAt).toLocaleDateString()}</td>
                   </tr>
                 {/each}
@@ -242,13 +272,13 @@
             </table>
           </div>
           <p class="small muted">
-            Admins run the server. Coaches change the portal's look and view the members assigned to them (below).
+            Admins run the server. Coaches change the portal's look and work with the members assigned to them (below).
             There is always at least one admin.
           </p>
         </section>
         <section class="card">
           <h2>Coach assignments</h2>
-          <p class="small muted">A coach can view (read-only) only the members assigned here. Admins need an assignment too. Members see their coaches on their Account page.</p>
+          <p class="small muted">A coach works only with the members assigned here: they see their data, comment, set tasks, and add check-ins and progress photos for them. Admins need an assignment too. Members see their coaches on their Account page.</p>
           {#if coaches.length}
             <form class="assign" onsubmit={assign}>
               <label>Coach <select bind:value={aCoach} required>
@@ -281,6 +311,7 @@
 {/if}
 
 <style>
+  .quota { align-items: flex-end; gap: 8px; flex-wrap: wrap; }
   form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; min-width: 0; }
   .mapform { display: grid; gap: 10px; }
   .assign { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin-bottom: 12px; }

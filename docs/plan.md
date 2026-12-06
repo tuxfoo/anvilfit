@@ -271,6 +271,7 @@ We only build the Android app, but someone with an iPhone must be able to write 
 - **Self-host:** a single `docker compose up` (api + web + postgres, optional reverse proxy). Sensible defaults, one `.env`.
 - **Scalable:** Helm chart plus Terraform modules (managed Postgres, object storage for photos, horizontal API pods). The API is stateless, with sessions in the DB or Redis.
 - Backups: built-in scheduled `pg_dump` plus restore docs. Test the restore in CI.
+- **Photo storage quota** per account (admin setting `photoQuotaMb`, default 1 GB, 0 = no limit). Uploads are refused with a clear message when an account is full; usage is shown on the Account page and per account to admins. *(Done.)*
 
 ### Server admin (in the web app)
 - The first account on a server becomes its admin. Admins get a **Server admin** page.

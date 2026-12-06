@@ -128,6 +128,9 @@ data class AssignmentRequest(val coachId: String, val memberId: String) {
     fun memberUuid(): UUID = runCatching { UUID.fromString(memberId) }.getOrNull() ?: throw IllegalArgumentException("bad member id")
 }
 
+@Serializable
+data class StorageUsage(val usedBytes: Long, val quotaBytes: Long?)
+
 /** What staff may change about the portal's look (the logo has its own upload endpoint). */
 @Serializable
 data class BrandingUpdate(val name: String? = null, val welcome: String? = null, val accentColor: String? = null)
@@ -267,11 +270,17 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                         // Only the admin-only settings; branding has its own endpoints (coaches can change it too).
                         val s = call.receive<InstanceSettings>()
                         s.map.validationError()?.let { throw IllegalArgumentException(it) }
-                        call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen, map = s.map) })
+                        require(s.photoQuotaMb in 0..10_000_000) { "photo storage must be 0 (no limit) to 10,000,000 MB" }
+                        call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen, map = s.map, photoQuotaMb = s.photoQuotaMb) })
                     }
                     get("/users") {
                         call.requireAdmin()
                         call.respond(accounts.listUsers())
+                    }
+                    // Photo storage per account (bytes), by user id.
+                    get("/storage") {
+                        call.requireAdmin()
+                        call.respond(media.usageByOwner())
                     }
                     get("/assignments") {
                         call.requireAdmin()
@@ -325,8 +334,19 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     }
                 }
                 // Photos for any record (food, workouts, progress). Only the owner can read them.
+                get("/me/storage") {
+                    val uid = call.principal<UserPrincipal>()!!.userId
+                    val quota = instance.get().photoQuotaMb
+                    call.respond(StorageUsage(media.usage(uid), if (quota > 0) quota * 1_048_576L else null))
+                }
                 post("/media") {
                     val p = call.principal<UserPrincipal>()!!
+                    // The account the photo is stored in (a coach's photo for a member goes in the member's).
+                    val quota = instance.get().photoQuotaMb
+                    if (quota > 0 && media.usage(call.subjectId()) >= quota * 1_048_576L) {
+                        call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("photo storage is full ($quota MB). Delete some photos, or ask your server's admin for more space."))
+                        return@post
+                    }
                     val stored = withContext(Dispatchers.IO) {
                         // With ?member=, a coach's photo for an assigned member: the member owns it.
                         call.receiveChannel().toInputStream().use { media.putImage(call.subjectId(), it, ImageKind.PHOTO) }

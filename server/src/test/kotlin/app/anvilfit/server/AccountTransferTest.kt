@@ -151,6 +151,8 @@ class AccountTransferTest {
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/media/${photo.id}").status)
         assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/${photo.id}?size=thumb") { bearerAuth(owner) }.status)
         val unused = client.post("/api/v1/media") { bearerAuth(owner); setBody(sidewaysJpeg()) }.body<StoredImage>()
+        val usage = client.get("/api/v1/me/storage") { bearerAuth(owner) }.body<StorageUsage>()
+        assertTrue(usage.usedBytes > 0 && usage.quotaBytes == 1024L * 1_048_576L)
 
         val payload = buildJsonObject { put("kcal", 300); put("name", "Fake salad"); put("photos", JsonArray(listOf(JsonPrimitive(photo.id)))) }
         val push = client.post("/api/v1/sync/changes") {
