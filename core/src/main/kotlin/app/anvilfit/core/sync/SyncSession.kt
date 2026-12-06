@@ -7,6 +7,12 @@ interface SyncTransport {
     suspend fun pull(since: Long): ChangesResponse
 }
 
+/**
+ * Thrown by a [SyncTransport] when the server refuses a push as too large (HTTP 413). The session
+ * then sends smaller batches.
+ */
+class PushTooLargeException(message: String = "too large") : Exception(message)
+
 /** Changes waiting to be sent to one account, oldest first. Each has a local sequence number. */
 interface Outbox {
     fun peek(limit: Int): List<Pair<Long, SyncChange>>
@@ -33,6 +39,7 @@ data class SyncResult(
  * networking ([SyncTransport]) and storage ([Outbox], [RecordSink]).
  *
  * Rejected changes are dropped from the outbox (and returned), so one bad record can't block the queue.
+ * If the server says a batch is too large, smaller batches are sent.
  */
 class SyncSession(
     private val transport: SyncTransport,
@@ -44,10 +51,19 @@ class SyncSession(
     suspend fun run(cursor: Long): SyncResult {
         var sent = 0
         val rejected = mutableListOf<Rejection>()
+        var size = batchSize
         while (true) {
-            val batch = outbox.peek(batchSize)
+            val batch = outbox.peek(size)
             if (batch.isEmpty()) break
-            val res = transport.push(batch.map { it.second })
+            val res = try {
+                transport.push(batch.map { it.second })
+            } catch (_: PushTooLargeException) {
+                // Halve the batch; a single change that's still too large is dropped as rejected.
+                if (batch.size > 1) { size = maxOf(1, batch.size / 2); continue }
+                rejected += Rejection(batch[0].second.id, "too large to send")
+                outbox.ack(listOf(batch[0].first))
+                continue
+            }
             rejected += res.rejected
             outbox.ack(batch.map { it.first })
             sent += res.accepted.size - res.unchanged.size

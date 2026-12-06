@@ -74,12 +74,20 @@ fun Branding.toPublic() = PublicBranding(name, welcome, accentColor, logoId?.let
 class InstanceSettingsRepository(private val ds: DataSource, private val defaults: InstanceSettings) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    fun get(): InstanceSettings = ds.connection.use { c ->
-        c.prepareStatement("SELECT settings FROM instance_settings WHERE id = 1").use { st ->
-            st.executeQuery().use { rs ->
-                if (rs.next()) json.decodeFromString(InstanceSettings.serializer(), rs.getString(1)) else defaults
+    /** Read on most requests (branding, page headers), so kept for a few seconds; saving clears it. */
+    @Volatile private var cached: Pair<Long, InstanceSettings>? = null
+
+    fun get(): InstanceSettings {
+        cached?.let { (at, s) -> if (System.nanoTime() - at < CACHE_NANOS) return s }
+        val s = ds.connection.use { c ->
+            c.prepareStatement("SELECT settings FROM instance_settings WHERE id = 1").use { st ->
+                st.executeQuery().use { rs ->
+                    if (rs.next()) json.decodeFromString(InstanceSettings.serializer(), rs.getString(1)) else defaults
+                }
             }
         }
+        cached = System.nanoTime() to s
+        return s
     }
 
     /** Reads, changes and saves the settings in one go. */
@@ -103,5 +111,8 @@ class InstanceSettingsRepository(private val ds: DataSource, private val default
                 st.executeUpdate()
             }
         }
+        cached = null
     }
+
+    private companion object { const val CACHE_NANOS = 5_000_000_000L }
 }

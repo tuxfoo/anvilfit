@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.server
+
+import app.anvilfit.server.auth.IssuedToken
+import app.anvilfit.server.db.Database
+import app.anvilfit.server.security.RateLimiter
+import app.anvilfit.server.security.contentSecurityPolicy
+import app.anvilfit.server.security.isPrivateAddress
+import app.anvilfit.server.security.tileSource
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeFully
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.TestInstance
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class SecurityTest {
+    private lateinit var pg: EmbeddedPostgres
+
+    @BeforeAll
+    fun startDb() {
+        pg = EmbeddedPostgres.start()
+        Database.migrate(pg.postgresDatabase)
+    }
+
+    @AfterAll
+    fun stopDb() = pg.close()
+
+    @BeforeEach
+    fun clean() {
+        pg.postgresDatabase.connection.use { it.createStatement().execute("TRUNCATE users CASCADE") }
+    }
+
+    private fun ApplicationTestBuilder.setup(): HttpClient {
+        application { anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true), pg.postgresDatabase) }
+        return createClient { install(ContentNegotiation) { json() } }
+    }
+
+    private suspend fun HttpClient.register(email: String): HttpResponse = post("/api/v1/auth/register") {
+        contentType(ContentType.Application.Json); setBody(RegisterRequest(email, "correct horse battery", "Fake"))
+    }
+
+    private suspend fun HttpClient.login(email: String, password: String): HttpResponse = post("/api/v1/auth/login") {
+        contentType(ContentType.Application.Json); setBody(LoginRequest(email, password, "test"))
+    }
+
+    @Test
+    fun `pages get a content security policy and every response the basic protections`() = testApplication {
+        val client = setup()
+        val page = client.get("/")
+        val csp = assertNotNull(page.headers["Content-Security-Policy"])
+        assertTrue("script-src 'self'" in csp && "frame-ancestors 'none'" in csp && "object-src 'none'" in csp)
+        assertTrue("https://tile.openstreetmap.org" in csp, "the map's tile server is allowed for images: $csp")
+        val api = client.get("/api/v1/branding")
+        assertNull(api.headers["Content-Security-Policy"], "JSON doesn't need it")
+        for (r in listOf(page, api)) {
+            assertEquals("nosniff", r.headers["X-Content-Type-Options"])
+            assertEquals("DENY", r.headers["X-Frame-Options"])
+            assertNotNull(r.headers["Referrer-Policy"])
+        }
+    }
+
+    @Test
+    fun `password guessing is slowed down per account, without locking out others`() = testApplication {
+        val client = setup()
+        assertEquals(HttpStatusCode.Created, client.register("fake.target@example.com").status)
+        assertEquals(HttpStatusCode.Created, client.register("fake.other@example.com").status)
+        repeat(10) { assertEquals(HttpStatusCode.Unauthorized, client.login("fake.target@example.com", "wrong guess $it").status) }
+        val blocked = client.login("fake.target@example.com", "correct horse battery")
+        assertEquals(HttpStatusCode.TooManyRequests, blocked.status, "even the right password waits")
+        assertTrue((blocked.headers[HttpHeaders.RetryAfter]?.toLongOrNull() ?: 0) > 0)
+        assertEquals(HttpStatusCode.OK, client.login("fake.other@example.com", "correct horse battery").status)
+        // A password longer than bcrypt reads can't match, and doesn't error.
+        assertEquals(HttpStatusCode.Unauthorized, client.login("fake.other@example.com", "x".repeat(200)).status)
+    }
+
+    @Test
+    fun `sign-ups from one address are limited`() = testApplication {
+        val client = setup()
+        repeat(20) { assertEquals(HttpStatusCode.Created, client.register("fake.$it@example.com").status) }
+        assertEquals(HttpStatusCode.TooManyRequests, client.register("fake.21@example.com").status)
+    }
+
+    @Test
+    fun `too long passwords are refused with a clear message`() = testApplication {
+        val client = setup()
+        val r = client.post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json); setBody(RegisterRequest("fake.long@example.com", "é".repeat(40), "Fake"))
+        }
+        assertEquals(HttpStatusCode.BadRequest, r.status)
+        assertTrue("too long" in r.body<ErrorResponse>().error)
+    }
+
+    @Test
+    fun `request bodies are capped, with or without a declared length`() = testApplication {
+        val client = setup()
+        client.register("fake.body@example.com")
+        val token = client.login("fake.body@example.com", "correct horse battery").body<IssuedToken>().token
+        val big = """{"note":"${"x".repeat(2 * 1_048_576)}"}""".toByteArray()
+        val declared = client.put("/api/v1/settings") { bearerAuth(token); contentType(ContentType.Application.Json); setBody(big) }
+        assertEquals(HttpStatusCode.PayloadTooLarge, declared.status)
+        val streamed = client.put("/api/v1/settings") {
+            bearerAuth(token)
+            setBody(object : OutgoingContent.WriteChannelContent() {
+                override val contentType = ContentType.Application.Json
+                override suspend fun writeTo(channel: ByteWriteChannel) { channel.writeFully(big) }
+            })
+        }
+        assertEquals(HttpStatusCode.PayloadTooLarge, streamed.status)
+        // Normal requests are unaffected.
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/settings") { bearerAuth(token) }.status)
+    }
+
+    @Test
+    fun `an import with an enormous line is refused instead of filling memory`() = testApplication {
+        val client = setup()
+        client.register("fake.import@example.com")
+        val token = client.login("fake.import@example.com", "correct horse battery").body<IssuedToken>().token
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { z ->
+                z.putNextEntry(ZipEntry("manifest.json"))
+                z.write("""{"format":"anvilfit-export","version":1,"exportedAt":"2026-12-01T00:00:00Z","recordCount":1}""".toByteArray())
+                z.closeEntry()
+                z.putNextEntry(ZipEntry("records.jsonl"))
+                val chunk = ByteArray(1 shl 20) { 'x'.code.toByte() }
+                repeat(17) { z.write(chunk) }
+                z.closeEntry()
+            }
+        }.toByteArray()
+        val r = client.post("/api/v1/account/import?kinds=hydration") { bearerAuth(token); setBody(zip) }
+        assertEquals(HttpStatusCode.BadRequest, r.status)
+        assertTrue("too long" in r.body<ErrorResponse>().error, r.body<ErrorResponse>().error)
+    }
+
+    @Test
+    fun `the policy allows the configured tile server and nothing looser than needed`() {
+        assertEquals("https://tile.openstreetmap.org", tileSource("https://tile.openstreetmap.org/{z}/{x}/{y}.png"))
+        assertEquals("https://*.tile.example.org", tileSource("https://{s}.tile.example.org/{z}/{x}/{y}.png"))
+        assertEquals("http://tiles.local:8080", tileSource("http://tiles.local:8080/{z}/{x}/{y}.png"))
+        assertEquals("https:", tileSource("https://a{s}b.example.org/{z}/{x}/{y}.png"), "a wildcard mid-label can't be expressed")
+        assertNull(tileSource("javascript:alert(1)"))
+        assertFalse("'unsafe-eval'" in contentSecurityPolicy(emptyList()))
+    }
+
+    @Test
+    fun `addresses the server must never fetch from`() {
+        for (a in listOf("127.0.0.1", "10.1.2.3", "192.168.1.5", "172.16.0.1", "169.254.169.254", "100.100.1.1", "0.1.2.3", "::1", "fd00::1", "fe80::1")) {
+            assertTrue(isPrivateAddress(InetAddress.getByName(a)), a)
+        }
+        for (a in listOf("1.1.1.1", "93.184.216.34", "2606:4700::1111")) assertFalse(isPrivateAddress(InetAddress.getByName(a)), a)
+    }
+
+    @Test
+    fun `the limiter counts within its window and forgets after`() {
+        var now = 0L
+        val l = RateLimiter(3, 10.minutes) { now }
+        repeat(3) { l.hit("k") }
+        assertEquals(600L, l.retryAfter("k"))
+        assertNull(l.retryAfter("other"))
+        now += 10 * 60_000
+        assertNull(l.retryAfter("k"))
+        l.hit("k"); assertNull(l.retryAfter("k"))
+        repeat(2) { l.hit("k") }
+        assertNotNull(l.retryAfter("k"))
+        l.clear("k"); assertNull(l.retryAfter("k"))
+    }
+}

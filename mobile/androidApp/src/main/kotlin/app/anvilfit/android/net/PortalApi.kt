@@ -75,8 +75,11 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     suspend fun logout() { runCatching { call<Unit>("POST", "/auth/logout", null) } }
 
-    suspend fun push(changes: List<SyncChange>): PushResponse =
+    suspend fun push(changes: List<SyncChange>): PushResponse = try {
         call("POST", "/sync/changes", PushResponse.serializer(), json.encodeToString(PushRequest.serializer(), PushRequest(changes)))
+    } catch (e: ApiException) {
+        if (e.status == 413) throw app.anvilfit.core.sync.PushTooLargeException(e.message ?: "too large") else throw e
+    }
 
     suspend fun pull(since: Long, limit: Int = 500): ChangesResponse = call("GET", "/sync/changes?since=$since&limit=$limit", ChangesResponse.serializer())
 

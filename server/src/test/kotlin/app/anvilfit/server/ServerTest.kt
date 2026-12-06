@@ -485,6 +485,10 @@ class ServerTest {
         assertEquals(setOf(toast.id), coachSees(RecordKinds.NUTRITION))
         suspend fun overview() = client.get("/api/v1/coach/overview") { bearerAuth(coach) }.body<List<app.anvilfit.server.coach.MemberSummary>>().single()
         with(overview()) { assertEquals(1, foodDays); assertEquals(0, workouts); assertTrue(notShared.isEmpty()) }
+        // The member comments on their toast: it shows in the coach's inbox while food is shared.
+        client.post("/api/v1/comments") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(toast.id, "Was this too much?")) }
+        suspend fun inbox() = client.get("/api/v1/comments/inbox") { bearerAuth(coach) }.body<List<InboxThread>>().map { it.recordId }
+        assertEquals(listOf(toast.id), inbox())
 
         val settings = client.get("/api/v1/settings") { bearerAuth(member) }.body<app.anvilfit.core.model.UserSettings>()
         assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/settings") {
@@ -493,6 +497,7 @@ class ServerTest {
         client.put("/api/v1/settings") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(settings.copy(hiddenFromCoaches = setOf("food", "body"))) }
 
         assertTrue(coachSees(RecordKinds.NUTRITION).isEmpty())
+        assertTrue(inbox().isEmpty(), "a thread on a hidden kind leaves the coach's inbox (title and last comment included)")
         with(overview()) { assertNull(foodDays); assertEquals(0, workouts); assertEquals(listOf("food", "body"), notShared) }
         assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/coach/overview") { bearerAuth(member) }.status)
         assertEquals(setOf(coachWeigh.id), coachSees(RecordKinds.BODY_MEASUREMENT), "what the coach entered stays visible to them")

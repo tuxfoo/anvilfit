@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.server.security
+
+import io.ktor.http.HttpHeaders
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.call
+import io.ktor.server.application.createApplicationPlugin
+import io.ktor.server.request.ApplicationReceivePipeline
+import io.ktor.server.request.contentLength
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.writeFully
+import io.ktor.utils.io.writer
+import kotlinx.coroutines.CoroutineScope
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration
+
+/**
+ * Response headers that make the web app harder to attack: a Content Security Policy (scripts only
+ * from this server, so injected markup can't run code), no framing by other sites, no MIME sniffing,
+ * and only the browser features the app uses.
+ *
+ * [imgSources] are extra image origins for the policy (the map's tile server, which the admin sets).
+ */
+class SecurityHeadersConfig {
+    var imgSources: () -> List<String> = { emptyList() }
+}
+
+val SecurityHeaders = createApplicationPlugin("SecurityHeaders", ::SecurityHeadersConfig) {
+    val imgSources = pluginConfig.imgSources
+    onCall { call ->
+        val h = call.response.headers
+        h.append("X-Content-Type-Options", "nosniff")
+        h.append("X-Frame-Options", "DENY")
+        // Videos (YouTube) need the origin as referrer; hash routes never leave the page anyway.
+        h.append("Referrer-Policy", "strict-origin-when-cross-origin")
+        h.append("Cross-Origin-Opener-Policy", "same-origin")
+        h.append("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()")
+        // The policy matters for pages and scripts; API JSON and images don't need it.
+        if (!call.request.path().startsWith("/api/")) h.append("Content-Security-Policy", contentSecurityPolicy(imgSources()))
+    }
+}
+
+/**
+ * The policy for the web app. Styles allow inline (Svelte sets style attributes); scripts don't.
+ * Videos open in frames from YouTube, Vimeo or any PeerTube server, so frames allow any https: page.
+ */
+fun contentSecurityPolicy(extraImg: List<String>): String = listOf(
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src " + (listOf("'self'", "data:", "blob:") + extraImg).distinct().joinToString(" "),
+    "connect-src 'self'",
+    "font-src 'self'",
+    "frame-src https:",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "media-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+).joinToString("; ")
+
+/**
+ * The CSP source for a tile URL template: its scheme, host and port, with `{s}`-style placeholders
+ * in the host turned into a wildcard label (a `{s}.tile.example.org` host becomes `*.tile.example.org`).
+ * Falls back to the scheme alone if the host can't be expressed.
+ */
+fun tileSource(template: String): String? {
+    val m = Regex("^(https?)://([^/?#]+)").find(template) ?: return null
+    val scheme = m.groupValues[1]
+    val host = m.groupValues[2].replace(Regex("\\{[^}]*}"), "*")
+    // A wildcard is only allowed as the whole leftmost label.
+    val ok = Regex("^(\\*\\.)?[A-Za-z0-9.-]+(:\\d{1,5})?$").matches(host) && !host.drop(2).contains('*')
+    return if (ok) "$scheme://$host" else "$scheme:"
+}
+
+/**
+ * Counts attempts per key over a fixed window, in memory (one server process). Used to slow down
+ * password guessing and sign-up spam.
+ */
+class RateLimiter(private val limit: Int, private val window: Duration, private val now: () -> Long = System::currentTimeMillis) {
+    private class Bucket(val start: Long, var count: Int)
+    private val buckets = ConcurrentHashMap<String, Bucket>()
+
+    /** Seconds until [key] may try again, or null if it may now. */
+    fun retryAfter(key: String): Long? {
+        val b = buckets[key] ?: return null
+        val left = b.start + window.inWholeMilliseconds - now()
+        return if (left > 0 && b.count >= limit) (left + 999) / 1000 else null
+    }
+
+    /** Counts one attempt for [key]. */
+    fun hit(key: String) {
+        val t = now()
+        buckets.compute(key) { _, b -> if (b == null || t - b.start >= window.inWholeMilliseconds) Bucket(t, 1) else b.apply { count++ } }
+        if (buckets.size > 50_000) buckets.entries.removeIf { t - it.value.start >= window.inWholeMilliseconds }
+    }
+
+    fun clear(key: String) { buckets.remove(key) }
+}
+
+class TooManyAttemptsException(val retryAfterSeconds: Long) : Exception("too many attempts: try again in ${(retryAfterSeconds + 59) / 60} min")
+
+/**
+ * The client's address. Behind a reverse proxy every request comes from the proxy, so with
+ * [trustProxy] the address the proxy appended to X-Forwarded-For (the last one) is used instead.
+ * Only set that when a proxy really is in front: otherwise clients could choose their own address.
+ */
+fun ApplicationCall.clientAddress(trustProxy: Boolean): String {
+    if (trustProxy) {
+        request.headers[HttpHeaders.XForwardedFor]?.split(',')?.map { it.trim() }?.lastOrNull { it.isNotEmpty() }?.let { return it }
+    }
+    return request.local.remoteAddress
+}
+
+class PayloadTooLargeException(val limit: Long) : Exception("the request is too large (max ${limit / 1_048_576} MB)")
+
+/**
+ * Caps request bodies, so a huge (or endless) body can't use up the server's memory. [limitFor] gives
+ * the cap for a request (null = the endpoint reads a stream and limits it itself). Bodies that
+ * declare their length are refused at once; others are cut off when they pass the cap.
+ */
+class BodyLimitConfig {
+    var limitFor: (ApplicationCall) -> Long? = { null }
+}
+
+val BodyLimit = createApplicationPlugin("BodyLimit", ::BodyLimitConfig) {
+    val limitFor = pluginConfig.limitFor
+    onCall { call ->
+        val max = limitFor(call) ?: return@onCall
+        val len = call.request.contentLength()
+        if (len != null && len > max) throw PayloadTooLargeException(max)
+    }
+    application.receivePipeline.intercept(ApplicationReceivePipeline.Before) { body ->
+        val max = limitFor(call) ?: return@intercept
+        if (body is ByteReadChannel && call.request.contentLength() == null) proceedWith(limited(body, max))
+    }
+}
+
+private fun CoroutineScope.limited(src: ByteReadChannel, max: Long): ByteReadChannel = writer {
+    val buf = ByteArray(16 * 1024)
+    var total = 0L
+    while (true) {
+        val n = src.readAvailable(buf)
+        if (n == -1) break
+        total += n
+        if (total > max) throw PayloadTooLargeException(max)
+        channel.writeFully(buf, 0, n)
+    }
+}.channel
+
+/** The body caps for this server's endpoints. */
+fun bodyLimitFor(call: ApplicationCall): Long? {
+    val path = call.request.path()
+    val method = call.request.httpMethod.value
+    if (method == "GET" || method == "HEAD" || method == "DELETE" || method == "OPTIONS") return 0
+    return when {
+        // These read a stream and enforce their own, larger limits.
+        path == "/api/v1/media" || path == "/api/v1/branding/logo" || path == "/api/v1/import/route" ||
+            path == "/api/v1/account/import" || path == "/api/v1/account/import/preview" -> null
+        // Batches of records from the phone (it sends smaller batches if this is too little).
+        path == "/api/v1/sync/changes" -> 32L * 1_048_576
+        else -> 1L * 1_048_576
+    }
+}
+
+/** True if a URL's host is a name or address that isn't public (for anything the server fetches). */
+fun isPrivateAddress(a: java.net.InetAddress): Boolean {
+    if (a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress) return true
+    val b = a.address
+    if (a is java.net.Inet6Address) return (b[0].toInt() and 0xfe) == 0xfc
+    val o0 = b[0].toInt() and 0xff
+    val o1 = b[1].toInt() and 0xff
+    return o0 == 0 || // "this network"
+        (o0 == 100 && o1 in 64..127) || // carrier-grade NAT (also Tailscale)
+        (o0 == 198 && o1 in 18..19) || // benchmarking
+        (o0 == 192 && o1 == 0 && (b[2].toInt() and 0xff) == 0) || // IETF protocol assignments
+        o0 >= 240 // reserved and broadcast
+}

@@ -26,13 +26,17 @@ services:
       ANVILFIT_DB_USER: anvilfit
       ANVILFIT_DB_PASSWORD: ${ANVILFIT_DB_PASSWORD}
       ANVILFIT_REGISTRATION_OPEN: ${ANVILFIT_REGISTRATION_OPEN:-false}
+      ANVILFIT_PUSH_CONTACT: ${ANVILFIT_PUSH_CONTACT:-}
+      ANVILFIT_PUSH_ALLOW_PRIVATE: ${ANVILFIT_PUSH_ALLOW_PRIVATE:-false}
+      ANVILFIT_TRUST_PROXY: ${ANVILFIT_TRUST_PROXY:-false}
     volumes:
       # Holds the photo encryption key (media.key) and the push signing key (push.key). Kept apart
       # from the database so a database backup alone can't show anyone's photos. Back it up too:
       # without media.key photos can't be read.
       - anvilfit-keys:/var/lib/anvilfit
     ports:
-      - "8080:8080"
+      # Behind a reverse proxy on the same machine, set ANVILFIT_BIND=127.0.0.1 so only the proxy can reach it.
+      - "${ANVILFIT_BIND:-0.0.0.0}:8080:8080"
 
 volumes:
   db-data:

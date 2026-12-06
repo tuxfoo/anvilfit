@@ -45,7 +45,10 @@ data class ResetLink(val token: String, val expiresAt: Instant)
 @Serializable
 data class IssuedToken(val token: String, val expiresAt: Instant)
 
-class AccountException(message: String) : Exception(message)
+open class AccountException(message: String) : Exception(message)
+
+/** A reset link that doesn't work (counted toward the per-address limit). */
+class InvalidResetLinkException : AccountException("this reset link has expired or was already used: ask your admin for a new one")
 
 /** The password was right, but an admin has disabled the account. */
 class AccountDisabledException : Exception("this account is disabled: ask your server's admin")
@@ -73,7 +76,7 @@ class Accounts(
     fun register(email: String, password: String, displayName: String, invite: InviteHook? = null): UUID = ds.transaction { c ->
         val normalized = email.trim()
         if (!normalized.contains('@')) throw AccountException("invalid email")
-        if (password.length < MIN_PASSWORD) throw AccountException("password must be at least $MIN_PASSWORD characters")
+        checkNewPassword(password)
         // Serialise registrations so "first user becomes admin" can't race.
         c.createStatement().use { it.execute("LOCK TABLE users IN EXCLUSIVE MODE") }
         val isFirst = c.createStatement().use { st ->
@@ -154,6 +157,8 @@ class Accounts(
 
     /** Checks the password and issues a new bearer token, or returns null. */
     fun login(email: String, password: String, label: String): IssuedToken? {
+        // No account can have one (bcrypt reads 72 bytes), so there's nothing to check.
+        if (password.toByteArray().size > MAX_PASSWORD_BYTES) return null
         val row = ds.connection.use { c ->
             c.prepareStatement("SELECT id, password_hash, disabled FROM users WHERE lower(email) = lower(?)").use { st ->
                 st.setString(1, email.trim())
@@ -224,6 +229,7 @@ class Accounts(
     }
 
     fun checkPassword(userId: UUID, password: String): Boolean {
+        if (password.toByteArray().size > MAX_PASSWORD_BYTES) return false
         val hash = ds.connection.use { c ->
             c.prepareStatement("SELECT password_hash FROM users WHERE id = ?").use { st ->
                 st.setObject(1, userId)
@@ -236,7 +242,7 @@ class Accounts(
     /** Changes the password and signs out every other device (all tokens but [keepToken]). */
     fun changePassword(userId: UUID, current: String, new: String, keepToken: String?) {
         if (!checkPassword(userId, current)) throw AccountException("current password is wrong")
-        if (new.length < MIN_PASSWORD) throw AccountException("password must be at least $MIN_PASSWORD characters")
+        checkNewPassword(new)
         ds.transaction { c ->
             c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ?").use { st ->
                 st.setString(1, BCrypt.withDefaults().hashToString(12, new.toCharArray()))
@@ -320,14 +326,14 @@ class Accounts(
 
     /** Sets a new password with a reset link's token, and signs the account out everywhere. */
     fun resetPassword(token: String, new: String) {
-        if (new.length < MIN_PASSWORD) throw AccountException("password must be at least $MIN_PASSWORD characters")
+        checkNewPassword(new)
         ds.transaction { c ->
             val userId = c.prepareStatement(
                 "DELETE FROM password_resets r USING users u WHERE r.token_hash = ? AND r.user_id = u.id AND r.expires_at > ? AND NOT u.disabled RETURNING r.user_id",
             ).use { st ->
                 st.setBytes(1, sha256(token)); st.setTimestamp(2, clock.now().toSql())
                 st.executeQuery().use { if (it.next()) it.getObject(1, UUID::class.java) else null }
-            } ?: throw AccountException("this reset link has expired or was already used: ask your admin for a new one")
+            } ?: throw InvalidResetLinkException()
             c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ?").use { st ->
                 st.setString(1, BCrypt.withDefaults().hashToString(12, new.toCharArray())); st.setObject(2, userId); st.executeUpdate()
             }
@@ -350,10 +356,17 @@ class Accounts(
             st.setObject(1, userId); st.executeQuery().use { it.next(); it.getBoolean(1) }
         }
 
+    private fun checkNewPassword(p: String) {
+        if (p.length < MIN_PASSWORD) throw AccountException("password must be at least $MIN_PASSWORD characters")
+        if (p.toByteArray().size > MAX_PASSWORD_BYTES) throw AccountException("password is too long (at most $MAX_PASSWORD_BYTES bytes, about $MAX_PASSWORD_BYTES letters)")
+    }
+
     private fun sha256(s: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
 
     companion object {
         const val MIN_PASSWORD = 10
+        /** bcrypt only reads this much. */
+        const val MAX_PASSWORD_BYTES = 72
         val RESET_LIFETIME = kotlin.time.Duration.parse("24h")
         private val DUMMY_HASH = BCrypt.withDefaults().hashToString(12, "not-a-real-password".toCharArray())
     }

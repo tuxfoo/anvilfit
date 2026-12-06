@@ -68,6 +68,42 @@ server behind a TLS reverse proxy. Optional settings:
 Pushes say who did what ("Sam commented on your workout"). They never contain comment or message
 text, and each one is encrypted for its device.
 
+### HTTPS and security
+
+The server speaks plain HTTP, so on anything but your own computer put a TLS reverse proxy in front
+of it. With [Caddy](https://caddyserver.com) on the same machine (it gets certificates itself):
+
+```
+fitness.example.org {
+    reverse_proxy 127.0.0.1:8080
+    header Strict-Transport-Security "max-age=31536000"
+}
+```
+
+and in `.env`:
+
+```sh
+ANVILFIT_BIND=127.0.0.1      # only the proxy can reach the server
+ANVILFIT_TRUST_PROXY=true    # take the client's address from the proxy (X-Forwarded-For)
+```
+
+Set `ANVILFIT_TRUST_PROXY` only when a proxy really is in front. Without a proxy, clients could
+pick their own address. If your proxy limits upload sizes (nginx allows 1 MB unless told
+otherwise), allow at least 64 MB for photos and route files, or 1 GB to restore account exports
+(nginx: `client_max_body_size 1g;`).
+
+What the server does on its own:
+
+- **Sign-in attempts are limited.** 10 wrong passwords for one email from one address means waiting
+  15 minutes. 50 from one address, or 100 for one email from anywhere, are also limits. Sign-ups
+  (20 an hour) and unused invite or reset links (30 in 15 minutes) are limited per address too.
+- **Request sizes are capped.** 1 MB for ordinary requests, 32 MB for a batch from the phone (it sends
+  smaller batches if needed), and each upload type has its own limit.
+- **Pages get a Content Security Policy.** It allows scripts only from the server itself and images
+  from the server plus the map tile server you set. The pages can't be framed by other sites.
+- **Passwords are stored as bcrypt hashes and sign-in tokens as SHA-256 hashes.** A database leak
+  doesn't give anyone a working token.
+
 To try it with fake data (never real health data):
 
 ```sh

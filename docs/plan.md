@@ -285,6 +285,8 @@ We only build the Android app, but someone with an iPhone must be able to write 
 - No telemetry, no third-party SDKs, no analytics. Food database lookups are proxied through the server, or can be disabled.
 - Data protection by design: export, delete and an audit trail. Minimise what gym portals store.
 - Security CI: dependency scanning, SAST, container scanning, signed images and releases.
+- *Done (Dec 2026 hardening pass):* sign-in, sign-up, reset-link and invite-link attempts are rate-limited (per address, per email+address, per email; in memory; `ANVILFIT_TRUST_PROXY` reads the client address from X-Forwarded-For behind a proxy). Request bodies are capped (1 MB, 32 MB for sync batches, which the phone halves on HTTP 413; uploads keep their own limits). Pages get a Content Security Policy (scripts from self only; images from self and the configured tile server; frames only for videos; no framing by other sites) plus nosniff, Referrer-Policy and Permissions-Policy. Account import refuses oversized settings/manifest files and over-long record lines (a small zip could otherwise fill memory). Passwords over 72 bytes (bcrypt's limit) get a clear message. Server-side fetches (push endpoints) also refuse carrier-grade NAT (100.64/10, e.g. Tailscale) and other reserved ranges. Coaches' comment inboxes leave out threads on kinds the member hides from them. Already in place before: bcrypt passwords, hashed tokens, equal-time sign-in for unknown emails, owner checks on every record/photo read, zip-bomb and pixel limits, XML parsing without entities.
+  - *Not yet:* TOTP/passkeys, OIDC, RLS, a list of signed-in devices with sign-out per device, security CI.
 
 ## 6. Deployment
 

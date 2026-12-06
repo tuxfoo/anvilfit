@@ -60,6 +60,26 @@ class SyncSessionTest {
     }
 
     @Test
+    fun `a push the server finds too large is sent in smaller batches, and one change that is still too large is rejected`() {
+        val outbox = FakeOutbox(8, ::change)
+        val tried = mutableListOf<Int>()
+        val transport = object : SyncTransport {
+            override suspend fun push(changes: List<SyncChange>): PushResponse {
+                tried += changes.size
+                // More than 2 at once is too large, and c5 is too large on its own.
+                if (changes.size > 2 || changes.any { it.id == "c5" }) throw PushTooLargeException()
+                return PushResponse(changes.mapIndexed { i, c -> record(c.id, i.toLong()) }, emptyList())
+            }
+            override suspend fun pull(since: Long) = ChangesResponse(emptyList(), since, hasMore = false)
+        }
+        val res = blocking { SyncSession(transport, outbox, {}, batchSize = 8).run(cursor = 0) }
+        assertEquals(listOf(8, 4, 2, 2, 2, 1, 1, 1, 1), tried, "halves, then stays small for the rest of this sync")
+        assertEquals(listOf("c5"), res.rejected.map { it.id })
+        assertEquals(7, res.sent)
+        assertEquals(0, outbox.items.size)
+    }
+
+    @Test
     fun `a long feed is cut off after the page limit and resumes next time`() {
         val transport = object : SyncTransport {
             override suspend fun push(changes: List<SyncChange>) = error("nothing to send")

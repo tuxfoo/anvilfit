@@ -123,6 +123,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import javax.sql.DataSource
+import app.anvilfit.server.security.BodyLimit
+import app.anvilfit.server.security.PayloadTooLargeException
+import app.anvilfit.server.security.RateLimiter
+import app.anvilfit.server.security.SecurityHeaders
+import app.anvilfit.server.security.TooManyAttemptsException
+import app.anvilfit.server.security.bodyLimitFor
+import app.anvilfit.server.security.clientAddress
+import app.anvilfit.server.security.tileSource
 
 @Serializable
 data class RegisterRequest(val email: String, val password: String, val displayName: String = "", val invite: String? = null)
@@ -294,6 +302,18 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         }
     }
 
+    // Slowing down password guessing and sign-up spam (per client address, and per account).
+    val loginFailuresByAddress = RateLimiter(50, 15.minutes)
+    val loginFailuresByAccount = RateLimiter(10, 15.minutes)   // one email from one address
+    val loginFailuresByEmail = RateLimiter(100, 60.minutes)    // one email from anywhere
+    val signupsByAddress = RateLimiter(20, 60.minutes)
+    val tokenMissesByAddress = RateLimiter(30, 15.minutes)     // reset links and invites that don't work
+    fun guard(vararg waits: Long?) { waits.filterNotNull().maxOrNull()?.let { throw TooManyAttemptsException(it) } }
+
+    install(SecurityHeaders) {
+        imgSources = { instance.get().map.takeIf { it.enabled }?.let { listOfNotNull(tileSource(it.tileUrl)) }.orEmpty() }
+    }
+    install(BodyLimit) { limitFor = ::bodyLimitFor }
     install(io.ktor.server.plugins.cachingheaders.CachingHeaders)
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
@@ -303,8 +323,13 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountDisabledException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "disabled")) }
-        exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
-        exception<SerializationException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
+        // A body cut off for being too large surfaces wrapped in a read or parse error.
+        fun tooLarge(e: Throwable) = generateSequence(e) { it.cause }.take(8).filterIsInstance<PayloadTooLargeException>().firstOrNull()
+        suspend fun malformed(call: ApplicationCall, e: Throwable) = tooLarge(e)
+            ?.let { call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(it.message ?: "too large")) }
+            ?: call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request"))
+        exception<BadRequestException> { call, e -> malformed(call, e) }
+        exception<SerializationException> { call, e -> malformed(call, e) }
         exception<ImportException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "import failed")) }
         exception<RouteParseException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "could not read the file")) }
         exception<PushException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad subscription")) }
@@ -313,6 +338,19 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         exception<MissingException> { call, e -> call.respond(HttpStatusCode.NotFound, ErrorResponse(e.message ?: "not found")) }
         exception<ForbiddenException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "forbidden")) }
         exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "invalid request")) }
+        exception<PayloadTooLargeException> { call, e -> call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(e.message ?: "too large")) }
+        exception<TooManyAttemptsException> { call, e ->
+            call.response.header(HttpHeaders.RetryAfter, e.retryAfterSeconds.toString())
+            call.respond(HttpStatusCode.TooManyRequests, ErrorResponse(e.message ?: "too many attempts"))
+        }
+        exception<Throwable> { call, e ->
+            val big = tooLarge(e)
+            if (big != null) call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(big.message ?: "too large"))
+            else {
+                call.application.log.error("unhandled error on ${call.request.local.uri}", e)
+                call.respond(HttpStatusCode.InternalServerError, ErrorResponse("something went wrong on the server"))
+            }
+        }
     }
     install(Authentication) {
         bearer("api") {
@@ -339,12 +377,18 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         route("/api/v1") {
             post("/auth/register") {
                 val req = call.receive<RegisterRequest>()
+                val addr = call.clientAddress(config.trustProxy)
+                guard(signupsByAddress.retryAfter(addr))
+                signupsByAddress.hit(addr)
                 val id = accounts.register(req.email, req.password, req.displayName, req.invite?.takeIf { it.isNotBlank() }?.let(invites::hook))
                 call.respond(HttpStatusCode.Created, RegisterResponse(id.toString()))
             }
             // What an invite link offers, for the sign-up page.
             get("/auth/invite") {
-                val preview = invites.preview(call.requireParam("token")) ?: throw MissingException("this invite has expired or been used up: ask for a new one")
+                val addr = call.clientAddress(config.trustProxy)
+                guard(tokenMissesByAddress.retryAfter(addr))
+                val preview = invites.preview(call.requireParam("token"))
+                    ?: run { tokenMissesByAddress.hit(addr); throw MissingException("this invite has expired or been used up: ask for a new one") }
                 call.respond(preview)
             }
             // The nutrient list clients use for forms and totals (one source: core's NutrientCatalog).
@@ -366,15 +410,26 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
             }
             post("/auth/login") {
                 val req = call.receive<LoginRequest>()
+                val addr = call.clientAddress(config.trustProxy)
+                val email = req.email.trim().lowercase()
+                guard(loginFailuresByAddress.retryAfter(addr), loginFailuresByAccount.retryAfter("$email|$addr"), loginFailuresByEmail.retryAfter(email))
                 val token = accounts.login(req.email, req.password, req.deviceLabel)
-                if (token == null) call.respond(HttpStatusCode.Unauthorized, ErrorResponse("invalid email or password"))
-                else call.respond(token)
+                if (token == null) {
+                    loginFailuresByAddress.hit(addr); loginFailuresByAccount.hit("$email|$addr"); loginFailuresByEmail.hit(email)
+                    call.respond(HttpStatusCode.Unauthorized, ErrorResponse("invalid email or password"))
+                } else {
+                    loginFailuresByAccount.clear("$email|$addr")
+                    call.respond(token)
+                }
             }
 
             // Public: the link an admin passed on is the credential.
             post("/auth/reset") {
                 val req = call.receive<ResetRequest>()
-                accounts.resetPassword(req.token, req.password)
+                val addr = call.clientAddress(config.trustProxy)
+                guard(tokenMissesByAddress.retryAfter(addr))
+                try { accounts.resetPassword(req.token, req.password) }
+                catch (e: app.anvilfit.server.auth.InvalidResetLinkException) { tokenMissesByAddress.hit(addr); throw e }
                 call.respond(HttpStatusCode.NoContent)
             }
 
@@ -681,7 +736,15 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
                         .mapNotNull { runCatching { UUID.fromString(it.trim()) }.getOrNull() }
                     call.respond(reactions.on(call.subjectId(), ids, p.userId))
                 }
-                get("/comments/inbox") { call.respond(comments.inbox(call.principal<UserPrincipal>()!!.userId)) }
+                get("/comments/inbox") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    // Members' threads on kinds they keep from coaches stay out of a coach's inbox.
+                    val hidden = HashMap<String, Set<String>>()
+                    call.respond(comments.inbox(me).filter { t ->
+                        t.member.id == me.toString() ||
+                            t.kind !in hidden.getOrPut(t.member.id) { settingsRepo.get(UUID.fromString(t.member.id)).kindsHiddenFromCoaches() }
+                    })
+                }
                 get("/meta/map") { call.respond(instance.get().map) }
                 // ---- coaches: groups and tasks for their members ----
                 route("/coach") {

@@ -4,6 +4,7 @@ package app.anvilfit.server.push
 import java.io.File
 import java.math.BigInteger
 import java.net.InetAddress
+import app.anvilfit.server.security.isPrivateAddress
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.file.Files
@@ -164,9 +165,6 @@ object PushEndpoints {
         if (uri.userInfo != null) return "endpoint must not contain credentials"
         if (allowPrivate) return null
         val addrs = runCatching { InetAddress.getAllByName(host) }.getOrNull() ?: return "endpoint host doesn't resolve"
-        return if (addrs.any { it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isAnyLocalAddress || it.isMulticastAddress || isUniqueLocal(it) })
-            "push endpoints must be on a public address" else null
+        return if (addrs.any { isPrivateAddress(it) }) "push endpoints must be on a public address" else null
     }
-
-    private fun isUniqueLocal(a: InetAddress) = a is java.net.Inet6Address && (a.address[0].toInt() and 0xfe) == 0xfc
 }

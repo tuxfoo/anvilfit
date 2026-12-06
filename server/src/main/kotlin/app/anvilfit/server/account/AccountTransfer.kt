@@ -205,7 +205,7 @@ class AccountTransfer(
             when (name) {
                 "manifest.json" -> { parseManifest(stream); sawManifest = true }
                 "settings.json" -> if (options.includeSettings) {
-                    val s = json.decodeFromString(UserSettings.serializer(), stream.bufferedReader().readText())
+                    val s = json.decodeFromString(UserSettings.serializer(), smallText(stream))
                     s.validationError()?.let { throw ImportException("settings in the export are invalid: $it") }
                     settings.put(userId, s)
                     settingsImported = true
@@ -261,18 +261,37 @@ class AccountTransfer(
         Regex("^photos/([0-9a-fA-F-]{36})\\.jpg$").find(entry)?.groupValues?.get(1)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 
     private fun parseManifest(stream: InputStream): ExportManifest {
-        val m = runCatching { json.decodeFromString(ExportManifest.serializer(), stream.bufferedReader().readText()) }
+        val m = runCatching { json.decodeFromString(ExportManifest.serializer(), smallText(stream)) }
             .getOrElse { throw ImportException("manifest.json is not valid") }
         if (m.format != ExportManifest.FORMAT) throw ImportException("not an AnvilFit export")
         if (m.version > ExportManifest.VERSION) throw ImportException("export version ${m.version} is newer than this server supports")
         return m
     }
 
+    /** A small file in the export (settings, manifest), read whole but never more than 1 MB. */
+    private fun smallText(stream: InputStream): String {
+        val bytes = stream.readNBytes(MAX_SMALL_ENTRY + 1)
+        if (bytes.size > MAX_SMALL_ENTRY) throw ImportException("a settings or manifest file in the export is too large")
+        return bytes.decodeToString()
+    }
+
+    /** One line of records.jsonl, or null at the end. A line longer than [MAX_LINE] chars is refused. */
+    private fun BufferedReader.boundedLine(lineNo: Int): String? {
+        val sb = StringBuilder()
+        while (true) {
+            val ch = read()
+            if (ch == -1) return if (sb.isEmpty()) null else sb.toString()
+            if (ch == '\n'.code) return sb.toString()
+            if (sb.length >= MAX_LINE) throw ImportException("records.jsonl line $lineNo is too long")
+            sb.append(ch.toChar())
+        }
+    }
+
     private fun forEachRecord(stream: InputStream, block: (SyncRecord) -> Unit) {
         val reader: BufferedReader = stream.bufferedReader()
         var line = 0
         while (true) {
-            val text = reader.readLine() ?: break
+            val text = reader.boundedLine(line + 1)?.removeSuffix("\r") ?: break
             line++
             if (text.isBlank()) continue
             val r = runCatching { json.decodeFromString(SyncRecord.serializer(), text) }
@@ -314,6 +333,8 @@ class AccountTransfer(
     companion object {
         const val MAX_UPLOAD_BYTES = 1L shl 30        // 1 GiB compressed
         const val MAX_ENTRY_BYTES = 8L shl 30         // 8 GiB uncompressed per entry
+        const val MAX_SMALL_ENTRY = 1 shl 20            // settings.json, manifest.json
+        const val MAX_LINE = 16 shl 20                  // one record in records.jsonl (chars)
 
         fun labelFor(kind: String): String = when (kind) {
             RecordKinds.HEART_RATE_SERIES -> "Heart rate"

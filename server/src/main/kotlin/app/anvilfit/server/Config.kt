@@ -26,6 +26,11 @@ data class Config(
     val pushContact: String = "mailto:admin@example.com",
     /** Allow push endpoints on private addresses or plain HTTP (a UnifiedPush distributor on your own network). */
     val pushAllowPrivate: Boolean = false,
+    /**
+     * A reverse proxy is in front and appends the client's address to X-Forwarded-For. Used for limiting
+     * sign-in attempts per address; don't set it without a proxy (clients could pick any address).
+     */
+    val trustProxy: Boolean = false,
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config = Config(
@@ -39,6 +44,7 @@ data class Config(
             pushKeyFile = env["ANVILFIT_PUSH_KEY_FILE"]?.takeIf { it.isNotBlank() },
             pushContact = env["ANVILFIT_PUSH_CONTACT"]?.takeIf { it.isNotBlank() } ?: "mailto:admin@example.com",
             pushAllowPrivate = env["ANVILFIT_PUSH_ALLOW_PRIVATE"]?.toBooleanStrict() ?: false,
+            trustProxy = env["ANVILFIT_TRUST_PROXY"]?.toBooleanStrict() ?: false,
         )
     }
 }
