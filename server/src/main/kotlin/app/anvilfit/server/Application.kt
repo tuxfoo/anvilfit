@@ -291,6 +291,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
         }
     }
 
+    install(io.ktor.server.plugins.cachingheaders.CachingHeaders)
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
     }
@@ -321,7 +322,15 @@ fun Application.anvilfit(config: Config, dataSource: DataSource, pushTransport: 
 
         // The web app: a single-page app with hash routing, so only index.html and its assets are needed.
         config.webDir?.let(::File)?.takeIf { it.isDirectory }?.let { dir ->
-            staticFiles("/", dir) { default("index.html") }
+            staticFiles("/", dir) {
+                default("index.html")
+                // Built assets have content hashes in their names, so they never change; everything else
+                // (index.html, the service worker) is checked on each load, so an update shows at once.
+                cacheControl { url ->
+                    if (url.path.contains("/assets/")) listOf(CacheControl.MaxAge(31_536_000, visibility = CacheControl.Visibility.Public))
+                    else listOf(CacheControl.NoCache(null))
+                }
+            }
         }
 
         route("/api/v1") {
