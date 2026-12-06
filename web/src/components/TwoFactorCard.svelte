@@ -134,6 +134,8 @@
 </section>
 
 <style>
+  /* Same spacing as the Account page's own cards. */
+  .section { margin-top: 16px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .stack { display: grid; gap: 8px; max-width: 360px; }
   .scan { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }

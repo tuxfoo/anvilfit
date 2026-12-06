@@ -77,6 +77,8 @@
 </section>
 
 <style>
+  /* Same spacing as the Account page's own cards. */
+  .section { margin-top: 16px; }
   .list { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
   .list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
   .stack { display: grid; gap: 8px; max-width: 360px; }
