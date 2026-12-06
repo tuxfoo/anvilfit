@@ -396,6 +396,14 @@ class ServerTest {
         }
         assertEquals(0, bell(member).unread, "nothing for the member about their own entries")
 
+        // A coach who mutes food isn't told about more of it.
+        val coachSettings = client.get("/api/v1/settings") { bearerAuth(coach) }.body<app.anvilfit.core.model.UserSettings>()
+        client.put("/api/v1/settings") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(coachSettings.copy(mutedMemberKinds = setOf(RecordKinds.NUTRITION))) }
+        client.post("/api/v1/notifications/read") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(MarkRead(all = true)) }
+        client.push(member, food("Fake pear"))
+        assertEquals(0, bell(coach).unread, "muted")
+        client.put("/api/v1/settings") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(coachSettings) }
+
         // The coach does a check-in for the member: the member is told, once for both measurements.
         fun measure(type: String, v: Double) = SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), now,
             payload = buildJsonObject { put("type", type); put("value", v) })

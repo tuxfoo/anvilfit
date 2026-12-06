@@ -42,8 +42,11 @@ data class UserSettings(
     val water: WaterGoal = WaterGoal(),
     /** Coaches assigned to me may see my progress photos (they always see the ones they took). */
     val shareProgressPhotos: Boolean = false,
+    /** For coaches: kinds of member entries not to be notified about (e.g. "nutrition"). */
+    val mutedMemberKinds: Set<String> = emptySet(),
 ) {
     fun validationError(): String? = when {
+        !MUTABLE_MEMBER_KINDS.containsAll(mutedMemberKinds) -> "unknown notification kind"
         activityFactor !in 1.0..2.5 -> "activityFactor must be between 1.0 and 2.5"
         maxHrOverride != null && maxHrOverride !in 100..240 -> "maxHrOverride must be between 100 and 240"
         profile != null && profile.heightCm !in 50.0..260.0 -> "height out of range"
@@ -52,3 +55,6 @@ data class UserSettings(
         else -> macros.validationError() ?: water.validationError()
     }
 }
+
+/** Member entry kinds a coach can mute notifications for. */
+val MUTABLE_MEMBER_KINDS = setOf("exercise_session", "nutrition", "body_measurement", "progress_photo")

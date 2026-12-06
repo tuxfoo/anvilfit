@@ -36,6 +36,7 @@ export interface UserSettings {
   water: WaterGoal;
   /** Coaches assigned to me may see my progress photos (they always see the ones they took). */
   shareProgressPhotos: boolean;
+  mutedMemberKinds?: string[];
 }
 
 export interface WaterGoal { enabled: boolean; mode: 'FIXED' | 'BY_WEIGHT'; fixedMl: number; mlPerKg: number }

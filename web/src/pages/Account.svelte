@@ -15,6 +15,15 @@
     catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
     finally { sharingBusy = false; }
   }
+  const MEMBER_KINDS = [['exercise_session', 'Workouts'], ['nutrition', 'Food'], ['body_measurement', 'Check-ins'], ['progress_photo', 'Progress photos (when shared)']] as const;
+  async function setMuted(kind: string, notify: boolean) {
+    if (!session.settings) return;
+    const muted = new Set(session.settings.mutedMemberKinds ?? []);
+    if (notify) muted.delete(kind); else muted.add(kind);
+    error = '';
+    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, mutedMemberKinds: [...muted] }); }
+    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+  }
   let exporting = $state(false);
   let file = $state<File | null>(null);
   let preview = $state<ImportPreview | null>(null);
@@ -74,7 +83,7 @@
   {#if coaches == null}<p class="muted small">Loading…</p>
   {:else if !coaches.length}<p class="small">Only you. No coach is assigned to you.</p>
   {:else}
-    <p class="small">These coaches can view your data (read-only). They can't change it. Your gym's admin assigns coaches; ask them to remove one.</p>
+    <p class="small">These coaches can view your data. They can comment and react, give you tasks, and add check-ins and progress photos for you (marked as theirs, and you can delete them). They can't change your own entries. Your gym's admin assigns coaches; ask them to remove one.</p>
     <ul class="coaches">{#each coaches as c (c.id)}<li><strong>{c.displayName || c.email}</strong>{#if c.displayName} <span class="muted small">{c.email}</span>{/if}</li>{/each}</ul>
     {#if session.settings}
       <label class="check">
@@ -85,6 +94,16 @@
     {/if}
   {/if}
 </section>
+
+{#if session.me?.isStaff && session.settings}
+  <section class="card section">
+    <h2>Notifications from your members</h2>
+    <p class="small muted">The bell tells you when members you coach log something. Comments, reactions and finished tasks always notify you.</p>
+    {#each MEMBER_KINDS as [kind, label]}
+      <label class="check"><input type="checkbox" checked={!(session.settings.mutedMemberKinds ?? []).includes(kind)} onchange={(e) => setMuted(kind, e.currentTarget.checked)} /> {label}</label>
+    {/each}
+  </section>
+{/if}
 
 <div class="two-col section">
   <section class="card">

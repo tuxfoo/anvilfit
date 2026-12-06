@@ -106,14 +106,17 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
      * A member's own new entries, for their coaches. Old entries (e.g. a phone importing history) and
      * kinds coaches don't need to hear about are skipped.
      */
-    fun memberEntries(member: UUID, coaches: Collection<UUID>, created: List<SyncRecord>, sharesProgressPhotos: Boolean) {
+    fun memberEntries(
+        member: UUID, coaches: Collection<UUID>, created: List<SyncRecord>, sharesProgressPhotos: Boolean,
+        muted: (coach: UUID) -> Set<String> = { emptySet() },
+    ) {
         if (coaches.isEmpty()) return
         val recent = clock.now() - 2.days
         val kinds = MEMBER_KINDS + if (sharesProgressPhotos) setOf(RecordKinds.PROGRESS_PHOTO) else emptySet()
         val fresh = created.filter { !it.deleted && it.version == 1L && it.kind in kinds && it.startTime >= recent }
         for ((kind, recs) in fresh.groupBy { it.kind }) {
             val last = recs.maxBy { it.startTime }
-            notify(coaches, NotificationType.MEMBER_ENTRY, member, member, kind, UUID.fromString(last.id), last.startTime,
+            notify(coaches.filter { kind !in muted(it) }, NotificationType.MEMBER_ENTRY, member, member, kind, UUID.fromString(last.id), last.startTime,
                 "member_entry:$member:$kind:${today()}", recs.size)
         }
     }

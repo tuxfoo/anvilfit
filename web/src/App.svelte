@@ -61,7 +61,7 @@
     <main data-readonly={session.viewing ? '' : undefined}>
       {#if session.viewing}
         <div class="viewing" role="status">
-          <span>Viewing <strong>{session.viewing.displayName || session.viewing.email}</strong>'s data · read-only, except check-ins and progress photos you add</span>
+          <span>Viewing <strong>{session.viewing.displayName || session.viewing.email}</strong>'s data · you can comment, react and add check-ins and progress photos; their own entries are read-only</span>
           <button onclick={backToMine}>Back to my data</button>
         </div>
       {/if}

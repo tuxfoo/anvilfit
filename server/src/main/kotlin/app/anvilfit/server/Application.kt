@@ -630,7 +630,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     if (subject == p.userId) {
                         val res = sync.push(p.userId, "user:${p.userId}", req.changes)
                         if (res.accepted.any { it.version == 1L }) tell("member entries") {
-                            notifications.memberEntries(p.userId, coachIds(p.userId), res.accepted, settingsRepo.get(p.userId).shareProgressPhotos)
+                            notifications.memberEntries(p.userId, coachIds(p.userId), res.accepted, settingsRepo.get(p.userId).shareProgressPhotos) { settingsRepo.get(it).mutedMemberKinds }
                         }
                         call.respond(res)
                         return@post
