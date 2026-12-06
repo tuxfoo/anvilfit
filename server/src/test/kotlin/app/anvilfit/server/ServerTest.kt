@@ -9,6 +9,14 @@ import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.server.comments.CommentInput
 import app.anvilfit.server.notify.MarkRead
+import app.anvilfit.server.tasks.AutoCheck
+import app.anvilfit.server.tasks.DoneRequest
+import app.anvilfit.server.tasks.GroupInput
+import app.anvilfit.server.tasks.GroupView
+import app.anvilfit.server.tasks.NewTask
+import app.anvilfit.server.tasks.Repeat
+import app.anvilfit.server.tasks.TaskDay
+import app.anvilfit.server.tasks.TaskProgress
 import app.anvilfit.server.notify.NotificationList
 import app.anvilfit.server.notify.NotificationType
 import app.anvilfit.server.comments.CommentView
@@ -389,6 +397,73 @@ class ServerTest {
         // Unassigned coaches stop seeing the member's items.
         client.delete("/api/v1/admin/assignments?coachId=$coachId&memberId=$memberId") { bearerAuth(admin) }
         assertTrue(bell(coach).items.isEmpty())
+    }
+
+    @Test
+    fun `coaches set daily tasks for members and groups, members tick them off`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val other = client.newUser("other@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
+        val today = kotlin.time.Clock.System.now().toString().take(10) // members' time zone is UTC by default
+
+        // Groups only take the coach's own members; members can't make groups or tasks.
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Morning crew", listOf(ids.getValue("other@example.com"))))
+        }.status)
+        val group = client.post("/api/v1/coach/groups") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Morning crew", listOf(memberId)))
+        }.body<GroupView>()
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/coach/tasks") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewTask("Do nothing", memberId = memberId, date = today))
+        }.status)
+
+        suspend fun task(t: NewTask) = client.post("/api/v1/coach/tasks") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(t) }
+        assertEquals(HttpStatusCode.Created, task(NewTask("Mobility routine", memberId = memberId, date = today)).status)
+        assertEquals(HttpStatusCode.Created, task(NewTask("2,000 steps", groupId = group.id, date = today, repeat = Repeat.DAILY, auto = AutoCheck("steps", 2000))).status)
+        assertEquals(HttpStatusCode.BadRequest, task(NewTask("Someone else's", memberId = ids.getValue("other@example.com"), date = today)).status)
+        assertEquals(1, client.get("/api/v1/notifications") { bearerAuth(member) }.body<NotificationList>().unread, "grouped per task")
+
+        val now = kotlin.time.Clock.System.now()
+        client.push(member, SyncChange(UUID.randomUUID().toString(), RecordKinds.STEPS, Provenance.anvilfit(), now - 2.minutes, now - 1.minutes,
+            buildJsonObject { put("count", 2500) }))
+        val day = client.get("/api/v1/tasks/day") { bearerAuth(member) }.body<List<TaskDay>>()
+        assertEquals(listOf("Mobility routine", "2,000 steps"), day.map { it.task.title })
+        val steps = day.single { it.task.auto != null }
+        assertTrue(steps.done && steps.auto)
+        assertEquals(2500, steps.progress)
+
+        // Tick off by hand; the coach is told and sees it in progress. Coaches can't tick for members.
+        val mobility = day.single { it.task.auto == null }
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/tasks/${mobility.id}/done?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(DoneRequest(true))
+        }.status)
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/tasks/${mobility.id}/done") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(DoneRequest(true))
+        }.status)
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/tasks/${mobility.id}/done") {
+            bearerAuth(other); contentType(ContentType.Application.Json); setBody(DoneRequest(true))
+        }.status)
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(coach) }.body<NotificationList>().items.any { it.type == NotificationType.TASK_DONE })
+        val progress = client.get("/api/v1/coach/tasks/progress") { bearerAuth(coach) }.body<List<TaskProgress>>()
+        assertEquals(setOf("Mobility routine", "2,000 steps"), progress.map { it.task.title }.toSet())
+        assertTrue(progress.all { p -> p.done.map { it.id } == listOf(memberId) })
+
+        // A task day has its own comment thread.
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/comments") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(mobility.id, "Done, hips were tight"))
+        }.status)
+        assertEquals(1, client.get("/api/v1/comments?record=${mobility.id}&member=$memberId") { bearerAuth(coach) }.body<List<CommentView>>().size)
+
+        // Unassigned: the coach's tasks no longer show.
+        client.delete("/api/v1/admin/assignments?coachId=$coachId&memberId=$memberId") { bearerAuth(admin) }
+        assertTrue(client.get("/api/v1/tasks/day") { bearerAuth(member) }.body<List<TaskDay>>().isEmpty())
     }
 
     @Test

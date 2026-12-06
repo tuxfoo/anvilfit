@@ -8,6 +8,7 @@
   import StatTile from '../components/StatTile.svelte';
   import WaterCard from '../components/WaterCard.svelte';
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
+  import TodayTasks from '../components/TodayTasks.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
@@ -100,6 +101,8 @@
         </details>
       </div>
     {/if}
+
+    <TodayTasks {date} />
 
     <div class="tiles">
       <StatTile label="Eaten" value={`${num(day.intakeKcal)} kcal`} note={macroNote(day)} />

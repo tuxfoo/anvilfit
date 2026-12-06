@@ -20,6 +20,10 @@ object NotificationType {
     const val COACH_ENTRY = "coach_entry"
     /** A member a coach coaches added entries. */
     const val MEMBER_ENTRY = "member_entry"
+    /** A coach gave the member a task (or their group). */
+    const val TASK = "task"
+    /** A member ticked off a task the coach set. */
+    const val TASK_DONE = "task_done"
 }
 
 @Serializable

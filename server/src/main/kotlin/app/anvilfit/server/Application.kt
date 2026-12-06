@@ -26,6 +26,13 @@ import app.anvilfit.server.comments.CommentInput
 import app.anvilfit.server.comments.Comments
 import app.anvilfit.server.comments.NewComment
 import app.anvilfit.server.notify.MarkRead
+import app.anvilfit.server.notify.NotificationType
+import app.anvilfit.server.tasks.DayData
+import app.anvilfit.server.tasks.DoneRequest
+import app.anvilfit.server.tasks.GroupInput
+import app.anvilfit.server.tasks.NewTask
+import app.anvilfit.server.tasks.TaskException
+import app.anvilfit.server.tasks.Tasks
 import app.anvilfit.server.notify.Notifications
 import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.Payloads
@@ -63,6 +70,12 @@ import app.anvilfit.server.dashboard.DashboardService
 import app.anvilfit.server.dashboard.RecordQueries
 import app.anvilfit.server.settings.SettingsRepository
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.plus
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
@@ -138,6 +151,17 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
     val coaching = CoachAssignments(dataSource)
     val comments = Comments(dataSource)
     val notifications = Notifications(dataSource)
+    val tasks = Tasks(dataSource)
+    /** Steps and workouts on a member's local day, for tasks that check themselves. */
+    fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
+        val from = day.atStartOfDayIn(tz)
+        val to = day.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
+        val recs = queries.inRange(member, listOf(RecordKinds.STEPS, RecordKinds.EXERCISE_SESSION), from, to)
+        return DayData(
+            steps = recs.filter { it.kind == RecordKinds.STEPS && it.startTime >= from }.sumOf { Payloads.steps(it).count },
+            workouts = recs.count { it.kind == RecordKinds.EXERCISE_SESSION && it.startTime >= from },
+        )
+    }
     fun coachIds(member: UUID) = coaching.coachesOf(member).map { UUID.fromString(it.id) }
     /** Notifications never get in the way of saving: failures are logged. */
     fun tell(what: String, block: () -> Unit) = runCatching(block).onFailure { log.warn("notification ($what) failed", it) }
@@ -168,6 +192,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
         json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
     }
     install(StatusPages) {
+        exception<TaskException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorResponse("malformed request")) }
@@ -320,10 +345,15 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 }
                 // Comment threads on a member's workouts and food: the member and their assigned
                 // coaches (?member=<id>) read and write them.
-                fun ApplicationCall.commentable(recordId: String?): app.anvilfit.core.sync.SyncRecord {
-                    val rec = recordId?.let { queries.byId(subjectId(), it) }
-                    if (rec == null || rec.kind !in Comments.COMMENTABLE) throw MissingException("no such entry")
-                    return rec
+                // A thread is on a workout or food entry, or on one day of a task.
+                data class Thread(val id: UUID, val kind: String, val startTime: Instant?)
+                fun ApplicationCall.commentable(recordId: String?): Thread {
+                    val subject = subjectId()
+                    val rec = recordId?.let { queries.byId(subject, it) }
+                    if (rec != null && rec.kind in Comments.COMMENTABLE) return Thread(UUID.fromString(rec.id), rec.kind, rec.startTime)
+                    val uuid = recordId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    val task = uuid?.let { tasks.instance(subject, it) } ?: throw MissingException("no such entry")
+                    return Thread(uuid, "task", noonUtc(task.second))
                 }
                 fun checkPhotos(member: UUID, photos: List<String>) {
                     val ids = photos.map(UUID::fromString)
@@ -331,7 +361,7 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 }
                 get("/comments") {
                     val p = call.principal<UserPrincipal>()!!
-                    val record = UUID.fromString(call.commentable(call.request.queryParameters["record"]).id)
+                    val record = call.commentable(call.request.queryParameters["record"]).id
                     val list = comments.list(call.subjectId(), record, p.userId)
                     comments.markRead(p.userId, record)
                     tell("read") { notifications.markThreadRead(p.userId, record) }
@@ -344,8 +374,10 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     val rec = call.commentable(req.recordId)
                     val input = CommentInput(req.body, req.photos)
                     runCatching { checkPhotos(member, input.photos) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
-                    val added = comments.add(member, UUID.fromString(rec.id), p.userId, input)
-                    tell("comment") { notifications.comment(member, coachIds(member), p.userId, rec) }
+                    val added = comments.add(member, rec.id, p.userId, input)
+                    tell("comment") {
+                        notifications.notify(coachIds(member) + member, NotificationType.COMMENT, member, p.userId, rec.kind, rec.id, rec.startTime, "comment:${rec.id}")
+                    }
                     call.respond(HttpStatusCode.Created, added)
                 }
                 put("/comments/{id}") {
@@ -371,6 +403,25 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                     call.respond(comments.counts(call.subjectId(), ids, p.userId))
                 }
                 // Threads with comments I haven't read: mine and my members'.
+                // ---- tasks: a member's day (theirs, or a coach viewing them) ----
+                get("/tasks/day") {
+                    val subject = call.subjectId()
+                    val tz = TimeZone.of(settingsRepo.get(subject).timeZone)
+                    val day = call.request.queryParameters["date"]?.let { LocalDate.parse(it) } ?: Clock.System.now().toLocalDateTime(tz).date
+                    call.respond(tasks.day(subject, day) { dayData(subject, day, tz) })
+                }
+                post("/tasks/{id}/done") {
+                    val p = call.principal<UserPrincipal>()!!
+                    if (call.subjectId() != p.userId) throw ForbiddenException("only the member can tick off their tasks")
+                    val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task")
+                    val done = call.receive<DoneRequest>().done
+                    val (task, day) = tasks.setDone(p.userId, id, done) ?: throw MissingException("no such task")
+                    val coach = task.createdBy?.id?.let(UUID::fromString)
+                    if (done && coach != null) tell("task done") {
+                        notifications.notify(listOf(coach), NotificationType.TASK_DONE, p.userId, p.userId, "task", id, noonUtc(day), "task_done:$id")
+                    }
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 get("/notifications") {
                     val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 100) ?: 30
                     call.respond(notifications.list(call.principal<UserPrincipal>()!!.userId, limit))
@@ -381,6 +432,48 @@ fun Application.anvilfit(config: Config, dataSource: DataSource) {
                 }
                 get("/comments/inbox") { call.respond(comments.inbox(call.principal<UserPrincipal>()!!.userId)) }
                 get("/meta/map") { call.respond(instance.get().map) }
+                // ---- coaches: groups and tasks for their members ----
+                route("/coach") {
+                    get("/groups") { call.respond(tasks.groupsOf(call.requireStaff().userId)) }
+                    post("/groups") {
+                        val p = call.requireStaff()
+                        call.respond(HttpStatusCode.Created, tasks.createGroup(p.userId, call.receive<GroupInput>()) { coaching.isAssigned(p.userId, it) })
+                    }
+                    put("/groups/{id}") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
+                        call.respond(tasks.updateGroup(p.userId, id, call.receive<GroupInput>()) { coaching.isAssigned(p.userId, it) } ?: throw MissingException("no such group of yours"))
+                    }
+                    delete("/groups/{id}") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
+                        if (!tasks.deleteGroup(p.userId, id)) throw MissingException("no such group of yours")
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    get("/tasks") { call.respond(tasks.createdBy(call.requireStaff().userId)) }
+                    post("/tasks") {
+                        val p = call.requireStaff()
+                        val (task, recipients) = tasks.create(p.userId, call.receive<NewTask>()) { coaching.isAssigned(p.userId, it) }
+                        tell("task") {
+                            for (m in recipients) notifications.notify(listOf(m), NotificationType.TASK, m, p.userId, "task", UUID.fromString(task.id),
+                                noonUtc(LocalDate.parse(task.date)), "task:${p.userId}:${Clock.System.now().toString().take(10)}")
+                        }
+                        call.respond(HttpStatusCode.Created, task)
+                    }
+                    delete("/tasks/{id}") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task")
+                        if (!tasks.delete(p.userId, id)) throw MissingException("no such task of yours")
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    // Today's tasks (each member's own today) and who has done them.
+                    get("/tasks/progress") {
+                        val p = call.requireStaff()
+                        val members = coaching.membersOf(p.userId)
+                        val tzOf = members.associate { UUID.fromString(it.id) to TimeZone.of(settingsRepo.get(UUID.fromString(it.id)).timeZone) }
+                        call.respond(tasks.progress(p.userId, { Clock.System.now().toLocalDateTime(tzOf.getValue(it)).date }, members) { m, d -> dayData(m, d, tzOf.getValue(m)) })
+                    }
+                }
                 // Members a coach may view (read-only, with ?member=<id> on read endpoints).
                 get("/coach/members") {
                     val p = call.requireStaff()
@@ -568,3 +661,6 @@ private fun ApplicationCall.requireStaff(): UserPrincipal {
 
 private fun ApplicationCall.requireParam(name: String): String =
     request.queryParameters[name] ?: throw IllegalArgumentException("missing query parameter '$name'")
+
+/** A day as an instant (noon UTC), for notifications about a day rather than a moment. */
+private fun noonUtc(day: LocalDate): Instant = LocalDateTime(day, LocalTime(12, 0)).toInstant(TimeZone.UTC)

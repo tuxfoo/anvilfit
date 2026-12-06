@@ -4,6 +4,11 @@
   import { api } from '../lib/api';
   import { go } from '../lib/router.svelte';
   import { session, viewMember, type PersonRef } from '../lib/session.svelte';
+  import CoachGroups from '../components/CoachGroups.svelte';
+  import CoachTasks from '../components/CoachTasks.svelte';
+  import type { Group } from '../lib/tasks';
+
+  let groups = $state<Group[]>([]);
 
   let members = $state<PersonRef[] | null>(null);
   let error = $state('');
@@ -33,13 +38,18 @@
     <ul>
       {#each shown as m (m.id)}
         <li class="spread">
-          <span><strong>{m.displayName || m.email}</strong>{#if m.displayName}<span class="small muted"> · {m.email}</span>{/if}</span>
+          <span><strong>{m.displayName || m.email}</strong>{#if m.displayName}<span class="small muted">{` · ${m.email}`}</span>{/if}</span>
           <button class="primary" onclick={() => view(m)}>View data</button>
         </li>
       {/each}
     </ul>
   {/if}
 </section>
+
+{#if members?.length}
+  <CoachTasks {members} {groups} />
+  <CoachGroups {members} bind:groups />
+{/if}
 
 <style>
   ul { list-style: none; padding: 0; margin: 0; display: grid; }

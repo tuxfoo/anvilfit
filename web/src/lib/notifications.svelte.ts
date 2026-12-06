@@ -6,7 +6,7 @@ import { go } from './router.svelte';
 import { session, stopViewing, tz, viewMember, type PersonRef } from './session.svelte';
 
 export interface Notification {
-  id: string; type: 'comment' | 'coach_entry' | 'member_entry'; member: PersonRef; actor: PersonRef | null;
+  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done'; member: PersonRef; actor: PersonRef | null;
   recordKind?: string | null; recordId?: string | null; startTime?: string | null;
   count: number; createdAt: string; updatedAt: string; read: boolean;
 }
@@ -40,7 +40,7 @@ function thing(kind: string | null | undefined, n: number): string {
 export function describe(n: Notification): string {
   const me = session.me?.userId;
   const mine = n.member.id === me;
-  const entry = n.recordKind === 'exercise_session' ? 'workout' : n.recordKind === 'nutrition' ? 'food entry' : 'entry';
+  const entry = n.recordKind === 'exercise_session' ? 'workout' : n.recordKind === 'nutrition' ? 'food entry' : n.recordKind === 'task' ? 'task' : 'entry';
   switch (n.type) {
     case 'comment': {
       const whose = mine ? 'your' : n.actor?.id === n.member.id ? 'their' : `${name(n.member)}'s`;
@@ -50,6 +50,10 @@ export function describe(n: Notification): string {
       return n.recordKind === 'body_measurement'
         ? `${name(n.actor)} did a check-in for you (${thing(n.recordKind, n.count)})`
         : `${name(n.actor)} added ${thing(n.recordKind, n.count)} for you`;
+    case 'task':
+      return n.count > 1 ? `${name(n.actor)} gave you ${n.count} tasks` : `${name(n.actor)} gave you a task`;
+    case 'task_done':
+      return `${name(n.member)} ticked off a task`;
     case 'member_entry':
       return n.recordKind === 'body_measurement'
         ? `${name(n.member)} did a check-in (${thing(n.recordKind, n.count)})`
@@ -66,6 +70,8 @@ export async function openNotification(n: Notification) {
   if (n.recordKind === 'exercise_session' || n.recordKind === 'nutrition') {
     const date = n.startTime ? isoToZoned(n.startTime, tz()).slice(0, 10) : undefined;
     go('log', { ...(date ? { date } : {}), ...(n.recordId ? { open: n.recordId } : {}) });
+  } else if (n.recordKind === 'task') {
+    go('today', n.startTime ? { date: isoToZoned(n.startTime, tz()).slice(0, 10) } : {});
   } else {
     go('checkins');
   }
