@@ -108,6 +108,8 @@ What the server does on its own:
 - **Sign-in attempts are limited.** 10 wrong passwords for one email from one address means waiting
   15 minutes. 50 from one address, or 100 for one email from anywhere, are also limits. Sign-ups
   (20 an hour) and unused invite or reset links (30 in 15 minutes) are limited per address too.
+  A signed-in session gets 10 wrong passwords an hour (changing the password, deleting the account,
+  two-step settings), so a stolen session can't be used to guess the password.
 - **Request sizes are capped.** 1 MB for ordinary requests, 32 MB for a batch from the phone (it sends
   smaller batches if needed), and each upload type has its own limit.
 - **Pages get a Content Security Policy.** It allows scripts only from the server itself and images

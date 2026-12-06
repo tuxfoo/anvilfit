@@ -134,6 +134,18 @@ class TwoFactorTest {
     }
 
     @Test
+    fun `a signed-in session can't guess the password`() = testApplication {
+        val client = setup()
+        val email = "fake.member@example.com"
+        client.post("/api/v1/auth/register") { contentType(ContentType.Application.Json); setBody(RegisterRequest(email, password, "Fake")) }
+        val token = client.login(email).body<IssuedToken>().token
+        repeat(10) { assertEquals(HttpStatusCode.BadRequest, client.postJson<Unit>("/api/v1/account/password", token, PasswordChange("guess $it", "new password 123")).status) }
+        assertEquals(HttpStatusCode.TooManyRequests, client.postJson<Unit>("/api/v1/account/password", token, PasswordChange(password, "new password 123")).status, "even the right one waits")
+        assertEquals(HttpStatusCode.TooManyRequests, client.postJson<Unit>("/api/v1/account/delete", token, DeleteAccountRequest(password)).status)
+        assertEquals(HttpStatusCode.OK, client.login(email).status, "the password wasn't changed")
+    }
+
+    @Test
     fun `guessing codes is limited per account`() = testApplication {
         val client = setup()
         val email = "fake.member@example.com"

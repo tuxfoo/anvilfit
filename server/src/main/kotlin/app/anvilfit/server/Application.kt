@@ -347,7 +347,9 @@ fun Application.anvilfit(
     val loginFailuresByEmail = RateLimiter(100, 60.minutes)    // one email from anywhere
     val signupsByAddress = RateLimiter(20, 60.minutes)
     val tokenMissesByAddress = RateLimiter(30, 15.minutes)     // reset links and invites that don't work
-    val secondStepFailures = RateLimiter(10, 60.minutes)       // wrong two-step codes (and passwords to change it), per account
+    // Per account: wrong two-step codes, and wrong passwords from a signed-in session (changing the
+    // password, deleting the account, two-step settings), so a stolen session can't guess the password.
+    val secondStepFailures = RateLimiter(10, 60.minutes)
     val foodLookupsByUser = RateLimiter(60, 10.minutes)        // barcode lookups (each may ask Open Food Facts)
     fun guard(vararg waits: Long?) { waits.filterNotNull().maxOrNull()?.let { throw TooManyAttemptsException(it) } }
 
@@ -973,6 +975,9 @@ fun Application.anvilfit(
                 post("/account/password") {
                     val p = call.principal<UserPrincipal>()!!
                     val req = call.receive<PasswordChange>()
+                    val key = p.userId.toString()
+                    guard(secondStepFailures.retryAfter(key))
+                    if (!accounts.checkPassword(p.userId, req.current)) { secondStepFailures.hit(key); throw AccountException("current password is wrong") }
                     accounts.changePassword(p.userId, req.current, req.new, call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer "))
                     call.respond(HttpStatusCode.NoContent)
                 }
@@ -1032,7 +1037,9 @@ fun Application.anvilfit(
                 // Deletes the signed-in account and all its data. Needs the password again.
                 post("/account/delete") {
                     val p = call.principal<UserPrincipal>()!!
-                    if (!accounts.checkPassword(p.userId, call.receive<DeleteAccountRequest>().password)) throw AccountException("password is wrong")
+                    val key = p.userId.toString()
+                    guard(secondStepFailures.retryAfter(key))
+                    if (!accounts.checkPassword(p.userId, call.receive<DeleteAccountRequest>().password)) { secondStepFailures.hit(key); throw AccountException("password is wrong") }
                     accounts.delete(p.userId)
                     call.respond(HttpStatusCode.NoContent)
                 }
