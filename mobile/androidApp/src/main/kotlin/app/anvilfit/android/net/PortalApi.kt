@@ -26,7 +26,8 @@ class ApiException(val status: Int, message: String, val code: String? = null) :
 const val TWO_FACTOR_REQUIRED = "two_factor_required"
 
 @Serializable data class LoginRequest(val email: String, val password: String, val deviceLabel: String, val code: String? = null)
-@Serializable data class RegisterRequest(val email: String, val password: String, val displayName: String = "")
+@Serializable data class RegisterRequest(val email: String, val password: String, val displayName: String = "", val acceptRules: Boolean = false)
+@Serializable data class CommunityRules(val text: String)
 @Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
 @Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
 @Serializable data class Branding(val name: String? = null)
@@ -51,9 +52,13 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun login(email: String, password: String, device: String, code: String? = null): IssuedToken =
         call("POST", "/auth/login", IssuedToken.serializer(), json.encodeToString(LoginRequest.serializer(), LoginRequest(email.trim(), password, device, code?.trim()?.takeIf { it.isNotEmpty() })))
 
-    suspend fun register(email: String, password: String, name: String) {
-        call<Unit>("POST", "/auth/register", null, json.encodeToString(RegisterRequest.serializer(), RegisterRequest(email.trim(), password, name)))
+    /** [acceptRules]: the person ticked "I agree to the community rules" (needed before they can write to others). */
+    suspend fun register(email: String, password: String, name: String, acceptRules: Boolean) {
+        call<Unit>("POST", "/auth/register", null, json.encodeToString(RegisterRequest.serializer(), RegisterRequest(email.trim(), password, name, acceptRules)))
     }
+
+    /** The server's community rules (markdown). */
+    suspend fun communityRules(): String = call("GET", "/community-rules", CommunityRules.serializer()).text
 
     suspend fun registrationOpen(): Boolean = runCatching { call("GET", "/auth/registration", Registration.serializer()).open }.getOrDefault(false)
 

@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.anvilfit.core.sync.SharePolicy
+import app.anvilfit.android.net.PortalApi
 import app.anvilfit.android.sync.SyncEngine
 import kotlinx.coroutines.launch
 
@@ -62,6 +67,10 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
     // Asked for only when the server says the account has two-step sign-in.
     var needCode by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
+    // Creating an account: agree to the server's community rules (it needs that before you write to anyone).
+    var agreed by remember { mutableStateOf(false) }
+    var rules by remember { mutableStateOf<String?>(null) }
+    var rulesLoaded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     Scaffold(topBar = {
@@ -88,6 +97,18 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
                 OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD,
                     modifier = Modifier.fillMaxWidth())
                 if (needCode) TwoStepCodeField(code) { code = it }
+                if (create) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).toggleable(agreed, role = Role.Checkbox) { agreed = it }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(agreed, null); Text("I agree to the server's community rules", Modifier.padding(start = 8.dp))
+                    }
+                    TextButton(enabled = url.isNotBlank(), onClick = {
+                        scope.launch {
+                            val r = runCatching { PortalApi(url).communityRules() }
+                            rulesLoaded = r.isSuccess
+                            rules = r.getOrElse { "Couldn't load the rules from this server: check its address." }
+                        }
+                    }) { Text("Read") }
+                }
 
                 HorizontalDivider()
                 Text("What this account gets from Health Connect", style = MaterialTheme.typography.titleSmall)
@@ -109,7 +130,7 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
                     onClick = {
                         busy = true; error = null
                         scope.launch {
-                            val result = vm.addAccount(url, email, password, create, name, share, history, code.takeIf { needCode })
+                            val result = vm.addAccount(url, email, password, create, name, share, history, code.takeIf { needCode }, acceptRules = agreed)
                             busy = false
                             when (result) {
                                 null -> onDone()
@@ -121,13 +142,28 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
                             }
                         }
                     },
-                    enabled = !busy && url.isNotBlank() && email.isNotBlank() && password.isNotEmpty() && (!create || password.length >= MIN_PASSWORD) && (!needCode || code.isNotBlank()),
+                    enabled = !busy && url.isNotBlank() && email.isNotBlank() && password.isNotEmpty() && (!create || (password.length >= MIN_PASSWORD && agreed)) && (!needCode || code.isNotBlank()),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (busy) "Signing in…" else if (create) "Create account and add" else "Sign in and add") }
             }
         }
     }
+    rules?.let { text ->
+        AlertDialog(
+            onDismissRequest = { rules = null },
+            title = { Text("Community rules") },
+            text = { Text(plainRules(text), Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                if (rulesLoaded) TextButton(onClick = { agreed = true; rules = null }) { Text("I agree") }
+                else TextButton(onClick = { rules = null }) { Text("Close") }
+            },
+            dismissButton = { if (rulesLoaded) TextButton(onClick = { rules = null }) { Text("Close") } },
+        )
+    }
 }
+
+/** The rules' markdown as plain text: bullets kept, bold markers dropped. */
+private fun plainRules(md: String) = md.replace("**", "").lines().joinToString("\n") { l -> l.replaceFirst(Regex("^\\s*[-*]\\s+"), "• ") }
 
 /** The code from an authenticator app, or a recovery code, for accounts with two-step sign-in. */
 @Composable

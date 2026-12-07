@@ -7,6 +7,8 @@ import app.anvilfit.core.sync.PushRequest
 import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.server.moderation.RulesUpdate
+import app.anvilfit.server.moderation.CommunityRulesView
 import app.anvilfit.server.comments.CommentInput
 import app.anvilfit.server.comments.ConversationView
 import app.anvilfit.server.comments.ReactionCount
@@ -118,10 +120,10 @@ class ServerTest {
         return createClient { install(ContentNegotiation) { json() } }
     }
 
-    private suspend fun HttpClient.newUser(email: String = "fake.user@example.com"): String {
+    private suspend fun HttpClient.newUser(email: String = "fake.user@example.com", acceptRules: Boolean = true): String {
         val reg = post("/api/v1/auth/register") {
             contentType(ContentType.Application.Json)
-            setBody(RegisterRequest(email, "correct horse battery", "Fake User"))
+            setBody(RegisterRequest(email, "correct horse battery", "Fake User", acceptRules = acceptRules))
         }
         assertEquals(HttpStatusCode.Created, reg.status)
         return post("/api/v1/auth/login") {
@@ -1167,6 +1169,45 @@ class ServerTest {
         assertTrue(client.get("/api/v1/comments?record=${conv.id}") { bearerAuth(member) }.body<List<CommentView>>().isEmpty())
         assertTrue(client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().single { it.id == coachId }.disabled)
         assertEquals("disabled", client.get("/api/v1/admin/reports?status=closed") { bearerAuth(admin) }.body<List<ReportView>>().single().status)
+    }
+
+    @Test
+    fun `people agree to the community rules before writing, and again when admins ask`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val member = client.newUser("member@example.com", acceptRules = false)
+        suspend fun me(t: String) = client.get("/api/v1/me") { bearerAuth(t) }.body<MeResponse>()
+        suspend fun write(t: String): io.ktor.client.statement.HttpResponse {
+            val conv = client.get("/api/v1/messages") { bearerAuth(t) }.body<List<ConversationView>>().single()
+            return client.post("/api/v1/comments") { bearerAuth(t); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Hi")) }
+        }
+        // Anyone can read the rules; the default ships with the server.
+        val rules = client.get("/api/v1/community-rules").body<CommunityRulesView>()
+        assertTrue(rules.isDefault && "Report" in rules.text)
+        assertFalse(me(admin).mustAcceptRules)
+        assertTrue(me(member).mustAcceptRules)
+
+        // A coach assigned to the member gives them a conversation to write in.
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(ids.getValue("admin@example.com"), ids.getValue("member@example.com"))) }
+        val refused = write(member)
+        assertEquals(HttpStatusCode.Forbidden, refused.status)
+        assertEquals("rules_not_accepted", refused.body<ErrorResponse>().code)
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/account/rules") { bearerAuth(member) }.status)
+        assertFalse(me(member).mustAcceptRules)
+        assertEquals(HttpStatusCode.Created, write(member).status)
+
+        // A small fix doesn't ask again; a real change does (but not the admin who made it). Only admins edit.
+        suspend fun edit(t: String, u: RulesUpdate) = client.put("/api/v1/admin/rules") { bearerAuth(t); contentType(ContentType.Application.Json); setBody(u) }
+        assertEquals(HttpStatusCode.Forbidden, edit(member, RulesUpdate("Be nice.")).status)
+        assertEquals("Be nice.", edit(admin, RulesUpdate("Be nice.")).body<CommunityRulesView>().text)
+        assertFalse(me(member).mustAcceptRules)
+        edit(admin, RulesUpdate("Be nice. No spam.", askAgain = true))
+        assertTrue(me(member).mustAcceptRules)
+        assertFalse(me(admin).mustAcceptRules)
+        assertEquals(HttpStatusCode.Forbidden, write(member).status)
+        // Back to the default.
+        assertTrue(edit(admin, RulesUpdate(null)).body<CommunityRulesView>().isDefault)
     }
 
     @Test

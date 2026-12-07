@@ -4,7 +4,10 @@ import { api, auth, viewAs } from './api';
 import type { Nutrient, UserSettings } from './types';
 
 export type Role = 'MEMBER' | 'COACH' | 'ADMIN';
-export interface Me { userId: string; email: string; role: Role; isAdmin: boolean; isStaff: boolean }
+export interface Me { userId: string; email: string; role: Role; isAdmin: boolean; isStaff: boolean; mustAcceptRules?: boolean }
+
+/** Whether the community-rules dialog is showing (see RulesDialog). */
+export const rulesPrompt = $state({ open: false });
 
 /** App-wide state: who is signed in and their settings. */
 export interface PersonRef { id: string; email: string; displayName: string }
@@ -65,6 +68,7 @@ export async function loadSession() {
       api.get<Me>('/me'), api.get<UserSettings>('/settings'), api.get<Nutrient[]>('/meta/nutrients'),
     ]);
     session.me = me;
+    rulesPrompt.open = !!me.mustAcceptRules;
     session.settings = settings;
     session.nutrients = nutrients;
   } catch {

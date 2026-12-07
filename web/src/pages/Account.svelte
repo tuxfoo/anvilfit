@@ -6,7 +6,9 @@
   import PasskeysCard from '../components/PasskeysCard.svelte';
   import { addDays, num, relativeTime, todayIn } from '../lib/format';
   import { deviceLabel } from '../lib/device';
-  import { loadSession, session, SHARE_CATEGORIES, signOut, tz } from '../lib/session.svelte';
+  import { loadSession, rulesPrompt, session, SHARE_CATEGORIES, signOut, tz } from '../lib/session.svelte';
+  import { renderMarkdown } from '../lib/markdown';
+  import { loadRules, type CommunityRules } from '../lib/rules';
   import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
   import type { ImportPreview, ImportResult, UserSettings } from '../lib/types';
 
@@ -193,10 +195,23 @@
   }
 
   const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  let rules = $state<CommunityRules | null>(null);
+  loadRules().then((r) => (rules = r)).catch(() => {});
 </script>
 
 <h1>Account</h1>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
+
+<section class="card section">
+  <h2>Community rules</h2>
+  {#if session.me?.mustAcceptRules}
+    <p class="small">You haven't agreed to this server's community rules{rules?.changedAt ? ' since they changed' : ''}, so you can't write comments, messages or announcements yet.</p>
+    <div><button class="primary" onclick={() => (rulesPrompt.open = true)}>Read and agree</button></div>
+  {:else}
+    <p class="small muted">You've agreed to this server's community rules. If something breaks them, use <strong>Report</strong> on it.</p>
+    {#if rules}<details class="small"><summary>Read them</summary><div class="md">{@html renderMarkdown(rules.text)}</div></details>{/if}
+  {/if}
+</section>
 
 {#if blocked.length}
   <section class="card section">

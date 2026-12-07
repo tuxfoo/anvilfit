@@ -22,6 +22,8 @@ data class InstanceSettings(
      * only the barcode is sent. Admins only.
      */
     val foodLookup: Boolean = true,
+    /** The community rules people agree to before writing to each other. Admins only. */
+    val rules: app.anvilfit.server.moderation.RulesSettings = app.anvilfit.server.moderation.RulesSettings(),
 )
 
 /**

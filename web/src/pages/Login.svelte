@@ -7,6 +7,8 @@
   import { loadSession } from '../lib/session.svelte';
   import { branding } from '../lib/branding.svelte';
   import BrandMark from '../components/BrandMark.svelte';
+  import { renderMarkdown } from '../lib/markdown';
+  import { loadRules, type CommunityRules } from '../lib/rules';
 
   /** From an invite link (#/join?invite=…): sign up with it even when sign-ups are closed. */
   let { invite: inviteProp = '' }: { invite?: string } = $props();
@@ -21,6 +23,10 @@
   let displayName = $state('');
   let error = $state('');
   let busy = $state(false);
+  // Sign-up: agree to the server's community rules (needed before writing to anyone).
+  let agreed = $state(false);
+  let rules = $state<CommunityRules | null>(null);
+  $effect(() => { if (mode === 'register' && !rules) loadRules().then((r) => (rules = r)).catch(() => {}); });
   // Second step for accounts with two-step sign-in: a code from the authenticator app, or a recovery code.
   let needCode = $state(false);
   let code = $state('');
@@ -49,7 +55,7 @@
     error = '';
     busy = true;
     try {
-      if (mode === 'register') await api.post('/auth/register', { email, password, displayName, ...(offer ? { invite } : {}) });
+      if (mode === 'register') await api.post('/auth/register', { email, password, displayName, acceptRules: agreed, ...(offer ? { invite } : {}) });
       const res = await api.post<{ token: string }>('/auth/login', {
         email, password, deviceLabel: browserName(navigator.userAgent), ...(needCode ? { code } : {}),
       });
@@ -99,6 +105,12 @@
           autocomplete={mode === 'signin' ? 'current-password' : 'new-password'} />
       </label>
     {/if}
+    {#if mode === 'register' && !needCode}
+      <label class="agree"><input type="checkbox" bind:checked={agreed} required /> I agree to the community rules</label>
+      {#if rules}
+        <details class="rules small"><summary>Read the community rules</summary><div class="md">{@html renderMarkdown(rules.text)}</div></details>
+      {/if}
+    {/if}
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     <button class="primary" disabled={busy}>{needCode ? 'Continue' : mode === 'signin' ? 'Sign in' : 'Create account'}</button>
     {#if mode === 'signin' && !needCode && passkeysAvailable()}
@@ -121,6 +133,9 @@
 </div>
 
 <style>
+  .agree { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
+  .rules summary { cursor: pointer; color: var(--text-secondary); }
+  .rules .md { max-height: 240px; overflow: auto; padding-right: 4px; }
   .wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
   form { width: min(380px, 100%); display: grid; gap: 12px; }
   .welcome { margin: 0; white-space: pre-line; text-align: center; }

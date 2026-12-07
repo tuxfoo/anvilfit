@@ -36,6 +36,9 @@ export function forMember(path: string): string {
 /** Called when the server rejects the token, so the app can return to the sign-in screen. */
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
+/** Called when the server refuses a write because the community rules haven't been agreed to. */
+let onRulesNeeded: () => void = () => {};
+export function setRulesNeededHandler(fn: () => void) { onRulesNeeded = fn; }
 
 async function request<T>(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<T> {
   const headers: Record<string, string> = {};
@@ -59,6 +62,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bo
     let msg = res.statusText;
     let code: string | undefined;
     try { const body = await res.json(); msg = body.error ?? msg; code = body.code ?? undefined; } catch { /* not JSON */ }
+    if (code === 'rules_not_accepted') onRulesNeeded();
     throw new ApiError(res.status, msg, code);
   }
   if (res.status === 204) return undefined as T;

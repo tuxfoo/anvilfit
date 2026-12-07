@@ -6,6 +6,7 @@
 <script lang="ts">
   import CoachAssignments from '../components/CoachAssignments.svelte';
   import AdminReports from '../components/AdminReports.svelte';
+  import AdminRules from '../components/AdminRules.svelte';
   import InviteLinks from '../components/InviteLinks.svelte';
   import { api } from '../lib/api';
   import { applyBranding, branding, contrastOnWhite, setBranding, type Branding } from '../lib/branding.svelte';
@@ -343,6 +344,7 @@
   </div>
   {#if session.me.isAdmin}
     <div class="full">
+    <AdminRules />
     <section class="card">
       <h2>Accounts <span class="muted small">({tpage?.total ?? users.length})</span></h2>
       <div class="filters">

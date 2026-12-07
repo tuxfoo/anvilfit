@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { setUnauthorizedHandler } from './lib/api';
+  import { setRulesNeededHandler, setUnauthorizedHandler } from './lib/api';
   import { route, type Page } from './lib/router.svelte';
-  import { loadSession, session, SHARE_CATEGORIES, signOut, stopViewing } from './lib/session.svelte';
+  import { loadSession, rulesPrompt, session, SHARE_CATEGORIES, signOut, stopViewing } from './lib/session.svelte';
+  import RulesDialog from './components/RulesDialog.svelte';
   import { go } from './lib/router.svelte';
   import Login from './pages/Login.svelte';
   import ResetPassword from './pages/ResetPassword.svelte';
@@ -26,6 +27,7 @@
   import { loadBranding } from './lib/branding.svelte';
 
   setUnauthorizedHandler(signOut);
+  setRulesNeededHandler(() => { if (session.me) session.me.mustAcceptRules = true; rulesPrompt.open = true; });
   loadSession();
   loadBranding();
 
@@ -106,6 +108,7 @@
       {/key}
     </main>
   </div>
+  <RulesDialog />
 {/if}
 
 <style>

@@ -72,7 +72,7 @@ and for people to accept the terms before writing.
 - [x] Block a person (on a conversation, or ticking *Also block* when reporting). Blocked: their comments, messages and announcements are hidden, notifications from them stop, and neither can message or comment on the other. Unblock on the Account page.
 - [x] Admins are told about reports (bell and push) and handle them on the Server admin page: dismiss, remove the content, or remove it and disable the author.
 - [ ] Android app: the app shows no comments or messages yet; when it does, it needs the same Report and Block.
-- [ ] Terms: a short set of community rules each server shows, accepted when joining (default text shipped, admins can edit).
+- [x] Terms: community rules (default text shipped, admins edit them on Server admin, markdown). Agreed to when signing up (web and app: a required tick box, with the text one tap away). Writing comments, messages or announcements needs agreement (server refuses with `rules_not_accepted`); people who haven't agreed, or agreed before an admin asked everyone again, get the rules once per visit and on their Account page.
 
 ## Testers (Play closed testing)
 

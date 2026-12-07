@@ -2,6 +2,7 @@
 package app.anvilfit.server
 
 import app.anvilfit.core.sync.PushRequest
+import app.anvilfit.server.moderation.view
 import app.anvilfit.server.admin.InstanceSettings
 import app.anvilfit.server.admin.InstanceSettingsRepository
 import app.anvilfit.server.admin.Branding
@@ -134,7 +135,7 @@ import app.anvilfit.server.security.clientAddress
 import app.anvilfit.server.security.tileSource
 
 @Serializable
-data class RegisterRequest(val email: String, val password: String, val displayName: String = "", val invite: String? = null)
+data class RegisterRequest(val email: String, val password: String, val displayName: String = "", val invite: String? = null, val acceptRules: Boolean = false)
 
 @Serializable
 data class RegisterResponse(val userId: String)
@@ -166,7 +167,7 @@ data class PasskeyAdd(val challengeId: String, val credential: kotlinx.serializa
 data class PasswordOnly(val password: String)
 
 @Serializable
-data class MeResponse(val userId: String, val email: String, val role: Role, val isAdmin: Boolean, val isStaff: Boolean)
+data class MeResponse(val userId: String, val email: String, val role: Role, val isAdmin: Boolean, val isStaff: Boolean, val mustAcceptRules: Boolean = false)
 
 @Serializable
 data class RoleRequest(val role: Role)
@@ -290,6 +291,13 @@ fun Application.anvilfit(
     val invites = app.anvilfit.server.auth.Invites(dataSource)
     val food = app.anvilfit.server.food.FoodLookup(dataSource, config.foodDbUrl, foodHttp)
     val moderation = app.anvilfit.server.moderation.Moderation(dataSource)
+    /** Has [user] agreed to the community rules since they last really changed? */
+    fun rulesCurrent(user: UUID): Boolean {
+        val at = accounts.rulesAcceptedAt(user) ?: return false
+        val changed = instance.get().rules.changedAt?.let(java.time.Instant::parse) ?: return true
+        return !at.isBefore(changed)
+    }
+    fun requireRules(user: UUID) { if (!rulesCurrent(user)) throw app.anvilfit.server.moderation.RulesNotAcceptedException() }
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
     fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
         val from = day.atStartOfDayIn(tz)
@@ -380,6 +388,7 @@ fun Application.anvilfit(
     }
     install(StatusPages) {
         exception<TaskException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
+        exception<app.anvilfit.server.moderation.RulesNotAcceptedException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message!!, "rules_not_accepted")) }
         exception<app.anvilfit.server.moderation.ModerationException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
@@ -444,7 +453,7 @@ fun Application.anvilfit(
                 val addr = call.clientAddress(config.trustProxy)
                 guard(signupsByAddress.retryAfter(addr))
                 signupsByAddress.hit(addr)
-                val id = accounts.register(req.email, req.password, req.displayName, req.invite?.takeIf { it.isNotBlank() }?.let(invites::hook))
+                val id = accounts.register(req.email, req.password, req.displayName, req.invite?.takeIf { it.isNotBlank() }?.let(invites::hook), req.acceptRules)
                 call.respond(HttpStatusCode.Created, RegisterResponse(id.toString()))
             }
             // What an invite link offers, for the sign-up page.
@@ -457,6 +466,8 @@ fun Application.anvilfit(
             }
             // The nutrient list clients use for forms and totals (one source: core's NutrientCatalog).
             get("/meta/nutrients") { call.respond(NutrientCatalog.all) }
+            // The community rules, for the sign-up page and anyone who wants to read them.
+            get("/community-rules") { call.respond(instance.get().rules.view()) }
             // Lets the sign-in page show or hide "Create account".
             get("/auth/registration") {
                 val noUsers = accounts.noUsersYet()
@@ -543,6 +554,20 @@ fun Application.anvilfit(
                         s.map.validationError()?.let { throw IllegalArgumentException(it) }
                         require(s.photoQuotaMb in 0..10_000_000) { "photo storage must be 0 (no limit) to 10,000,000 MB" }
                         call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen, map = s.map, photoQuotaMb = s.photoQuotaMb, foodLookup = s.foodLookup) })
+                    }
+                    // Replace the community rules (null text: the default). askAgain makes everyone agree again
+                    // before they next write; leave it off for small fixes.
+                    put("/rules") {
+                        val p = call.requireAdmin()
+                        val u = call.receive<app.anvilfit.server.moderation.RulesUpdate>()
+                        val text = u.text?.trim()?.takeIf { it.isNotEmpty() }
+                        require((text?.length ?: 0) <= app.anvilfit.server.moderation.MAX_RULES_LENGTH) { "the rules are too long (10,000 characters max)" }
+                        val saved = instance.update(p.userId) {
+                            it.copy(rules = app.anvilfit.server.moderation.RulesSettings(text, if (u.askAgain) java.time.Instant.now().toString() else it.rules.changedAt))
+                        }
+                        // The admin who changed them has agreed to them.
+                        accounts.acceptRules(p.userId)
+                        call.respond(saved.rules.view())
                     }
                     get("/users") {
                         call.requireAdmin()
@@ -750,6 +775,7 @@ fun Application.anvilfit(
                 }
                 post("/comments") {
                     val p = call.principal<UserPrincipal>()!!
+                    requireRules(p.userId)
                     val req = call.receive<NewComment>()
                     val member = call.subjectId()
                     val rec = call.commentable(req.recordId)
@@ -766,6 +792,7 @@ fun Application.anvilfit(
                 }
                 put("/comments/{id}") {
                     val p = call.principal<UserPrincipal>()!!
+                    requireRules(p.userId)
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such comment")
                     val member = call.subjectId()
                     val input = call.receive<CommentInput>()
@@ -1019,6 +1046,7 @@ fun Application.anvilfit(
                     }
                     post("/groups/{id}/posts") {
                         val p = call.requireStaff()
+                        requireRules(p.userId)
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
                         val (post, members) = tasks.post(p.userId, id, call.receive<PostInput>()) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such group of yours")
@@ -1029,12 +1057,14 @@ fun Application.anvilfit(
                     get("/announcements") { call.respond(tasks.announcementsBy(call.requireStaff().userId)) }
                     post("/announcements") {
                         val p = call.requireStaff()
+                        requireRules(p.userId)
                         val (post, members) = tasks.announce(p.userId, call.receive<AnnouncementInput>()) { coaching.isAssigned(p.userId, it) }
                         tellAnnouncement(p.userId, post, members)
                         call.respond(HttpStatusCode.Created, post)
                     }
                     put("/announcements/{id}") {
                         val p = call.requireStaff()
+                        requireRules(p.userId)
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such announcement")
                         val (post, added) = tasks.editAnnouncement(p.userId, id, call.receive<AnnouncementInput>()) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such announcement of yours")
@@ -1208,7 +1238,12 @@ fun Application.anvilfit(
                 }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
-                    call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff))
+                    call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff, !rulesCurrent(p.userId)))
+                }
+                // Agree to the community rules as they are now.
+                post("/account/rules") {
+                    accounts.acceptRules(call.principal<UserPrincipal>()!!.userId)
+                    call.respond(HttpStatusCode.NoContent)
                 }
                 get("/sync/changes") {
                     val p = call.principal<UserPrincipal>()!!

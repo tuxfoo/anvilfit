@@ -63,10 +63,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Signs in (or creates the account first) and adds it. Returns an error message, null, or
      * [NEEDS_CODE] when the account has two-step sign-in and [code] is needed.
      */
-    suspend fun addAccount(url: String, email: String, password: String, create: Boolean, name: String, share: SharePolicy, historyDays: Int?, code: String? = null): String? = runCatching {
+    suspend fun addAccount(url: String, email: String, password: String, create: Boolean, name: String, share: SharePolicy, historyDays: Int?, code: String? = null, acceptRules: Boolean = false): String? = runCatching {
         val server = PortalApi.normalize(url)
         if (accounts.value.any { it.serverUrl == server && it.email.equals(email.trim(), ignoreCase = true) }) return "This account is already added."
-        if (create) PortalApi(server).register(email, password, name)
+        if (create) PortalApi(server).register(email, password, name, acceptRules)
         val (token, label) = a.engine.signIn(server, email, password, code)
         a.accounts.add(Account(serverUrl = server, email = email.trim(), label = label, encryptedToken = Secrets.encrypt(token), share = share, historyDays = historyDays, historyDone = historyDays == null))
         SyncWorker.now(getApplication())

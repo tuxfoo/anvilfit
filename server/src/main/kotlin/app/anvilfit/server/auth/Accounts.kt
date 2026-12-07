@@ -81,7 +81,7 @@ class Accounts(
         fun created(c: java.sql.Connection, userId: UUID)
     }
 
-    fun register(email: String, password: String, displayName: String, invite: InviteHook? = null): UUID = ds.transaction { c ->
+    fun register(email: String, password: String, displayName: String, invite: InviteHook? = null, acceptRules: Boolean = false): UUID = ds.transaction { c ->
         val normalized = email.trim()
         if (!normalized.contains('@')) throw AccountException("invalid email")
         checkNewPassword(password)
@@ -99,17 +99,30 @@ class Accounts(
         if (exists) throw AccountException("email already registered")
         val id = UUID.randomUUID()
         c.prepareStatement(
-            "INSERT INTO users (id, email, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO users (id, email, display_name, password_hash, role, rules_accepted_at) VALUES (?, ?, ?, ?, ?, CASE WHEN ? THEN now() END)",
         ).use { st ->
             st.setObject(1, id)
             st.setString(2, normalized)
             st.setString(3, displayName.trim().ifEmpty { normalized })
             st.setString(4, BCrypt.withDefaults().hashToString(12, password.toCharArray()))
             st.setString(5, if (isFirst) Role.ADMIN.db else (invitedAs ?: Role.MEMBER).db)
+            st.setBoolean(6, acceptRules)
             st.executeUpdate()
         }
         if (invitedAs != null) invite?.created(c, id)
         id
+    }
+
+    /** When [id] last agreed to the community rules, or null. */
+    fun rulesAcceptedAt(id: UUID): java.time.Instant? = ds.connection.use { c ->
+        c.prepareStatement("SELECT rules_accepted_at FROM users WHERE id = ?").use { st ->
+            st.setObject(1, id)
+            st.executeQuery().use { if (it.next()) it.getTimestamp(1)?.toInstant() else null }
+        }
+    }
+
+    fun acceptRules(id: UUID) = ds.connection.use { c ->
+        c.prepareStatement("UPDATE users SET rules_accepted_at = now() WHERE id = ?").use { st -> st.setObject(1, id); st.executeUpdate() }
     }
 
     /** True until the first account (the admin) exists. */
