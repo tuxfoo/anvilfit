@@ -39,15 +39,29 @@ Each permission and the feature it feeds (every one must show up somewhere, or b
 | Weight, body fat, lean, bone and water mass, height | Check-ins, Calories & weight (trend, adaptive TDEE) |
 | Nutrition, hydration | Log, Today (eaten, macros, water) |
 | HRV, blood pressure, glucose, oxygen, breathing rate, VO2 max, body and skin temperature | Vitals page |
-| **Basal body temperature** | Vitals page. *Decide:* it's mainly a fertility measure, and AnvilFit has no cycle tracking. Either justify it as a vital (it is shown) or drop it from the manifest before the declaration; dropping it is the safer choice for review. |
+| ~~Basal body temperature~~ | Dropped (Dec 2026): mainly a fertility measure, and AnvilFit has no cycle tracking. The app doesn't request or read it. |
 | Mindfulness | Today tile |
 | Read history (older than 30 days) | First import of a person's history (*Send history again*) |
 | Read in background | Syncing every few hours without opening the app |
 
 To do before submitting:
-- [ ] Decide on basal body temperature (above).
 - [x] Privacy policy for the app: [privacy-policy.md](privacy-policy.md).
-- [ ] Publish it (with delete-account.md) on the project site, give its URL in Play Console, and link it from the rationale screen. Check the *under 13* line suits you.
+- [ ] Publish it (with delete-account.md) at one public address for the project, give that URL in Play Console, and link it from the rationale screen. Check the *under 13* line suits you.
+
+**Why one project address works when every gym hosts its own server:** Google asks about *the app*,
+and the app's publisher is the AnvilFit project (whoever owns the Play developer account), not the gyms.
+- *Privacy policy URL:* describes what the app does (what it reads, that it sends it only to the server
+  the person types in, no ads or tracking) and says each server's operator is responsible for the data
+  there. That's [privacy-policy.md](privacy-policy.md), and it's the same for every server.
+- *Account deletion URL:* Google accepts a page that explains how to delete an account. It doesn't have
+  to be a form that deletes it. [delete-account.md](delete-account.md) explains: open *your* server's
+  Account page (or `https://<your server>/#/account?delete=1`), or delete from the app, or ask your
+  server's admin. The same page works for every server.
+- *Where to host the two pages:* any stable public page will do, for example the source repository's
+  pages (GitHub/Codeberg Pages, or the rendered files in the repo) or a small project website. It
+  can't be a PDF or a page that requires signing in.
+- Each gym can still publish its own privacy terms for its server. That's between the gym and its
+  members, and Google doesn't ask for it.
 - [ ] Health apps declaration and Data safety form in Play Console (data is collected and sent to a server the person chooses; encrypted in transit; deletable, see below).
 - [ ] A short screen recording of the permission flow (Play often asks for one for health permissions).
 

@@ -2,7 +2,6 @@
 package app.anvilfit.android.hc
 
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
-import androidx.health.connect.client.records.BasalBodyTemperatureRecord
 import androidx.health.connect.client.records.BloodGlucoseRecord
 import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.BodyTemperatureRecord
@@ -84,7 +83,6 @@ object HcMapper {
         OxygenSaturationRecord::class to RecordKinds.VITAL,
         RespiratoryRateRecord::class to RecordKinds.VITAL,
         BodyTemperatureRecord::class to RecordKinds.VITAL,
-        BasalBodyTemperatureRecord::class to RecordKinds.VITAL,
         SkinTemperatureRecord::class to RecordKinds.VITAL,
         Vo2MaxRecord::class to RecordKinds.VITAL,
         FloorsClimbedRecord::class to RecordKinds.FLOORS,
@@ -163,7 +161,6 @@ object HcMapper {
             is OxygenSaturationRecord -> vital(Payloads.VitalType.OXYGEN_SATURATION, r.time, r.percentage.value)
             is RespiratoryRateRecord -> vital(Payloads.VitalType.RESPIRATORY_RATE, r.time, r.rate)
             is BodyTemperatureRecord -> vital(Payloads.VitalType.BODY_TEMPERATURE, r.time, r.temperature.inCelsius, null, mapOf("location" to (TEMP_LOCATION[r.measurementLocation] ?: "")))
-            is BasalBodyTemperatureRecord -> vital(Payloads.VitalType.BASAL_BODY_TEMPERATURE, r.time, r.temperature.inCelsius, null, mapOf("location" to (TEMP_LOCATION[r.measurementLocation] ?: "")))
             is SkinTemperatureRecord -> r.deltas.takeIf { it.isNotEmpty() }?.let { d ->
                 vital(Payloads.VitalType.SKIN_TEMPERATURE_DELTA, r.startTime, d.map { it.delta.inCelsius }.average(), null,
                     mapOf("baseline" to (r.baseline?.inCelsius?.let { "%.2f".format(java.util.Locale.ROOT, it) } ?: "")), end = r.endTime)
