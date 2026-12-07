@@ -1337,6 +1337,33 @@ class ServerTest {
         assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/coach/groups/${group.id}") {
             bearerAuth(helper); contentType(ContentType.Application.Json); setBody(GroupInput("12-week program", listOf(annId, outsiderId)))
         }.status)
+        // Covering: the helper sees and edits the lead's group task and announcement, and follows its progress.
+        val today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
+        val groupTask = client.post("/api/v1/coach/tasks") {
+            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(NewTask("Day-one check-in", groupIds = listOf(group.id), date = today))
+        }.body<TaskView>()
+        assertTrue(client.get("/api/v1/coach/tasks") { bearerAuth(helper) }.body<List<TaskView>>().any { it.id == groupTask.id })
+        assertEquals(HttpStatusCode.OK, client.put("/api/v1/coach/tasks/${groupTask.id}") {
+            bearerAuth(helper); contentType(ContentType.Application.Json); setBody(NewTask("Day-one check-in (bring water)", date = today))
+        }.status)
+        assertEquals(leadId, client.get("/api/v1/coach/tasks") { bearerAuth(lead) }.body<List<TaskView>>().single { it.id == groupTask.id }.createdBy?.id)
+        assertEquals(listOf(annId), client.get("/api/v1/coach/tasks/progress") { bearerAuth(helper) }.body<List<TaskProgress>>()
+            .single { it.task.id == groupTask.id }.notDone.map { it.id })
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/coach/announcements") {
+            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(AnnouncementInput("Welcome!", groupIds = listOf(group.id)))
+        }.status)
+        assertEquals(listOf("Welcome!"), client.get("/api/v1/coach/announcements") { bearerAuth(helper) }.body<List<GroupPost>>().map { it.body })
+        // The lead is off: their group task carries on for Ann while the helper is assigned, and the helper hears when it's done.
+        client.delete("/api/v1/admin/assignments?coachId=$leadId&memberId=$annId") { bearerAuth(admin) }
+        val annDay = client.get("/api/v1/tasks/day") { bearerAuth(ann) }.body<List<TaskDay>>().single { it.task.id == groupTask.id }
+        assertEquals("Day-one check-in (bring water)", annDay.task.title)
+        assertEquals(listOf("Welcome!"), client.get("/api/v1/announcements") { bearerAuth(ann) }.body<List<GroupPost>>().map { it.body })
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/tasks/${annDay.id}/done") {
+            bearerAuth(ann); contentType(ContentType.Application.Json); setBody(DoneRequest(true))
+        }.status)
+        assertTrue(bell(helper).items.any { it.type == NotificationType.TASK_DONE })
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(leadId, annId)) }
+
         assertEquals(HttpStatusCode.Forbidden, client.delete("/api/v1/coach/groups/${group.id}") { bearerAuth(helper) }.status)
         assertTrue(client.post("/api/v1/coach/groups/${group.id}/leave") { bearerAuth(helper) }.body<List<GroupView>>().isEmpty())
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/chats/${group.id}") { bearerAuth(helper) }.status)

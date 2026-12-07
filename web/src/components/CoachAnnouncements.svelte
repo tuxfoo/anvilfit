@@ -5,7 +5,7 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { relativeTime } from '../lib/format';
-  import type { PersonRef } from '../lib/session.svelte';
+  import { session, type PersonRef } from '../lib/session.svelte';
   import { audienceLabel, type Announcement, type Group } from '../lib/tasks';
   import AudiencePicker from './AudiencePicker.svelte';
   import Markdown from './Markdown.svelte';
@@ -82,7 +82,7 @@
       {#each list as a (a.id)}
         <li>
           <div class="spread meta">
-            <span class="small muted">To <strong>{audienceLabel(a.members, a.groups)}</strong> · {relativeTime(a.createdAt)}{a.editedAt ? ' · edited' : ''}</span>
+            <span class="small muted">To <strong>{audienceLabel(a.members, a.groups)}</strong> · {relativeTime(a.createdAt)}{a.editedAt ? ' · edited' : ''}{a.author && a.author.id !== session.me?.userId ? ` · by ${a.author.displayName || a.author.email}` : ''}</span>
             <span class="row">
               <button class="small-btn" onclick={() => edit(a)}>Edit</button>
               <button class="small-btn danger" onclick={() => remove(a)}>Delete</button>

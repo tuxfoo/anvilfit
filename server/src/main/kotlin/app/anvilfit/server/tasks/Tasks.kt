@@ -226,6 +226,36 @@ data class DayData(val steps: Long, val workouts: Int)
  * Groups and tasks. Coaches manage them for members assigned to them; a task stops showing for a member
  * when the coach who set it is no longer assigned to them.
  */
+/**
+ * Whether a member (the one placeholder) still gets task `t`: its coach is assigned to them, or it came
+ * through a group and one of that group's coaches is. So a group's tasks carry on when another of its
+ * coaches covers for the one who set them.
+ */
+internal const val TASK_REACHES = """
+    EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.member_id = ? AND (ca.coach_id = t.created_by OR ca.coach_id IN (
+        SELECT gc.coach_id FROM task_audience ta JOIN group_coaches gc ON gc.group_id = ta.group_id
+        JOIN member_group_members gm ON gm.group_id = ta.group_id AND gm.member_id = ca.member_id WHERE ta.task_id = t.id)))
+"""
+
+/** As [TASK_REACHES], for announcement `p`. */
+internal const val POST_REACHES = """
+    EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.member_id = ? AND (ca.coach_id = p.author_id OR ca.coach_id IN (
+        SELECT gc.coach_id FROM post_audience pa JOIN group_coaches gc ON gc.group_id = pa.group_id
+        JOIN member_group_members gm ON gm.group_id = pa.group_id AND gm.member_id = ca.member_id WHERE pa.post_id = p.id)))
+"""
+
+/** Whether the coach (the one placeholder) manages task `t`: they set it, or it's for a group they coach. */
+private const val TASK_MANAGED = """
+    (t.created_by = ? OR EXISTS (SELECT 1 FROM task_audience ta JOIN group_coaches gc ON gc.group_id = ta.group_id
+        WHERE ta.task_id = t.id AND gc.coach_id = ?))
+"""
+
+/** As [TASK_MANAGED], for announcement `p`. */
+private const val POST_MANAGED = """
+    (p.author_id = ? OR EXISTS (SELECT 1 FROM post_audience pa JOIN group_coaches gc ON gc.group_id = pa.group_id
+        WHERE pa.post_id = p.id AND gc.coach_id = ?))
+"""
+
 class Tasks(private val ds: DataSource) {
     private val json = Json
 
@@ -444,8 +474,8 @@ class Tasks(private val ds: DataSource) {
         val n = ds.connection.use { c ->
             c.autoCommit = false
             try {
-                val n = c.prepareStatement("UPDATE group_posts SET body = ?, photos = ?::jsonb, edited_at = now() WHERE id = ? AND author_id = ? AND NOT deleted").use { st ->
-                    st.setString(1, body); st.setString(2, photosJson(input.photos)); st.setObject(3, id); st.setObject(4, coach); st.executeUpdate()
+                val n = c.prepareStatement("UPDATE group_posts SET body = ?, photos = ?::jsonb, edited_at = now() WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_MANAGED)").use { st ->
+                    st.setString(1, body); st.setString(2, photosJson(input.photos)); st.setObject(3, id); st.setObject(4, coach); st.setObject(5, coach); st.executeUpdate()
                 }
                 if (n > 0) c.setAudience("post_audience", "post_id", id, r)
                 c.commit(); n
@@ -474,17 +504,18 @@ class Tasks(private val ds: DataSource) {
     }
 
     fun postsOf(coach: UUID, groupId: UUID): List<GroupPost> = posts(
-        "WHERE p.author_id = ? AND NOT p.deleted AND EXISTS (SELECT 1 FROM post_audience a WHERE a.post_id = p.id AND a.group_id = ?) ORDER BY p.created_at DESC LIMIT 50",
-        listOf(coach, groupId),
+        "WHERE $POST_MANAGED AND NOT p.deleted AND EXISTS (SELECT 1 FROM post_audience a WHERE a.post_id = p.id AND a.group_id = ?) ORDER BY p.created_at DESC LIMIT 50",
+        listOf(coach, coach, groupId),
     )
 
-    /** A coach's announcements, newest first. */
+    /** Announcements a coach manages: theirs and those to a group they coach, newest first. */
     fun announcementsBy(coach: UUID, limit: Int = 100): List<GroupPost> =
-        posts("WHERE p.author_id = ? AND NOT p.deleted ORDER BY p.created_at DESC LIMIT ?", listOf(coach, limit))
+        posts("WHERE $POST_MANAGED AND NOT p.deleted ORDER BY p.created_at DESC LIMIT ?", listOf(coach, coach, limit))
 
+    /** Deletes an announcement the coach manages (theirs, or one to a group they coach). */
     fun deletePost(coach: UUID, id: UUID): Boolean = ds.connection.use { c ->
-        c.prepareStatement("UPDATE group_posts SET deleted = TRUE WHERE id = ? AND author_id = ? AND NOT deleted").use { st ->
-            st.setObject(1, id); st.setObject(2, coach); st.executeUpdate() > 0
+        c.prepareStatement("UPDATE group_posts SET deleted = TRUE WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_MANAGED)").use { st ->
+            st.setObject(1, id); st.setObject(2, coach); st.setObject(3, coach); st.executeUpdate() > 0
         }
     }
 
@@ -497,7 +528,7 @@ class Tasks(private val ds: DataSource) {
             """
             WHERE NOT p.deleted AND EXISTS (SELECT 1 FROM post_audience a WHERE a.post_id = p.id AND
                 (a.member_id = ? OR a.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
-              AND EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.coach_id = p.author_id AND ca.member_id = ?)
+              AND $POST_REACHES
             ORDER BY p.created_at DESC LIMIT ?
             """.trimIndent(), listOf(member, member, member, limit),
         )
@@ -633,11 +664,12 @@ class Tasks(private val ds: DataSource) {
             c.autoCommit = false
             try {
                 val n = c.prepareStatement(
-                    "UPDATE tasks SET title = ?, details = ?, start_date = ?, repeat = ?, until_date = ?, auto = ?::jsonb, weekdays = ?, measure = ?::jsonb, parts = ?::jsonb WHERE id = ? AND created_by = ? AND personal = ? AND NOT deleted",
+                    "UPDATE tasks SET title = ?, details = ?, start_date = ?, repeat = ?, until_date = ?, auto = ?::jsonb, weekdays = ?, measure = ?::jsonb, parts = ?::jsonb WHERE id = ? AND personal = ? AND NOT deleted AND " +
+                        (if (own) "created_by = ?" else "id IN (SELECT t.id FROM tasks t WHERE $TASK_MANAGED)"),
                 ).use { st ->
                     st.setString(1, v.title); st.setString(2, v.details); st.setDate(3, Date.valueOf(v.start.toString())); st.setString(4, t.repeat.name)
                     st.setDate(5, v.until?.let { Date.valueOf(it.toString()) }); st.setString(6, v.auto); st.setExtras(7, c, v)
-                    st.setObject(10, id); st.setObject(11, coach); st.setBoolean(12, own)
+                    st.setObject(10, id); st.setBoolean(11, own); st.setObject(12, coach); if (!own) st.setObject(13, coach)
                     st.executeUpdate()
                 }
                 if (n > 0) c.setPhotos(id, t.photos)
@@ -662,13 +694,29 @@ class Tasks(private val ds: DataSource) {
     }
 
     fun delete(coach: UUID, id: UUID, own: Boolean = false): Boolean = ds.connection.use { c ->
-        c.prepareStatement("UPDATE tasks SET deleted = TRUE WHERE id = ? AND created_by = ? AND personal = ? AND NOT deleted").use { st ->
-            st.setObject(1, id); st.setObject(2, coach); st.setBoolean(3, own); st.executeUpdate() > 0
+        c.prepareStatement(
+            "UPDATE tasks SET deleted = TRUE WHERE id = ? AND personal = ? AND NOT deleted AND " +
+                (if (own) "created_by = ?" else "id IN (SELECT t.id FROM tasks t WHERE $TASK_MANAGED)"),
+        ).use { st ->
+            st.setObject(1, id); st.setBoolean(2, own); st.setObject(3, coach); if (!own) st.setObject(4, coach); st.executeUpdate() > 0
         }
     }
 
-    /** Tasks a coach set (live ones, newest first). */
-    fun createdBy(coach: UUID): List<TaskView> = query("WHERE t.created_by = ? AND NOT t.personal AND NOT t.deleted ORDER BY t.created_at DESC", coach)
+    /** Tasks a coach manages: those they set and those for a group they coach (live ones, newest first). */
+    fun createdBy(coach: UUID): List<TaskView> = query("WHERE $TASK_MANAGED AND NOT t.personal AND NOT t.deleted ORDER BY t.created_at DESC", coach, coach)
+
+    /** Coaches of the groups through which [task] reaches [member]. */
+    fun groupCoachesFor(task: UUID, member: UUID): Set<UUID> = ds.connection.use { c ->
+        c.prepareStatement(
+            """
+            SELECT DISTINCT gc.coach_id FROM task_audience ta JOIN group_coaches gc ON gc.group_id = ta.group_id
+            JOIN member_group_members gm ON gm.group_id = ta.group_id AND gm.member_id = ? WHERE ta.task_id = ?
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, member); st.setObject(2, task)
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
+        }
+    }
 
     /** A member's own tasks (live ones, newest first). */
     fun ownTasks(member: UUID): List<TaskView> = query("WHERE t.created_by = ? AND t.personal AND NOT t.deleted ORDER BY t.created_at DESC", member)
@@ -684,7 +732,7 @@ class Tasks(private val ds: DataSource) {
             """
             WHERE NOT t.deleted AND EXISTS (SELECT 1 FROM task_audience ta WHERE ta.task_id = t.id AND
                 (ta.member_id = ? OR ta.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
-              AND ((NOT t.personal AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = t.created_by AND a.member_id = ?))
+              AND ((NOT t.personal AND $TASK_REACHES)
                 OR (t.personal AND t.created_by = ? AND ?))
             ORDER BY t.personal, t.created_at
             """.trimIndent(), member, member, member, member, withPersonal,
@@ -835,12 +883,14 @@ class Tasks(private val ds: DataSource) {
 
     /** For a coach: each of their tasks that's on [day], with who has done it. */
     fun progress(coach: UUID, dayOf: (UUID) -> LocalDate, members: List<PersonRef>, data: (UUID, LocalDate) -> DayData): List<TaskProgress> {
+        val managed = createdBy(coach)
+        val ids = managed.map { it.id }.toSet()
         val byMember = members.associate { m ->
             val id = UUID.fromString(m.id)
             val d = dayOf(id)
-            m to (d to day(id, d, withPersonal = false) { data(id, it) }.filter { it.task.createdBy?.id == coach.toString() })
+            m to (d to day(id, d, withPersonal = false) { data(id, it) }.filter { it.task.id in ids })
         }
-        return createdBy(coach).mapNotNull { t ->
+        return managed.mapNotNull { t ->
             val rows = byMember.mapNotNull { (m, v) -> v.second.firstOrNull { it.task.id == t.id }?.let { m to it } }
             if (rows.isEmpty()) null
             else TaskProgress(

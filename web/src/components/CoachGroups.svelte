@@ -81,7 +81,7 @@
       {#if staff.some((s) => s.id !== editing?.owner)}
         <fieldset>
           <legend class="small">Other coaches</legend>
-          <p class="small muted">They can give the group tasks and announcements (for members assigned to them), edit it and run its chat.</p>
+          <p class="small muted">Every coach of the group sees, edits and follows the progress of its tasks and announcements, edits the group and runs its chat, so one can cover for another. They work with the members assigned to them.</p>
           {#each staff.filter((s) => s.id !== editing?.owner) as s (s.id)}
             <label class="row small"><input type="checkbox" checked={editing.coachIds.includes(s.id)} onchange={() => toggleCoach(s.id)} /> {s.displayName || s.email}{s.id === me() ? ' (you)' : ''}</label>
           {/each}

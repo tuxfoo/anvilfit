@@ -86,13 +86,13 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
             WHERE NOT t.deleted AND t.photos @> jsonb_build_array(?::text)
               AND EXISTS (SELECT 1 FROM task_audience a WHERE a.task_id = t.id AND
                   (a.member_id = ? OR a.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
-              AND (t.personal OR EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.coach_id = t.created_by AND ca.member_id = ?))
+              AND (t.personal OR ${app.anvilfit.server.tasks.TASK_REACHES})
             UNION ALL
             SELECT 1 FROM group_posts p
             WHERE NOT p.deleted AND p.photos @> jsonb_build_array(?::text)
               AND EXISTS (SELECT 1 FROM post_audience a WHERE a.post_id = p.id AND
                   (a.member_id = ? OR a.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
-              AND EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.coach_id = p.author_id AND ca.member_id = ?)
+              AND ${app.anvilfit.server.tasks.POST_REACHES}
             UNION ALL
             SELECT 1 FROM group_chat x JOIN member_groups g ON g.id = x.group_id
             WHERE NOT x.deleted AND g.chat_enabled AND x.photos @> jsonb_build_array(?::text)

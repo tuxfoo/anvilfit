@@ -333,6 +333,15 @@ fun Application.anvilfit(
     }
     /** Coaches told about [member]'s entries and comments (shared coaches may have it off). */
     fun coachIds(member: UUID) = coaching.notifiedCoachesOf(member)
+    /**
+     * Who hears that [member] finished [task]: the coach who set it, and the other coaches of its groups
+     * who are told about this member (e.g. one covering for a sick colleague).
+     */
+    fun taskDoneTo(task: app.anvilfit.server.tasks.TaskView, member: UUID): List<UUID> {
+        val creator = task.createdBy?.id?.let(UUID::fromString)
+        val cover = tasks.groupCoachesFor(UUID.fromString(task.id), member).intersect(coachIds(member).toSet())
+        return (listOfNotNull(creator) + cover).distinct()
+    }
     /** Notifications never get in the way of saving: failures are logged. */
     fun tell(what: String, block: () -> Unit) = runCatching(block).onFailure { log.warn("notification ($what) failed", it) }
     fun tellAnnouncement(coach: UUID, post: GroupPost, members: List<UUID>) = tell("announcement") {
@@ -993,9 +1002,8 @@ fun Application.anvilfit(
                     if (call.subjectId() != p.userId) throw ForbiddenException("only the member can record their results")
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task")
                     val (task, day, completed) = tasks.record(p.userId, id, call.receive<ResultRequest>()) ?: throw MissingException("no such task")
-                    val coach = task.createdBy?.id?.let(UUID::fromString)
-                    if (completed && coach != null && !task.personal) tell("task done") {
-                        notifications.notify(listOf(coach), NotificationType.TASK_DONE, p.userId, p.userId, "task", id, noonUtc(day), "task_done:$id")
+                    if (completed && !task.personal) tell("task done") {
+                        notifications.notify(taskDoneTo(task, p.userId), NotificationType.TASK_DONE, p.userId, p.userId, "task", id, noonUtc(day), "task_done:$id")
                     }
                     call.respond(HttpStatusCode.NoContent)
                 }
@@ -1032,9 +1040,8 @@ fun Application.anvilfit(
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task")
                     val done = call.receive<DoneRequest>().done
                     val (task, day) = tasks.setDone(p.userId, id, done) ?: throw MissingException("no such task")
-                    val coach = task.createdBy?.id?.let(UUID::fromString)
-                    if (done && coach != null && !task.personal) tell("task done") {
-                        notifications.notify(listOf(coach), NotificationType.TASK_DONE, p.userId, p.userId, "task", id, noonUtc(day), "task_done:$id")
+                    if (done && !task.personal) tell("task done") {
+                        notifications.notify(taskDoneTo(task, p.userId), NotificationType.TASK_DONE, p.userId, p.userId, "task", id, noonUtc(day), "task_done:$id")
                     }
                     call.respond(HttpStatusCode.NoContent)
                 }

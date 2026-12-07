@@ -4,7 +4,7 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { todayIn } from '../lib/format';
-  import { tz, units, type PersonRef } from '../lib/session.svelte';
+  import { session, tz, units, type PersonRef } from '../lib/session.svelte';
   import { audienceLabel, autoLabel, formatResult, repeatLabel, streakLabel, type Group, type Task, type TaskProgress } from '../lib/tasks';
   import AudiencePicker from './AudiencePicker.svelte';
   import PhotoAttach from './PhotoAttach.svelte';
@@ -117,11 +117,11 @@
   {/if}
 
   {#if tasks.length}
-    <h3>All your tasks</h3>
+    <h3>Your tasks and your groups' tasks</h3>
     <ul>
       {#each tasks as t (t.id)}
         <li class="spread">
-          <span><strong>{t.title}</strong> <span class="small muted">· {who(t)} · {repeatLabel(t)}{t.until ? ` until ${t.until}` : ''}{t.auto ? ` · ${autoLabel(t.auto)}` : ''}{shape(t)}</span></span>
+          <span><strong>{t.title}</strong> <span class="small muted">· {who(t)} · {repeatLabel(t)}{t.until ? ` until ${t.until}` : ''}{t.auto ? ` · ${autoLabel(t.auto)}` : ''}{shape(t)}{t.createdBy && t.createdBy.id !== session.me?.userId ? ` · set by ${t.createdBy.displayName || t.createdBy.email}` : ''}</span></span>
           <span class="row">
             <button class="small-btn" onclick={() => startEdit(t)}>Edit</button>
             <button class="small-btn danger" onclick={() => remove(t)}>Delete</button>
