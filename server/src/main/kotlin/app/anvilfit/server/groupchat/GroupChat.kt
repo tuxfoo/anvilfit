@@ -42,12 +42,15 @@ data class ChatMessage(
 data class ChatSummary(
     val groupId: String,
     val name: String,
+    /** The coach who made the group. */
     val coach: ChatPerson?,
-    /** The reader runs this group (its coach). */
+    /** The reader is one of the group's coaches. */
     val isCoach: Boolean,
     val members: Int,
     val unread: Int,
     val lastAt: Instant?,
+    /** Every coach of the group, the one who made it first. */
+    val coaches: List<ChatPerson> = emptyList(),
 )
 
 @Serializable
@@ -65,39 +68,61 @@ data class ChatReactionRequest(val emoji: String, val on: Boolean = true)
 class ChatException(message: String) : Exception(message)
 
 /**
- * Group chats. A coach turns one on for a group they made; then the coach and the group's members
- * (while that coach is still assigned to them, as with announcements) read, post, comment and react.
- * Comments go one level deep: on posts, not on comments. Authors edit and delete their own messages;
- * the group's coach can delete any of them.
+ * Group chats. One of a group's coaches turns its chat on; then all its coaches and its members (while
+ * one of those coaches is still assigned to them) read, post, comment and react. Comments go one level
+ * deep: on posts, not on comments. Authors edit and delete their own messages; the group's coaches can
+ * delete any of them.
  */
+/**
+ * Whether the user (all 3 placeholders) is in group `g`'s chat: one of its coaches, or a member of it that
+ * one of its coaches is assigned to.
+ */
+private val IN_CHAT = """
+    (EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?) OR (
+        EXISTS (SELECT 1 FROM member_group_members m WHERE m.group_id = g.id AND m.member_id = ?)
+        AND EXISTS (SELECT 1 FROM coach_assignments a JOIN group_coaches gc ON gc.coach_id = a.coach_id
+                    WHERE gc.group_id = g.id AND a.member_id = ?)))
+""".trimIndent()
+
 class GroupChat(private val ds: DataSource) {
     private val json = Json
 
     /** What [user] is in [group]'s chat: null if they can't see it (or it's off). */
-    data class Access(val group: UUID, val coach: UUID?, val isCoach: Boolean, val name: String)
+    data class Access(val group: UUID, val coaches: List<UUID>, val isCoach: Boolean, val name: String)
 
     fun access(user: UUID, group: UUID): Access? = ds.connection.use { c -> c.access(user, group) }
 
     private fun Connection.access(user: UUID, group: UUID): Access? =
         prepareStatement(
             """
-            SELECT g.created_by, g.name, g.created_by = ? AS is_coach
+            SELECT g.name, EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?) AS is_coach
             FROM member_groups g
-            WHERE g.id = ? AND g.chat_enabled AND (g.created_by = ? OR (
-                EXISTS (SELECT 1 FROM member_group_members m WHERE m.group_id = g.id AND m.member_id = ?)
-                AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = g.created_by AND a.member_id = ?)))
+            WHERE g.id = ? AND g.chat_enabled AND $IN_CHAT
             """.trimIndent(),
         ).use { st ->
             st.setObject(1, user); st.setObject(2, group); st.setObject(3, user); st.setObject(4, user); st.setObject(5, user)
-            st.executeQuery().use { rs -> if (rs.next()) Access(group, rs.getObject(1, UUID::class.java), rs.getBoolean(3), rs.getString(2)) else null }
+            st.executeQuery().use { rs -> if (rs.next()) Access(group, coachesOf(group), rs.getBoolean(2), rs.getString(1)) else null }
+        }
+
+    /** A group's coaches, the one who made it first. */
+    private fun Connection.coachesOf(group: UUID): List<UUID> =
+        prepareStatement(
+            """
+            SELECT gc.coach_id FROM group_coaches gc JOIN member_groups g ON g.id = gc.group_id
+            LEFT JOIN member_group_coaches x ON x.group_id = gc.group_id AND x.coach_id = gc.coach_id
+            WHERE gc.group_id = ? ORDER BY (gc.coach_id = g.created_by) DESC, x.created_at
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, group)
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toList() }
         }
 
     /** Whether [a] and [b] are in a group chat together (so they may block or report each other). */
     fun together(a: UUID, b: UUID): Boolean = chatsFor(a).any { access(b, UUID.fromString(it.groupId)) != null }
 
-    /** Turns a group's chat on or off (the group's coach only). Off hides it; nothing is deleted. */
+    /** Turns a group's chat on or off (any of its coaches). Off hides it; nothing is deleted. */
     fun setEnabled(coach: UUID, group: UUID, enabled: Boolean): Boolean = ds.connection.use { c ->
-        c.prepareStatement("UPDATE member_groups SET chat_enabled = ? WHERE id = ? AND created_by = ?").use { st ->
+        c.prepareStatement("UPDATE member_groups SET chat_enabled = ? WHERE id = ? AND id IN (SELECT group_id FROM group_coaches WHERE coach_id = ?)").use { st ->
             st.setBoolean(1, enabled); st.setObject(2, group); st.setObject(3, coach); st.executeUpdate() > 0
         }
     }
@@ -106,16 +131,14 @@ class GroupChat(private val ds: DataSource) {
     fun chatsFor(user: UUID): List<ChatSummary> = ds.connection.use { c ->
         c.prepareStatement(
             """
-            SELECT g.id, g.name, u.id, u.display_name, u.email, g.created_by = ?,
+            SELECT g.id, g.name, u.id, u.display_name, u.email, EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?),
                    (SELECT count(*) FROM member_group_members m WHERE m.group_id = g.id),
                    (SELECT count(*) FROM group_chat x WHERE x.group_id = g.id AND NOT x.deleted AND x.author_id <> ?
                         AND x.created_at > coalesce((SELECT read_at FROM group_chat_reads r WHERE r.group_id = g.id AND r.user_id = ?), '-infinity')
                         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = ? AND b.blocked_id = x.author_id)),
                    (SELECT max(x.created_at) FROM group_chat x WHERE x.group_id = g.id AND NOT x.deleted)
             FROM member_groups g LEFT JOIN users u ON u.id = g.created_by
-            WHERE g.chat_enabled AND (g.created_by = ? OR (
-                EXISTS (SELECT 1 FROM member_group_members m WHERE m.group_id = g.id AND m.member_id = ?)
-                AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = g.created_by AND a.member_id = ?)))
+            WHERE g.chat_enabled AND $IN_CHAT
             ORDER BY 9 DESC NULLS LAST, lower(g.name)
             """.trimIndent(),
         ).use { st ->
@@ -129,7 +152,17 @@ class GroupChat(private val ds: DataSource) {
                     )
                 }.toList()
             }
+        }.map { s -> s.copy(coaches = c.coachPeople(UUID.fromString(s.groupId))) }
+    }
+
+    private fun Connection.coachPeople(group: UUID): List<ChatPerson> {
+        val ids = coachesOf(group)
+        if (ids.isEmpty()) return emptyList()
+        val names = prepareStatement("SELECT id, display_name FROM users WHERE id = ANY (?)").use { st ->
+            st.setArray(1, createArrayOf("uuid", ids.toTypedArray()))
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) to rs.getString(2) else null }.toMap() }
         }
+        return ids.mapNotNull { id -> names[id]?.let { ChatPerson(id.toString(), name(it), coach = true) } }
     }
 
     /**
@@ -142,12 +175,12 @@ class GroupChat(private val ds: DataSource) {
             "m.group_id = ? AND m.parent_id IS NULL AND NOT m.deleted" + (if (before != null) " AND m.created_at < ?" else "") +
                 " ORDER BY m.created_at DESC LIMIT ${limit + 1}",
             listOfNotNull(a.group, before?.let { java.sql.Timestamp.from(java.time.Instant.ofEpochSecond(it.epochSeconds, it.nanosecondsOfSecond.toLong())) }),
-            reader, a.coach,
+            reader, a.coaches,
         ).filter { UUID.fromString(it.author.id) !in hidden }
         val shown = posts.take(limit)
         val ids = shown.map { UUID.fromString(it.id) }
         val comments = if (ids.isEmpty()) emptyList() else c.messages(
-            "m.parent_id = ANY (?) AND NOT m.deleted ORDER BY m.created_at", listOf(c.createArrayOf("uuid", ids.toTypedArray())), reader, a.coach,
+            "m.parent_id = ANY (?) AND NOT m.deleted ORDER BY m.created_at", listOf(c.createArrayOf("uuid", ids.toTypedArray())), reader, a.coaches,
         ).filter { UUID.fromString(it.author.id) !in hidden }
         val parentOf = if (ids.isEmpty()) emptyMap() else c.prepareStatement("SELECT id, parent_id FROM group_chat WHERE parent_id = ANY (?)").use { st ->
             st.setArray(1, c.createArrayOf("uuid", ids.toTypedArray()))
@@ -234,18 +267,18 @@ class GroupChat(private val ds: DataSource) {
         }
     }
 
-    /** Everyone in the chat: the coach and the members still coached by them. */
+    /** Everyone in the chat: the group's coaches and the members still coached by one of them. */
     fun people(a: Access): List<UUID> = ds.connection.use { c ->
         c.prepareStatement(
             """
             SELECT m.member_id FROM member_group_members m
-            WHERE m.group_id = ? AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = ? AND a.member_id = m.member_id)
+            WHERE m.group_id = ? AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = ANY (?) AND a.member_id = m.member_id)
             """.trimIndent(),
         ).use { st ->
-            st.setObject(1, a.group); st.setObject(2, a.coach)
+            st.setObject(1, a.group); st.setArray(2, c.createArrayOf("uuid", a.coaches.toTypedArray()))
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toList() }
-        } + listOfNotNull(a.coach)
-    }
+        } + a.coaches
+    }.distinct()
 
     /** The post's author and everyone who commented on it. */
     fun thread(post: UUID): List<UUID> = ds.connection.use { c ->
@@ -269,7 +302,7 @@ class GroupChat(private val ds: DataSource) {
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
         }
 
-    private fun Connection.messages(where: String, args: List<Any>, reader: UUID, coach: UUID?): List<ChatMessage> =
+    private fun Connection.messages(where: String, args: List<Any>, reader: UUID, coaches: List<UUID>): List<ChatMessage> =
         prepareStatement(
             """
             SELECT m.id, u.id, u.display_name, m.body, m.photos, m.created_at, m.edited_at
@@ -284,7 +317,7 @@ class GroupChat(private val ds: DataSource) {
                         val author = rs.getObject(2, UUID::class.java)
                         ChatMessage(
                             id = rs.getObject(1, UUID::class.java).toString(),
-                            author = ChatPerson(author.toString(), name(rs.getString(3)), coach = author == coach),
+                            author = ChatPerson(author.toString(), name(rs.getString(3)), coach = author in coaches),
                             mine = author == reader,
                             body = rs.getString(4),
                             photos = json.decodeFromString(ListSerializer(String.serializer()), rs.getString(5)),

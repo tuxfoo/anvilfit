@@ -146,12 +146,20 @@ class Comments(private val ds: DataSource) {
      * Threads with comments [reader] hasn't read: on their own entries, and on entries of the members
      * they coach. Newest first.
      */
+    /** Everyone who has written on a record's thread (comments not deleted). */
+    fun authors(member: UUID, recordId: UUID): List<UUID> = ds.connection.use { c ->
+        c.prepareStatement("SELECT DISTINCT author_id FROM comments WHERE member_id = ? AND record_id = ? AND NOT deleted AND author_id IS NOT NULL").use { st ->
+            st.setObject(1, member); st.setObject(2, recordId)
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toList() }
+        }
+    }
+
     fun inbox(reader: UUID, limit: Int = 50): List<InboxThread> = ds.connection.use { c ->
         c.prepareStatement(
             """
             WITH visible AS (
-                SELECT ?::uuid AS member_id
-                UNION SELECT member_id FROM coach_assignments a JOIN users u ON u.id = a.coach_id
+                SELECT ?::uuid AS member_id, TRUE AS follows
+                UNION SELECT member_id, a.notify FROM coach_assignments a JOIN users u ON u.id = a.coach_id
                       WHERE a.coach_id = ? AND u.role <> 'member'
             ), unread AS (
                 SELECT c.member_id, c.record_id, count(*) AS n, max(c.created_at) AS latest
@@ -159,6 +167,8 @@ class Comments(private val ds: DataSource) {
                 LEFT JOIN comment_reads r ON r.user_id = ? AND r.record_id = c.record_id
                 WHERE NOT c.deleted AND c.author_id IS DISTINCT FROM ?
                   AND c.created_at > coalesce(r.read_at, '-infinity')
+                  -- Members a shared coach isn't told about: only threads that coach has written in.
+                  AND (v.follows OR EXISTS (SELECT 1 FROM comments mine WHERE mine.member_id = c.member_id AND mine.record_id = c.record_id AND mine.author_id = ? AND NOT mine.deleted))
                 GROUP BY c.member_id, c.record_id
             )
             SELECT u.member_id, u.record_id, u.n, m.email, m.display_name, rec.kind, rec.start_time,
@@ -170,7 +180,8 @@ class Comments(private val ds: DataSource) {
             ORDER BY u.latest DESC LIMIT ?
             """.trimIndent(),
         ).use { st ->
-            st.setObject(1, reader); st.setObject(2, reader); st.setObject(3, reader); st.setObject(4, reader); st.setInt(5, limit)
+            for (i in 1..5) st.setObject(i, reader)
+            st.setInt(6, limit)
             st.executeQuery().use { rs ->
                 generateSequence {
                     if (!rs.next()) return@generateSequence null

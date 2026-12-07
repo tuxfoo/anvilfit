@@ -64,9 +64,9 @@ class Invites(private val ds: DataSource, private val clock: Clock = Clock.Syste
 
     /**
      * [by] makes an invite. [isAdmin] decides what they may make; [isStaff] says whether a user may
-     * coach; [groupOwner] gives a group's coach.
+     * coach; [groupCoaches] gives a group's coaches (the one who made it first).
      */
-    fun create(by: UUID, isAdmin: Boolean, input: NewInvite, isStaff: (UUID) -> Boolean, groupOwner: (UUID) -> UUID?): InviteView {
+    fun create(by: UUID, isAdmin: Boolean, input: NewInvite, isStaff: (UUID) -> Boolean, groupCoaches: (UUID) -> List<UUID>?): InviteView {
         if (input.role == Role.ADMIN) throw AccountException("invite as a member or coach; make admins by changing a role")
         if (!isAdmin && input.role != Role.MEMBER) throw AccountException("coaches invite members")
         if (input.maxUses !in 1..1000) throw AccountException("uses must be 1–1,000")
@@ -81,9 +81,9 @@ class Invites(private val ds: DataSource, private val clock: Clock = Clock.Syste
         if (!isAdmin) { if (coach != null && coach != by) throw AccountException("you can only invite members to yourself"); coach = by }
         if (coach != null && !isStaff(coach)) throw AccountException("that account isn't a coach")
         if (group != null) {
-            val owner = groupOwner(group) ?: throw AccountException("no such group")
-            if (coach == null) coach = owner
-            if (owner != coach) throw AccountException("the group belongs to another coach")
+            val coaches = groupCoaches(group) ?: throw AccountException("no such group")
+            if (coach == null) coach = coaches.firstOrNull()
+            if (coach !in coaches) throw AccountException("the group belongs to another coach")
         }
         val id = UUID.randomUUID()
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(18).also(random::nextBytes))

@@ -5,7 +5,7 @@
 
   interface Person { id: string; email: string; displayName: string }
   interface UserSummary extends Person { role: 'MEMBER' | 'COACH' | 'ADMIN'; disabled: boolean }
-  interface Assignment { coach: Person; member: Person; createdAt: string }
+  interface Assignment { coach: Person; member: Person; createdAt: string; notify?: boolean }
   interface Group { id: string; name: string; members: number; createdBy: Person | null }
 
   let { coaches, assignments = $bindable() }: { coaches: UserSummary[]; assignments: Assignment[] } = $props();
@@ -18,7 +18,9 @@
   const countFor = (id: string) => assignments.filter((a) => a.coach.id === id).length;
 
   // Members already with this coach.
-  const assigned = $derived(assignments.filter((a) => a.coach.id === coachId).map((a) => a.member));
+  const assigned = $derived(assignments.filter((a) => a.coach.id === coachId).map((a) => ({ ...a.member, notify: a.notify !== false })));
+  /** New assignments: whether this coach is told about the members' entries (off for a coach who only helps out). */
+  let notify = $state(true);
   const assignedIds = $derived(new Set(assigned.map((m) => m.id)));
 
   // Add: a server-side search over members, a page at a time.
@@ -56,7 +58,7 @@
 
   function chooseCoach(id: string) { coachId = id; picked = {}; unpick = {}; q = ''; rq = ''; offset = 0; found = null; message = ''; error = ''; }
 
-  async function bulk(path: 'bulk' | 'remove', body: { memberIds?: string[]; groupIds?: string[] }, done: (n: number) => string) {
+  async function bulk(path: 'bulk' | 'remove' | 'notify', body: { memberIds?: string[]; groupIds?: string[]; notify?: boolean }, done: (n: number) => string) {
     busy = true; error = ''; message = '';
     try {
       const r = await api.post<{ changed: number; assignments: Assignment[] }>(`/admin/assignments/${path}`, { coachId, ...body });
@@ -67,17 +69,21 @@
   }
   const plural = (n: number) => `${n} member${n === 1 ? '' : 's'}`;
   const coachName = $derived(coaches.find((c) => c.id === coachId)?.email ?? '');
-  const addPicked = () => bulk('bulk', { memberIds: pickedIds }, (n) => { picked = {}; return `Assigned ${plural(n)} to ${coachName}.`; });
+  const addPicked = () => bulk('bulk', { memberIds: pickedIds, notify }, (n) => { picked = {}; return `Assigned ${plural(n)} to ${coachName}.`; });
   const addGroup = () => {
     const g = groups.find((x) => x.id === groupId);
-    return bulk('bulk', { groupIds: [groupId] }, (n) => { groupId = ''; return n ? `Assigned ${plural(n)} from ${g?.name} to ${coachName}.` : `Everyone in ${g?.name} already has ${coachName}.`; });
+    return bulk('bulk', { groupIds: [groupId], notify }, (n) => { groupId = ''; return n ? `Assigned ${plural(n)} from ${g?.name} to ${coachName}.` : `Everyone in ${g?.name} already has ${coachName}.`; });
   };
   const removePicked = () => bulk('remove', { memberIds: unpickIds }, (n) => { unpick = {}; return `Removed ${plural(n)} from ${coachName}.`; });
+  const notifyPicked = (on: boolean) => bulk('notify', { memberIds: unpickIds, notify: on }, (n) => {
+    unpick = {}; return `${coachName} is ${on ? 'now' : 'no longer'} told about ${plural(n)}' entries.`;
+  });
 </script>
 
 <section class="card">
   <h2>Coach assignments</h2>
   <p class="small muted">A coach works only with the members assigned here: they see their data, comment, set tasks, and add check-ins and progress photos for them. Admins need an assignment too.</p>
+  <p class="small muted">Several coaches can share members (say, every coach of a program does the first check-in). Leave "Notify" ticked for each member's main coach only: the others get the same access without being told about every entry. Coaches can change it for themselves on Members.</p>
   {#if !coaches.length}
     <p class="small">No coaches yet: set an account's role to Coach in Accounts.</p>
   {:else}
@@ -114,6 +120,7 @@
               </div>
             {/if}
           {/if}
+          <label class="check"><input type="checkbox" bind:checked={notify} /> Notify: tell this coach about these members' new entries and comments</label>
           <button class="primary" disabled={busy || !pickedIds.length} onclick={addPicked}>Assign {pickedIds.length || ''} selected</button>
           {#if groups.length}
             <div class="row group">
@@ -135,10 +142,14 @@
             <ul class="list">
               {#each shownAssigned as m (m.id)}
                 <li><label class="check"><input type="checkbox" checked={!!unpick[m.id]} onchange={(e) => (unpick[m.id] = e.currentTarget.checked)} />
-                  <span>{name(m)} <span class="small muted">{m.email}</span></span></label></li>
+                  <span>{name(m)} <span class="small muted">{m.email}{m.notify ? '' : ' · not notified'}</span></span></label></li>
               {/each}
             </ul>
-            <button class="danger" disabled={busy || !unpickIds.length} onclick={removePicked}>Remove {unpickIds.length || ''} selected</button>
+            <div class="row wrap">
+              <button disabled={busy || !unpickIds.length} onclick={() => notifyPicked(true)}>Notify</button>
+              <button disabled={busy || !unpickIds.length} onclick={() => notifyPicked(false)}>Don't notify</button>
+              <button class="danger" disabled={busy || !unpickIds.length} onclick={removePicked}>Remove {unpickIds.length || ''} selected</button>
+            </div>
           {:else}
             <p class="small muted">No members yet.</p>
           {/if}
@@ -161,4 +172,5 @@
   .group { align-items: end; margin-top: 4px; }
   .grow { flex: 1; min-width: 180px; }
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .wrap { flex-wrap: wrap; }
 </style>

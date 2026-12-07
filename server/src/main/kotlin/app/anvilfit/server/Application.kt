@@ -185,18 +185,22 @@ data class DisableRequest(val disabled: Boolean)
 data class ResetRequest(val token: String, val password: String)
 
 @Serializable
-data class BulkAssignment(val coachId: String, val memberIds: List<String> = emptyList(), val groupIds: List<String> = emptyList()) {
+data class BulkAssignment(val coachId: String, val memberIds: List<String> = emptyList(), val groupIds: List<String> = emptyList(), val notify: Boolean = true) {
     private fun uuid(s: String) = runCatching { UUID.fromString(s) }.getOrNull() ?: throw IllegalArgumentException("bad id")
     fun coach(): UUID = uuid(coachId)
     fun members(): List<UUID> = memberIds.map(::uuid)
     fun groups(): List<UUID> = groupIds.map(::uuid)
 }
 
+/** Whether a coach is told about a member's new entries and comments. */
+@Serializable
+data class NotifyRequest(val notify: Boolean)
+
 @Serializable
 data class BulkResult(val changed: Int, val assignments: List<app.anvilfit.server.coach.Assignment>)
 
 @Serializable
-data class AssignmentRequest(val coachId: String, val memberId: String) {
+data class AssignmentRequest(val coachId: String, val memberId: String, val notify: Boolean = true) {
     fun coachUuid(): UUID = runCatching { UUID.fromString(coachId) }.getOrNull() ?: throw IllegalArgumentException("bad coach id")
     fun memberUuid(): UUID = runCatching { UUID.fromString(memberId) }.getOrNull() ?: throw IllegalArgumentException("bad member id")
 }
@@ -327,7 +331,8 @@ fun Application.anvilfit(
             workouts = recs.count { it.kind == RecordKinds.EXERCISE_SESSION && it.startTime >= from },
         )
     }
-    fun coachIds(member: UUID) = coaching.coachesOf(member).map { UUID.fromString(it.id) }
+    /** Coaches told about [member]'s entries and comments (shared coaches may have it off). */
+    fun coachIds(member: UUID) = coaching.notifiedCoachesOf(member)
     /** Notifications never get in the way of saving: failures are logged. */
     fun tell(what: String, block: () -> Unit) = runCatching(block).onFailure { log.warn("notification ($what) failed", it) }
     fun tellAnnouncement(coach: UUID, post: GroupPost, members: List<UUID>) = tell("announcement") {
@@ -618,15 +623,21 @@ fun Application.anvilfit(
                     put("/assignments") {
                         val p = call.requireAdmin()
                         val a = call.receive<AssignmentRequest>()
-                        coaching.assign(a.coachUuid(), a.memberUuid(), p.userId)
+                        coaching.assign(a.coachUuid(), a.memberUuid(), p.userId, a.notify)
                         call.respond(coaching.all())
                     }
                     // Many members and/or whole groups at once.
                     post("/assignments/bulk") {
                         val p = call.requireAdmin()
                         val b = call.receive<BulkAssignment>()
-                        val n = coaching.assignMany(b.coach(), b.members(), b.groups(), p.userId)
+                        val n = coaching.assignMany(b.coach(), b.members(), b.groups(), p.userId, b.notify)
                         call.respond(BulkResult(n, coaching.all()))
+                    }
+                    // Turns a coach's notifications about many members on or off (access stays the same).
+                    post("/assignments/notify") {
+                        call.requireAdmin()
+                        val b = call.receive<BulkAssignment>()
+                        call.respond(BulkResult(coaching.setNotify(b.coach(), b.members(), b.notify), coaching.all()))
                     }
                     post("/assignments/remove") {
                         call.requireAdmin()
@@ -822,7 +833,8 @@ fun Application.anvilfit(
                     runCatching { checkPhotos(member, input.photos) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
                     val added = comments.add(member, rec.id, p.userId, input)
                     tell("comment") {
-                        notifications.notify(rec.participants ?: (coachIds(member) + member), NotificationType.COMMENT, member, p.userId, rec.kind, rec.id, rec.startTime, "comment:${rec.id}")
+                        // Coaches with notifications off for this member still hear about threads they've written in.
+                        notifications.notify(rec.participants ?: (coachIds(member) + member + comments.authors(member, rec.id)).distinct(), NotificationType.COMMENT, member, p.userId, rec.kind, rec.id, rec.startTime, "comment:${rec.id}")
                     }
                     call.respond(HttpStatusCode.Created, added)
                 }
@@ -1135,18 +1147,33 @@ fun Application.anvilfit(
                     get("/groups") { call.respond(tasks.groupsOf(call.requireStaff().userId)) }
                     post("/groups") {
                         val p = call.requireStaff()
-                        call.respond(HttpStatusCode.Created, tasks.createGroup(p.userId, call.receive<GroupInput>()) { coaching.isAssigned(p.userId, it) })
+                        call.respond(HttpStatusCode.Created, tasks.createGroup(p.userId, call.receive<GroupInput>(), { coaching.isAssigned(p.userId, it) }, coaching::canCoach))
                     }
                     put("/groups/{id}") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
-                        call.respond(tasks.updateGroup(p.userId, id, call.receive<GroupInput>()) { coaching.isAssigned(p.userId, it) } ?: throw MissingException("no such group of yours"))
+                        call.respond(tasks.updateGroup(p.userId, id, call.receive<GroupInput>(), { coaching.isAssigned(p.userId, it) }, coaching::canCoach) ?: throw MissingException("no such group of yours"))
                     }
                     delete("/groups/{id}") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
-                        if (!tasks.deleteGroup(p.userId, id)) throw MissingException("no such group of yours")
+                        if (!tasks.deleteGroup(p.userId, id)) {
+                            if (tasks.groupOf(p.userId, id) != null) throw ForbiddenException("only the coach who made the group can delete it; you can leave it")
+                            throw MissingException("no such group of yours")
+                        }
                         call.respond(HttpStatusCode.NoContent)
+                    }
+                    // A coach who was added to a group stops coaching it.
+                    post("/groups/{id}/leave") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
+                        if (!tasks.leaveGroup(p.userId, id)) throw MissingException("no such group you were added to")
+                        call.respond(tasks.groupsOf(p.userId))
+                    }
+                    // The server's coaches, to add to a group.
+                    get("/coaches") {
+                        call.requireStaff()
+                        call.respond(accounts.staff())
                     }
                     // Turn a group's chat on or off.
                     put("/groups/{id}/chat") {
@@ -1244,7 +1271,7 @@ fun Application.anvilfit(
                 get("/invites") { val p = call.requireStaff(); call.respond(invites.visibleTo(p.userId, p.isAdmin)) }
                 post("/invites") {
                     val p = call.requireStaff()
-                    call.respond(HttpStatusCode.Created, invites.create(p.userId, p.isAdmin, call.receive<NewInvite>(), coaching::canCoach, tasks::groupOwner))
+                    call.respond(HttpStatusCode.Created, invites.create(p.userId, p.isAdmin, call.receive<NewInvite>(), coaching::canCoach, tasks::groupCoaches))
                 }
                 delete("/invites/{id}") {
                     val p = call.requireStaff()
@@ -1255,7 +1282,15 @@ fun Application.anvilfit(
                 // Members a coach may view (read-only, with ?member=<id> on read endpoints).
                 get("/coach/members") {
                     val p = call.requireStaff()
-                    call.respond(coaching.membersOf(p.userId))
+                    call.respond(coaching.coachedBy(p.userId))
+                }
+                // A coach chooses whether they're told about one of their members' entries and comments.
+                put("/coach/members/{id}/notify") {
+                    val p = call.requireStaff()
+                    val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such member of yours")
+                    if (!coaching.isAssigned(p.userId, id)) throw MissingException("no such member of yours")
+                    coaching.setNotify(p.userId, listOf(id), call.receive<NotifyRequest>().notify)
+                    call.respond(coaching.coachedBy(p.userId))
                 }
                 // Who can see my data.
                 get("/me/coaches") { call.respond(coaching.coachesOf(call.principal<UserPrincipal>()!!.userId)) }

@@ -125,6 +125,15 @@ class Accounts(
         c.prepareStatement("UPDATE users SET rules_accepted_at = now() WHERE id = ?").use { st -> st.setObject(1, id); st.executeUpdate() }
     }
 
+    /** Every enabled coach and admin, for a coach adding coaches to a group. */
+    fun staff(): List<app.anvilfit.server.coach.PersonRef> = ds.connection.use { c ->
+        c.prepareStatement("SELECT id, email, display_name FROM users WHERE role <> 'member' AND NOT disabled ORDER BY lower(display_name), email LIMIT 1000").use { st ->
+            st.executeQuery().use { rs ->
+                generateSequence { if (rs.next()) app.anvilfit.server.coach.PersonRef(rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3)) else null }.toList()
+            }
+        }
+    }
+
     fun emailOf(id: UUID): String? = ds.connection.use { c ->
         c.prepareStatement("SELECT email FROM users WHERE id = ?").use { st ->
             st.setObject(1, id)
@@ -327,9 +336,9 @@ class Accounts(
             st.executeUpdate()
         }
         // A member coaches no one: their access to members' data ends with the role.
-        if (role == Role.MEMBER) c.prepareStatement("DELETE FROM coach_assignments WHERE coach_id = ?").use { st ->
-            st.setObject(1, userId)
-            st.executeUpdate()
+        if (role == Role.MEMBER) {
+            c.prepareStatement("DELETE FROM coach_assignments WHERE coach_id = ?").use { st -> st.setObject(1, userId); st.executeUpdate() }
+            c.prepareStatement("DELETE FROM member_group_coaches WHERE coach_id = ?").use { st -> st.setObject(1, userId); st.executeUpdate() }
         }
     }
 

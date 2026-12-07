@@ -25,7 +25,8 @@ export interface TaskDay {
   id: string; task: Task; day: string; done: boolean; auto: boolean; doneAt?: string | null; progress?: number | null; streak?: number | null;
   results?: TaskResult[]; previous?: Record<string, number>; best?: Record<string, number>;
 }
-export interface Group { id: string; name: string; members: PersonRef[]; chatEnabled?: boolean }
+/** A coach's group. [coaches]: its other coaches, besides [createdBy]. Members not assigned to the reader come without an email. */
+export interface Group { id: string; name: string; members: PersonRef[]; chatEnabled?: boolean; createdBy?: PersonRef | null; coaches?: PersonRef[] }
 export interface TaskProgress { task: Task; day: string; done: PersonRef[]; notDone: PersonRef[]; streaks?: Record<string, number>; results?: Record<string, number> }
 
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

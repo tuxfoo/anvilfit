@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Group chats: a coach turns one on for a group; its coach and members post, comment and react.
+// Group chats: one of a group's coaches turns its chat on; its coaches and members post, comment and react.
 
 /** People in a group chat: names only (no email addresses). */
 export interface ChatPerson { id: string; name: string; coach: boolean }
@@ -8,7 +8,7 @@ export interface ChatMessage {
   id: string; author: ChatPerson; mine: boolean; body: string; photos: string[];
   createdAt: string; editedAt?: string | null; reactions: ChatReaction[]; comments: ChatMessage[];
 }
-export interface ChatSummary { groupId: string; name: string; coach: ChatPerson | null; isCoach: boolean; members: number; unread: number; lastAt: string | null }
+export interface ChatSummary { groupId: string; name: string; coach: ChatPerson | null; isCoach: boolean; members: number; unread: number; lastAt: string | null; coaches?: ChatPerson[] }
 export interface ChatPage { chat: ChatSummary; posts: ChatMessage[]; more: boolean }
 
 export const REACTIONS = ['👍', '💪', '🔥', '👏', '❤️'];

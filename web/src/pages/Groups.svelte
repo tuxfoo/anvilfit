@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- Group chats: for each group whose coach turned it on, the coach and members post (with pictures),
+<!-- Group chats: for each group whose coach turned it on, its coaches and members post (with pictures),
      comment on posts and react. Members see each other's names only. -->
 <script lang="ts">
   import { onDestroy } from 'svelte';
@@ -99,7 +99,14 @@
     kind: 'chat', id: m.id, label: `${m.author.name}'s ${isPost ? 'post' : 'comment'}`,
     person: { id: m.author.id, email: '', displayName: m.author.name },
   });
-  const preview = (c: ChatSummary) => `${c.members} member${c.members === 1 ? '' : 's'}${c.coach ? ` · ${c.isCoach ? 'you run it' : `coach ${c.coach.name}`}` : ''}`;
+  /** "Sam", "Sam and Alex", "Sam, Alex and Jo". */
+  const names = (l: string[]) => l.length <= 1 ? (l[0] ?? '') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`;
+  const coachNames = (c: ChatSummary) => (c.coaches?.length ? c.coaches : c.coach ? [c.coach] : []).map((p) => p.name);
+  const preview = (c: ChatSummary) => {
+    const coaches = coachNames(c);
+    const who = c.isCoach ? 'you coach it' : coaches.length ? `${coaches.length === 1 ? 'coach' : 'coaches'} ${names(coaches)}` : '';
+    return `${c.members} member${c.members === 1 ? '' : 's'}${who ? ` · ${who}` : ''}`;
+  };
 </script>
 
 {#snippet message(m: ChatMessage, isPost: boolean)}
@@ -155,7 +162,7 @@
       {#if page}
         <div class="card top">
           <div class="spread"><h2>{page.chat.name}</h2><button class="back" onclick={() => go('groups')}>‹ All groups</button></div>
-          <p class="small muted">Everyone in the group and their coach can read this. Be kind: the community rules apply.</p>
+          <p class="small muted">Everyone in the group and its coaches can read this. Be kind: the community rules apply.</p>
           <form class="compose" onsubmit={post}>
             <textarea bind:value={draft} rows="3" maxlength={MAX_CHAT_BODY} placeholder="Share something with the group…" aria-label="New post"></textarea>
             <div class="spread">

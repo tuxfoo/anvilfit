@@ -96,9 +96,10 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
             UNION ALL
             SELECT 1 FROM group_chat x JOIN member_groups g ON g.id = x.group_id
             WHERE NOT x.deleted AND g.chat_enabled AND x.photos @> jsonb_build_array(?::text)
-              AND (g.created_by = ? OR (
+              AND (EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?) OR (
                   EXISTS (SELECT 1 FROM member_group_members gm WHERE gm.group_id = g.id AND gm.member_id = ?)
-                  AND EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.coach_id = g.created_by AND ca.member_id = ?)))
+                  AND EXISTS (SELECT 1 FROM coach_assignments ca JOIN group_coaches gc ON gc.coach_id = ca.coach_id
+                              WHERE gc.group_id = g.id AND ca.member_id = ?)))
             LIMIT 1
             """.trimIndent(),
         ).use { st ->
