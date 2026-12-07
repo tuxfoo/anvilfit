@@ -2,7 +2,7 @@
 <!-- Group chats: for each group whose coach turned it on, its coaches and members post (with pictures),
      comment on posts and react. Members see each other's names only. -->
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api';
   import { relativeTime } from '../lib/format';
@@ -33,7 +33,7 @@
       chats = await api.get<ChatSummary[]>('/chats');
       // One chat: open it straight away.
       if (!selectedId && chats.length === 1 && window.matchMedia('(min-width: 761px)').matches) go('groups', { g: chats[0].groupId });
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not load group chats'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('groups.couldNotLoadChats'); }
   }
   async function loadPage(keepOlder = false) {
     if (!selectedId) { page = null; return; }
@@ -48,7 +48,7 @@
       page = fresh;
       if (chats) chats = chats.map((c) => (c.groupId === selectedId ? { ...c, unread: 0 } : c));
       refreshBell();
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not load the chat'; page = null; }
+    } catch (e) { error = e instanceof Error ? e.message : t('groups.couldNotLoadChat'); page = null; }
   }
   async function older() {
     if (!page || !selectedId) return;
@@ -66,7 +66,7 @@
   async function act(fn: () => Promise<unknown>, after = true) {
     busy = true; error = '';
     try { await fn(); if (after) await loadPage(true); return true; }
-    catch (e) { error = e instanceof Error ? e.message : 'Something went wrong'; return false; }
+    catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); return false; }
     finally { busy = false; }
   }
   async function post(e: SubmitEvent) {
@@ -86,8 +86,9 @@
   }
   async function remove(m: ChatMessage, isPost: boolean) {
     if (!selectedId) return;
-    const whose = m.mine ? 'your' : `${m.author.name}'s`;
-    if (!confirm(isPost ? `Delete ${whose} post and its comments?` : `Delete ${whose} comment?`)) return;
+    const msg = isPost ? (m.mine ? t('groups.confirmDeleteOwnPost') : t('groups.confirmDeletePost', { name: m.author.name }))
+      : m.mine ? t('groups.confirmDeleteOwnComment') : t('groups.confirmDeleteComment', { name: m.author.name });
+    if (!confirm(msg)) return;
     await act(() => api.del(`${base(selectedId)}/messages/${m.id}`));
   }
   async function react(m: ChatMessage, emoji: string) {
@@ -97,16 +98,17 @@
     await act(() => api.put(`${base(selectedId)}/messages/${m.id}/reactions`, { emoji, on }));
   }
   const report = (m: ChatMessage, isPost: boolean) => reportDialog.open({
-    kind: 'chat', id: m.id, label: `${m.author.name}'s ${isPost ? 'post' : 'comment'}`,
+    kind: 'chat', id: m.id, label: t(isPost ? 'groups.reportPost' : 'groups.reportComment', { name: m.author.name }),
     person: { id: m.author.id, email: '', displayName: m.author.name },
   });
   /** "Sam", "Sam and Alex", "Sam, Alex and Jo". */
-  const names = (l: string[]) => l.length <= 1 ? (l[0] ?? '') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`;
+  const names = (l: string[]) => new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(l);
   const coachNames = (c: ChatSummary) => (c.coaches?.length ? c.coaches : c.coach ? [c.coach] : []).map((p) => p.name);
   const preview = (c: ChatSummary) => {
     const coaches = coachNames(c);
-    const who = c.isCoach ? 'you coach it' : coaches.length ? `${coaches.length === 1 ? 'coach' : 'coaches'} ${names(coaches)}` : '';
-    return `${c.members} member${c.members === 1 ? '' : 's'}${who ? ` · ${who}` : ''}`;
+    const who = c.isCoach ? t('groups.youCoach') : coaches.length ? t('groups.coachedBy', { count: coaches.length, names: names(coaches) }) : '';
+    const members = t('groups.memberCount', { count: c.members });
+    return who ? t('groups.previewWho', { members, who }) : members;
   };
 </script>
 
@@ -123,7 +125,7 @@
   {:else}
     {#if m.body}<Markdown source={m.body} />{/if}
   {/if}
-  <PhotoGallery photos={m.photos} alt={`Picture from ${m.author.name}`} size={isPost ? 140 : 80} />
+  <PhotoGallery photos={m.photos} alt={t('groups.pictureFrom', { name: m.author.name })} size={isPost ? 140 : 80} />
   <div class="tools small">
     {#each m.reactions as r (r.emoji)}
       <button type="button" class="chip" class:mine={r.mine} aria-pressed={r.mine} title={r.names.join(', ')} onclick={() => react(m, r.emoji)}
@@ -132,7 +134,7 @@
     <span class="pick">
       <button type="button" class="chip" aria-label={t('groups.addReaction')} aria-expanded={picking === m.id} onclick={() => (picking = picking === m.id ? null : m.id)}>+ 🙂</button>
       {#if picking === m.id}
-        <span class="menu" role="group" aria-label={t('groups.reactions')}>{#each REACTIONS as e}<button type="button" aria-label={`React ${e}`} onclick={() => react(m, e)}>{e}</button>{/each}</span>
+        <span class="menu" role="group" aria-label={t('groups.reactions')}>{#each REACTIONS as e}<button type="button" aria-label={t('groups.react', { emoji: e })} onclick={() => react(m, e)}>{e}</button>{/each}</span>
       {/if}
     </span>
     {#if m.mine}<button class="link" onclick={() => (editing = { id: m.id, body: m.body })}>{t('common.edit')}</button>{/if}
@@ -146,8 +148,8 @@
 
 {#if chats && !chats.length}
   <p class="muted">{session.me?.isStaff
-    ? 'No group chats yet. Turn one on for any of your groups on the Coaching page (Groups → Turn on chat).'
-    : "No group chats yet. When your coach turns on a chat for a group you're in, it shows up here."}</p>
+    ? t('groups.noneCoach')
+    : t('groups.noneMember')}</p>
 {:else if chats}
   <div class="layout" class:open={!!selectedId}>
     <ul class="list card" aria-label={t('groups.groupChats')}>
@@ -180,7 +182,7 @@
               <ul class="comments">{#each p.comments as c (c.id)}<li>{@render message(c, false)}</li>{/each}</ul>
             {/if}
             <form class="reply" onsubmit={(e) => { e.preventDefault(); reply(p); }}>
-              <input bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder={t('groups.writeComment')} aria-label={`Comment on ${p.author.name}'s post`} />
+              <input bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder={t('groups.writeComment')} aria-label={t('groups.commentOn', { name: p.author.name })} />
               <button disabled={busy || !replies[p.id]?.trim()}>{t('groups.reply')}</button>
             </form>
           </article>

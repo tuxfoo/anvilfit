@@ -1121,7 +1121,16 @@
     "bed": "In bed",
     "asleep": "Asleep",
     "source": "Source",
-    "noSleepLoggedDay": "No sleep logged for this day."
+    "noSleepLoggedDay": "No sleep logged for this day.",
+    "importingN": "Importing {n} of {count}…",
+    "importing": "Importing…",
+    "addedRoute": "Added the route to {name} ({when})",
+    "imported": "Imported {name} ({when})",
+    "withHr": "{text} with {count} heart-rate readings",
+    "couldNotImport": "Could not import the file",
+    "couldNotLoad": "Could not load entries",
+    "confirmOverlap": "This overlaps sleep already logged ({from}–{to}, {origin}). Add it anyway?",
+    "importFiles": "Import from files"
   },
   "workout": {
     "comments": "Comments",
@@ -1148,7 +1157,23 @@
     "type": "Type",
     "title": "Title",
     "shareRouteMyCoaches": "Share this route with my coaches",
-    "saveChanges": "Save changes"
+    "saveChanges": "Save changes",
+    "dlg": {
+      "couldNotLoadCharts": "Could not load the charts",
+      "heartRate": "Heart rate",
+      "pace": "Pace (speed)",
+      "speed": "Speed",
+      "elevation": "Elevation",
+      "power": "Power",
+      "cadence": "Cadence",
+      "stepsPerMin": "steps/min",
+      "routeOf": "Route of {name}, {distance}",
+      "couldNotDownload": "Could not download",
+      "zone": "Zone {n}",
+      "below": "Below",
+      "mile": "Mile",
+      "km": "Km"
+    }
   },
   "map": {
     "zoom": "Zoom in",
@@ -1270,7 +1295,30 @@
     "to": "To",
     "pose": "Pose",
     "allPhotos": "All photos",
-    "noProgressPhotosYet": "No progress photos yet."
+    "noProgressPhotosYet": "No progress photos yet.",
+    "poseName": {
+      "FRONT": "Front",
+      "SIDE": "Side",
+      "BACK": "Back",
+      "OTHER": "Other"
+    },
+    "couldNotLoad": "Could not load progress photos",
+    "uploadFailed": "Upload failed",
+    "addOne": "Add at least one photo.",
+    "saved": {
+      "one": "Saved {count} photo.",
+      "other": "Saved {count} photos."
+    },
+    "savedFor": {
+      "one": "Saved {count} photo to {name}'s account.",
+      "other": "Saved {count} photos to {name}'s account."
+    },
+    "confirmDelete": "Delete this photo?",
+    "uploading": "Uploading…",
+    "addPose": "＋ {pose}",
+    "viewerTitle": "{pose} · {day}",
+    "show": "Show {pose} photo from {day}",
+    "deletePose": "Delete {pose} photo"
   },
   "groups": {
     "editMessage": "Edit message",
@@ -1289,7 +1337,30 @@
     "noPostsYetSay": "No posts yet. Say hello!",
     "reply": "Reply",
     "showOlderPosts": "Show older posts",
-    "chooseGroup": "Choose a group."
+    "chooseGroup": "Choose a group.",
+    "couldNotLoadChats": "Could not load group chats",
+    "couldNotLoadChat": "Could not load the chat",
+    "confirmDeleteOwnPost": "Delete your post and its comments?",
+    "confirmDeletePost": "Delete {name}'s post and its comments?",
+    "confirmDeleteOwnComment": "Delete your comment?",
+    "confirmDeleteComment": "Delete {name}'s comment?",
+    "reportPost": "{name}'s post",
+    "reportComment": "{name}'s comment",
+    "youCoach": "you coach it",
+    "coachedBy": {
+      "one": "coach {names}",
+      "other": "coaches {names}"
+    },
+    "memberCount": {
+      "one": "{count} member",
+      "other": "{count} members"
+    },
+    "previewWho": "{members} · {who}",
+    "pictureFrom": "Picture from {name}",
+    "react": "React {emoji}",
+    "noneCoach": "No group chats yet. Turn one on for any of your groups on the Coaching page (Groups → Turn on chat).",
+    "noneMember": "No group chats yet. When your coach turns on a chat for a group you're in, it shows up here.",
+    "commentOn": "Comment on {name}'s post"
   },
   "twoFactor": {
     "twoStepSign": "Two-step sign-in",
@@ -1351,7 +1422,25 @@
     "notified": "Notified",
     "message": "Message",
     "giveTask": "Give a task",
-    "viewData": "View data"
+    "viewData": "View data",
+    "couldNotLoad": "Could not load",
+    "tasks": "Tasks {done}/{total}",
+    "workouts": {
+      "one": "{count} workout ({time})",
+      "other": "{count} workouts ({time})"
+    },
+    "noWorkouts": "No workouts",
+    "food": "Food logged {count} of {days} days",
+    "steps": "{count} steps a day",
+    "lastEntry": "Last entry {when}",
+    "nothing": "Nothing logged in {days} days",
+    "couldNotChange": "Could not change it",
+    "couldNotOpen": "Could not open",
+    "notifyOffTitle": "You have access but aren't told about {name}'s entries and comments. Turn on to be told.",
+    "notifyOnTitle": "You're told about {name}'s new entries and comments. Turn off if another coach looks after them.",
+    "notifyOff": "Notifications off",
+    "notifyOn": "Notifications on",
+    "more": "Announcements, tasks and groups are on <link>Coaching</link>."
   },
   "assignments": {
     "searchMembersNameEmail": "Search members by name or email",
@@ -1389,14 +1478,34 @@
     "steps": "Steps",
     "detailsOptional": "Details (optional)",
     "today": "Today",
-    "tasksGroupsTasks": "Your tasks and your groups' tasks"
+    "tasksGroupsTasks": "Your tasks and your groups' tasks",
+    "chooseWho": "Choose who the task is for.",
+    "updated": "Task \"{title}\" updated.",
+    "set": "Task \"{title}\" set.",
+    "confirmDelete": "Delete the task \"{title}\"? It disappears for everyone it was for.",
+    "editing": "Editing <strong>{title}</strong>. Days already ticked off stay ticked off.",
+    "details": "Task details",
+    "addPicture": "Add a picture (e.g. how it should look)",
+    "saveChanges": "Save changes",
+    "setTask": "Set task"
   },
   "coachAnnouncements": {
     "eGCheckIns": "e.g. Check-ins this Saturday, 8:00–11:00. Here's the warm-up we'll do…",
     "pictureAnnouncement": "Picture in announcement",
     "showsTheirTodayPage": "Shows on their Today page as “From your coach”. Add pictures, or a video from YouTube, Vimeo or PeerTube; members reply to you privately.",
     "sent": "Sent",
-    "nothingSentYet": "Nothing sent yet."
+    "nothingSentYet": "Nothing sent yet.",
+    "writeFirst": "Write something first.",
+    "chooseWho": "Choose who it’s for.",
+    "tooLong": "That’s too long.",
+    "updated": "Announcement updated.",
+    "posted": "Announcement posted. It shows on their Today page for two weeks.",
+    "couldNotPost": "Could not post",
+    "confirmDelete": "Delete this announcement? Members won’t see it any more.",
+    "edit": "Edit announcement",
+    "new": "New announcement",
+    "saveChanges": "Save changes",
+    "post": "Post announcement"
   },
   "audience": {
     "chooseWho": "Choose who it's for",
@@ -1674,5 +1783,12 @@
   },
   "brand": {
     "poweredAnvilfit": "Powered by AnvilFit"
+  },
+  "video": {
+    "chip": "{provider} video",
+    "play": "Play {provider} video",
+    "playVideo": "Play video",
+    "loadsFrom": "Loads from {host} when you press play",
+    "openOn": "Open on {host}"
   }
 }

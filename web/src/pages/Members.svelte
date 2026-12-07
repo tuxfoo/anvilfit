@@ -2,6 +2,7 @@
 <!-- The members a coach is assigned to (by an admin). Viewing one shows their data, read-only. Several
      coaches can share a member; each chooses whether they're told about that member's entries. -->
 <script lang="ts">
+  import Trans from '../components/Trans.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { duration, relativeTime } from '../lib/format';
@@ -13,7 +14,7 @@
   let error = $state('');
   let q = $state('');
   let onlyNotified = $state(false);
-  api.get<Member[]>('/coach/members').then((m) => (members = m)).catch((e) => (error = e instanceof Error ? e.message : 'Could not load'));
+  api.get<Member[]>('/coach/members').then((m) => (members = m)).catch((e) => (error = e instanceof Error ? e.message : t('members.couldNotLoad')));
 
   interface Summary {
     member: PersonRef; from: string; to: string; tasksDone: number; tasksTotal: number; workouts: number | null; workoutMinutes: number | null;
@@ -27,11 +28,11 @@
   });
   function facts(x: Summary): string[] {
     const out: string[] = [];
-    if (x.tasksTotal) out.push(`Tasks ${x.tasksDone}/${x.tasksTotal}`);
-    if (x.workouts != null) out.push(x.workouts ? `${x.workouts} workout${x.workouts > 1 ? 's' : ''} (${duration(x.workoutMinutes ?? 0)})` : 'No workouts');
-    if (x.foodDays != null) out.push(`Food logged ${x.foodDays} of ${days} days`);
-    if (x.avgSteps != null) out.push(`${x.avgSteps.toLocaleString(intlLocale())} steps a day`);
-    out.push(x.lastEntry ? `Last entry ${relativeTime(x.lastEntry)}` : `Nothing logged in ${days} days`);
+    if (x.tasksTotal) out.push(t('members.tasks', { done: x.tasksDone, total: x.tasksTotal }));
+    if (x.workouts != null) out.push(x.workouts ? t('members.workouts', { count: x.workouts, time: duration(x.workoutMinutes ?? 0) }) : t('members.noWorkouts'));
+    if (x.foodDays != null) out.push(t('members.food', { count: x.foodDays, days }));
+    if (x.avgSteps != null) out.push(t('members.steps', { count: x.avgSteps }));
+    out.push(x.lastEntry ? t('members.lastEntry', { when: relativeTime(x.lastEntry) }) : t('members.nothing', { days }));
     return out;
   }
   const shown = $derived((members ?? []).filter((m) => (!onlyNotified || m.notify !== false) && `${m.displayName} ${m.email}`.toLowerCase().includes(q.trim().toLowerCase())));
@@ -40,13 +41,13 @@
   async function setNotify(m: Member, notify: boolean) {
     error = '';
     try { members = await api.put<Member[]>(`/coach/members/${m.id}/notify`, { notify }); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not change it'; }
+    catch (e) { error = e instanceof Error ? e.message : t('members.couldNotChange'); }
   }
 
   async function view(m: PersonRef) {
     error = '';
     try { await viewMember(m); go('today'); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not open'; }
+    catch (e) { error = e instanceof Error ? e.message : t('members.couldNotOpen'); }
   }
 </script>
 
@@ -87,8 +88,8 @@
           </span>
           <span class="row">
             <button class="bell" aria-pressed={m.notify !== false} onclick={() => setNotify(m, m.notify === false)}
-              title={m.notify === false ? `You have access but aren't told about ${m.displayName || m.email}'s entries and comments. Turn on to be told.` : `You're told about ${m.displayName || m.email}'s new entries and comments. Turn off if another coach looks after them.`}>
-              {m.notify === false ? 'Notifications off' : 'Notifications on'}
+              title={t(m.notify === false ? 'members.notifyOffTitle' : 'members.notifyOnTitle', { name: m.displayName || m.email })}>
+              {m.notify === false ? t('members.notifyOff') : t('members.notifyOn')}
             </button>
             <button onclick={() => go('messages', { to: m.id })}>{t('members.message')}</button>
             <button onclick={() => go('coaching', { tab: 'tasks', to: `m:${m.id}` })}>{t('members.giveTask')}</button>
@@ -101,7 +102,7 @@
 </section>
 
 {#if members?.length}
-  <p class="small muted more">Announcements, tasks and groups are on <a href="#/coaching">Coaching</a>.</p>
+  <p class="small muted more"><Trans key="members.more">{#snippet link(s: string)}<a href="#/coaching">{s}</a>{/snippet}</Trans></p>
 {/if}
 
 <style>

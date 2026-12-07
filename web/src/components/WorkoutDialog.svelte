@@ -61,7 +61,7 @@
     detail = null; detailError = '';
     dialog.showModal();
     api.get<Detail>(`/dashboard/workout?id=${r.id}`).then((d) => { if (record?.id === r.id) detail = d; })
-      .catch((e) => (detailError = e instanceof Error ? e.message : 'Could not load the charts'));
+      .catch((e) => (detailError = e instanceof Error ? e.message : t('workout.dlg.couldNotLoadCharts')));
   }
 
   /** Opens a workout from a summary (Today, Heart rate). */
@@ -77,7 +77,7 @@
       const payload = { ...record.payload, type, title: title.trim() || undefined, shareRoute: s.route?.length && shareRoute ? true : undefined };
       await api.push([{ ...record, payload: JSON.parse(JSON.stringify(payload)), baseVersion: record.version }]);
       dialog.close(); onsaved?.();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
@@ -98,16 +98,16 @@
   const rows = $derived.by((): Row[] => {
     if (!detail) return [];
     const out: Row[] = [];
-    if (detail.heartRate.length > 1) out.push({ key: 'hr', label: 'Heart rate', unit: 'bpm', points: detail.heartRate, fmt: (v) => num(v), color: 'var(--series-2)' });
+    if (detail.heartRate.length > 1) out.push({ key: 'hr', label: t('workout.dlg.heartRate'), unit: 'bpm', points: detail.heartRate, fmt: (v) => num(v), color: 'var(--series-2)' });
     // Pace is shown as speed on the chart (up = faster); the value reads as pace for runs and walks.
     const sp = detail.speed.filter((p) => p.v > 0.3);
     if (sp.length > 1) out.push(usePace
-      ? { key: 'pace', label: 'Pace (speed)', unit: imperial ? 'min/mi' : 'min/km', points: sp, fmt: (v) => paceStr(unitM / v), color: 'var(--series-1)', higherFirst: true }
-      : { key: 'speed', label: 'Speed', unit: imperial ? 'mph' : 'km/h', points: sp, fmt: (v) => num(v * (imperial ? 2.236936 : 3.6), 1), color: 'var(--series-1)' });
-    if (detail.elevation.length > 1) out.push({ key: 'ele', label: 'Elevation', unit: imperial ? 'ft' : 'm', points: detail.elevation,
+      ? { key: 'pace', label: t('workout.dlg.pace'), unit: imperial ? 'min/mi' : 'min/km', points: sp, fmt: (v) => paceStr(unitM / v), color: 'var(--series-1)', higherFirst: true }
+      : { key: 'speed', label: t('workout.dlg.speed'), unit: imperial ? 'mph' : 'km/h', points: sp, fmt: (v) => num(v * (imperial ? 2.236936 : 3.6), 1), color: 'var(--series-1)' });
+    if (detail.elevation.length > 1) out.push({ key: 'ele', label: t('workout.dlg.elevation'), unit: imperial ? 'ft' : 'm', points: detail.elevation,
       fmt: (v) => num(imperial ? v * 3.28084 : v), area: true, color: 'var(--series-3)' });
-    if ((detail.power?.length ?? 0) > 1) out.push({ key: 'pow', label: 'Power', unit: 'W', points: detail.power!, fmt: (v) => num(v), color: 'var(--series-2)' });
-    if (detail.cadence.length > 1) out.push({ key: 'cad', label: 'Cadence', unit: detail.cadenceUnit === 'rpm' ? 'rpm' : 'steps/min', points: detail.cadence, fmt: (v) => num(v), color: 'var(--text-secondary)' });
+    if ((detail.power?.length ?? 0) > 1) out.push({ key: 'pow', label: t('workout.dlg.power'), unit: 'W', points: detail.power!, fmt: (v) => num(v), color: 'var(--series-2)' });
+    if (detail.cadence.length > 1) out.push({ key: 'cad', label: t('workout.dlg.cadence'), unit: detail.cadenceUnit === 'rpm' ? 'rpm' : t('workout.dlg.stepsPerMin'), points: detail.cadence, fmt: (v) => num(v), color: 'var(--text-secondary)' });
     return out;
   });
   const zoneTotal = $derived(detail?.zones.reduce((a, z) => a + z.seconds, 0) ?? 0);
@@ -118,7 +118,7 @@
     if (!record) return;
     busy = true; error = '';
     try { await api.remove(record); dialog.close(); onsaved?.(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
 </script>
@@ -154,8 +154,8 @@
         <p class="small muted">This workout has a GPS route, but {session.viewing?.displayName || 'the member'} hasn't shared routes with coaches.</p>
       {/if}
       {#if s.route?.length}
-        <RouteMap points={s.route} label={`Route of ${s.title ?? exerciseLabel(s.type)}, ${distance(s.distanceM, units())}`} />
-        <button class="link small gpx" onclick={() => record && api.download(`/records/${record.id}/gpx`, 'workout.gpx').catch((e) => (detailError = e instanceof Error ? e.message : 'Could not download'))}>{t('workout.downloadGpx')}</button>
+        <RouteMap points={s.route} label={t('workout.dlg.routeOf', { name: s.title ?? exerciseLabel(s.type), distance: distance(s.distanceM, units()) })} />
+        <button class="link small gpx" onclick={() => record && api.download(`/records/${record.id}/gpx`, 'workout.gpx').catch((e) => (detailError = e instanceof Error ? e.message : t('workout.dlg.couldNotDownload')))}>{t('workout.downloadGpx')}</button>
       {/if}
       {#if detailError}<p class="small error">{detailError}</p>{/if}
       {#if detail && zoneTotal > 0}
@@ -165,7 +165,7 @@
             {#each [...detail.zones].reverse() as z (z.zone)}
               {@const pct = (z.seconds / zoneTotal) * 100}
               <li>
-                <span class="zl">{z.zone ? `Zone ${z.zone}` : 'Below'} <span class="muted small">{z.zone === 5 ? `${z.minBpm}+` : z.zone ? `${z.minBpm}–${z.maxBpm}` : `< ${z.maxBpm + 1}`}</span></span>
+                <span class="zl">{z.zone ? t('workout.dlg.zone', { n: z.zone }) : t('workout.dlg.below')} <span class="muted small">{z.zone === 5 ? `${z.minBpm}+` : z.zone ? `${z.minBpm}–${z.maxBpm}` : `< ${z.maxBpm + 1}`}</span></span>
                 <span class="bar" aria-hidden="true"><span style:width={`${pct}%`} style:background={z.zone ? `var(--zone-${z.zone})` : 'var(--axis)'}></span></span>
                 <span class="zt">{fmtClock(z.seconds)} <span class="muted small">{Math.round(pct)}%</span></span>
               </li>
@@ -186,7 +186,7 @@
         <section aria-labelledby="splits-h">
           <h3 id="splits-h">{t('workout.splits')}</h3>
           <table class="splits">
-            <thead><tr><th>{imperial ? 'Mile' : 'Km'}</th><th class="n">{t('workout.time')}</th><th class="n">{t('workout.pace')}</th><th class="n">{t('workout.climb')}</th><th class="n">{t('workout.avgHr')}</th></tr></thead>
+            <thead><tr><th>{imperial ? t('workout.dlg.mile') : t('workout.dlg.km')}</th><th class="n">{t('workout.time')}</th><th class="n">{t('workout.pace')}</th><th class="n">{t('workout.climb')}</th><th class="n">{t('workout.avgHr')}</th></tr></thead>
             <tbody>
               {#each splits as sp (sp.index)}
                 <tr class:best={sp.seconds === fastest && sp.distanceM >= unitM * 0.99}>

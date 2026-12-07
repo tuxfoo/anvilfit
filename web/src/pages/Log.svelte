@@ -47,7 +47,7 @@
     if (!files.length) return;
     importResults = []; error = '';
     for (const [i, file] of files.entries()) {
-      importing = files.length > 1 ? `Importing ${i + 1} of ${files.length}…` : 'Importing…';
+      importing = files.length > 1 ? t('log.importingN', { n: i + 1, count: files.length }) : t('log.importing');
       try {
         const q = new URLSearchParams({ filename: file.name, start: zonedToIso(workout.at, tz()), durationMin: String(workout.minutes ?? 30), merge: String(mergeImports) });
         const res = await api.upload<{ workout: SyncRecord; heartRateSamples: number; merged?: boolean }>(`/import/route?${q}`, file);
@@ -55,8 +55,8 @@
         const name = (w.payload as any).title ?? exerciseLabel((w.payload as any).type);
         const when = dateTime(w.startTime, tz());
         importResults.push({ file: file.name, ok: true, record: w,
-          text: `${res.merged ? `Added the route to ${name}` : `Imported ${name}`} (${when})${res.heartRateSamples ? ` with ${res.heartRateSamples} heart-rate readings` : ''}` });
-      } catch (err) { importResults.push({ file: file.name, ok: false, text: err instanceof Error ? err.message : 'Could not import the file' }); }
+          text: ((s: string) => res.heartRateSamples ? t('log.withHr', { text: s, count: res.heartRateSamples }) : s)(t(res.merged ? 'log.addedRoute' : 'log.imported', { name, when })) });
+      } catch (err) { importResults.push({ file: file.name, ok: false, text: err instanceof Error ? err.message : t('log.couldNotImport') }); }
     }
     importing = '';
     const done = importResults.filter((r) => r.ok);
@@ -85,7 +85,7 @@
     return (Date.parse(zonedToIso(sleep.wake, tz())) - Date.parse(zonedToIso(sleep.bed, tz()))) / 60_000;
   });
   const sleepProblem = $derived(
-    sleepMinutes == null ? '' : sleepMinutes <= 0 ? 'Woke up must be after went to bed.' : sleepMinutes > 24 * 60 ? 'That is more than 24 hours.' : '',
+    sleepMinutes == null ? '' : sleepMinutes <= 0 ? t('sleep.dialog.wokeAfter') : sleepMinutes > 24 * 60 ? t('sleep.dialog.over24') : '',
   );
   let workout = $state({ type: 'RUNNING', title: '', at: '', minutes: 30 as number | null, activeKcal: null as number | null, distanceKm: null as number | null });
   const types = ['RUNNING', 'WALKING', 'HIKING', 'BIKING', 'STRENGTH_TRAINING', 'HIIT', 'YOGA', 'PILATES', 'GROUP_FITNESS', 'SWIMMING', 'ROWING', 'ELLIPTICAL', 'OTHER'];
@@ -116,7 +116,7 @@
       }
       targetKcal = day.energy?.target.targetKcal ?? null;
       macroTargets = day.energy?.macroTargets ?? null;
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not load entries'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('log.couldNotLoad'); }
   }
   $effect(() => { void date; load(); });
 
@@ -129,7 +129,7 @@
   async function save(fn: () => Promise<unknown>) {
     busy = true; error = '';
     try { await fn(); await load(); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
@@ -153,7 +153,7 @@
     const end = new Date(zonedToIso(sleep.wake, tz())).toISOString();
     // Two records for the same night would count it twice.
     const clash = records.find((r) => r.kind === KINDS.sleep && r.endTime && r.startTime < end && r.endTime > start);
-    if (clash && !confirm(`This overlaps sleep already logged (${time(clash.startTime, tz())}–${time(clash.endTime!, tz())}, ${originLabel(clash.provenance.origin)}). Add it anyway?`)) return;
+    if (clash && !confirm(t('log.confirmOverlap', { from: time(clash.startTime, tz()), to: time(clash.endTime!, tz()), origin: originLabel(clash.provenance.origin) }))) return;
     save(() => api.push([{ id: newId(), kind: KINDS.sleep, provenance: own, startTime: start, endTime: end, payload: {} }]));
   };
   const openSleep = (r: SyncRecord) => sleepDialog.open({ start: r.startTime, end: r.endTime!, id: r.id, origin: r.provenance.origin });
@@ -216,7 +216,7 @@
     </form>
     <div class="import writes">
       <label class="filebtn" class:disabled={!!importing}>
-        {importing || 'Import from files'}
+        {importing || t('log.importFiles')}
         <input type="file" multiple accept=".gpx,.tcx,.fit,.kml,.kmz,.geojson,.json" onchange={importRoutes} disabled={!!importing} />
       </label>
       <span class="small muted">{t('log.gpxTcxFitKml')}</span>
@@ -261,7 +261,7 @@
         <button class="entry" onclick={() => openSleep(r)}>{time(r.startTime, tz())}–{time(r.endTime!, tz())}</button><CommentBadge count={counts[r.id]} />
         <div class="row">
           <button class="small-btn writes" onclick={() => openSleep(r)}>{t('common.edit')}</button>
-          <button class="danger small-btn writes" onclick={() => confirm('Delete this sleep?') && save(() => api.remove(r))}>{t('common.delete')}</button>
+          <button class="danger small-btn writes" onclick={() => confirm(t('sleep.dialog.confirmDelete')) && save(() => api.remove(r))}>{t('common.delete')}</button>
         </div>
       </div>
       <dl class="facts small">

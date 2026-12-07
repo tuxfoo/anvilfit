@@ -35,15 +35,15 @@
 
   async function send(e: SubmitEvent) {
     e.preventDefault();
-    if (!ready) { error = !body.trim() ? 'Write something first.' : !(memberIds.length + groupIds.length) ? 'Choose who it’s for.' : 'That’s too long.'; return; }
+    if (!ready) { error = !body.trim() ? t('coachAnnouncements.writeFirst') : !(memberIds.length + groupIds.length) ? t('coachAnnouncements.chooseWho') : t('coachAnnouncements.tooLong'); return; }
     busy = true; error = ''; saved = '';
     try {
       const payload = { body, memberIds, groupIds, photos };
       if (editing) await api.put(`/coach/announcements/${editing.id}`, payload); else await api.post('/coach/announcements', payload);
-      saved = editing ? 'Announcement updated.' : 'Announcement posted. It shows on their Today page for two weeks.';
+      saved = editing ? t('coachAnnouncements.updated') : t('coachAnnouncements.posted');
       reset();
       await load();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not post'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('coachAnnouncements.couldNotPost'); }
     finally { busy = false; }
   }
   function reset() { editing = null; body = ''; photos = []; memberIds = []; groupIds = []; }
@@ -52,23 +52,23 @@
     formEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   async function remove(a: Announcement) {
-    if (!confirm('Delete this announcement? Members won’t see it any more.')) return;
+    if (!confirm(t('coachAnnouncements.confirmDelete'))) return;
     try { await api.del(`/coach/announcements/${a.id}`); if (editing?.id === a.id) reset(); await load(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
   }
 </script>
 
 <section class="card" aria-labelledby="ann-compose">
-  <h2 id="ann-compose">{editing ? 'Edit announcement' : 'New announcement'}</h2>
+  <h2 id="ann-compose">{editing ? t('coachAnnouncements.edit') : t('coachAnnouncements.new')}</h2>
   <p class="small muted">{t('coachAnnouncements.showsTheirTodayPage')}</p>
   <form class="form" onsubmit={send} bind:this={formEl}>
     <AudiencePicker {members} {groups} bind:memberIds bind:groupIds label="To" />
     <RichEditor bind:value={body} label="Announcement" placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
-    <PhotoAttach bind:photos label="Add a picture" />
+    <PhotoAttach bind:photos />
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">
-      <button class="primary" disabled={busy}>{editing ? 'Save changes' : 'Post announcement'}</button>
+      <button class="primary" disabled={busy}>{editing ? t('coachAnnouncements.saveChanges') : t('coachAnnouncements.post')}</button>
       {#if editing}<button type="button" onclick={reset}>{t('common.cancel')}</button>{/if}
     </div>
   </form>

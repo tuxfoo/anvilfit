@@ -1,3 +1,4 @@
+import { t } from './i18n.svelte';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A small, safe Markdown subset for notes, comments, tasks and announcements: paragraphs, line breaks,
 // ## headings, - and 1. lists, **bold**, *italic*, `code`, [links](https://…), \-escapes, and a video
@@ -68,11 +69,11 @@ export interface RenderOptions {
 
 function videoHtml(v: Video, editor: boolean): string {
   const url = escape(v.url);
-  if (editor) return `<div class="video-chip" contenteditable="false" data-url="${url}">▶ ${v.provider} video · <span>${url}</span></div>`;
+  if (editor) return `<div class="video-chip" contenteditable="false" data-url="${url}">▶ ${escape(t('video.chip', { provider: v.provider }))} · <span>${url}</span></div>`;
   return `<div class="video" data-embed="${escape(v.embed)}" data-provider="${v.provider}">` +
-    `<button type="button" class="video-play" aria-label="Play ${v.provider} video"><span class="video-icon" aria-hidden="true">▶</span>` +
-    `<span>Play video</span><span class="video-note">Loads from ${v.provider === 'PeerTube' ? escape(new URL(v.url).host) : v.provider === 'YouTube' ? 'youtube-nocookie.com' : 'vimeo.com'} when you press play</span></button>` +
-    `<a class="video-link" href="${url}" target="_blank" rel="noopener noreferrer nofollow">Open on ${v.provider === 'PeerTube' ? escape(new URL(v.url).host) : v.provider}</a></div>`;
+    `<button type="button" class="video-play" aria-label="${escape(t('video.play', { provider: v.provider }))}"><span class="video-icon" aria-hidden="true">▶</span>` +
+    `<span>${escape(t('video.playVideo'))}</span><span class="video-note">${escape(t('video.loadsFrom', { host: v.provider === 'PeerTube' ? new URL(v.url).host : v.provider === 'YouTube' ? 'youtube-nocookie.com' : 'vimeo.com' }))}</span></button>` +
+    `<a class="video-link" href="${url}" target="_blank" rel="noopener noreferrer nofollow">${escape(t('video.openOn', { host: v.provider === 'PeerTube' ? new URL(v.url).host : v.provider }))}</a></div>`;
 }
 
 export function renderMarkdown(src: string, opts: RenderOptions = {}): string {

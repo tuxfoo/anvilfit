@@ -16,9 +16,7 @@
 
   type Pose = 'FRONT' | 'SIDE' | 'BACK' | 'OTHER';
   interface P { pose: Pose; photos: string[]; note?: string; enteredBy?: string }
-  const POSES: { pose: Pose; label: string }[] = [
-    { pose: 'FRONT', label: 'Front' }, { pose: 'SIDE', label: 'Side' }, { pose: 'BACK', label: 'Back' }, { pose: 'OTHER', label: 'Other' },
-  ];
+  const POSES: { pose: Pose; label: string }[] = (['FRONT', 'SIDE', 'BACK', 'OTHER'] as const).map((pose) => ({ pose, get label() { return t(`progressPhotos.poseName.${pose}`); } }));
   const label = (p: Pose) => POSES.find((x) => x.pose === p)!.label;
 
   let records = $state<SyncRecord[]>([]);
@@ -46,7 +44,7 @@
     try {
       records = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.progressPhoto}&from=2000-01-01T00:00:00Z&to=${to}`);
       if (!viewing) coaches = await api.get<PersonRef[]>('/me/coaches').catch(() => []);
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not load progress photos'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('progressPhotos.couldNotLoad'); }
   }
   load();
 
@@ -73,14 +71,14 @@
       slots[pose] = img.id;
       // Retroactive photos: use the date the camera recorded, unless a date was typed in.
       if (img.takenAt && !atTouched) { at = img.takenAt.slice(0, 16); atFromPhoto = at; }
-    } catch (err) { error = err instanceof Error ? err.message : 'Upload failed'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('progressPhotos.uploadFailed'); }
     finally { uploading = null; }
   }
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     const filled = POSES.filter((p) => slots[p.pose]);
-    if (!filled.length) { error = 'Add at least one photo.'; return; }
+    if (!filled.length) { error = t('progressPhotos.addOne'); return; }
     busy = true; error = ''; saved = '';
     const startTime = zonedToIso(at, tz());
     const changes: SyncChange[] = filled.map((p) => ({
@@ -89,18 +87,18 @@
     }));
     try {
       await api.push(changes, { asMember: !!viewing });
-      saved = `Saved ${changes.length} photo${changes.length > 1 ? 's' : ''}${viewing ? ` to ${viewing.displayName || viewing.email}'s account` : ''}.`;
+      saved = viewing ? t('progressPhotos.savedFor', { count: changes.length, name: viewing.displayName || viewing.email }) : t('progressPhotos.saved', { count: changes.length });
       slots = { FRONT: null, SIDE: null, BACK: null, OTHER: null }; note = ''; atTouched = false; atFromPhoto = null; at = nowZoned(tz());
       await load();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
   const canDelete = (r: SyncRecord) => !viewing || (r.payload as unknown as P).enteredBy === myCoachTag();
   async function remove(r: SyncRecord) {
-    if (!confirm('Delete this photo?')) return;
+    if (!confirm(t('progressPhotos.confirmDelete'))) return;
     try { await api.remove(r, { asMember: !!viewing }); await load(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
   }
 </script>
 
@@ -125,7 +123,7 @@
             <button type="button" class="small-btn" onclick={() => (slots[p.pose] = null)}>{t('progressPhotos.remove')}</button>
           {:else}
             <label class="add" class:busy={uploading === p.pose}>
-              <span>{uploading === p.pose ? 'Uploading…' : `＋ ${p.label}`}</span>
+              <span>{uploading === p.pose ? t('progressPhotos.uploading') : t('progressPhotos.addPose', { pose: p.label })}</span>
               <input type="file" accept="image/*" onchange={(e) => choose(p.pose, e)} disabled={uploading != null} />
             </label>
           {/if}
@@ -172,11 +170,11 @@
         {#each rs as r (r.id)}
           {@const p = r.payload as unknown as P}
           <div class="t">
-            <button type="button" class="open" onclick={() => (viewer = { id: p.photos[0], title: `${label(p.pose)} · ${day(r)}` })} aria-label={`Show ${label(p.pose)} photo from ${day(r)}`}>
+            <button type="button" class="open" onclick={() => (viewer = { id: p.photos[0], title: t('progressPhotos.viewerTitle', { pose: label(p.pose), day: day(r) }) })} aria-label={t('progressPhotos.show', { pose: label(p.pose), day: day(r) })}>
               <Photo id={p.photos[0]} thumb alt="" size={90} height={135} />
             </button>
             <span class="small muted">{label(p.pose)}</span>
-            {#if canDelete(r)}<button type="button" class="del" onclick={() => remove(r)} aria-label={`Delete ${label(p.pose)} photo`}>{t('common.delete')}</button>{/if}
+            {#if canDelete(r)}<button type="button" class="del" onclick={() => remove(r)} aria-label={t('progressPhotos.deletePose', { pose: label(p.pose) })}>{t('common.delete')}</button>{/if}
           </div>
         {/each}
       </div>

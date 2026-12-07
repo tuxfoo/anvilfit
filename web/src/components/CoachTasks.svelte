@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Tasks a coach sets for any mix of members and groups (details with formatting and videos), and today's progress on them. -->
 <script lang="ts">
+  import Trans from './Trans.svelte';
   import { t as tr } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
@@ -39,17 +40,17 @@
   async function create(e: SubmitEvent) {
     e.preventDefault();
     error = ''; saved = '';
-    if (!memberIds.length && !groupIds.length) { error = 'Choose who the task is for.'; return; }
+    if (!memberIds.length && !groupIds.length) { error = tr('coachTasks.chooseWho'); return; }
     busy = true;
     const auto = !canAuto ? null : form.auto === 'steps' ? { kind: 'steps', target: form.steps } : form.auto === 'workout' ? { kind: 'workout' } : null;
     const body = { title: form.title, details: form.details || null, ...fieldsBody(fields), auto };
     try {
       if (editing) await api.put(`/coach/tasks/${editing.id}`, { ...body, memberIds, groupIds });
       else await api.post('/coach/tasks', { ...body, memberIds, groupIds });
-      saved = editing ? `Task "${form.title}" updated.` : `Task "${form.title}" set.`;
+      saved = tr(editing ? 'coachTasks.updated' : 'coachTasks.set', { title: form.title });
       form = blank(); fields = blankFields(todayIn(tz())); editing = null; memberIds = []; groupIds = [];
       await load();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    } catch (err) { error = err instanceof Error ? err.message : tr('common.couldNotSave'); }
     finally { busy = false; }
   }
   function startEdit(t: Task) {
@@ -63,8 +64,8 @@
   function cancelEdit() { editing = null; form = blank(); fields = blankFields(todayIn(tz())); memberIds = []; groupIds = []; }
   let formEl = $state<HTMLFormElement>();
   async function remove(t: Task) {
-    if (!confirm(`Delete the task "${t.title}"? It disappears for everyone it was for.`)) return;
-    try { await api.del(`/coach/tasks/${t.id}`); await load(); } catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    if (!confirm(tr('coachTasks.confirmDelete', { title: t.title }))) return;
+    try { await api.del(`/coach/tasks/${t.id}`); await load(); } catch (err) { error = err instanceof Error ? err.message : tr('common.couldNotDelete'); }
   }
   const who = (t: Task) => audienceLabel(t.members ?? (t.member ? [t.member] : []), t.groups ?? (t.group ? [t.group] : []));
   /** "Sam (1:45, 3 weeks in a row)". */
@@ -81,7 +82,7 @@
 <section class="card">
   <h2>{tr('coachTasks.tasks')}</h2>
   <form class="form" onsubmit={create} bind:this={formEl}>
-    {#if editing}<p class="small editing">Editing <strong>{editing.title}</strong>. Days already ticked off stay ticked off.</p>{/if}
+    {#if editing}<p class="small editing"><Trans key="coachTasks.editing" values={{ title: editing.title }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>{/if}
     <AudiencePicker {members} {groups} bind:memberIds bind:groupIds />
     <div class="form-grid">
       <label>{tr('coachTasks.task')} <input bind:value={form.title} maxlength="120" required placeholder={tr('coachTasks.eG20Min')} /></label>
@@ -94,12 +95,12 @@
     </div>
     <TaskFields bind:form={fields} allowParts />
     <div class="details"><span class="lbl">{tr('coachTasks.detailsOptional')}</span>
-      <RichEditor bind:value={form.details} label="Task details" rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
-    <PhotoAttach bind:photos={fields.photos} label="Add a picture (e.g. how it should look)" />
+      <RichEditor bind:value={form.details} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
+    <PhotoAttach bind:photos={fields.photos} label={tr('coachTasks.addPicture')} />
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">
-      <button class="primary" disabled={busy || !members.length}>{editing ? 'Save changes' : 'Set task'}</button>
+      <button class="primary" disabled={busy || !members.length}>{editing ? tr('coachTasks.saveChanges') : tr('coachTasks.setTask')}</button>
       {#if editing}<button type="button" onclick={cancelEdit}>{tr('common.cancel')}</button>{/if}
     </div>
   </form>
