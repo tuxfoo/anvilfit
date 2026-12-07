@@ -8,9 +8,15 @@ import kotlin.math.roundToInt
 @Serializable
 enum class InsightLevel { GOOD, INFO, WATCH, SEE_DOCTOR }
 
-/** One plain-language comment on someone's heart rate. */
+/**
+ * One plain-language comment on someone's heart rate. [title] and [text] are English; [message] and [params]
+ * let an app show it in another language (the web's message files have `heart.insight.<message>`).
+ */
 @Serializable
-data class Insight(val key: String, val level: InsightLevel, val title: String, val text: String)
+data class Insight(
+    val key: String, val level: InsightLevel, val title: String, val text: String,
+    val message: String = key, val params: Map<String, String> = emptyMap(),
+)
 
 /** What the insights look at. Everything is optional: missing data means fewer insights. */
 data class HrInsightInput(
@@ -67,10 +73,12 @@ object HrInsights {
             when {
                 restingNow > 100 -> out += Insight("resting-high", InsightLevel.SEE_DOCTOR, "Resting heart rate above 100",
                     "Your resting heart rate has averaged $restingNow bpm this week. A resting rate above 100 bpm is higher than normal for adults. " +
-                        "It can come from illness, fever, stress, caffeine or some medicines, but it's worth checking with a doctor, especially if it stays high.")
+                        "It can come from illness, fever, stress, caffeine or some medicines, but it's worth checking with a doctor, especially if it stays high.",
+                    "resting_high", mapOf("bpm" to "$restingNow"))
                 restingNow < 40 && input.workoutsThisWeek < 3 -> out += Insight("resting-very-low", InsightLevel.SEE_DOCTOR, "Very low resting heart rate",
                     "Your resting heart rate has averaged $restingNow bpm this week. Rates this low are common in endurance athletes, " +
-                        "but if you feel dizzy, faint or unusually tired, talk to a doctor.")
+                        "but if you feel dizzy, faint or unusually tired, talk to a doctor.",
+                    "resting_very_low", mapOf("bpm" to "$restingNow"))
                 input.ageYears != null && input.sex != null -> {
                     val band = restingBand(restingNow, input.ageYears, input.sex)
                     val who = "${if (input.sex == Sex.MALE) "men" else "women"} ${ageLabel(input.ageYears)}"
@@ -85,10 +93,12 @@ object HrInsights {
                         else -> ""
                     }
                     out += Insight("resting-band", level, "Resting heart rate: ${band.label}",
-                        "Your resting heart rate of $restingNow bpm is in the ${band.label} range for $who.$tip")
+                        "Your resting heart rate of $restingNow bpm is in the ${band.label} range for $who.$tip",
+                        "resting_band", mapOf("bpm" to "$restingNow", "band" to band.name, "sex" to input.sex.name, "age" to ageGroup(input.ageYears)))
                 }
                 else -> out += Insight("resting-level", InsightLevel.INFO, "Resting heart rate $restingNow bpm",
-                    "Add your birth date and sex in Settings to see how this compares with others your age.")
+                    "Add your birth date and sex in Settings to see how this compares with others your age.",
+                    "resting_level", mapOf("bpm" to "$restingNow"))
             }
         }
 
@@ -99,9 +109,11 @@ object HrInsights {
             val diff = restingNow - base
             if (diff >= 5) out += Insight("resting-rising", InsightLevel.WATCH, "Resting heart rate is up",
                 "This week's resting heart rate is ${diff.roundToInt()} bpm above your usual ${base.roundToInt()}. " +
-                    "That often means poor sleep, stress, alcohol, a coming cold or training harder than you're recovering from. Consider an easier few days.")
+                    "That often means poor sleep, stress, alcohol, a coming cold or training harder than you're recovering from. Consider an easier few days.",
+                "resting_rising", mapOf("diff" to "${diff.roundToInt()}", "usual" to "${base.roundToInt()}"))
             else if (diff <= -3) out += Insight("resting-falling", InsightLevel.GOOD, "Resting heart rate is down",
-                "This week's resting heart rate is ${(-diff).roundToInt()} bpm below your usual ${base.roundToInt()}: a common sign of improving fitness and good recovery.")
+                "This week's resting heart rate is ${(-diff).roundToInt()} bpm below your usual ${base.roundToInt()}: a common sign of improving fitness and good recovery.",
+                "resting_falling", mapOf("diff" to "${(-diff).roundToInt()}", "usual" to "${base.roundToInt()}"))
         }
 
         // ---- training load this week (zones) ----
@@ -114,14 +126,16 @@ object HrInsights {
             val equivalent = moderate + 2 * vigorous
             out += if (equivalent >= 150) Insight("activity-goal", InsightLevel.GOOD, "Weekly activity goal met",
                 "In the last 7 days you did $moderate min of moderate (zones 2–3) and $vigorous min of vigorous (zones 4–5) exercise. " +
-                    "That meets the common guideline of 150 minutes of moderate activity a week (vigorous minutes count double).")
+                    "That meets the common guideline of 150 minutes of moderate activity a week (vigorous minutes count double).",
+                "activity_met", mapOf("moderate" to "$moderate", "vigorous" to "$vigorous"))
             else Insight("activity-goal", InsightLevel.INFO, "${150 - equivalent} more minutes this week",
                 "In the last 7 days you did $moderate min of moderate (zones 2–3) and $vigorous min of vigorous (zones 4–5) exercise. " +
-                    "The common guideline is 150 minutes of moderate activity a week; vigorous minutes count double.")
+                    "The common guideline is 150 minutes of moderate activity a week; vigorous minutes count double.",
+                "activity_short", mapOf("moderate" to "$moderate", "vigorous" to "$vigorous", "more" to "${150 - equivalent}"))
             if (input.workoutsThisWeek >= 3 && totalMin >= 60 && vigorous > totalMin / 2) out += Insight("mostly-hard", InsightLevel.WATCH, "Most of your training was hard",
-                "Over half of this week's workout time was in zones 4–5. Many coaches suggest doing most training at an easy pace (zones 1–2) and keeping hard sessions to one or two a week, for better recovery and endurance.")
+                "Over half of this week's workout time was in zones 4–5. Many coaches suggest doing most training at an easy pace (zones 1–2) and keeping hard sessions to one or two a week, for better recovery and endurance.", "mostly_hard")
             else if (totalMin >= 60 && easy >= totalMin * 0.6) out += Insight("mostly-easy", InsightLevel.GOOD, "Good easy base",
-                "Most of this week's workout time was in zones 1–2, which builds endurance with little strain.")
+                "Most of this week's workout time was in zones 1–2, which builds endurance with little strain.", "mostly_easy")
         }
 
         // ---- max heart rate: zones may be off ----
@@ -130,14 +144,26 @@ object HrInsights {
             out += Insight("max-hr", InsightLevel.INFO, "Your zones may be set too low",
                 "You reached $peak bpm recently, above the ${input.maxHr} bpm max heart rate your zones use" +
                     (if (input.maxHrEstimated) " (estimated from your age)" else "") +
-                    ". If that reading was real and not a sensor glitch, set your max heart rate to $peak in Settings so your zones fit you.")
+                    ". If that reading was real and not a sensor glitch, set your max heart rate to $peak in Settings so your zones fit you.",
+                if (input.maxHrEstimated) "max_hr_estimated" else "max_hr", mapOf("peak" to "$peak", "max" to "${input.maxHr}"))
         }
 
         if (input.elevatedThisWeek >= 3) out += Insight("elevated", InsightLevel.INFO, "Raised heart rate outside workouts",
             "Your heart rate was well above resting ${input.elevatedThisWeek} times this week outside recorded workouts (marked ⚠ on the chart). " +
-                "Usually that's unrecorded activity, stairs, stress or caffeine. If it happens at rest with palpitations, dizziness or breathlessness, see a doctor.")
+                "Usually that's unrecorded activity, stairs, stress or caffeine. If it happens at rest with palpitations, dizziness or breathlessness, see a doctor.",
+            "elevated", mapOf("count" to "${input.elevatedThisWeek}"))
 
         return out
+    }
+
+    /** The age group of the resting-HR table, as an id for translations. */
+    private fun ageGroup(age: Int) = when {
+        age <= 25 -> "18_25"
+        age <= 35 -> "26_35"
+        age <= 45 -> "36_45"
+        age <= 55 -> "46_55"
+        age <= 65 -> "56_65"
+        else -> "over_65"
     }
 
     private fun ageLabel(age: Int) = when {

@@ -25,4 +25,6 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // HrInsightsTest checks the website's English for insights against the server's.
+    inputs.file(file("../web/src/i18n/en.json")).withPropertyName("webMessages")
 }

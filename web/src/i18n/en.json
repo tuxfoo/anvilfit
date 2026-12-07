@@ -1924,6 +1924,88 @@
       "SEE_DOCTOR": "Check with a doctor",
       "titleOf": "About {name}'s heart rate",
       "title": "About your heart rate"
+    },
+    "insight": {
+      "resting_high": {
+        "title": "Resting heart rate above 100",
+        "text": "Your resting heart rate has averaged {bpm} bpm this week. A resting rate above 100 bpm is higher than normal for adults. It can come from illness, fever, stress, caffeine or some medicines, but it's worth checking with a doctor, especially if it stays high."
+      },
+      "resting_very_low": {
+        "title": "Very low resting heart rate",
+        "text": "Your resting heart rate has averaged {bpm} bpm this week. Rates this low are common in endurance athletes, but if you feel dizzy, faint or unusually tired, talk to a doctor."
+      },
+      "resting_band": {
+        "title": "Resting heart rate: {band}",
+        "text": "Your resting heart rate of {bpm} bpm is in the {band} range for {who}."
+      },
+      "resting_level": {
+        "title": "Resting heart rate {bpm} bpm",
+        "text": "Add your birth date and sex in Settings to see how this compares with others your age."
+      },
+      "resting_rising": {
+        "title": "Resting heart rate is up",
+        "text": "This week's resting heart rate is {diff} bpm above your usual {usual}. That often means poor sleep, stress, alcohol, a coming cold or training harder than you're recovering from. Consider an easier few days."
+      },
+      "resting_falling": {
+        "title": "Resting heart rate is down",
+        "text": "This week's resting heart rate is {diff} bpm below your usual {usual}: a common sign of improving fitness and good recovery."
+      },
+      "activity_met": {
+        "title": "Weekly activity goal met",
+        "text": "In the last 7 days you did {moderate} min of moderate (zones 2–3) and {vigorous} min of vigorous (zones 4–5) exercise. That meets the common guideline of 150 minutes of moderate activity a week (vigorous minutes count double)."
+      },
+      "activity_short": {
+        "title": "{more} more minutes this week",
+        "text": "In the last 7 days you did {moderate} min of moderate (zones 2–3) and {vigorous} min of vigorous (zones 4–5) exercise. The common guideline is 150 minutes of moderate activity a week; vigorous minutes count double."
+      },
+      "mostly_hard": {
+        "title": "Most of your training was hard",
+        "text": "Over half of this week's workout time was in zones 4–5. Many coaches suggest doing most training at an easy pace (zones 1–2) and keeping hard sessions to one or two a week, for better recovery and endurance."
+      },
+      "mostly_easy": {
+        "title": "Good easy base",
+        "text": "Most of this week's workout time was in zones 1–2, which builds endurance with little strain."
+      },
+      "max_hr": {
+        "title": "Your zones may be set too low",
+        "text": "You reached {peak} bpm recently, above the {max} bpm max heart rate your zones use. If that reading was real and not a sensor glitch, set your max heart rate to {peak} in Settings so your zones fit you."
+      },
+      "max_hr_estimated": {
+        "title": "Your zones may be set too low",
+        "text": "You reached {peak} bpm recently, above the {max} bpm max heart rate your zones use (estimated from your age). If that reading was real and not a sensor glitch, set your max heart rate to {peak} in Settings so your zones fit you."
+      },
+      "elevated": {
+        "title": "Raised heart rate outside workouts",
+        "text": "Your heart rate was well above resting {count} times this week outside recorded workouts (marked ⚠ on the chart). Usually that's unrecorded activity, stairs, stress or caffeine. If it happens at rest with palpitations, dizziness or breathlessness, see a doctor."
+      }
+    },
+    "band": {
+      "ATHLETE": "athlete",
+      "EXCELLENT": "excellent",
+      "GOOD": "good",
+      "ABOVE_AVERAGE": "above average",
+      "AVERAGE": "average",
+      "BELOW_AVERAGE": "below average",
+      "POOR": "poor"
+    },
+    "bandTip": {
+      "ATHLETE": "That's typical of people who train regularly.",
+      "BELOW_AVERAGE": "Regular aerobic exercise, good sleep and less stress usually bring it down over a few months.",
+      "POOR": "Regular aerobic exercise, good sleep and less stress usually bring it down over a few months."
+    },
+    "who": {
+      "MALE_18_25": "men aged 18–25",
+      "MALE_26_35": "men aged 26–35",
+      "MALE_36_45": "men aged 36–45",
+      "MALE_46_55": "men aged 46–55",
+      "MALE_56_65": "men aged 56–65",
+      "MALE_over_65": "men over 65",
+      "FEMALE_18_25": "women aged 18–25",
+      "FEMALE_26_35": "women aged 26–35",
+      "FEMALE_36_45": "women aged 36–45",
+      "FEMALE_46_55": "women aged 46–55",
+      "FEMALE_56_65": "women aged 56–65",
+      "FEMALE_over_65": "women over 65"
     }
   },
   "vitals": {
