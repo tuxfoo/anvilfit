@@ -86,5 +86,7 @@ website that's the `notify` section, which the page hands to its service worker 
 is set; in the app it's the `notify_*` strings. A browser or app that doesn't know a notification type
 yet shows the server's English.
 
-Some text is written by the people running a server, not by AnvilFit: the community rules, the sign-in
-page tagline and the gym's name. Those stay as they wrote them.
+The default community rules are in the message files too (`rules.defaultText` on the website,
+`rules_default` in the app), shown while a server hasn't written its own. Text written by the people
+running a server (their own rules, the sign-in page tagline, the gym's name) stays as they wrote it.
+When translating the default rules, keep their meaning exact: people agree to them.

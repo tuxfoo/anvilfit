@@ -76,6 +76,7 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
     var rulesLoaded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val rulesFailed = stringResource(R.string.add_account_rules_failed)
+    val defaultRules = stringResource(R.string.rules_default)
     val codeWrong = stringResource(R.string.code_wrong)
 
     Scaffold(topBar = {
@@ -108,7 +109,7 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
                     }
                     TextButton(enabled = url.isNotBlank(), onClick = {
                         scope.launch {
-                            val r = runCatching { PortalApi(url).communityRules() }
+                            val r = runCatching { PortalApi(url).communityRules().let { if (it.isDefault) defaultRules else it.text } }
                             rulesLoaded = r.isSuccess
                             rules = r.getOrElse { rulesFailed }
                         }

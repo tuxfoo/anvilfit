@@ -30,7 +30,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 
 @Serializable data class LoginRequest(val email: String, val password: String, val deviceLabel: String, val code: String? = null)
 @Serializable data class RegisterRequest(val email: String, val password: String, val displayName: String = "", val acceptRules: Boolean = false)
-@Serializable data class CommunityRules(val text: String)
+@Serializable data class CommunityRules(val text: String, val isDefault: Boolean = false)
 @Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
 @Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
 @Serializable data class Branding(val name: String? = null)
@@ -64,7 +64,8 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     }
 
     /** The server's community rules (markdown). */
-    suspend fun communityRules(): String = call("GET", "/community-rules", CommunityRules.serializer()).text
+    /** The server's rules; when [CommunityRules.isDefault], the app shows its own translation of the default text. */
+    suspend fun communityRules(): CommunityRules = call("GET", "/community-rules", CommunityRules.serializer())
 
     suspend fun registrationOpen(): Boolean = runCatching { call("GET", "/auth/registration", Registration.serializer()).open }.getOrDefault(false)
 

@@ -50,6 +50,9 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // CommunityRulesTest checks the website's and the app's default rules against the server's.
+    inputs.file(file("../web/src/i18n/en.json")).withPropertyName("webMessages")
+    inputs.file(file("../mobile/androidApp/src/main/res/values/strings.xml")).withPropertyName("appStrings")
 }
 
 tasks.register<JavaExec>("runDev") {
