@@ -237,7 +237,7 @@ data class Today(val steps: Long, val waterMl: Int, val kcal: Int, val workouts:
 
 /** Record kinds the day view uses (heart-rate series are left out: big, and not shown). */
 private val DAY_KINDS = listOf(
-    RecordKinds.STEPS, RecordKinds.HYDRATION, RecordKinds.NUTRITION, RecordKinds.EXERCISE_SESSION, RecordKinds.SLEEP_SESSION,
+    RecordKinds.STEPS, RecordKinds.DISTANCE, RecordKinds.HYDRATION, RecordKinds.NUTRITION, RecordKinds.EXERCISE_SESSION, RecordKinds.SLEEP_SESSION,
     RecordKinds.RESTING_HEART_RATE, RecordKinds.MOOD, RecordKinds.FAST, RecordKinds.BODY_MEASUREMENT,
 )
 

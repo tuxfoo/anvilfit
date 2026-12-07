@@ -109,6 +109,7 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Tile("Steps", "%,d".format(day.steps))
+                    if (day.distanceOnFootM > 0) Tile("Walked & ran", "%.2f km".format(day.distanceOnFootM / 1000))
                     Tile("Eaten", "%,d kcal".format(day.intakeKcal.toInt()), if (day.intakeKcal > 0) "P ${day.proteinG.toInt()} · C ${day.carbsG.toInt()} · F ${day.fatG.toInt()} g" else null)
                     Tile("Water", "%,d ml".format(day.waterMl.toInt()))
                     day.sleep?.let { Tile("Sleep", hm(it.asleepMin), "${clock(zone, it.start)}–${clock(zone, it.end)}") }
