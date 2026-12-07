@@ -115,7 +115,7 @@
 {#snippet message(m: ChatMessage, isPost: boolean)}
   <div class="head small">
     <strong>{m.author.name}</strong>{#if m.author.coach}<span class="badge">{t('groups.coach')}</span>{/if}
-    <span class="muted">· {relativeTime(m.createdAt)}{m.editedAt ? ' · edited' : ''}</span>
+    <span class="muted">· {relativeTime(m.createdAt)}{m.editedAt ? t('comments.edited') : ''}</span>
   </div>
   {#if editing?.id === m.id}
     <div class="edit">
@@ -129,7 +129,7 @@
   <div class="tools small">
     {#each m.reactions as r (r.emoji)}
       <button type="button" class="chip" class:mine={r.mine} aria-pressed={r.mine} title={r.names.join(', ')} onclick={() => react(m, r.emoji)}
-        aria-label={`${r.emoji} ${r.count}: ${r.names.join(', ')}${r.mine ? ' (including you; press to remove yours)' : ''}`}>{r.emoji} {r.count}</button>
+        aria-label={t(r.mine ? 'reactions.whoMine' : 'reactions.who', { emoji: r.emoji, count: r.count, names: r.names.join(', ') })}>{r.emoji} {r.count}</button>
     {/each}
     <span class="pick">
       <button type="button" class="chip" aria-label={t('groups.addReaction')} aria-expanded={picking === m.id} onclick={() => (picking = picking === m.id ? null : m.id)}>+ 🙂</button>

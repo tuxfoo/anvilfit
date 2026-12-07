@@ -29,7 +29,7 @@
 <div class="bar" class:small>
   {#each current as r (r.emoji)}
     <button type="button" class="chip" class:mine={r.mine} aria-pressed={r.mine} title={names(r)} onclick={() => toggle(r.emoji)}
-      aria-label={`${r.emoji} ${r.count}: ${names(r)}${r.mine ? ' (including you; click to remove yours)' : ''}`}>{r.emoji} {r.count}</button>
+      aria-label={t(r.mine ? 'reactions.whoMine' : 'reactions.who', { emoji: r.emoji, count: r.count, names: names(r) })}>{r.emoji} {r.count}</button>
   {/each}
   <span class="pick">
     <button type="button" class="chip add" aria-label={t('reactions.add')} aria-expanded={picking} onclick={() => (picking = !picking)}>+ 🙂</button>

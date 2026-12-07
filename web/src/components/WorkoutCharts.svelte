@@ -72,7 +72,7 @@
         <span class="muted small">{r.unit}</span>
       </span>
     </div>
-    <svg {width} height={h} role="img" aria-label={`${r.label} over the workout: from ${r.fmt(sc.min)} to ${r.fmt(sc.max)} ${r.unit}`}
+    <svg {width} height={h} role="img" aria-label={t('workout.charts.rowLabel', { name: r.label, min: r.fmt(sc.min), max: r.fmt(sc.max), unit: r.unit })}
       onpointermove={onMove} onpointerdown={onMove} onpointerleave={() => (hoverS = null)}>
       <line x1={left} x2={width} y1={h - padY} y2={h - padY} stroke="var(--axis)" />
       <text x={left - 6} y={y(sc.max) + 4} text-anchor="end" class="tick">{r.fmt(sc.max)}</text>

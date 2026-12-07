@@ -107,7 +107,7 @@
 </script>
 
 <div class="editor" class:over>
-  <div class="bar" role="toolbar" aria-label={`${label}: formatting`}>
+  <div class="bar" role="toolbar" aria-label={t('editor.toolbar', { label })}>
     <button type="button" class:on={active.bold} aria-pressed={active.bold} title={t('editor.boldCtrlB')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('bold')}><b>B</b></button>
     <button type="button" class:on={active.italic} aria-pressed={active.italic} title={t('editor.italicCtrlI')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('italic')}><i>I</i></button>
     <button type="button" class:on={active.h} aria-pressed={active.h} title={t('editor.heading')} onmousedown={(e) => e.preventDefault()} onclick={heading}>H</button>

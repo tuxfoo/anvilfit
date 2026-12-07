@@ -135,7 +135,7 @@
       </div>
       <p class="small muted">
         {new Date(record.startTime).toLocaleDateString(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz() })},
-        {time(record.startTime, tz())}{record.endTime ? `–${time(record.endTime, tz())}` : ''} · {originLabel(record.provenance.origin)}{record.userEdited ? ' (edited)' : ''}
+        {time(record.startTime, tz())}{record.endTime ? `–${time(record.endTime, tz())}` : ''} · {originLabel(record.provenance.origin)}{record.userEdited ? t('food.diary.edited') : ''}
         <RevertButton {record} onreverted={(r) => { open(r); onsaved?.(); }} />
       </p>
       <dl class="stats">

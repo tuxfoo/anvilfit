@@ -191,7 +191,7 @@
     for (const f of files) {
       uploading++;
       try { photos = [...photos, (await uploadPhoto(f)).id]; }
-      catch (err) { error = `${f.name}: ${err instanceof Error ? err.message : 'upload failed'}`; }
+      catch (err) { error = t('food.fileFailed', { file: f.name, error: err instanceof Error ? err.message : t('food.uploadFailed') }); }
       finally { uploading--; }
     }
   }

@@ -635,7 +635,9 @@
   "reactions": {
     "add": "Add a reaction",
     "group": "Reactions",
-    "react": "React {emoji}"
+    "react": "React {emoji}",
+    "who": "{emoji} {count}: {names}",
+    "whoMine": "{emoji} {count}: {names} (including you; press to remove yours)"
   },
   "tasks": {
     "repeat": {
@@ -820,7 +822,8 @@
     "addLabel": "+ {label}",
     "picture": "Picture",
     "open": "Open {name} {n} of {count}",
-    "notAvailable": "Photo not available"
+    "notAvailable": "Photo not available",
+    "unavailable": "{alt} (not available)"
   },
   "revert": {
     "confirm": "Undo your changes and go back to {app}'s version? Later changes made in {app} will come through again.",
@@ -1217,7 +1220,9 @@
     "allergens": "Allergens: {list}",
     "perServing": "Per serving: {values}",
     "perServingSize": "Per serving ({size}): {values}",
-    "noTime": "No time: logged for the day under {meal}."
+    "noTime": "No time: logged for the day under {meal}.",
+    "fileFailed": "{file}: {error}",
+    "uploadFailed": "upload failed"
   },
   "log": {
     "previousDay": "Previous day",
@@ -1313,7 +1318,8 @@
     },
     "charts": {
       "at": "At {time}",
-      "hover": "Hover or touch the charts for values"
+      "hover": "Hover or touch the charts for values",
+      "rowLabel": "{name} over the workout: from {min} to {max} {unit}"
     }
   },
   "map": {
@@ -1711,7 +1717,14 @@
     "setTask": "Set task",
     "doneOf": "{done} of {count} done",
     "done": "Done: {names}",
-    "notYet": "Not yet: {names}"
+    "notYet": "Not yet: {names}",
+    "parts": {
+      "one": " · {count} part",
+      "other": " · {count} parts"
+    },
+    "recordsResult": " · records a result",
+    "setBy": " · set by {name}",
+    "autoPart": " · {text}"
   },
   "coachAnnouncements": {
     "eGCheckIns": "e.g. Check-ins this Saturday, 8:00–11:00. Here's the warm-up we'll do…",
@@ -1730,7 +1743,9 @@
     "new": "New announcement",
     "saveChanges": "Save changes",
     "post": "Post announcement",
-    "label": "Announcement"
+    "label": "Announcement",
+    "toLine": "To <strong>{who}</strong> · {when}",
+    "byName": " · by {name}"
   },
   "audience": {
     "chooseWho": "Choose who it's for",
@@ -2093,7 +2108,8 @@
     "linkAddress": "Link address",
     "videoLink": "Video link",
     "addLink": "Add link",
-    "addVideo": "Add video"
+    "addVideo": "Add video",
+    "toolbar": "{label}: formatting"
   },
   "messages": {
     "conversations": "Conversations",

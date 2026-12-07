@@ -76,7 +76,7 @@
     ].filter(Boolean).join(', ');
     return `${m.displayName || m.email}${extra ? ` (${extra})` : ''}`;
   }).join(', ');
-  const shape = (t: Task) => t.parts?.length ? ` · ${t.parts.length} parts` : t.measure ? ' · records a result' : '';
+  const shape = (t: Task) => t.parts?.length ? tr('coachTasks.parts', { count: t.parts.length }) : t.measure ? tr('coachTasks.recordsResult') : '';
 </script>
 
 <section class="card">
@@ -123,7 +123,7 @@
     <ul>
       {#each tasks as t (t.id)}
         <li class="spread">
-          <span><strong>{t.title}</strong> <span class="small muted">· {who(t)} · {repeatLabel(t)}{t.until ? ` until ${t.until}` : ''}{t.auto ? ` · ${autoLabel(t.auto)}` : ''}{shape(t)}{t.createdBy && t.createdBy.id !== session.me?.userId ? ` · set by ${t.createdBy.displayName || t.createdBy.email}` : ''}</span></span>
+          <span><strong>{t.title}</strong> <span class="small muted">· {who(t)} · {repeatLabel(t)}{t.until ? tr('tasks.today.until', { date: t.until }) : ''}{t.auto ? tr('coachTasks.autoPart', { text: autoLabel(t.auto) ?? '' }) : ''}{shape(t)}{t.createdBy && t.createdBy.id !== session.me?.userId ? tr('coachTasks.setBy', { name: t.createdBy.displayName || t.createdBy.email }) : ''}</span></span>
           <span class="row">
             <button class="small-btn" onclick={() => startEdit(t)}>{tr('common.edit')}</button>
             <button class="small-btn danger" onclick={() => remove(t)}>{tr('common.delete')}</button>

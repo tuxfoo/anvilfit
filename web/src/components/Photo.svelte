@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One private photo by media id. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { photoUrl } from '../lib/media';
 
   /** size = square box; height (with size as width) = a portrait or landscape box. Photos are cropped to fill it. */
@@ -16,7 +17,7 @@
 {#if src}
   <img {src} {alt} style:width={size ? `${size}px` : undefined} style:height={size ? `${height ?? size}px` : undefined} class:sq={!!size} />
 {:else}
-  <span class="ph" style:width={size ? `${size}px` : undefined} style:height={size ? `${height ?? size}px` : undefined} role="img" aria-label={failed ? `${alt} (not available)` : alt}></span>
+  <span class="ph" style:width={size ? `${size}px` : undefined} style:height={size ? `${height ?? size}px` : undefined} role="img" aria-label={failed ? t('photos.unavailable', { alt }) : alt}></span>
 {/if}
 
 <style>

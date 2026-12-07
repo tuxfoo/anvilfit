@@ -2,6 +2,7 @@
 <!-- Announcements from a coach to any mix of members and groups: written with formatting and videos,
      shown on the members' Today page. Members reply privately (Messages). -->
 <script lang="ts">
+  import Trans from './Trans.svelte';
   import { t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
@@ -83,7 +84,7 @@
       {#each list as a (a.id)}
         <li>
           <div class="spread meta">
-            <span class="small muted">To <strong>{audienceLabel(a.members, a.groups)}</strong> · {relativeTime(a.createdAt)}{a.editedAt ? ' · edited' : ''}{a.author && a.author.id !== session.me?.userId ? ` · by ${a.author.displayName || a.author.email}` : ''}</span>
+            <span class="small muted"><Trans key="coachAnnouncements.toLine" values={{ who: audienceLabel(a.members, a.groups), when: relativeTime(a.createdAt) }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans>{a.editedAt ? t('comments.edited') : ''}{a.author && a.author.id !== session.me?.userId ? t('coachAnnouncements.byName', { name: a.author.displayName || a.author.email }) : ''}</span>
             <span class="row">
               <button class="small-btn" onclick={() => edit(a)}>{t('common.edit')}</button>
               <button class="small-btn danger" onclick={() => remove(a)}>{t('common.delete')}</button>
