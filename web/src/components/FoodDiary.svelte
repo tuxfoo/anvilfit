@@ -64,7 +64,7 @@
           {goal.limit ? ((day[n.key] ?? 0) > goal.value ? t('food.diary.overLimit', { value: num(goal.value) }) : t('food.diary.limit', { value: num(goal.value) })) : t('food.diary.goal', { value: num(goal.value) })}
         </div>
       {/if}
-      {#if pct != null}<div class="small muted">{num(pct)}% of energy</div>{/if}
+      {#if pct != null}<div class="small muted">{t('food.diary.pctEnergy', { pct: num(pct) })}</div>{/if}
     </div>
   {/each}
   <div class="all">

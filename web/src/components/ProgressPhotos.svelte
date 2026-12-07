@@ -6,7 +6,8 @@
   Private by default: coaches see only the ones they took unless the member shares them (Account).
 -->
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte';
+  import Trans from './Trans.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { dateTime, isoToZoned, nowZoned, zonedToIso } from '../lib/format';
   import { uploadPhoto } from '../lib/media';
@@ -106,11 +107,11 @@
   <h2>{t('progressPhotos.progressPhotos')}</h2>
   <p class="small muted">
     {#if viewing}
-      Taking photos for <strong>{viewing.displayName || viewing.email}</strong>: they're saved to their account and marked as taken by you.
-      {#if !session.settings?.shareProgressPhotos}You see only the photos you took; the member can share the rest from their Account page.{/if}
+      <Trans key="progressPhotos.forMember" values={{ name: viewing.displayName || viewing.email }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans>
+      {#if !session.settings?.shareProgressPhotos}{t('progressPhotos.onlyYours')}{/if}
     {:else}
-      Front, side and back, for now or an earlier date. Private: {session.settings?.shareProgressPhotos ? 'your coaches can see them (Account page).' : 'coaches see only photos they took for you, unless you share them (Account page).'}
-      Location and camera details are removed from every photo.
+      {session.settings?.shareProgressPhotos ? t('progressPhotos.introShared') : t('progressPhotos.introPrivate')}
+      {t('progressPhotos.stripped')}
     {/if}
   </p>
 
@@ -152,7 +153,7 @@
         {@const r = pick(k, cmpPose)}
         <figure>
           {#if r}<Photo id={(r.payload as unknown as P).photos[0]} alt={`${label(cmpPose)} on ${day(r)}`} />
-          {:else}<div class="none small muted">No {label(cmpPose).toLowerCase()} photo that day</div>{/if}
+          {:else}<div class="none small muted">{t('progressPhotos.noneThatDay', { pose: label(cmpPose).toLocaleLowerCase(intlLocale()) })}</div>{/if}
           <figcaption class="small">{groups.find(([d]) => d === k) ? day(groups.find(([d]) => d === k)![1][0]) : ''}</figcaption>
         </figure>
       {/each}

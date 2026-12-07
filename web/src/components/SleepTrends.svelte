@@ -137,7 +137,7 @@
       <div class="tooltip" style:left={tipLeft(hover)}>
         <div class="strong">{fmtDate(x.date)}</div>
         <div>{clockFromNoon(beds[hover])}–{clockFromNoon(wakes[hover])}{x.periods.length > 1 ? ` · +${x.periods.length - 1} nap${x.periods.length > 2 ? 's' : ''}` : ''}</div>
-        <div>Asleep {duration(Math.round(x.asleepMin))} · in bed {duration(Math.round(x.inBedMin))}</div>
+        <div>{t('sleep.trends.asleepInBed', { asleep: duration(Math.round(x.asleepMin)), inBed: duration(Math.round(x.inBedMin)) })}</div>
         {#if scores.get(x.date)}{@const sc = scores.get(x.date)!}<div><Trans key="sleep.trends.score" values={{ score: sc.score, rating: scoreLabel(sc.score) }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></div>{/if}
         {#each STACK.filter((k) => x.minutes[k]) as k (k)}<div><i class="sw st-{k}"></i> {label(k)} {duration(Math.round(x.minutes[k]!))}</div>{/each}
         {#if onopen}<div class="muted">{t('sleep.clickOpen')}</div>{/if}

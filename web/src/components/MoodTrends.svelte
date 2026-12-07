@@ -55,7 +55,7 @@
 <div class="trend" bind:clientWidth={width}>
   <div class="spread top">
     <h3>{t('mood.moodEachDay')}</h3>
-    <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? 'Show chart' : 'Show table'}</button>
+    <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? t('mood.trends.showChart') : t('mood.trends.showTable')}</button>
   </div>
   {#if showTable}
     <div class="table-wrap">
@@ -75,7 +75,7 @@
     </div>
   {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (keyboard and screen readers: the table view picks each day) -->
-    <svg {width} height={H} role="img" aria-label={`Average mood on each day with a check-in, ${days.length} of ${dates.length} days`}
+    <svg {width} height={H} role="img" aria-label={t('mood.trends.label', { count: days.length, days: dates.length })}
       onpointermove={(e) => (hover = indexAt(e))} onpointerleave={() => (hover = null)} onclick={onClick}
       style:cursor={onpick && hover !== null && byDate.has(dates[hover]) ? 'pointer' : undefined}>
       {#each MOODS as mo (mo.v)}
@@ -103,7 +103,7 @@
           {#each day.records.slice(0, 6) as x (x.id)}
             <div>{time(x.startTime, tz)} · {moodOf(x.payload.mood).face} {moodOf(x.payload.mood).label}</div>
           {/each}
-          {#if day.count > 6}<div class="muted">and {day.count - 6} more</div>{/if}
+          {#if day.count > 6}<div class="muted">{t('mood.trends.more', { count: day.count - 6 })}</div>{/if}
           {#if onpick}<div class="muted">{t('mood.clickSeeThem')}</div>{/if}
         {:else}
           <div class="muted">{t('mood.noCheck')}</div>

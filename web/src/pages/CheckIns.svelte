@@ -49,7 +49,7 @@
     if (bodyFat != null) changes.push(make('BODY_FAT_PCT', bodyFat));
     for (const type of TAPE) if (tapeVals[type] != null) changes.push(make(type, tapeVals[type]!));
     if (customName && customVal != null) changes.push(make('CUSTOM', customVal, customName));
-    if (!changes.length) { error = 'Enter at least one measurement.'; return; }
+    if (!changes.length) { error = t('checkins.enterOne'); return; }
     busy = true;
     try {
       await api.push(changes, { asMember: !!viewing });
@@ -92,7 +92,7 @@
   <fieldset>
     <legend>{t('checkins.body')}</legend>
     <div class="form-grid">
-      <label>Weight ({weightUnit(units())}) <input type="number" step="0.1" min="20" max="700" bind:value={weightVal} /></label>
+      <label>{t('checkins.weightUnit', { unit: weightUnit(units()) })} <input type="number" step="0.1" min="20" max="700" bind:value={weightVal} /></label>
       <label>{t('checkins.bodyFat')} <input type="number" step="0.1" min="2" max="75" bind:value={bodyFat} /></label>
     </div>
   </fieldset>
@@ -138,7 +138,7 @@
     <p class="muted small">{t('checkins.noCheckInsYet')}</p>
   {/each}
   {#if total > shown}
-    <button onclick={() => (shown += 20)}>Show more ({total - shown} older)</button>
+    <button onclick={() => (shown += 20)}>{t('checkins.showMore', { count: total - shown })}</button>
   {/if}
 </div>
 

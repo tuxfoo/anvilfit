@@ -11,7 +11,7 @@
 </script>
 
 <div class="mark {size}">
-  {#if b.logoUrl}<img src={b.logoUrl} alt={b.name ? `${b.name} logo` : 'Logo'} />{/if}
+  {#if b.logoUrl}<img src={b.logoUrl} alt={b.name ? t('brand.logoOf', { name: b.name }) : t('brand.logo')} />{/if}
   <div class="text">
     {#if size === 'login'}<h1>{name}</h1>{:else}<span class="name">{name}</span>{/if}
     {#if branded}<span class="powered">{t('brand.poweredAnvilfit')}</span>{/if}

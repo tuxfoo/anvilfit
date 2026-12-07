@@ -77,7 +77,7 @@
   };
   const removePicked = () => bulk('remove', { memberIds: unpickIds }, (n) => { unpick = {}; return t('assignments.removed', { members: plural(n), coach: coachName }); });
   const notifyPicked = (on: boolean) => bulk('notify', { memberIds: unpickIds, notify: on }, (n) => {
-    unpick = {}; return `${coachName} is ${on ? 'now' : 'no longer'} told about ${plural(n)}' entries.`;
+    unpick = {}; return t(on ? 'assignments.nowTold' : 'assignments.noLongerTold', { coach: coachName, members: plural(n) });
   });
 </script>
 
@@ -91,7 +91,7 @@
     <label class="coach">{t('assignments.coach')}
       <select value={coachId} onchange={(e) => chooseCoach(e.currentTarget.value)}>
         <option value="" disabled>{t('assignments.chooseCoach')}</option>
-        {#each coaches as c (c.id)}<option value={c.id}>{name(c)} ({c.email}) · {countFor(c.id)} member{countFor(c.id) === 1 ? '' : 's'}</option>{/each}
+        {#each coaches as c (c.id)}<option value={c.id}>{t('assignments.coachOption', { name: name(c), email: c.email, members: t('common.members', { count: countFor(c.id) }) })}</option>{/each}
       </select>
     </label>
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
@@ -122,13 +122,13 @@
             {/if}
           {/if}
           <label class="check"><input type="checkbox" bind:checked={notify} /> {t('assignments.notifyTellCoachAbout')}</label>
-          <button class="primary" disabled={busy || !pickedIds.length} onclick={addPicked}>Assign {pickedIds.length || ''} selected</button>
+          <button class="primary" disabled={busy || !pickedIds.length} onclick={addPicked}>{pickedIds.length ? t('assignments.assignSelected', { count: pickedIds.length }) : t('assignments.assignNone')}</button>
           {#if groups.length}
             <div class="row group">
               <label class="grow">{t('assignments.wholeGroup')}
                 <select bind:value={groupId}>
                   <option value="">{t('assignments.chooseGroup')}</option>
-                  {#each groups as g (g.id)}<option value={g.id}>{g.name} · {g.members} member{g.members === 1 ? '' : 's'}{g.createdBy ? ` (${name(g.createdBy)})` : ''}</option>{/each}
+                  {#each groups as g (g.id)}<option value={g.id}>{((s) => g.createdBy ? t('assignments.createdBy', { text: s, name: name(g.createdBy) }) : s)(t('assignments.groupOption', { name: g.name, members: t('common.members', { count: g.members }) }))}</option>{/each}
                 </select>
               </label>
               <button disabled={busy || !groupId} onclick={addGroup}>{t('assignments.assignGroup')}</button>
@@ -137,7 +137,7 @@
         </div>
 
         <div class="pane">
-          <h3>Assigned ({assigned.length})</h3>
+          <h3>{t('assignments.assigned2', { count: assigned.length })}</h3>
           {#if assigned.length}
             {#if assigned.length > 8}<input type="search" placeholder={t('assignments.filter')} bind:value={rq} aria-label={t('assignments.filterAssignedMembers')} />{/if}
             <ul class="list">
@@ -149,7 +149,7 @@
             <div class="row wrap">
               <button disabled={busy || !unpickIds.length} onclick={() => notifyPicked(true)}>{t('assignments.notify')}</button>
               <button disabled={busy || !unpickIds.length} onclick={() => notifyPicked(false)}>{t('assignments.dontNotify')}</button>
-              <button class="danger" disabled={busy || !unpickIds.length} onclick={removePicked}>Remove {unpickIds.length || ''} selected</button>
+              <button class="danger" disabled={busy || !unpickIds.length} onclick={removePicked}>{unpickIds.length ? t('assignments.removeSelected', { count: unpickIds.length }) : t('assignments.removeNone')}</button>
             </div>
           {:else}
             <p class="small muted">{t('assignments.noMembersYet')}</p>

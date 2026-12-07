@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   let { label, value, note = '', onclick }: { label: string; value: string; note?: string; onclick?: () => void } = $props();
 </script>
 
 {#if onclick}
-  <button class="card tile clickable" {onclick} aria-label={`${label}: ${value}${note ? `, ${note}` : ''}. Open details`}>
+  <button class="card tile clickable" {onclick} aria-label={note ? t('common.tileLabelNote', { label, value, note }) : t('common.tileLabel', { label, value })}>
     <span class="label small muted">{label}</span>
     <span class="value">{value}</span>
     {#if note}<span class="small muted">{note}</span>{/if}

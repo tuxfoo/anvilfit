@@ -107,7 +107,7 @@
   async function signOutDevice(s: Session) {
     if (!confirm(t('account.confirmSignOut', { device: deviceLabel(s.label) }))) return;
     sessMsg = ''; sessError = '';
-    try { await api.del(`/account/sessions/${s.id}`); sessMsg = `${deviceLabel(s.label)} is signed out.`; await loadSessions(); }
+    try { await api.del(`/account/sessions/${s.id}`); sessMsg = t('account.deviceSignedOut', { device: deviceLabel(s.label) }); await loadSessions(); }
     catch (err) { sessError = err instanceof Error ? err.message : t('account.couldNotSignOut'); }
   }
   async function signOutOthers() {
@@ -115,7 +115,7 @@
     sessMsg = ''; sessError = '';
     try {
       const r = await api.post<{ signedOut: number }>('/account/sessions/sign-out-others');
-      sessMsg = r.signedOut === 1 ? '1 other device is signed out.' : `${r.signedOut} other devices are signed out.`;
+      sessMsg = t('account.othersSignedOut', { count: r.signedOut });
       await loadSessions();
     } catch (err) { sessError = err instanceof Error ? err.message : t('account.couldNotSignOutOthers'); }
   }
@@ -207,7 +207,7 @@
 <section class="card section">
   <h2>{t('account.communityRules')}</h2>
   {#if session.me?.mustAcceptRules}
-    <p class="small">You haven't agreed to this server's community rules{rules?.changedAt ? ' since they changed' : ''}, so you can't write comments, messages or announcements yet.</p>
+    <p class="small">{rules?.changedAt ? t('account.notAgreedChanged') : t('account.notAgreed')}</p>
     <div><button class="primary" onclick={() => (rulesPrompt.open = true)}>{t('account.readAgree')}</button></div>
   {:else}
     <p class="small muted"><Trans key="account.rulesAgreed">{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
@@ -261,7 +261,7 @@
 
 <section class="card section">
   <h2>{t('account.notificationsDevices')}</h2>
-  <p class="small muted">Get the bell's news (comments, reactions, tasks, messages{session.me?.isStaff ? ', what your members log' : ''}) as notifications, even when AnvilFit isn't open. They're encrypted for each device: the browser's push service passes them on but can't read them. Comment and message text isn't sent, only who did what.</p>
+  <p class="small muted">{session.me?.isStaff ? t('account.pushIntroStaff') : t('account.pushIntro')}</p>
   {#if pushNow === 'unsupported'}<p class="small">{t('account.browserDoesntSupportPush')}</p>
   {:else if pushNow === 'insecure'}<p class="small">{t('account.pushNotificationsNeedSecure')}</p>
   {:else if pushNow}
@@ -309,7 +309,7 @@
   <section class="card">
     <h2>{t('account.export')}</h2>
     {#if storageUse}
-      <p class="small">Photo storage: {(storageUse.usedBytes / 1_048_576).toFixed(1)} MB{storageUse.quotaBytes ? ` of ${Math.round(storageUse.quotaBytes / 1_048_576).toLocaleString(intlLocale())} MB` : ''}</p>
+      <p class="small">{storageUse.quotaBytes ? t('account.storageOf', { used: num(storageUse.usedBytes / 1_048_576, 1), quota: Math.round(storageUse.quotaBytes / 1_048_576) }) : t('account.storage', { used: num(storageUse.usedBytes / 1_048_576, 1) })}</p>
       {#if storageUse.quotaBytes}<div class="usage" aria-hidden="true"><span style:width={`${Math.min(100, (storageUse.usedBytes / storageUse.quotaBytes) * 100)}%`}></span></div>{/if}
     {/if}
     <p class="muted small">{t('account.downloadEverythingAccountRecords')}</p>
@@ -323,7 +323,7 @@
 
     {#if preview}
       <div class="grid preview">
-        <p class="small muted">Exported {fmt(preview.exportedAt)}.</p>
+        <p class="small muted">{t('account.exportedOn', { date: fmt(preview.exportedAt) })}</p>
         <fieldset>
           <legend>{t('account.whatImport')}</legend>
           <div class="row small">
@@ -355,7 +355,7 @@
 
     {#if result}
       <p role="status" class="small">
-        Imported {num(result.imported)} records{result.unchanged ? `, ${num(result.unchanged)} were already here` : ''}{result.skipped ? `, ${num(result.skipped)} skipped by your choices` : ''}{result.rejected ? `, ${num(result.rejected)} could not be imported` : ''}{result.settingsImported ? '. Settings imported' : ''}.
+        {t('account.imported', { count: result.imported })}{result.unchanged ? t('account.alreadyHere', { count: result.unchanged }) : ''}{result.skipped ? t('account.skippedByChoice', { count: result.skipped }) : ''}{result.rejected ? t('account.rejected', { count: result.rejected }) : ''}{result.settingsImported ? t('account.settingsImported') : ''}{t('account.end')}
       </p>
     {/if}
   </section>
@@ -378,7 +378,7 @@
       <li>
         <div>
           <strong>{deviceLabel(s.label)}</strong>{#if s.current} <span class="badge">{t('account.browser')}</span>{/if}
-          <div class="small muted">Signed in {new Date(s.createdAt).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' })} · last used {s.lastUsed ? relativeTime(s.lastUsed) : 'never'}</div>
+          <div class="small muted">{t('account.signedIn', { date: new Date(s.createdAt).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' }), when: s.lastUsed ? relativeTime(s.lastUsed) : t('account.never') })}</div>
         </div>
         {#if !s.current}<button onclick={() => signOutDevice(s)}>{t('common.signOut')}</button>{/if}
       </li>

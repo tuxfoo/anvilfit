@@ -41,7 +41,7 @@
 
 <dialog bind:this={dialog} aria-labelledby="report-title">
   <div class="spread">
-    <h2 id="report-title">Report {target?.label ?? ''}</h2>
+    <h2 id="report-title">{t('report.title', { what: target?.label ?? '' })}</h2>
     <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
   </div>
   {#if done}
@@ -57,7 +57,7 @@
       </fieldset>
       <label>{t('report.anythingAdminsShouldKnow')} <textarea bind:value={details} rows="3" maxlength="2000"></textarea></label>
       {#if target?.person}
-        <label class="opt"><input type="checkbox" bind:checked={alsoBlock} /> Also block {personName}: you won't see their comments, messages or announcements, and you can't message each other</label>
+        <label class="opt"><input type="checkbox" bind:checked={alsoBlock} /> {t('report.alsoBlock', { name: personName })}</label>
       {/if}
       {#if error}<p class="error small" role="alert">{error}</p>{/if}
       <div class="row">

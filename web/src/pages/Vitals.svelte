@@ -60,7 +60,7 @@
     <p class="muted">{t('vitals.readingsFitnessEstimatesFrom')}</p>
   </div>
   <div class="segmented" role="group" aria-label={t('vitals.period')}>
-    {#each RANGES as r (r)}<button aria-pressed={range === r} onclick={() => (range = r)}>{r} days</button>{/each}
+    {#each RANGES as r (r)}<button aria-pressed={range === r} onclick={() => (range = r)}>{t('common.days', { count: r })}</button>{/each}
   </div>
 </div>
 
@@ -70,7 +70,7 @@
   {#if !error}<p class="muted">{t('common.loading')}</p>{/if}
 {:else if !shown.length}
   <section class="card">
-    <p>No vitals in the last {range} days.</p>
+    <p>{t('vitals.page.none', { count: range })}</p>
     {#if !session.viewing}
       <p class="small muted"><Trans key="vitals.page.fromApp">{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
     {/if}
@@ -85,15 +85,15 @@
       <section class="card vital" aria-labelledby={`v-${v.type}`}>
         <div class="spread top">
           <h2 id={`v-${v.type}`}>{v.label}</h2>
-          <span class="small muted">{list.length} reading{list.length === 1 ? '' : 's'}</span>
+          <span class="small muted">{t('vitals.page.readings', { count: list.length })}</span>
         </div>
         <div class="latest">
           <span class="big">{format(lp, units(), false)}</span> <span class="muted">{unitOf(v.type, units())}</span>
-          <div class="small muted">Latest, {dateTime(last.startTime, tz())}{detailText(lp) ? ` · ${detailText(lp)}` : ''}</div>
+          <div class="small muted">{detailText(lp) ? t('vitals.page.latestDetail', { when: dateTime(last.startTime, tz()), detail: detailText(lp) }) : t('vitals.page.latest', { when: dateTime(last.startTime, tz()) })}</div>
         </div>
         {#if list.length > 1}
           <p class="small muted">
-            Average {s.main.avg}{s.second ? `/${s.second.avg}` : ''} · range {s.main.lo}–{s.main.hi}{s.second ? ` over ${s.second.lo}–${s.second.hi}` : ''}
+            {s.second ? t('vitals.page.averageBp', { avg: s.main.avg, avg2: s.second.avg, lo: s.main.lo, hi: s.main.hi, lo2: s.second.lo, hi2: s.second.hi }) : t('vitals.page.average', { avg: s.main.avg, lo: s.main.lo, hi: s.main.hi })}
           </p>
           <VitalChart points={pts(list)} {from} {to} tz={tz()} names={v.type === 'BLOOD_PRESSURE' ? [t('vitals.page.systolic'), t('vitals.page.diastolic')] : null} />
         {/if}

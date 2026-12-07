@@ -23,7 +23,7 @@
   let members = $state<PersonRef[] | null>(null);
   let groups = $state<Group[]>([]);
   let error = $state('');
-  api.get<PersonRef[]>('/coach/members').then((m) => (members = m)).catch((e) => (error = e instanceof Error ? e.message : 'Could not load'));
+  api.get<PersonRef[]>('/coach/members').then((m) => (members = m)).catch((e) => (error = e instanceof Error ? e.message : t('coaching.couldNotLoad')));
   api.get<Group[]>('/coach/groups').then((g) => (groups = g)).catch(() => {});
 
   const show = (t: Tab, to?: string) => go('coaching', { tab: t, ...(to ? { to } : {}) });

@@ -83,8 +83,8 @@
       {@const d = days[hover]}
       <div class="tooltip" style:left={`${Math.min(cx(hover) + 12, width - 160)}px`}>
         <div class="strong">{fmtDate(d.date)}</div>
-        <div>Weigh-in {d.weightKg != null ? `${num(conv(d.weightKg), 1)} ${unit}` : '—'}</div>
-        <div>Trend {d.trendKg != null ? `${num(conv(d.trendKg), 1)} ${unit}` : '—'}</div>
+        <div>{t('energy.weightChart.weighInValue', { value: d.weightKg != null ? `${num(conv(d.weightKg), 1)} ${unit}` : '—' })}</div>
+        <div>{t('energy.weightChart.trendValue', { value: d.trendKg != null ? `${num(conv(d.trendKg), 1)} ${unit}` : '—' })}</div>
       </div>
     {/if}
   {/if}

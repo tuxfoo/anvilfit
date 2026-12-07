@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Opened from an invite link: #/join?invite=… Signed out: sign up with it. Signed in: say so. -->
 <script lang="ts">
+  import Trans from '../components/Trans.svelte';
   import { t } from '../lib/i18n.svelte';
   import { go, route } from '../lib/router.svelte';
   import { session, signOut } from '../lib/session.svelte';
@@ -14,10 +15,10 @@
   <div class="wrap">
     <div class="card box">
       <BrandMark size="login" />
-      <p>This is an invite to create a new account, but you're signed in as <strong>{session.me.email}</strong>.</p>
+      <p><Trans key="join.signedInAs" values={{ email: session.me.email }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
       <p class="small muted">{t('join.useSignOutFirst')}</p>
       <button class="primary" onclick={async () => { await signOut(); location.hash = `#/join?invite=${encodeURIComponent(invite)}`; }}>{t('join.signOutUseInvite')}</button>
-      <button onclick={() => go('today')}>Keep using {session.me.email}</button>
+      <button onclick={() => go('today')}>{t('join.keepUsing', { email: session.me.email })}</button>
     </div>
   </div>
 {:else}

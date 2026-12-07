@@ -65,7 +65,7 @@
     <p class="muted">{t('sleep.nightCountsDayWoke')}</p>
   </div>
   <div class="segmented" role="group" aria-label={t('sleep.period')}>
-    {#each RANGES as r (r)}<button aria-pressed={days === r} onclick={() => (days = r)}>{r} nights</button>{/each}
+    {#each RANGES as r (r)}<button aria-pressed={days === r} onclick={() => (days = r)}>{t('common.nights', { count: r })}</button>{/each}
   </div>
 </div>
 
@@ -75,8 +75,8 @@
   {#if !error}<p class="muted">{t('common.loading')}</p>{/if}
 {:else if !list.length}
   <section class="card">
-    <p>No sleep recorded in the last {days} nights.</p>
-    <p class="small muted">Sleep arrives from Health Connect through the Android app (or an import){session.viewing ? '' : ', or add a night by hand'}.</p>
+    <p>{t('sleep.page.none', { count: days })}</p>
+    <p class="small muted">{session.viewing ? t('sleep.page.arrives') : t('sleep.page.arrivesOwn')}</p>
     {#if !session.viewing}<button class="primary" onclick={() => go('log')}>{t('sleep.addSleepLogPage')}</button>{/if}
   </section>
 {:else if stats}

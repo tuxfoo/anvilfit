@@ -2,7 +2,7 @@
 <!-- Tasks a coach sets for any mix of members and groups (details with formatting and videos), and today's progress on them. -->
 <script lang="ts">
   import Trans from './Trans.svelte';
-  import { t as tr } from '../lib/i18n.svelte';
+  import { t as tr, t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { todayIn } from '../lib/format';
@@ -110,9 +110,9 @@
     <ul>
       {#each progress as p (p.task.id)}
         <li>
-          <div class="spread"><strong>{p.task.title}</strong><span class="small">{p.done.length} of {p.done.length + p.notDone.length} done</span></div>
+          <div class="spread"><strong>{p.task.title}</strong><span class="small">{tr('coachTasks.doneOf', { done: p.done.length, count: p.done.length + p.notDone.length })}</span></div>
           <div class="bar" aria-hidden="true"><span style:width={`${(p.done.length / (p.done.length + p.notDone.length)) * 100}%`}></span></div>
-          <div class="small muted">{#if p.done.length}Done: {names(p, p.done)}{/if}{#if p.done.length && p.notDone.length} · {/if}{#if p.notDone.length}Not yet: {names(p, p.notDone)}{/if}</div>
+          <div class="small muted">{#if p.done.length}{tr('coachTasks.done', { names: names(p, p.done) })}{/if}{#if p.done.length && p.notDone.length} · {/if}{#if p.notDone.length}{tr('coachTasks.notYet', { names: names(p, p.notDone) })}{/if}</div>
         </li>
       {/each}
     </ul>

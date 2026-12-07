@@ -28,7 +28,7 @@
         api.get<SyncRecord[]>(`/records?kinds=${KINDS.nutrition}&from=${from}&to=${to}`),
         api.get<DaySummary>(`/dashboard/day?date=${end}`),
       ]);
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not load nutrition'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('food.trends.couldNotLoad'); }
   }
   $effect(() => { void days; void tz; load(); });
 
@@ -46,7 +46,7 @@
 
   // Calories and the main five always; any other nutrient once it has a goal or limit (Settings).
   const rows = $derived([
-    { key: 'kcal', label: 'Calories', unit: 'kcal', goal: kcalGoal != null ? { value: kcalGoal, limit: false } : null },
+    { key: 'kcal', label: t('food.trends.calories'), unit: 'kcal', goal: kcalGoal != null ? { value: kcalGoal, limit: false } : null },
     ...allNutrients()
       .filter((n) => MAIN_KEYS.includes(n.key) || goals[n.key])
       .map((n) => ({ key: n.key, label: shortLabel(n), unit: n.unit, goal: goals[n.key] ?? null })),
@@ -80,7 +80,7 @@
 <div class="trends">
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
   <p class="small muted head">
-    {hover != null ? fmtDate(dates[hover]) : `Last ${days} days, latest on the right`} · each row has its own scale · dashed line = current goal or limit · set more goals and limits in Settings
+    {t('food.trends.help', { head: hover != null ? fmtDate(dates[hover]) : t('food.trends.lastDays', { count: days }) })}
   </p>
   {#each rows as r}
     {@const vals = series(r.key)}
@@ -113,7 +113,7 @@
       </div>
       <div class="value" class:over>
         <strong>{shown != null ? amount(shown) : '—'}</strong> <span class="small muted">{r.unit}</span>
-        <div class="small muted">avg {avg != null ? amount(avg) : '—'}</div>
+        <div class="small muted">{t('food.trends.avg', { value: avg != null ? amount(avg) : '—' })}</div>
       </div>
     </div>
   {/each}

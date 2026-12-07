@@ -95,8 +95,8 @@
     <ul>
       {#each groups as g (g.id)}
         <li class="spread">
-          <span><strong>{g.name}</strong> <span class="small muted">{g.members.length} member{g.members.length === 1 ? '' : 's'}{g.members.length ? `: ${g.members.map(who).join(', ')}` : ''}</span>
-            {#if g.coaches?.length || !mine(g)}<br /><span class="small muted">Coaches: {[g.createdBy, ...(g.coaches ?? [])].filter((c): c is PersonRef => !!c).map((c) => c.id === me() ? 'you' : who(c)).join(', ')}</span>{/if}
+          <span><strong>{g.name}</strong> <span class="small muted">{g.members.length ? t('coachGroups.memberList', { members: t('common.members', { count: g.members.length }), names: g.members.map(who).join(', ') }) : t('common.members', { count: 0 })}</span>
+            {#if g.coaches?.length || !mine(g)}<br /><span class="small muted">{t('coachGroups.coaches', { names: [g.createdBy, ...(g.coaches ?? [])].filter((c): c is PersonRef => !!c).map((c) => c.id === me() ? t('common.you') : who(c)).join(', ') })}</span>{/if}
           </span>
           <span class="row">
             {#if onannounce}<button class="small-btn" onclick={() => onannounce(g)}>{t('coachGroups.announce')}</button>{/if}

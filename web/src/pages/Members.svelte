@@ -53,9 +53,8 @@
 
 <h1>{t('members.members')}</h1>
 <p class="muted">
-  Members an admin has assigned to you. You can view their data, read-only; you can't see anyone else's.
-  When several coaches share a member, only those with notifications on are told about their new entries and comments.
-  {#if session.me?.isAdmin}As an admin you need an assignment too (Server admin → Coach assignments).{/if}
+  {t('members.intro')}
+  {#if session.me?.isAdmin}{t('members.introAdmin')}{/if}
 </p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 <section class="card">
@@ -72,7 +71,7 @@
         </div>
       {/if}
       <div class="seg small" role="group" aria-label={t('members.summaryPeriod')}>
-        {#each [7, 30] as d}<button class:active={days === d} aria-pressed={days === d} onclick={() => (days = d)}>Last {d} days</button>{/each}
+        {#each [7, 30] as d}<button class:active={days === d} aria-pressed={days === d} onclick={() => (days = d)}>{t('common.lastDays', { count: d })}</button>{/each}
       </div>
       </div>
     </div>
@@ -83,7 +82,7 @@
             <span><strong>{m.displayName || m.email}</strong>{#if m.displayName}<span class="small muted">{` · ${m.email}`}</span>{/if}</span>
             {#if summaries[m.id]}
               <span class="small facts">{facts(summaries[m.id]).join(' · ')}</span>
-              {#if summaries[m.id].notShared.length}<span class="small muted">Not shared with coaches: {summaries[m.id].notShared.join(', ')}</span>{/if}
+              {#if summaries[m.id].notShared.length}<span class="small muted">{t('members.notShared', { list: summaries[m.id].notShared.join(', ') })}</span>{/if}
             {/if}
           </span>
           <span class="row">

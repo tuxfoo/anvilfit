@@ -4,7 +4,7 @@
   inside workouts the line is coloured by HR zone. Long ranges show min–max with the average.
 -->
 <script lang="ts">
-  import { intlLocale, t as tr } from '../lib/i18n.svelte';
+  import { intlLocale, t as tr, t } from '../lib/i18n.svelte';
   import { exerciseLabel, time } from '../lib/format';
   import { linear, nearestIndex, niceTicks, timeTicks } from '../lib/chart';
   import type { HrTimelineResponse, TimelineSleep } from '../lib/types';
@@ -132,7 +132,7 @@
     {#each sleepBands as b}
       <rect x={b.x0} y={m.t} width={Math.max(0, b.x1 - b.x0)} height={height - m.t - m.b} fill="var(--sleep-wash)" />
       {#if b.x1 - b.x0 > 90}
-        <text x={b.x0 + 4} y={m.t + 12} class="band-label">Sleep {time(b.s.start, tz)}–{time(b.s.end, tz)}</text>
+        <text x={b.x0 + 4} y={m.t + 12} class="band-label">{tr('heart.chart.sleepBand', { from: time(b.s.start, tz), to: time(b.s.end, tz) })}</text>
       {/if}
     {/each}
     {#each workoutBands as b}
@@ -168,7 +168,7 @@
     {#if data.stats.restingAvg}
       <line x1={m.l} x2={m.l + innerW} y1={y(data.stats.restingAvg)} y2={y(data.stats.restingAvg)}
         stroke="var(--series-3)" stroke-width="2" stroke-dasharray="5 4" />
-      <text x={m.l + innerW + 6} y={y(data.stats.restingAvg) + 4} class="direct">Resting {data.stats.restingAvg}</text>
+      <text x={m.l + innerW + 6} y={y(data.stats.restingAvg) + 4} class="direct">{tr('heart.chart.restingLine', { value: data.stats.restingAvg })}</text>
     {/if}
 
     {#each data.elevated as ev}
@@ -190,15 +190,15 @@
   <div class="legend small">
     <span><i class="sw" style:background="var(--sleep-wash)"></i>{tr('heart.chart.sleep')}</span>
     <span><i class="sw" style:background="var(--workout-wash)"></i>{tr('heart.chart.workout')}</span>
-    <span><i class="dot" style:background="var(--status-warning)"></i>⚠ Elevated outside exercise</span>
+    <span><i class="dot" style:background="var(--status-warning)"></i>{tr('heart.chart.elevated')}</span>
     <span><i class="dash"></i>{tr('heart.chart.resting')}</span>
   </div>
   <div class="legend small">
     {#each data.zones as z}
-      <span><i class="sw" style:background={`var(--zone-${z.number})`}></i>Zone {z.number} {z.minBpm}{z.number === 5 ? '+' : `–${z.maxBpm}`} bpm</span>
+      <span><i class="sw" style:background={`var(--zone-${z.number})`}></i>{z.number === 5 ? tr('heart.chart.zoneTop', { n: z.number, from: z.minBpm }) : tr('heart.chart.zoneRange', { n: z.number, from: z.minBpm, to: z.maxBpm })}</span>
     {/each}
   </div>
-  <p class="small muted">Zones use a max heart rate of {data.maxHr} bpm. Change this in Settings.</p>
+  <p class="small muted">{tr('heart.chart.maxHr', { value: data.maxHr })}</p>
 </div>
 
 <style>

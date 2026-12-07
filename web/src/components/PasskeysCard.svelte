@@ -51,7 +51,7 @@
           <li>
             <div>
               <strong>{p.label}</strong>
-              <div class="small muted">Added {new Date(p.createdAt).toLocaleDateString(intlLocale())}{p.lastUsed ? ` · last used ${relativeTime(p.lastUsed)}` : ' · not used yet'}</div>
+              <div class="small muted">{t('passkeys.addedOn', { date: new Date(p.createdAt).toLocaleDateString(intlLocale()) })}{p.lastUsed ? t('passkeys.lastUsed', { when: relativeTime(p.lastUsed) }) : t('passkeys.notUsed')}</div>
             </div>
             <button type="button" disabled={busy} onclick={() => remove(p)} aria-label={t('passkeys.removeLabel', { label: p.label })}>{t('passkeys.remove')}</button>
           </li>

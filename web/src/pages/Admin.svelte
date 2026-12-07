@@ -156,7 +156,7 @@
     try {
       users = await api.put<UserSummary[]>(`/admin/users/${u.id}/disabled`, { disabled });
       refreshTable();
-      message = disabled ? `${u.email} is disabled and signed out everywhere. Their data is kept.` : `${u.email} can sign in again.`;
+      message = t(disabled ? 'admin.disabledMsg' : 'admin.enabledMsg', { email: u.email });
     } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotChange'); }
     finally { busy = false; }
   }
@@ -308,7 +308,7 @@
               <label>{t('admin.perAccountMb0')} <input type="number" min="0" max="10000000" bind:value={quota} required /></label>
               <button class="primary" disabled={busy}>{t('common.save')}</button>
             </form>
-            <p class="small muted">Food, comment and progress photos count. When an account is full, new photos are refused until some are deleted. Total stored: {mb(Object.values(storage).reduce((a, b) => a + b, 0)) }.</p>
+            <p class="small muted">{t('admin.storageHelp', { total: mb(Object.values(storage).reduce((a, b) => a + b, 0)) })}</p>
             {#if quotaMessage}<p class="small" role="status">{quotaMessage}</p>{/if}
           {/if}
         </section>
@@ -395,7 +395,7 @@
       </p>
       {#if resetFor}
         <div class="reset" role="status">
-          <p class="small"><strong>Password reset link for {resetFor.email}</strong>. Pass it on privately; it works once, until {new Date(resetFor.expiresAt).toLocaleString(intlLocale())}. Making a new link cancels this one.</p>
+          <p class="small"><Trans key="admin.resetFor2" values={{ email: resetFor.email, until: new Date(resetFor.expiresAt).toLocaleString(intlLocale()) }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
           <div class="row"><input readonly value={resetFor.url} aria-label={t('admin.resetLink')} onfocus={(e) => e.currentTarget.select()} /><button class="small-btn" onclick={copyLink}>{copied ? t('admin.copied') : t('admin.copy')}</button><button class="small-btn" onclick={() => (resetFor = null)}>{t('admin.done')}</button></div>
         </div>
       {/if}

@@ -12,7 +12,26 @@
     "delete": "Delete",
     "optional": "(optional)",
     "couldNotSave": "Could not save",
-    "couldNotDelete": "Could not delete"
+    "couldNotDelete": "Could not delete",
+    "members": {
+      "one": "{count} member",
+      "other": "{count} members"
+    },
+    "you": "you",
+    "days": {
+      "one": "{count} day",
+      "other": "{count} days"
+    },
+    "nights": {
+      "one": "{count} night",
+      "other": "{count} nights"
+    },
+    "lastDays": {
+      "one": "Last {count} day",
+      "other": "Last {count} days"
+    },
+    "tileLabel": "{label}: {value}. Open details",
+    "tileLabelNote": "{label}: {value}, {note}. Open details"
   },
   "nav": {
     "main": "Main",
@@ -147,7 +166,8 @@
       "saved": "Saved.",
       "intro": "People agree to these when they sign up, and before they write comments, messages or announcements. App stores require them for apps where people write to each other.",
       "isDefault": "This is the default text: change it to suit your gym.",
-      "preview": "Preview"
+      "preview": "Preview",
+      "lastAsked": "Last time everyone was asked: {when}"
     }
   },
   "settings": {
@@ -506,7 +526,8 @@
       "ofFive": "{avg} of 5 on average",
       "notRecorded": "Not recorded",
       "checkIns": "Check-ins",
-      "perDay": "{avg} a day on days with one"
+      "perDay": "{avg} a day on days with one",
+      "none": "No check-ins in the last {count} days."
     },
     "dialog": {
       "confirmDelete": "Delete this check-in?",
@@ -516,6 +537,12 @@
       "youFelt": "How you felt",
       "energy": "Energy",
       "stress": "Stress"
+    },
+    "trends": {
+      "showChart": "Show chart",
+      "showTable": "Show table",
+      "label": "Average mood on each day with a check-in, {count} of {days} days",
+      "more": "and {count} more"
     }
   },
   "fasting": {
@@ -788,7 +815,8 @@
     "uploading": "Uploading…",
     "addLabel": "+ {label}",
     "picture": "Picture",
-    "open": "Open {name} {n} of {count}"
+    "open": "Open {name} {n} of {count}",
+    "notAvailable": "Photo not available"
   },
   "revert": {
     "confirm": "Undo your changes and go back to {app}'s version? Later changes made in {app} will come through again.",
@@ -924,7 +952,27 @@
     "keepCopy": "<strong>Keep a copy first?</strong> Download everything (records, check-ins, settings) as one file you can import into any AnvilFit server later.",
     "downloadCopy": "Download a copy",
     "deleting": "Deleting…",
-    "deleteEverything": "Delete everything"
+    "deleteEverything": "Delete everything",
+    "deviceSignedOut": "{device} is signed out.",
+    "othersSignedOut": {
+      "one": "{count} other device is signed out.",
+      "other": "{count} other devices are signed out."
+    },
+    "notAgreed": "You haven't agreed to this server's community rules, so you can't write comments, messages or announcements yet.",
+    "notAgreedChanged": "You haven't agreed to this server's community rules since they changed, so you can't write comments, messages or announcements yet.",
+    "pushIntro": "Get the bell's news (comments, reactions, tasks, messages) as notifications, even when AnvilFit isn't open. They're encrypted for each device: the browser's push service passes them on but can't read them. Comment and message text isn't sent, only who did what.",
+    "pushIntroStaff": "Get the bell's news (comments, reactions, tasks, messages, what your members log) as notifications, even when AnvilFit isn't open. They're encrypted for each device: the browser's push service passes them on but can't read them. Comment and message text isn't sent, only who did what.",
+    "storage": "Photo storage: {used} MB",
+    "storageOf": "Photo storage: {used} MB of {quota} MB",
+    "exportedOn": "Exported {date}.",
+    "imported": "Imported {count} records",
+    "alreadyHere": ", {count} were already here",
+    "skippedByChoice": ", {count} skipped by your choices",
+    "rejected": ", {count} could not be imported",
+    "settingsImported": ". Settings imported",
+    "end": ".",
+    "signedIn": "Signed in {date} · last used {when}",
+    "never": "never"
   },
   "kind": {
     "heart_rate_series": "Heart rate",
@@ -1048,7 +1096,11 @@
       "MEMBER": "Member",
       "COACH": "Coach",
       "ADMIN": "Admin"
-    }
+    },
+    "disabledMsg": "{email} is disabled and signed out everywhere. Their data is kept.",
+    "enabledMsg": "{email} can sign in again.",
+    "storageHelp": "Food, comment and progress photos count. When an account is full, new photos are refused until some are deleted. Total stored: {total}.",
+    "resetFor2": "<strong>Password reset link for {email}</strong>. Pass it on privately; it works once, until {until}. Making a new link cancels this one."
   },
   "food": {
     "recentFoods": "Recent foods",
@@ -1132,8 +1184,27 @@
       "photos": {
         "one": " · {count} photo",
         "other": " · {count} photos"
-      }
-    }
+      },
+      "pctEnergy": "{pct}% of energy"
+    },
+    "trends": {
+      "couldNotLoad": "Could not load nutrition",
+      "calories": "Calories",
+      "lastDays": "Last {count} days, latest on the right",
+      "help": "{head} · each row has its own scale · dashed line = current goal or limit · set more goals and limits in Settings",
+      "avg": "avg {value}"
+    },
+    "fromApp": "From {app} via Health Connect.",
+    "fromAppEdited": "From {app} via Health Connect, edited in AnvilFit.",
+    "keptHere": "Changes you make here are kept in AnvilFit; later syncs from {app} won't overwrite them.",
+    "barcode": "Barcode {code}",
+    "serving1": "1 serving ({size})",
+    "nutriScoreBadge": "Nutri-Score {grade}",
+    "nova": "NOVA {group}",
+    "allergens": "Allergens: {list}",
+    "perServing": "Per serving: {values}",
+    "perServingSize": "Per serving ({size}): {values}",
+    "noTime": "No time: logged for the day under {meal}."
   },
   "log": {
     "previousDay": "Previous day",
@@ -1176,7 +1247,8 @@
     "couldNotImport": "Could not import the file",
     "couldNotLoad": "Could not load entries",
     "confirmOverlap": "This overlaps sleep already logged ({from}–{to}, {origin}). Add it anyway?",
-    "importFiles": "Import from files"
+    "importFiles": "Import from files",
+    "distanceUnit": "Distance ({unit})"
   },
   "workout": {
     "comments": "Comments",
@@ -1218,7 +1290,17 @@
       "zone": "Zone {n}",
       "below": "Below",
       "mile": "Mile",
-      "km": "Km"
+      "km": "Km",
+      "avgUnit": "{unit} avg",
+      "routeNotShared": "This workout has a GPS route, but {name} hasn't shared routes with coaches.",
+      "theMember": "the member",
+      "fastestMile": "Bold = fastest full mile.",
+      "fastestKm": "Bold = fastest full kilometre.",
+      "kept": "Changes are kept in AnvilFit; later syncs from {app} won't overwrite them."
+    },
+    "charts": {
+      "at": "At {time}",
+      "hover": "Hover or touch the charts for values"
     }
   },
   "map": {
@@ -1281,7 +1363,18 @@
       "one": "Hide {count} used, expired or revoked",
       "other": "Hide {count} used, expired or revoked"
     },
-    "oldTail": " · used {uses} of {max} · {status} · made {when}"
+    "oldTail": " · used {uses} of {max} · {status} · made {when}",
+    "intro": "People sign up with the link even when sign-ups are closed. Send it however you like: by message, email, or print its QR code for the front desk.",
+    "introCoach": "People sign up with the link even when sign-ups are closed, and become your members. Send it however you like: by message, email, or print its QR code for the front desk.",
+    "newLink": "New invite link:",
+    "newLinkFor": "New invite link for {email}:",
+    "usedOf": " · used {uses} of {max} · {status}",
+    "byName": " · by {name}",
+    "scan": "Scan to join",
+    "scanCoach": "Scan to join as a coach",
+    "qrLabel": "QR code of the invite link",
+    "worksUntilOne": "Works until {date}, for one person.",
+    "worksUntil": "Works until {date}, for up to {count} people."
   },
   "checkins": {
     "eGGripStrength": "e.g. Grip strength",
@@ -1326,7 +1419,10 @@
     },
     "forMember": "You can do a check-in and take progress photos for <strong>{name}</strong>. They're saved to their account, marked as entered by you; you can change or delete only what you entered.",
     "automatic": "{origin} · automatic",
-    "confirmDelete": "Delete this measurement from AnvilFit? It stays in the app that recorded it."
+    "confirmDelete": "Delete this measurement from AnvilFit? It stays in the app that recorded it.",
+    "showMore": "Show more ({count} older)",
+    "enterOne": "Enter at least one measurement.",
+    "weightUnit": "Weight ({unit})"
   },
   "progressPhotos": {
     "optionalEGStart": "optional, e.g. start of 12-week program",
@@ -1364,7 +1460,13 @@
     "addPose": "＋ {pose}",
     "viewerTitle": "{pose} · {day}",
     "show": "Show {pose} photo from {day}",
-    "deletePose": "Delete {pose} photo"
+    "deletePose": "Delete {pose} photo",
+    "forMember": "Taking photos for <strong>{name}</strong>: they're saved to their account and marked as taken by you.",
+    "onlyYours": "You see only the photos you took; the member can share the rest from their Account page.",
+    "introShared": "Front, side and back, for now or an earlier date. Private: your coaches can see them (Account page).",
+    "introPrivate": "Front, side and back, for now or an earlier date. Private: coaches see only photos they took for you, unless you share them (Account page).",
+    "stripped": "Location and camera details are removed from every photo.",
+    "noneThatDay": "No {pose} photo that day"
   },
   "groups": {
     "editMessage": "Edit message",
@@ -1431,7 +1533,9 @@
     "copy": "Copy",
     "confirmRecovery": "New recovery codes replace the old ones. Confirm with your password and a current code.",
     "confirmDisable": "Turn off two-step sign-in? Confirm with your password and a current code.",
-    "makeCodes": "Make new codes"
+    "makeCodes": "Make new codes",
+    "qrLabel": "QR code for your authenticator app",
+    "onStatus": "<strong>On.</strong> Signing in asks for a code from your authenticator app. Recovery codes left: {count}."
   },
   "passkeys": {
     "eGMyPhone": "e.g. My phone",
@@ -1454,7 +1558,10 @@
     "couldNotRemove": "Could not remove it",
     "removeLabel": "Remove passkey {label}",
     "waiting": "Waiting for the device…",
-    "add": "Add passkey"
+    "add": "Add passkey",
+    "addedOn": "Added {date}",
+    "lastUsed": " · last used {when}",
+    "notUsed": " · not used yet"
   },
   "coachGroups": {
     "eG12Week": "e.g. 12-week program, January",
@@ -1479,7 +1586,9 @@
     "couldNotLeave": "Could not leave",
     "confirmDelete": "Delete the group \"{name}\"? Its tasks are deleted too.",
     "confirmChatOff": "Turn off the chat for \"{name}\"? Members won't see it any more; posts are kept if you turn it back on.",
-    "couldNotChangeChat": "Could not change the chat"
+    "couldNotChangeChat": "Could not change the chat",
+    "memberList": "{members}: {names}",
+    "coaches": "Coaches: {names}"
   },
   "members": {
     "nameEmail": "Name or email",
@@ -1511,7 +1620,10 @@
     "notifyOnTitle": "You're told about {name}'s new entries and comments. Turn off if another coach looks after them.",
     "notifyOff": "Notifications off",
     "notifyOn": "Notifications on",
-    "more": "Announcements, tasks and groups are on <link>Coaching</link>."
+    "more": "Announcements, tasks and groups are on <link>Coaching</link>.",
+    "intro": "Members an admin has assigned to you. You can view their data, read-only; you can't see anyone else's. When several coaches share a member, only those with notifications on are told about their new entries and comments.",
+    "introAdmin": "As an admin you need an assignment too (Server admin → Coach assignments).",
+    "notShared": "Not shared with coaches: {list}"
   },
   "assignments": {
     "searchMembersNameEmail": "Search members by name or email",
@@ -1544,7 +1656,23 @@
     "assigned": "Assigned {members} to {coach}.",
     "assignedGroup": "Assigned {members} from {group} to {coach}.",
     "allHave": "Everyone in {group} already has {coach}.",
-    "removed": "Removed {members} from {coach}."
+    "removed": "Removed {members} from {coach}.",
+    "assignSelected": {
+      "one": "Assign {count} selected",
+      "other": "Assign {count} selected"
+    },
+    "assignNone": "Assign selected",
+    "removeSelected": {
+      "one": "Remove {count} selected",
+      "other": "Remove {count} selected"
+    },
+    "removeNone": "Remove selected",
+    "assigned2": "Assigned ({count})",
+    "groupOption": "{name} · {members}",
+    "createdBy": "{text} ({name})",
+    "coachOption": "{name} ({email}) · {members}",
+    "nowTold": "{coach} is now told about {members}' entries.",
+    "noLongerTold": "{coach} is no longer told about {members}' entries."
   },
   "coachTasks": {
     "eG20Min": "e.g. 20 min mobility, Plank test",
@@ -1567,7 +1695,10 @@
     "details": "Task details",
     "addPicture": "Add a picture (e.g. how it should look)",
     "saveChanges": "Save changes",
-    "setTask": "Set task"
+    "setTask": "Set task",
+    "doneOf": "{done} of {count} done",
+    "done": "Done: {names}",
+    "notYet": "Not yet: {names}"
   },
   "coachAnnouncements": {
     "eGCheckIns": "e.g. Check-ins this Saturday, 8:00–11:00. Here's the warm-up we'll do…",
@@ -1585,7 +1716,8 @@
     "edit": "Edit announcement",
     "new": "New announcement",
     "saveChanges": "Save changes",
-    "post": "Post announcement"
+    "post": "Post announcement",
+    "label": "Announcement"
   },
   "audience": {
     "chooseWho": "Choose who it's for",
@@ -1594,7 +1726,15 @@
     "members": "Members",
     "all": "All",
     "noMembersMatch": "No members match.",
-    "done": "Done"
+    "done": "Done",
+    "for": "For",
+    "remove": "Remove {name}",
+    "add": "+ Add",
+    "choose": "Choose members or groups…",
+    "reaches": {
+      "one": "Reaches {count} member",
+      "other": "Reaches {count} members"
+    }
   },
   "coaching": {
     "coaching": "Coaching",
@@ -1605,7 +1745,8 @@
       "tasks": "Tasks",
       "groups": "Groups",
       "invites": "Invite members"
-    }
+    },
+    "couldNotLoad": "Could not load"
   },
   "sleep": {
     "period": "Period",
@@ -1683,20 +1824,25 @@
       "deepRem": "Deep and REM",
       "deepRemNote": "Deep {deep} · REM {rem} a night",
       "noStages": "{count} of {nights} nights have no stages: the app that recorded them only sent when sleep started and ended.",
-      "how": "Out of 100, from four parts: <strong>duration</strong> (50: full marks for 7–9 h asleep, none at 4 h or less), <strong>regularity</strong> (20: bed within 30 min of your usual time over the week before, none at 2 h off), <strong>deep and REM</strong> (20: full marks when they're 40 % of your sleep, none at 15 %) and <strong>time awake in bed</strong> (10: full marks at 5 % or less, none at 20 %). If your device doesn't record stages, those parts are left out and the rest is scaled to 100. Open a night to see its parts."
+      "how": "Out of 100, from four parts: <strong>duration</strong> (50: full marks for 7–9 h asleep, none at 4 h or less), <strong>regularity</strong> (20: bed within 30 min of your usual time over the week before, none at 2 h off), <strong>deep and REM</strong> (20: full marks when they're 40 % of your sleep, none at 15 %) and <strong>time awake in bed</strong> (10: full marks at 5 % or less, none at 20 %). If your device doesn't record stages, those parts are left out and the rest is scaled to 100. Open a night to see its parts.",
+      "none": "No sleep recorded in the last {count} nights.",
+      "arrives": "Sleep arrives from Health Connect through the Android app (or an import).",
+      "arrivesOwn": "Sleep arrives from Health Connect through the Android app (or an import), or add a night by hand."
     },
     "trends": {
       "unstaged": "Asleep (no stages recorded)",
       "showCharts": "Show charts",
       "showTable": "Show table",
       "chartLabel": "Time in bed on each of {count} nights, by sleep stage",
-      "score": "Score <strong>{score}</strong> · {rating}"
+      "score": "Score <strong>{score}</strong> · {rating}",
+      "asleepInBed": "Asleep {asleep} · in bed {inBed}"
     },
     "dialog": {
       "wokeAfter": "Woke up must be after went to bed.",
       "over24": "That is more than 24 hours.",
       "confirmDelete": "Delete this sleep?"
-    }
+    },
+    "leftOut": "Left out: {list}. The rest is scaled to 100."
   },
   "heart": {
     "timeRange": "Time range",
@@ -1735,7 +1881,13 @@
       "unknown": "unknown",
       "sleep": "Sleep",
       "workout": "Workout",
-      "resting": "Resting HR (period average)"
+      "resting": "Resting HR (period average)",
+      "sleepBand": "Sleep {from}–{to}",
+      "restingLine": "Resting {value}",
+      "elevated": "⚠ Elevated outside exercise",
+      "zoneRange": "Zone {n} {from}–{to} bpm",
+      "zoneTop": "Zone {n} {from}+ bpm",
+      "maxHr": "Zones use a max heart rate of {value} bpm. Change this in Settings."
     },
     "insights": {
       "GOOD": "Good",
@@ -1804,7 +1956,16 @@
       "systolic": "Systolic",
       "diastolic": "Diastolic",
       "showReadings": "Show readings",
-      "hideReadings": "Hide readings"
+      "hideReadings": "Hide readings",
+      "none": "No vitals in the last {count} days.",
+      "readings": {
+        "one": "{count} reading",
+        "other": "{count} readings"
+      },
+      "latest": "Latest, {when}",
+      "latestDetail": "Latest, {when} · {detail}",
+      "average": "Average {avg} · range {lo}–{hi}",
+      "averageBp": "Average {avg}/{avg2} · range {lo}–{hi} over {lo2}–{hi2}"
     }
   },
   "energy": {
@@ -1826,7 +1987,10 @@
       "target": "Target",
       "tdee": "Expenditure (TDEE)",
       "showChart": "Show chart",
-      "showTable": "Show table"
+      "showTable": "Show table",
+      "eatenKcal": "Eaten {value} kcal",
+      "targetKcal": "Target {value} kcal",
+      "tdeeKcal": "TDEE {value} kcal"
     },
     "page": {
       "couldNotLoad": "Could not load",
@@ -1845,7 +2009,9 @@
       "weighIn": "Weigh-in",
       "trend": "Trend",
       "goal": "Goal",
-      "label": "Weight trend in {unit}"
+      "label": "Weight trend in {unit}",
+      "weighInValue": "Weigh-in {value}",
+      "trendValue": "Trend {value}"
     }
   },
   "reports": {
@@ -1875,7 +2041,8 @@
     "removeDisable": "Remove and disable account",
     "openLine": "{kind} by <strong>{author}</strong>, reported by {reporter} · {when}",
     "closedLine": "{kind} by {author} · {reason} · <strong>{status}</strong> by {handler}",
-    "handledAt": " · {when}"
+    "handledAt": " · {when}",
+    "title": "Reports"
   },
   "report": {
     "ifSomeoneDangerRight": "If someone is in danger right now, contact your local emergency services.",
@@ -1892,7 +2059,9 @@
     },
     "thanks": "Thanks. The admins of this server will look at it.",
     "thanksBlocked": "Thanks. The admins of this server will look at it, and you've blocked {name}.",
-    "couldNotSend": "Could not send the report"
+    "couldNotSend": "Could not send the report",
+    "title": "Report {what}",
+    "alsoBlock": "Also block {name}: you won't see their comments, messages or announcements, and you can't message each other"
   },
   "editor": {
     "boldCtrlB": "Bold (Ctrl+B)",
@@ -1941,7 +2110,8 @@
     "notFound": "No barcode found in that photo. Try again closer, straight on and in good light, or type the number.",
     "unreadable": "That photo could not be read.",
     "reading": "Reading…",
-    "takePhoto": "Take or choose a photo of the barcode"
+    "takePhoto": "Take or choose a photo of the barcode",
+    "digits": "A barcode is 8 to 14 digits (the numbers under the stripes)."
   },
   "resetPassword": {
     "passwordChangedYouveBeen": "Your password is changed. You've been signed out everywhere; sign in with the new one.",
@@ -1956,10 +2126,14 @@
   },
   "join": {
     "useSignOutFirst": "To use it, sign out first. To keep using this account, carry on.",
-    "signOutUseInvite": "Sign out and use the invite"
+    "signOutUseInvite": "Sign out and use the invite",
+    "signedInAs": "This is an invite to create a new account, but you're signed in as <strong>{email}</strong>.",
+    "keepUsing": "Keep using {email}"
   },
   "brand": {
-    "poweredAnvilfit": "Powered by AnvilFit"
+    "poweredAnvilfit": "Powered by AnvilFit",
+    "logoOf": "{name} logo",
+    "logo": "Logo"
   },
   "video": {
     "chip": "{provider} video",

@@ -68,7 +68,7 @@
     <p class="muted">{session.viewing ? t('mood.page.introThey') : t('mood.page.introYou')}</p>
   </div>
   <div class="segmented" role="group" aria-label={t('mood.period')}>
-    {#each RANGES as r (r)}<button aria-pressed={range === r} onclick={() => (range = r)}>{r} days</button>{/each}
+    {#each RANGES as r (r)}<button aria-pressed={range === r} onclick={() => (range = r)}>{t('common.days', { count: r })}</button>{/each}
   </div>
 </div>
 
@@ -78,7 +78,7 @@
   {#if !error}<p class="muted">{t('common.loading')}</p>{/if}
 {:else if !days.length || !stats}
   <section class="card">
-    <p>No check-ins in the last {range} days.</p>
+    <p>{t('mood.page.none', { count: range })}</p>
     {#if !session.viewing}
       <p class="small muted">{t('mood.tapFaceUnderHow')}</p>
       <button class="primary" onclick={() => go('today')}>{t('mood.checkToday')}</button>
@@ -145,7 +145,7 @@
         <span class="cl">{c.label}</span>
         <span class="track" aria-hidden="true"><i class="dot" style:left={pct(c.avg)}></i></span>
         <span class="cv">{moodOf(Math.round(c.avg)).face} {c.avg.toFixed(1)}</span>
-        <span class="small muted cn">{c.days} days</span>
+        <span class="small muted cn">{t('common.days', { count: c.days })}</span>
       </li>
     {/each}
   </ul>

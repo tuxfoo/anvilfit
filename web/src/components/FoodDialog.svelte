@@ -246,8 +246,8 @@
     </div>
     {#if external && record}
       <p class="small muted">
-        From {originLabel(record.provenance.origin)} via Health Connect{record.userEdited ? ', edited in AnvilFit' : ''}.
-        Changes you make here are kept in AnvilFit; later syncs from {originLabel(record.provenance.origin)} won't overwrite them.
+        {t(record.userEdited ? 'food.fromAppEdited' : 'food.fromApp', { app: originLabel(record.provenance.origin) })}
+        {t('food.keptHere', { app: originLabel(record.provenance.origin) })}
       </p>
       <RevertButton {record} onreverted={(r) => { open(r); onsaved(); }} />
     {/if}
@@ -256,10 +256,10 @@
       {#if !record}
         <div class="scan-row">
           <button type="button" onclick={() => scanner.open()} disabled={looking}>{looking ? t('food.lookingUp') : barcode ? t('food.scanAnother') : t('food.scan')}</button>
-          {#if barcode}<span class="small muted">Barcode {barcode}</span>{/if}
+          {#if barcode}<span class="small muted">{t('food.barcode', { code: barcode })}</span>{/if}
         </div>
       {:else if barcode}
-        <p class="small muted base">Barcode {barcode}</p>
+        <p class="small muted base">{t('food.barcode', { code: barcode })}</p>
       {/if}
       {#if !record && recent.length}
         <div class="recent" role="group" aria-label={t('food.recentFoods')}>
@@ -285,17 +285,17 @@
             {#if product.servingAmount}
               <span>{t('food.fill')}</span>
               <div class="segmented" role="group" aria-label={t('food.fill')}>
-                <button type="button" aria-pressed={basis === 'serving'} onclick={() => { basis = 'serving'; applyProduct(product!); }}>1 serving ({product.servingSize ?? `${product.servingAmount} ${product.unit}`})</button>
+                <button type="button" aria-pressed={basis === 'serving'} onclick={() => { basis = 'serving'; applyProduct(product!); }}>{t('food.serving1', { size: product.servingSize ?? `${product.servingAmount} ${product.unit}` })}</button>
                 <button type="button" aria-pressed={basis === '100'} onclick={() => { basis = '100'; applyProduct(product!); }}>100 {product.unit}</button>
               </div>
             {/if}
             {#if fromMine}
               <button type="button" onclick={() => { basis = product!.servingAmount ? 'serving' : '100'; applyProduct(product!); fromMine = false; scanMsg = ''; }}>{t('food.useTheseValues')}</button>
             {/if}
-            {#if product.nutriScore}<span class="badge" title={t('food.nutriScore')}>Nutri-Score {product.nutriScore.toUpperCase()}</span>{/if}
-            {#if product.novaGroup}<span class="badge" title={t('food.novaProcessingGroup1')}>NOVA {product.novaGroup}</span>{/if}
+            {#if product.nutriScore}<span class="badge" title={t('food.nutriScore')}>{t('food.nutriScoreBadge', { grade: product.nutriScore.toUpperCase() })}</span>{/if}
+            {#if product.novaGroup}<span class="badge" title={t('food.novaProcessingGroup1')}>{t('food.nova', { group: product.novaGroup })}</span>{/if}
           </div>
-          {#if product.allergens.length}<p class="small">Allergens: {product.allergens.join(', ')}</p>{/if}
+          {#if product.allergens.length}<p class="small">{t('food.allergens', { list: product.allergens.join(', ') })}</p>{/if}
           <div class="row small">
             {#if product.hasPhoto && !Object.keys(photoCredits).some((id) => photos.includes(id))}
               <button type="button" onclick={addPackagePhoto} disabled={fetchingPhoto || photos.length >= MAX_PHOTOS}>{fetchingPhoto ? t('food.gettingPhoto') : t('food.addPackagePhoto')}</button>
@@ -356,7 +356,7 @@
         {/each}
       </div>
       {#if perServing && servings !== 1}
-        <p class="small muted base">Per serving{servingSize ? ` (${servingSize})` : ''}: {perServing}</p>
+        <p class="small muted base">{servingSize ? t('food.perServingSize', { size: servingSize, values: perServing }) : t('food.perServing', { values: perServing })}</p>
       {/if}
 
       <button type="button" class="link" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
@@ -382,7 +382,7 @@
           </div>
         {/if}
       {/if}
-      {#if !clock}<p class="small muted base">No time: logged for the day under {MEALS.find((m) => m.meal === meal)?.label}.</p>{/if}
+      {#if !clock}<p class="small muted base">{t('food.noTime', { meal: MEALS.find((m) => m.meal === meal)?.label ?? '' })}</p>{/if}
       <div class="wide note">
         <div class="spread">
           <label for="food-note">{t('food.note')}</label>

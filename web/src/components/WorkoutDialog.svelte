@@ -148,10 +148,10 @@
         {#if detail?.avgHr}<div><dt>{t('workout.heartRate')}</dt><dd>{detail.avgHr} <span class="sub">{t('workout.avg')}</span> · {detail.maxHr} <span class="sub">{t('workout.max')}</span></dd></div>{/if}
         {#if detail?.steps}<div><dt>{t('workout.steps')}</dt><dd>{num(detail.steps)}</dd></div>{/if}
         {#if detail?.avgPowerW}<div><dt>{t('workout.powerW')}</dt><dd>{detail.avgPowerW} <span class="sub">{t('workout.avg')}</span> · {detail.maxPowerW} <span class="sub">{t('workout.max')}</span></dd></div>{/if}
-        {#if detail?.avgCadence}<div><dt>{t('workout.cadence')}</dt><dd>{detail.avgCadence} <span class="sub">{detail.cadenceUnit === 'rpm' ? 'rpm' : 'spm'} avg</span></dd></div>{/if}
+        {#if detail?.avgCadence}<div><dt>{t('workout.cadence')}</dt><dd>{detail.avgCadence} <span class="sub">{t('workout.dlg.avgUnit', { unit: detail.cadenceUnit === 'rpm' ? 'rpm' : 'spm' })}</span></dd></div>{/if}
       </dl>
       {#if s.routeHidden}
-        <p class="small muted">This workout has a GPS route, but {session.viewing?.displayName || 'the member'} hasn't shared routes with coaches.</p>
+        <p class="small muted">{t('workout.dlg.routeNotShared', { name: session.viewing?.displayName || t('workout.dlg.theMember') })}</p>
       {/if}
       {#if s.route?.length}
         <RouteMap points={s.route} label={t('workout.dlg.routeOf', { name: s.title ?? exerciseLabel(s.type), distance: distance(s.distanceM, units()) })} />
@@ -199,7 +199,7 @@
               {/each}
             </tbody>
           </table>
-          {#if fastest != null}<p class="small muted">Bold = fastest full {imperial ? 'mile' : 'kilometre'}.</p>{/if}
+          {#if fastest != null}<p class="small muted">{imperial ? t('workout.dlg.fastestMile') : t('workout.dlg.fastestKm')}</p>{/if}
         </section>
       {/if}
       <fieldset class="writes" disabled={busy}>
@@ -210,7 +210,7 @@
         {/if}
       </fieldset>
       {#if record.provenance.origin !== ORIGIN_ANVILFIT && !record.provenance.origin.startsWith('import:')}
-        <p class="small muted">Changes are kept in AnvilFit; later syncs from {originLabel(record.provenance.origin)} won't overwrite them.</p>
+        <p class="small muted">{t('workout.dlg.kept', { app: originLabel(record.provenance.origin) })}</p>
       {/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="spread actions writes">

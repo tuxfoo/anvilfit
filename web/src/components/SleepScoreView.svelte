@@ -22,7 +22,7 @@
     {/each}
   </ul>
   {#if score.missing.length}
-    <p class="small muted">Left out: {score.missing.join('; ')}. The rest is scaled to 100.</p>
+    <p class="small muted">{t('sleep.leftOut', { list: score.missing.join('; ') })}</p>
   {/if}
 </div>
 

@@ -211,7 +211,7 @@
       <label>{t('log.start')} <input type="datetime-local" bind:value={workout.at} required /></label>
       <label>{t('log.durationMin')} <input type="number" min="1" max="1440" bind:value={workout.minutes} required /></label>
       <label>{t('log.activeCalories')} <input type="number" min="0" bind:value={workout.activeKcal} /></label>
-      <label>Distance ({units() === 'IMPERIAL' ? 'mi' : 'km'}) <input type="number" min="0" step="0.01" bind:value={workout.distanceKm} /></label>
+      <label>{t('log.distanceUnit', { unit: units() === 'IMPERIAL' ? 'mi' : 'km' })} <input type="number" min="0" step="0.01" bind:value={workout.distanceKm} /></label>
       <div><button class="primary" disabled={busy}>{t('log.addWorkout')}</button></div>
     </form>
     <div class="import writes">

@@ -44,7 +44,7 @@
 
 <section class="card reports" bind:this={el} aria-labelledby="reports-h">
   <div class="spread">
-    <h2 id="reports-h">Reports {#if open.length}<span class="badge">{open.length}</span>{/if}</h2>
+    <h2 id="reports-h">{t('reports.title')} {#if open.length}<span class="badge">{open.length}</span>{/if}</h2>
     <button class="link small" onclick={() => (closed ? (closed = null) : showClosed())}>{closed ? t('reports.hideHandled') : t('reports.showHandled')}</button>
   </div>
   <p class="small muted">{t('reports.membersCoachesCanReport')}</p>

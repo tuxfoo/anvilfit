@@ -63,7 +63,7 @@
   <p class="small muted">{t('coachAnnouncements.showsTheirTodayPage')}</p>
   <form class="form" onsubmit={send} bind:this={formEl}>
     <AudiencePicker {members} {groups} bind:memberIds bind:groupIds label="To" />
-    <RichEditor bind:value={body} label="Announcement" placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
+    <RichEditor bind:value={body} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
     <PhotoAttach bind:photos />
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}

@@ -82,7 +82,7 @@
 
   function submitTyped(e: SubmitEvent) {
     e.preventDefault();
-    if (!looksLikeBarcode(typed)) { error = 'A barcode is 8 to 14 digits (the numbers under the stripes).'; return; }
+    if (!looksLikeBarcode(typed)) { error = t('barcode.digits'); return; }
     done(typed);
   }
 </script>

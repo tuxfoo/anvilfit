@@ -72,7 +72,7 @@
 
 <section class="card">
   <h2>{t('invites.inviteLinks')}</h2>
-  <p class="small muted">People sign up with the link even when sign-ups are closed{isAdmin ? '' : ', and become your members'}. Send it however you like: by message, email, or print its QR code for the front desk.</p>
+  <p class="small muted">{isAdmin ? t('invites.intro') : t('invites.introCoach')}</p>
   <form class="form" onsubmit={create}>
     <div class="form-grid">
       {#if isAdmin}
@@ -114,7 +114,7 @@
 
   {#if fresh}
     <div class="fresh" role="status">
-      <span class="small">New invite link{fresh.email ? ` for ${fresh.email}` : ''}:</span>
+      <span class="small">{fresh.email ? t('invites.newLinkFor', { email: fresh.email }) : t('invites.newLink')}</span>
       <code>{linkOf(fresh)}</code>
       <button class="small-btn" onclick={() => copy(fresh!)}>{copied === fresh.id ? t('invites.copied') : t('invites.copy')}</button>
       <button class="small-btn" onclick={() => showQr(fresh!)}>{t('invites.qrCode')}</button>
@@ -128,7 +128,7 @@
         <li class="spread">
           <span>
             <strong>{t(i.role === 'COACH' ? 'invites.role.COACH' : 'invites.role.MEMBER')}</strong>{details(i)}
-            <span class="small muted"> · used {i.uses} of {i.maxUses} · {status(i)}{isAdmin && i.createdBy ? ` · by ${name(i.createdBy)}` : ''}</span>
+            <span class="small muted">{t('invites.usedOf', { uses: i.uses, max: i.maxUses, status: status(i) })}{isAdmin && i.createdBy ? t('invites.byName', { name: name(i.createdBy) }) : ''}</span>
           </span>
           <span class="row">
             <button class="small-btn" onclick={() => copy(i)}>{copied === i.id ? t('invites.copied') : t('invites.copyLink')}</button>
@@ -155,10 +155,10 @@
   {#if qrFor}
     <div class="qr-print">
       <h2>{branding.name || 'AnvilFit'}</h2>
-      <p>Scan to join{qrFor.role === 'COACH' ? ' as a coach' : ''}{qrFor.coach ? ` · coach ${name(qrFor.coach)}` : ''}{qrFor.group ? ` · ${qrFor.group.name}` : ''}</p>
-      <QrCode text={linkOf(qrFor)} size={280} label="QR code of the invite link" />
+      <p>{qrFor.role === 'COACH' ? t('invites.scanCoach') : t('invites.scan')}{qrFor.coach ? t('invites.coachPart', { name: name(qrFor.coach) }) : ''}{qrFor.group ? t('invites.part', { text: qrFor.group.name }) : ''}</p>
+      <QrCode text={linkOf(qrFor)} size={280} label={t('invites.qrLabel')} />
       <p class="small url">{linkOf(qrFor)}</p>
-      <p class="small muted">Works until {new Date(qrFor.expiresAt).toLocaleDateString(intlLocale())}{qrFor.maxUses > 1 ? `, for up to ${qrFor.maxUses} people` : ', for one person'}.</p>
+      <p class="small muted">{qrFor.maxUses > 1 ? t('invites.worksUntil', { date: new Date(qrFor.expiresAt).toLocaleDateString(intlLocale()), count: qrFor.maxUses }) : t('invites.worksUntilOne', { date: new Date(qrFor.expiresAt).toLocaleDateString(intlLocale()) })}</p>
     </div>
     <div class="row no-print">
       <button class="primary" onclick={() => window.print()}>{t('invites.print')}</button>

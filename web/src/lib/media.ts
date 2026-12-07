@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Photos on records. They're private, so they're fetched with the sign-in token and shown from blob URLs.
 import { api, auth, forMember, withMember } from './api';
+import { t } from './i18n.svelte';
 
 export interface StoredImage { id: string; width: number; height: number; takenAt?: string | null }
 
@@ -16,7 +17,7 @@ export function photoUrl(id: string, thumb = false): Promise<string> {
     p = fetch(`/api/v1${path}`, {
       headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
     }).then(async (res) => {
-      if (!res.ok) throw new Error('photo not available');
+      if (!res.ok) throw new Error(t('photos.notAvailable'));
       return URL.createObjectURL(await res.blob());
     });
     p.catch(() => cache.delete(key));

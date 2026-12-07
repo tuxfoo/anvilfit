@@ -5,6 +5,7 @@
   Recovery codes are shown once.
 -->
 <script lang="ts">
+  import Trans from './Trans.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import QrCode from './QrCode.svelte';
@@ -84,7 +85,7 @@
       <button type="button" class="primary" onclick={() => { codes = []; copied = false; step = 'idle'; }}>{t('twoFactor.iveSavedThem')}</button>
     </div>
   {:else if status.enabled}
-    <p><strong>On.</strong> Signing in asks for a code from your authenticator app. Recovery codes left: {status.recoveryCodesLeft}.</p>
+    <p><Trans key="twoFactor.onStatus" values={{ count: status.recoveryCodesLeft }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
     {#if status.recoveryCodesLeft <= 3}<p class="small warn">{t('twoFactor.youreRunningOutRecovery')}</p>{/if}
     {#if step === 'manage'}
       <form class="stack" onsubmit={manage}>
@@ -113,7 +114,7 @@
   {:else if step === 'scan' && setup}
     <p class="small">{t('twoFactor.scanAuthenticatorAppExample')}</p>
     <div class="scan">
-      <QrCode text={setup.uri} size={200} label="QR code for your authenticator app" />
+      <QrCode text={setup.uri} size={200} label={t('twoFactor.qrLabel')} />
       <div class="stack">
         <p class="small muted">{t('twoFactor.cantScanTypeKey')}</p>
         <code class="key">{grouped}</code>

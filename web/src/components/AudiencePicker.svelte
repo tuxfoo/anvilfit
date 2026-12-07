@@ -6,7 +6,7 @@
   import type { PersonRef } from '../lib/session.svelte';
   import type { Group } from '../lib/tasks';
 
-  let { members, groups, memberIds = $bindable([]), groupIds = $bindable([]), label = 'For' }: {
+  let { members, groups, memberIds = $bindable([]), groupIds = $bindable([]), label = t('audience.for') }: {
     members: PersonRef[]; groups: Group[]; memberIds?: string[]; groupIds?: string[]; label?: string;
   } = $props();
 
@@ -40,12 +40,12 @@
       <span class="chip" class:group={c.kind === 'g'}>
         {#if c.kind === 'g'}<span aria-hidden="true">👥</span>{/if}
         {c.text}{#if c.sub}<span class="sub">{c.sub}</span>{/if}
-        <button type="button" aria-label={`Remove ${c.text}`} onclick={() => (c.kind === 'g' ? (groupIds = groupIds.filter((x) => x !== c.id)) : (memberIds = memberIds.filter((x) => x !== c.id)))}>×</button>
+        <button type="button" aria-label={t('audience.remove', { name: c.text })} onclick={() => (c.kind === 'g' ? (groupIds = groupIds.filter((x) => x !== c.id)) : (memberIds = memberIds.filter((x) => x !== c.id)))}>×</button>
       </span>
     {/each}
-    <button type="button" class="add" aria-expanded={open} aria-haspopup="true" onclick={() => (open = !open)}>{chips.length ? '+ Add' : 'Choose members or groups…'}</button>
+    <button type="button" class="add" aria-expanded={open} aria-haspopup="true" onclick={() => (open = !open)}>{chips.length ? t('audience.add') : t('audience.choose')}</button>
   </div>
-  {#if chips.length}<span class="small muted reach">Reaches {reach} member{reach === 1 ? '' : 's'}</span>{/if}
+  {#if chips.length}<span class="small muted reach">{t('audience.reaches', { count: reach })}</span>{/if}
 
   {#if open}
     <div class="pop" role="dialog" aria-label={t('audience.chooseWho')}>
@@ -56,7 +56,7 @@
           <div class="head small">{t('audience.groups')}</div>
           {#each shownGroups as g (g.id)}
             <label class="opt"><input type="checkbox" checked={groupIds.includes(g.id)} onchange={() => (groupIds = toggle(groupIds, g.id))} />
-              <span>{g.name} <span class="small muted">{g.members.length} member{g.members.length === 1 ? '' : 's'}</span></span></label>
+              <span>{g.name} <span class="small muted">{t('common.members', { count: g.members.length })}</span></span></label>
           {/each}
         {/if}
         <div class="head small spread">

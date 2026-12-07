@@ -36,7 +36,7 @@
   </div>
   <div class="segmented" role="group" aria-label={t('energy.timeRange')}>
     {#each [30, 90, 180] as r}
-      <button aria-pressed={range === r} onclick={() => (range = r)}>{r} days</button>
+      <button aria-pressed={range === r} onclick={() => (range = r)}>{t('common.days', { count: r })}</button>
     {/each}
   </div>
 </div>

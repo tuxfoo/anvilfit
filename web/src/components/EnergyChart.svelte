@@ -94,9 +94,9 @@
       {@const d = days[hover]}
       <div class="tooltip" style:left={`${Math.min(cx(hover) + 12, width - 170)}px`}>
         <div class="strong">{fmtDate(d.date)}</div>
-        <div>Eaten {num(d.intakeKcal)} kcal</div>
-        <div>Target {num(d.targetKcal)} kcal</div>
-        <div>TDEE {num(d.tdeeKcal)} kcal</div>
+        <div>{t('energy.chart.eatenKcal', { value: num(d.intakeKcal) })}</div>
+        <div>{t('energy.chart.targetKcal', { value: num(d.targetKcal) })}</div>
+        <div>{t('energy.chart.tdeeKcal', { value: num(d.tdeeKcal) })}</div>
       </div>
     {/if}
   {/if}

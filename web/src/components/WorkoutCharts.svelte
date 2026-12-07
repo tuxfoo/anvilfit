@@ -60,7 +60,7 @@
 </script>
 
 <div class="charts" bind:clientWidth={width}>
-  <div class="head small muted">{hoverS != null ? `At ${clock(hoverS)}` : 'Hover or touch the charts for values'}</div>
+  <div class="head small muted">{hoverS != null ? t('workout.charts.at', { time: clock(hoverS) }) : t('workout.charts.hover')}</div>
   {#each rows as r (r.key)}
     {@const sc = scale(r.points)}
     {@const y = (v: number) => h - padY - ((v - sc.lo) / (sc.hi - sc.lo)) * (h - 2 * padY)}
