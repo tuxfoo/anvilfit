@@ -32,8 +32,9 @@
   let code = $state('');
   let codeInput = $state<HTMLInputElement | null>(null);
   // Whether "Create account" is offered. Assume open until the server says otherwise.
-  let registration = $state({ open: true, firstUser: false });
-  api.get<{ open: boolean; firstUser: boolean }>('/auth/registration')
+  interface DemoInfo { password: string; accounts: { email: string; name: string; role: string; about: string }[] }
+  let registration = $state<{ open: boolean; firstUser: boolean; demo?: DemoInfo | null }>({ open: true, firstUser: false });
+  api.get<{ open: boolean; firstUser: boolean; demo?: DemoInfo | null }>('/auth/registration')
     .then((r) => { registration = r; if (r.firstUser) mode = 'register'; })
     .catch(() => {});
   if (invite) api.get<InvitePreview>(`/auth/invite?token=${encodeURIComponent(invite)}`)
@@ -79,6 +80,17 @@
   <form class="card" onsubmit={submit}>
     <BrandMark size="login" />
     {#if branding.welcome}<p class="welcome">{branding.welcome}</p>{/if}
+    {#if registration.demo && mode === 'signin' && !needCode}
+      <div class="demo small">
+        <strong>This is a demo server.</strong> Everyone here is made up, and it all resets every night. Try one of these
+        (password <code>{registration.demo.password}</code>), or create your own account:
+        <ul>
+          {#each registration.demo.accounts as d (d.email)}
+            <li><button type="button" class="link-btn" onclick={() => { email = d.email; password = registration.demo!.password; }}>{d.name}</button> <span class="muted">· {d.about}</span></li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
     {#if offer && mode === 'register'}
       <p class="invite small" role="status">
         You're invited to join {offer.role === 'COACH' ? 'as a coach' : 'as a member'}{offer.coach ? `, coached by ${offer.coach}` : ''}{offer.group ? ` (${offer.group})` : ''}.
@@ -133,6 +145,9 @@
 </div>
 
 <style>
+  .demo { border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; }
+  .demo ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+  .link-btn { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; font: inherit; text-decoration: underline; }
   .agree { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
   .rules summary { cursor: pointer; color: var(--text-secondary); }
   .rules .md { max-height: 240px; overflow: auto; padding-right: 4px; }

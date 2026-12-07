@@ -125,6 +125,13 @@ class Accounts(
         c.prepareStatement("UPDATE users SET rules_accepted_at = now() WHERE id = ?").use { st -> st.setObject(1, id); st.executeUpdate() }
     }
 
+    fun emailOf(id: UUID): String? = ds.connection.use { c ->
+        c.prepareStatement("SELECT email FROM users WHERE id = ?").use { st ->
+            st.setObject(1, id)
+            st.executeQuery().use { if (it.next()) it.getString(1) else null }
+        }
+    }
+
     /** True until the first account (the admin) exists. */
     fun noUsersYet(): Boolean = ds.connection.use { c ->
         c.createStatement().use { st -> st.executeQuery("SELECT NOT EXISTS (SELECT 1 FROM users)").use { it.next(); it.getBoolean(1) } }

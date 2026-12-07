@@ -101,11 +101,10 @@ Options:
 
 ### Demo server for testers and reviewers
 
-Google's reviewers also need a working account. Plan:
-- A public demo server with fake accounts from `seed-fake` (several members, a coach, tasks, messages),
-  reset nightly, sign-ups closed, push off. Never real data.
-- A reviewer account (member) and a coach account in the Play Console *App access* section.
-- A note on the sign-in screen that it's a demo and resets every night.
+Built: `ANVILFIT_DEMO=true` plus `seed-demo` (nightly), see [demo-server.md](demo-server.md). The sign-in
+page says it's a demo that resets every night and lists the shared accounts, which can't be deleted
+or locked. Testers can also make their own account.
+- [ ] Host it (HTTPS) with the nightly reset, and give the reviewer accounts in Play Console *App access*.
 
 ## F-Droid checklist
 

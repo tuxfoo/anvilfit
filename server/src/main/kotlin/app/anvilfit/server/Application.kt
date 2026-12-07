@@ -297,6 +297,11 @@ fun Application.anvilfit(
         val changed = instance.get().rules.changedAt?.let(java.time.Instant::parse) ?: return true
         return !at.isBefore(changed)
     }
+    /** On a demo server, the shared accounts can't be locked, taken over or removed by one tester. */
+    fun demoLocked(user: UUID) {
+        if (config.demo && accounts.emailOf(user)?.let(app.anvilfit.server.tools.DemoSeed::isShared) == true)
+            throw ForbiddenException("this is a shared demo account, so that's turned off: create your own account to try it")
+    }
     fun requireRules(user: UUID) { if (!rulesCurrent(user)) throw app.anvilfit.server.moderation.RulesNotAcceptedException() }
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
     fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
@@ -450,6 +455,7 @@ fun Application.anvilfit(
         route("/api/v1") {
             post("/auth/register") {
                 val req = call.receive<RegisterRequest>()
+                if (config.demo && app.anvilfit.server.tools.DemoSeed.isShared(req.email)) throw AccountException("that address is kept for the demo's shared accounts")
                 val addr = call.clientAddress(config.trustProxy)
                 guard(signupsByAddress.retryAfter(addr))
                 signupsByAddress.hit(addr)
@@ -471,7 +477,7 @@ fun Application.anvilfit(
             // Lets the sign-in page show or hide "Create account".
             get("/auth/registration") {
                 val noUsers = accounts.noUsersYet()
-                call.respond(RegistrationStatus(open = noUsers || instance.get().registrationOpen, firstUser = noUsers))
+                call.respond(RegistrationStatus(open = noUsers || instance.get().registrationOpen, firstUser = noUsers, demo = if (config.demo) app.anvilfit.server.tools.DemoSeed.info else null))
             }
             // The portal's look, for the sign-in page (no account needed).
             get("/branding") { call.respond(instance.get().branding.toPublic()) }
@@ -622,6 +628,7 @@ fun Application.anvilfit(
                         val p = call.requireAdmin()
                         val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                             ?: throw IllegalArgumentException("bad user id")
+                        demoLocked(id)
                         if (id == p.userId) throw AccountException("delete your own account from the Account page")
                         accounts.delete(id)
                         call.respond(accounts.listUsers())
@@ -654,6 +661,7 @@ fun Application.anvilfit(
                         val p = call.requireAdmin()
                         val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                             ?: throw IllegalArgumentException("bad user id")
+                        demoLocked(id)
                         if (id == p.userId) throw AccountException("you can't disable your own account")
                         accounts.setDisabled(id, call.receive<DisableRequest>().disabled)
                         call.respond(accounts.listUsers())
@@ -663,6 +671,7 @@ fun Application.anvilfit(
                         call.requireAdmin()
                         val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                             ?: throw IllegalArgumentException("bad user id")
+                        demoLocked(id)
                         twoFactor.disable(id)
                         call.respond(HttpStatusCode.NoContent)
                     }
@@ -670,12 +679,14 @@ fun Application.anvilfit(
                         val p = call.requireAdmin()
                         val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                             ?: throw IllegalArgumentException("bad user id")
+                        demoLocked(id)
                         call.respond(accounts.issueReset(id, p.userId))
                     }
                     put("/users/{id}/role") {
                         call.requireAdmin()
                         val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                             ?: throw IllegalArgumentException("bad user id")
+                        demoLocked(id)
                         accounts.setRole(id, call.receive<RoleRequest>().role)
                         call.respond(accounts.listUsers())
                     }
@@ -1145,6 +1156,7 @@ fun Application.anvilfit(
                 get("/me/coaches") { call.respond(coaching.coachesOf(call.principal<UserPrincipal>()!!.userId)) }
                 post("/account/password") {
                     val p = call.principal<UserPrincipal>()!!
+                    demoLocked(p.userId)
                     val req = call.receive<PasswordChange>()
                     val key = p.userId.toString()
                     guard(secondStepFailures.retryAfter(key))
@@ -1156,6 +1168,7 @@ fun Application.anvilfit(
                 route("/account/two-factor") {
                     /** The password (and, when it's on, a current code) before any change; wrong ones count toward a limit. */
                     fun confirm(userId: UUID, req: TwoFactorConfirm, needCode: Boolean) {
+                        demoLocked(userId)
                         val key = userId.toString()
                         guard(secondStepFailures.retryAfter(key))
                         val ok = accounts.checkPassword(userId, req.password) &&
@@ -1197,6 +1210,7 @@ fun Application.anvilfit(
                     get { call.respond(passkeys.list(call.principal<UserPrincipal>()!!.userId)) }
                     post("/options") {
                         val p = call.principal<UserPrincipal>()!!
+                        demoLocked(p.userId)
                         val key = p.userId.toString()
                         guard(secondStepFailures.retryAfter(key))
                         if (!accounts.checkPassword(p.userId, call.receive<PasswordOnly>().password)) {
@@ -1230,6 +1244,7 @@ fun Application.anvilfit(
                 // Deletes the signed-in account and all its data. Needs the password again.
                 post("/account/delete") {
                     val p = call.principal<UserPrincipal>()!!
+                    demoLocked(p.userId)
                     val key = p.userId.toString()
                     guard(secondStepFailures.retryAfter(key))
                     if (!accounts.checkPassword(p.userId, call.receive<DeleteAccountRequest>().password)) { secondStepFailures.hit(key); throw AccountException("password is wrong") }
@@ -1443,7 +1458,7 @@ class ForbiddenException(message: String) : Exception(message)
 class MissingException(message: String) : Exception(message)
 
 @Serializable
-data class RegistrationStatus(val open: Boolean, val firstUser: Boolean)
+data class RegistrationStatus(val open: Boolean, val firstUser: Boolean, val demo: app.anvilfit.server.tools.DemoInfo? = null)
 
 private fun ApplicationCall.requireAdmin(): UserPrincipal {
     val p = principal<UserPrincipal>()!!

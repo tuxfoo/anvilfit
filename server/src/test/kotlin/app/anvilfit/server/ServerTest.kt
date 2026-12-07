@@ -90,6 +90,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.hours
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -1208,6 +1209,49 @@ class ServerTest {
         assertEquals(HttpStatusCode.Forbidden, write(member).status)
         // Back to the default.
         assertTrue(edit(admin, RulesUpdate(null)).body<CommunityRulesView>().isDefault)
+    }
+
+    @Test
+    fun `a demo server resets to a made-up gym whose shared accounts can't be locked`() = testApplication {
+        val db = pg.postgresDatabase
+        val demo = config.copy(demo = true)
+        // Never on an ordinary server: it wipes everything.
+        assertFailsWith<IllegalStateException> { app.anvilfit.server.tools.DemoSeed.run(db, config, 14) }
+        app.anvilfit.server.tools.DemoSeed.run(db, demo, 14)
+        application { anvilfit(demo, db, app.anvilfit.server.push.PushTransport { _, _, _ -> 201 }) }
+        val client = createClient { install(ContentNegotiation) { json() } }
+        suspend fun login(who: String) = client.post("/api/v1/auth/login") {
+            contentType(ContentType.Application.Json); setBody(LoginRequest("$who@demo.example", "anvilfit demo", "test"))
+        }.body<IssuedToken>().token
+
+        val reg = client.get("/api/v1/auth/registration").body<RegistrationStatus>()
+        assertEquals(6, reg.demo?.accounts?.size)
+        val riley = login("riley")
+        val coach = login("coach")
+        val admin = login("admin")
+        val today = client.get("/api/v1/tasks/day") { bearerAuth(riley) }.body<List<TaskDay>>()
+        assertTrue(today.any { it.task.title == "Monthly fitness test" && it.task.parts.size == 3 })
+        assertTrue(today.any { it.task.personal })
+        assertEquals(1, client.get("/api/v1/messages") { bearerAuth(riley) }.body<List<ConversationView>>().size)
+        assertEquals(4, client.get("/api/v1/coach/members") { bearerAuth(coach) }.body<List<PersonRef>>().size)
+
+        // Shared accounts: no password change, deletion or second step; admins can't remove them either.
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/account/delete") {
+            bearerAuth(riley); contentType(ContentType.Application.Json); setBody(DeleteAccountRequest("anvilfit demo"))
+        }.status)
+        val rileyId = client.get("/api/v1/me") { bearerAuth(riley) }.body<MeResponse>().userId
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/admin/users/$rileyId/disabled") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(DisableRequest(true))
+        }.status)
+        // Testers can make (and delete) their own account, but not one at the demo's address.
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json); setBody(RegisterRequest("me@demo.example", "correct horse battery"))
+        }.status)
+        val mine = client.newUser("tester@example.com")
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/account/delete") {
+            bearerAuth(mine); contentType(ContentType.Application.Json); setBody(DeleteAccountRequest("correct horse battery"))
+        }.status)
+        db.connection.use { it.createStatement().execute("DELETE FROM instance_settings") }
     }
 
     @Test

@@ -38,6 +38,12 @@ data class Config(
     val trustProxy: Boolean = false,
     /** Open Food Facts server for barcode lookups (or a self-hosted copy). */
     val foodDbUrl: String = "https://world.openfoodfacts.org",
+    /**
+     * A public demo server: the sign-in page says so and offers the shared accounts, which can't have
+     * their password, sign-in methods or existence changed. `seed-demo` (which wipes the server) runs
+     * only when this is on.
+     */
+    val demo: Boolean = false,
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config = Config(
@@ -53,6 +59,7 @@ data class Config(
             pushAllowPrivate = env["ANVILFIT_PUSH_ALLOW_PRIVATE"]?.toBooleanStrict() ?: false,
             trustProxy = env["ANVILFIT_TRUST_PROXY"]?.toBooleanStrict() ?: false,
             publicUrl = env["ANVILFIT_PUBLIC_URL"]?.takeIf { it.isNotBlank() }?.trimEnd('/'),
+            demo = env["ANVILFIT_DEMO"]?.toBooleanStrict() ?: false,
             foodDbUrl = env["ANVILFIT_FOOD_DB_URL"]?.takeIf { it.isNotBlank() }?.trimEnd('/') ?: "https://world.openfoodfacts.org",
         )
     }
