@@ -15,6 +15,7 @@ import app.anvilfit.android.net.TWO_FACTOR_REQUIRED
 import app.anvilfit.android.sync.SyncWorker
 import app.anvilfit.core.day.DayView
 import app.anvilfit.core.model.Provenance
+import app.anvilfit.core.model.MeasurementType
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
@@ -165,6 +166,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Nutrition.serializer(), food)))
         message.value = "${food.name ?: "Food"} added"
+        syncNow()
+    }
+
+    /** A weigh-in now, in kg. */
+    fun addWeight(id: String, kg: Double) {
+        a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), Clock.System.now(),
+            payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(MeasurementType.WEIGHT, kg))))
+        message.value = "Weight saved"
+        syncNow()
+    }
+
+    /** How the person feels now, 1 (awful) to 5 (great). */
+    fun addMood(id: String, mood: Int) {
+        a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.MOOD, Provenance.anvilfit(), Clock.System.now(),
+            payload = Payloads.encode(Payloads.Mood.serializer(), Payloads.Mood(mood))))
+        message.value = "Mood saved"
+        syncNow()
+    }
+
+    /** A night (or nap) slept, entered by hand. */
+    fun addSleep(id: String, start: kotlin.time.Instant, end: kotlin.time.Instant) {
+        a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.SLEEP_SESSION, Provenance.anvilfit(), start, end,
+            payload = Payloads.encode(Payloads.Sleep.serializer(), Payloads.Sleep())))
+        message.value = "Sleep saved"
         syncNow()
     }
 
