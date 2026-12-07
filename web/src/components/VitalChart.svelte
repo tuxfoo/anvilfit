@@ -50,7 +50,7 @@
   {#if names}
     <div class="legend small" aria-label={t('vitals.legend')}><span><i class="sw s1"></i>{names[0]}</span><span><i class="sw s2"></i>{names[1]}</span></div>
   {/if}
-  <svg {width} height={H} role="img" aria-label={`${points.length} readings`} onpointermove={move} onpointerleave={() => (hover = null)}>
+  <svg {width} height={H} role="img" aria-label={t('vitals.page.readings', { count: points.length })} onpointermove={move} onpointerleave={() => (hover = null)}>
     {#each ticks as v (v)}
       <line x1={m.l} x2={m.l + innerW} y1={y(v)} y2={y(v)} stroke="var(--grid)" />
       <text x={m.l - 6} y={y(v) + 4} text-anchor="end" class="tick">{Number(v.toFixed(2))}</text>

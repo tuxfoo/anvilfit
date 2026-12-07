@@ -16,7 +16,7 @@
   import { renderMarkdown } from '../lib/markdown';
   import Photo from './Photo.svelte';
   import CommentThread from './CommentThread.svelte';
-  import { MEAL_TIMES, MEALS, allNutrients, amount, mainNutrients, mealOf, moreByGroup, payloadOf, shortLabel, type Meal, type NutritionPayload } from '../lib/nutrition';
+  import { MEAL_TIMES, MEALS, allNutrients, amount, mainNutrients, mealOf, moreByGroup, nutrientName, payloadOf, shortLabel, type Meal, type NutritionPayload } from '../lib/nutrition';
   import { tz } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
 
@@ -368,7 +368,7 @@
             <h3>{g.label}</h3>
             <div class="grid">
               {#each g.items as n}
-                <label>{n.label} ({n.unit}) <input type="number" min="0" step="any" bind:value={values[n.key]} /></label>
+                <label>{nutrientName(n)} ({n.unit}) <input type="number" min="0" step="any" bind:value={values[n.key]} /></label>
               {/each}
             </div>
           </div>

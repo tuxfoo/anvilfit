@@ -527,7 +527,11 @@
       "notRecorded": "Not recorded",
       "checkIns": "Check-ins",
       "perDay": "{avg} a day on days with one",
-      "none": "No check-ins in the last {count} days."
+      "none": "No check-ins in the last {count} days.",
+      "energyLevel": " · energy {level}",
+      "stressLevel": " · stress {level}",
+      "symptomsList": " · {list}",
+      "hasNote": " · has a note"
     },
     "dialog": {
       "confirmDelete": "Delete this check-in?",
@@ -1185,14 +1189,23 @@
         "one": " · {count} photo",
         "other": " · {count} photos"
       },
-      "pctEnergy": "{pct}% of energy"
+      "pctEnergy": "{pct}% of energy",
+      "leftOf": "{left} left of {target}",
+      "overOf": "{over} over {target}",
+      "meter": "{name}: {value} of {goal} {unit}",
+      "meterLimit": "{name}: {value} of a limit of {goal} {unit}",
+      "max": "max {value}"
     },
     "trends": {
       "couldNotLoad": "Could not load nutrition",
       "calories": "Calories",
       "lastDays": "Last {count} days, latest on the right",
       "help": "{head} · each row has its own scale · dashed line = current goal or limit · set more goals and limits in Settings",
-      "avg": "avg {value}"
+      "avg": "avg {value}",
+      "rowLabel": "{name} per day for {count} days. Average {avg} {unit}.",
+      "rowLabelGoal": "{name} per day for {count} days. Average {avg} {unit}, goal {goal} {unit}.",
+      "rowLabelLimit": "{name} per day for {count} days. Average {avg} {unit}, limit {goal} {unit}.",
+      "none": "none"
     },
     "fromApp": "From {app} via Health Connect.",
     "fromAppEdited": "From {app} via Health Connect, edited in AnvilFit.",

@@ -7,7 +7,7 @@
   import { addDays, num, time, todayIn, zonedToIso } from '../lib/format';
   import { go } from '../lib/router.svelte';
   import { session, tz } from '../lib/session.svelte';
-  import { compare, levels, moodDays, moodOf, moodStats, sleepGroup, sleepGroups, type Comparison, type MoodDay } from '../lib/mood';
+  import { compare, levels, moodDays, moodOf, moodStats, sleepGroup, sleepGroups, symptomLabel, type Comparison, type MoodDay } from '../lib/mood';
   import { nights } from '../lib/sleep';
   import { KINDS, type SyncRecord } from '../lib/types';
   import { commentable, type ThreadCount } from '../lib/comments';
@@ -103,7 +103,7 @@
             {@const p = x.payload}
             <li>
               <button class="entry" onclick={() => open(x.id)}><span aria-hidden="true">{moodOf(p.mood).face}</span> {moodOf(p.mood).label}</button><CommentBadge count={counts[x.id]} />
-              <span class="small muted">{time(x.startTime, tz())}{p.energy ? ` · energy ${levels()[p.energy - 1].toLocaleLowerCase()}` : ''}{p.stress ? ` · stress ${levels()[p.stress - 1].toLocaleLowerCase()}` : ''}{p.symptoms?.length ? ` · ${p.symptoms.join(', ')}` : ''}{p.note ? ' · has a note' : ''}</span>
+              <span class="small muted">{time(x.startTime, tz())}{p.energy ? t('mood.page.energyLevel', { level: levels()[p.energy - 1].toLocaleLowerCase(intlLocale()) }) : ''}{p.stress ? t('mood.page.stressLevel', { level: levels()[p.stress - 1].toLocaleLowerCase(intlLocale()) }) : ''}{p.symptoms?.length ? t('mood.page.symptomsList', { list: p.symptoms.map(symptomLabel).join(', ') }) : ''}{p.note ? t('mood.page.hasNote') : ''}</span>
             </li>
           {/each}
         </ul>

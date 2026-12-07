@@ -5,7 +5,7 @@
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { time } from '../lib/format';
-  import { levels, MOODS, moodOf, symptoms, type MoodPayload } from '../lib/mood';
+  import { levels, MOODS, moodOf, symptomLabel, symptomStored, symptoms, type MoodPayload } from '../lib/mood';
   import { session } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
   import CommentThread from './CommentThread.svelte';
@@ -37,7 +37,7 @@
     dialog.showModal();
   }
   function startEdit() {
-    form = { mood: p.mood, energy: p.energy ?? null, stress: p.stress ?? null, symptoms: [...(p.symptoms ?? [])], note: p.note ?? '' };
+    form = { mood: p.mood, energy: p.energy ?? null, stress: p.stress ?? null, symptoms: (p.symptoms ?? []).map(symptomLabel), note: p.note ?? '' };
     editing = true;
   }
   const toggle = (s: string) => (form.symptoms = form.symptoms.includes(s) ? form.symptoms.filter((x) => x !== s) : [...form.symptoms, s]);
@@ -52,7 +52,7 @@
     if (custom.trim()) addCustom();
     busy = true; error = '';
     const payload: MoodPayload = { mood: form.mood, ...(form.energy ? { energy: form.energy } : {}), ...(form.stress ? { stress: form.stress } : {}),
-      ...(form.symptoms.length ? { symptoms: form.symptoms } : {}), ...(form.note.trim() ? { note: form.note.trim() } : {}) };
+      ...(form.symptoms.length ? { symptoms: form.symptoms.map(symptomStored) } : {}), ...(form.note.trim() ? { note: form.note.trim() } : {}) };
     try {
       if (record) {
         await api.push([{ ...record, payload: payload as unknown as Record<string, unknown>, baseVersion: record.version }]);
@@ -135,7 +135,7 @@
       {#if p.energy}<div><dt>{t('mood.energy')}</dt><dd>{levels()[p.energy - 1]}</dd></div>{/if}
       {#if p.stress}<div><dt>{t('mood.stress')}</dt><dd>{levels()[p.stress - 1]}</dd></div>{/if}
     </dl>
-    {#if p.symptoms?.length}<div class="syms">{#each p.symptoms as s (s)}<span class="chip static">{s}</span>{/each}</div>{/if}
+    {#if p.symptoms?.length}<div class="syms">{#each p.symptoms as s (s)}<span class="chip static">{symptomLabel(s)}</span>{/each}</div>{/if}
     {#if p.note}<Markdown source={p.note} />{/if}
     <CommentThread recordId={record.id} />
   {/if}

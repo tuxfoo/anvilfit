@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Mood check-ins: how someone feels, 1 (awful) to 5 (great), with energy, stress and symptoms.
 
+import en from '../i18n/en.json';
 import { t } from './i18n.svelte';
 
 export interface MoodPayload { mood: number; energy?: number | null; stress?: number | null; symptoms?: string[]; note?: string | null }
@@ -13,8 +14,22 @@ export const moodOf = (v: number) => MOODS.find((m) => m.v === v) ?? MOODS[2];
 export const levels = () => [t('mood.scale.1'), t('mood.scale.2'), t('mood.scale.3'), t('mood.scale.4'), t('mood.scale.5')];
 
 /** Common ones to tap; people can add their own words too. */
-export const symptoms = () => (['tired', 'headache', 'sore', 'stiff', 'bloated', 'cramps', 'nauseous', 'poorSleep', 'anxious', 'lowMotivation', 'cold', 'injury'] as const)
-  .map((k) => t(`mood.symptom.${k}`));
+const SYMPTOM_KEYS = ['tired', 'headache', 'sore', 'stiff', 'bloated', 'cramps', 'nauseous', 'poorSleep', 'anxious', 'lowMotivation', 'cold', 'injury'] as const;
+export const symptoms = () => SYMPTOM_KEYS.map((k) => t(`mood.symptom.${k}`));
+
+/**
+ * A stored symptom as the reader should see it. Check-ins keep the words that were tapped, in the language
+ * of whoever tapped them; the common ones in English are shown in the reader's language, the rest as written.
+ */
+export function symptomLabel(s: string): string {
+  const k = SYMPTOM_KEYS.find((x) => en.mood.symptom[x].toLowerCase() === s.trim().toLowerCase());
+  return k ? t(`mood.symptom.${k}`) : s.trim();
+}
+/** What to store for a symptom chosen in the reader's language: the common ones in English, so every reader can translate them. */
+export function symptomStored(label: string): string {
+  const k = SYMPTOM_KEYS.find((x) => t(`mood.symptom.${x}`).toLowerCase() === label.trim().toLowerCase());
+  return k ? en.mood.symptom[k] : label.trim();
+}
 
 export interface MoodDay { date: string; avg: number; count: number; records: { id: string; startTime: string; payload: MoodPayload }[] }
 
@@ -43,9 +58,10 @@ export function moodStats(days: MoodDay[]): MoodStats {
   const all = days.flatMap((d) => d.records.map((r) => r.payload));
   const counts = new Map<string, { name: string; count: number }>();
   for (const p of all) for (const s of p.symptoms ?? []) {
-    const k = s.trim().toLowerCase();
+    const name = symptomLabel(s);
+    const k = name.toLowerCase();
     if (!k) continue;
-    const c = counts.get(k) ?? { name: s.trim(), count: 0 };
+    const c = counts.get(k) ?? { name, count: 0 };
     c.count++; counts.set(k, c);
   }
   return {

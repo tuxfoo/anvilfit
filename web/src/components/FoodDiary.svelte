@@ -7,7 +7,7 @@
   import Photo from './Photo.svelte';
   import CommentBadge from './CommentBadge.svelte';
   import type { ThreadCount } from '../lib/comments';
-  import { MEALS, amount, energySplit, goalsFrom, mainNutrients, mealOf, moreByGroup, payloadOf, shortLabel, totals, type Meal } from '../lib/nutrition';
+  import { MEALS, amount, energySplit, goalsFrom, mainNutrients, mealOf, moreByGroup, nutrientName, payloadOf, shortLabel, totals, type Meal } from '../lib/nutrition';
   import { ORIGIN_ANVILFIT, type MacroTargets, type SyncRecord } from '../lib/types';
 
   let { entries, tz, targetKcal, macroTargets = null, onopen, onadd, counts = {} }: {
@@ -43,7 +43,7 @@
     <div class="big">{num(day.kcal)} <span class="unit">{t('food.kcal')}</span></div>
     {#if targetKcal != null && remaining != null}
       <div class="small" class:over={remaining < 0}>
-        {remaining >= 0 ? `${num(remaining)} left of ${num(targetKcal)}` : `${num(-remaining)} over ${num(targetKcal)}`}
+        {remaining >= 0 ? t('food.diary.leftOf', { left: num(remaining), target: num(targetKcal) }) : t('food.diary.overOf', { over: num(-remaining), target: num(targetKcal) })}
       </div>
     {/if}
   </div>
@@ -55,7 +55,7 @@
       <div class="mid">{amount(day[n.key] ?? 0)} <span class="unit">{n.unit}</span></div>
       {#if goal}
         {@const ratio = goal.value > 0 ? (day[n.key] ?? 0) / goal.value : 0}
-        <div class="meter" role="img" aria-label={`${n.label}: ${num(day[n.key], 0)} of ${goal.limit ? 'a limit of ' : ''}${num(goal.value)} ${n.unit}`}>
+        <div class="meter" role="img" aria-label={t(goal.limit ? 'food.diary.meterLimit' : 'food.diary.meter', { name: nutrientName(n), value: num(day[n.key], 0), goal: num(goal.value), unit: n.unit })}>
           <div class:over={goal.limit && ratio > 1} style:width={`${Math.min(100, ratio * 100)}%`}></div>
         </div>
       {/if}
@@ -79,8 +79,8 @@
             {@const goal = goalFor(n.key)}
             {@const over = goal?.limit && (day[n.key] ?? 0) > goal.value}
             <div>
-              <dt>{n.label}</dt>
-              <dd class:over>{day[n.key] != null ? `${amount(day[n.key])} ${n.unit}` : '—'}{#if goal}<span class="muted">{' / '}{goal.limit ? 'max ' : ''}{amount(goal.value)}</span>{/if}</dd>
+              <dt>{nutrientName(n)}</dt>
+              <dd class:over>{day[n.key] != null ? `${amount(day[n.key])} ${n.unit}` : '—'}{#if goal}<span class="muted">{' / '}{goal.limit ? t('food.diary.max', { value: amount(goal.value) }) : amount(goal.value)}</span>{/if}</dd>
             </div>
           {/each}
         </dl>

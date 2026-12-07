@@ -98,7 +98,7 @@
       <div class="label">{r.label}</div>
       <div class="plot" bind:clientWidth={width}>
         <svg width={width} height={h} role="img" onpointermove={onMove} onpointerleave={() => (hover = null)}
-          aria-label={`${r.label} per day for ${days} days. Average ${avg != null ? amount(avg) : 'none'} ${r.unit}${r.goal ? `, ${r.goal.limit ? 'limit' : 'goal'} ${amount(r.goal.value)} ${r.unit}` : ''}.`}>
+          aria-label={t(r.goal ? (r.goal.limit ? 'food.trends.rowLabelLimit' : 'food.trends.rowLabelGoal') : 'food.trends.rowLabel', { name: r.label, count: days, avg: avg != null ? amount(avg) : t('food.trends.none'), unit: r.unit, goal: r.goal ? amount(r.goal.value) : '' })}>
           {#if r.goal}
             <line x1={pad} x2={width - pad} y1={y(r.goal.value)} y2={y(r.goal.value)} stroke="var(--text-secondary)" stroke-dasharray="3 3" />
           {/if}
