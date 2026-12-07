@@ -2,6 +2,7 @@
 <!-- The members a coach is assigned to (by an admin). Viewing one shows their data, read-only. Several
      coaches can share a member; each chooses whether they're told about that member's entries. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { duration, relativeTime } from '../lib/format';
   import { go } from '../lib/router.svelte';
@@ -29,7 +30,7 @@
     if (x.tasksTotal) out.push(`Tasks ${x.tasksDone}/${x.tasksTotal}`);
     if (x.workouts != null) out.push(x.workouts ? `${x.workouts} workout${x.workouts > 1 ? 's' : ''} (${duration(x.workoutMinutes ?? 0)})` : 'No workouts');
     if (x.foodDays != null) out.push(`Food logged ${x.foodDays} of ${days} days`);
-    if (x.avgSteps != null) out.push(`${x.avgSteps.toLocaleString()} steps a day`);
+    if (x.avgSteps != null) out.push(`${x.avgSteps.toLocaleString(intlLocale())} steps a day`);
     out.push(x.lastEntry ? `Last entry ${relativeTime(x.lastEntry)}` : `Nothing logged in ${days} days`);
     return out;
   }

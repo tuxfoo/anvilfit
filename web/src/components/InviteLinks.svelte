@@ -2,6 +2,7 @@
 <!-- Invite links: people sign up with them even when sign-ups are closed. Coaches invite members to
      themselves (optionally into a group); admins also pick the coach, or invite coaches. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { relativeTime } from '../lib/format';
   import { session, type PersonRef } from '../lib/session.svelte';
@@ -61,7 +62,7 @@
     try { await api.del(`/invites/${i.id}`); if (fresh?.id === i.id) fresh = null; await load(); }
     catch (err) { error = err instanceof Error ? err.message : 'Could not revoke'; }
   }
-  const status = (i: Invite) => i.revoked ? 'Revoked' : i.uses >= i.maxUses ? 'Used up' : Date.parse(i.expiresAt) <= Date.now() ? 'Expired' : `Expires ${new Date(i.expiresAt).toLocaleDateString()}`;
+  const status = (i: Invite) => i.revoked ? 'Revoked' : i.uses >= i.maxUses ? 'Used up' : Date.parse(i.expiresAt) <= Date.now() ? 'Expired' : `Expires ${new Date(i.expiresAt).toLocaleDateString(intlLocale())}`;
   const live = $derived((list ?? []).filter((i) => i.usable));
   const old = $derived((list ?? []).filter((i) => !i.usable));
 </script>
@@ -154,7 +155,7 @@
       <p>Scan to join{qrFor.role === 'COACH' ? ' as a coach' : ''}{qrFor.coach ? ` · coach ${name(qrFor.coach)}` : ''}{qrFor.group ? ` · ${qrFor.group.name}` : ''}</p>
       <QrCode text={linkOf(qrFor)} size={280} label="QR code of the invite link" />
       <p class="small url">{linkOf(qrFor)}</p>
-      <p class="small muted">Works until {new Date(qrFor.expiresAt).toLocaleDateString()}{qrFor.maxUses > 1 ? `, for up to ${qrFor.maxUses} people` : ', for one person'}.</p>
+      <p class="small muted">Works until {new Date(qrFor.expiresAt).toLocaleDateString(intlLocale())}{qrFor.maxUses > 1 ? `, for up to ${qrFor.maxUses} people` : ', for one person'}.</p>
     </div>
     <div class="row no-print">
       <button class="primary" onclick={() => window.print()}>Print</button>

@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { route } from '../lib/router.svelte';
   import { api } from '../lib/api';
   import TwoFactorCard from '../components/TwoFactorCard.svelte';
   import PasskeysCard from '../components/PasskeysCard.svelte';
   import { addDays, num, relativeTime, todayIn } from '../lib/format';
   import { deviceLabel } from '../lib/device';
-  import { loadSession, rulesPrompt, session, SHARE_CATEGORIES, signOut, tz } from '../lib/session.svelte';
+  import { loadSession, rulesPrompt, session, SHARE_CATEGORIES, shareLabel, signOut, tz } from '../lib/session.svelte';
   import { renderMarkdown } from '../lib/markdown';
   import { loadRules, type CommunityRules } from '../lib/rules';
   import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
@@ -194,7 +195,7 @@
     finally { busy = false; }
   }
 
-  const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  const fmt = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
   let rules = $state<CommunityRules | null>(null);
   loadRules().then((r) => (rules = r)).catch(() => {});
 </script>
@@ -233,8 +234,8 @@
     {#if session.settings}
       <fieldset class="share">
         <legend class="small">What my coaches can see</legend>
-        {#each SHARE_CATEGORIES as [category, label]}
-          <label class="check"><input type="checkbox" checked={!(session.settings.hiddenFromCoaches ?? []).includes(category)} disabled={sharingBusy} onchange={(e) => setShared(category, e.currentTarget.checked)} /> {label}</label>
+        {#each SHARE_CATEGORIES as category}
+          <label class="check"><input type="checkbox" checked={!(session.settings.hiddenFromCoaches ?? []).includes(category)} disabled={sharingBusy} onchange={(e) => setShared(category, e.currentTarget.checked)} /> {shareLabel(category)}</label>
         {/each}
         <p class="small muted">Unticked: coaches don't see those entries or the charts and totals made from them, and aren't notified about them. Anything a coach entered for you stays visible to that coach.</p>
       </fieldset>
@@ -286,7 +287,7 @@
   {#if devices.length}
     <ul class="devices small">
       {#each devices as d (d.endpoint)}
-        <li class="spread"><span>{d.label ?? 'Device'} <span class="muted">· since {new Date(d.createdAt).toLocaleDateString()}</span></span>
+        <li class="spread"><span>{d.label ?? 'Device'} <span class="muted">· since {new Date(d.createdAt).toLocaleDateString(intlLocale())}</span></span>
           <button class="link danger" onclick={() => forget(d.endpoint)}>Remove</button></li>
       {/each}
     </ul>
@@ -307,7 +308,7 @@
   <section class="card">
     <h2>Export</h2>
     {#if storageUse}
-      <p class="small">Photo storage: {(storageUse.usedBytes / 1_048_576).toFixed(1)} MB{storageUse.quotaBytes ? ` of ${Math.round(storageUse.quotaBytes / 1_048_576).toLocaleString()} MB` : ''}</p>
+      <p class="small">Photo storage: {(storageUse.usedBytes / 1_048_576).toFixed(1)} MB{storageUse.quotaBytes ? ` of ${Math.round(storageUse.quotaBytes / 1_048_576).toLocaleString(intlLocale())} MB` : ''}</p>
       {#if storageUse.quotaBytes}<div class="usage" aria-hidden="true"><span style:width={`${Math.min(100, (storageUse.usedBytes / storageUse.quotaBytes) * 100)}%`}></span></div>{/if}
     {/if}
     <p class="muted small">Download everything in this account (records, check-ins and settings) as one file. You can import it into any AnvilFit server.</p>
@@ -376,7 +377,7 @@
       <li>
         <div>
           <strong>{deviceLabel(s.label)}</strong>{#if s.current} <span class="badge">This browser</span>{/if}
-          <div class="small muted">Signed in {new Date(s.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })} · last used {s.lastUsed ? relativeTime(s.lastUsed) : 'never'}</div>
+          <div class="small muted">Signed in {new Date(s.createdAt).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' })} · last used {s.lastUsed ? relativeTime(s.lastUsed) : 'never'}</div>
         </div>
         {#if !s.current}<button onclick={() => signOutDevice(s)}>Sign out</button>{/if}
       </li>

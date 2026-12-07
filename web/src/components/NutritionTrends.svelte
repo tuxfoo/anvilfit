@@ -4,6 +4,7 @@
   with the current goal or limit as a dashed line. Days with nothing logged are gaps, not zeros.
 -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, isoToZoned, num, todayIn, zonedToIso } from '../lib/format';
   import { MAIN_KEYS, allNutrients, amount, goalsFrom, shortLabel, totals } from '../lib/nutrition';
@@ -73,7 +74,7 @@
     const i = Math.round(((e.clientX - rect.left - pad) / (width - 2 * pad)) * (days - 1));
     hover = i >= 0 && i < days ? i : null;
   }
-  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
 </script>
 
 <div class="trends">

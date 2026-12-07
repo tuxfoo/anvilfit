@@ -9,6 +9,9 @@
   import BrandMark from '../components/BrandMark.svelte';
   import { renderMarkdown } from '../lib/markdown';
   import { loadRules, type CommunityRules } from '../lib/rules';
+  import { t } from '../lib/i18n.svelte';
+  import Trans from '../components/Trans.svelte';
+  import LanguagePicker from '../components/LanguagePicker.svelte';
 
   /** From an invite link (#/join?invite=…): sign up with it even when sign-ups are closed. */
   let { invite: inviteProp = '' }: { invite?: string } = $props();
@@ -39,7 +42,7 @@
     .catch(() => {});
   if (invite) api.get<InvitePreview>(`/auth/invite?token=${encodeURIComponent(invite)}`)
     .then((o) => { offer = o; mode = 'register'; if (o.email) email = o.email; })
-    .catch((e) => (inviteError = e instanceof Error ? e.message : 'This invite can’t be used.'));
+    .catch((e) => (inviteError = e instanceof Error ? e.message : t('login.inviteBad')));
 
   async function withPasskey() {
     error = ''; busy = true;
@@ -68,8 +71,8 @@
         await tick(); codeInput?.focus();
         return;
       }
-      if (needCode && err instanceof ApiError && err.status === 401) { error = "That code isn't right, or it was already used. Wait for the next one."; code = ''; return; }
-      error = err instanceof Error ? err.message : 'Something went wrong';
+      if (needCode && err instanceof ApiError && err.status === 401) { error = t('login.badCode'); code = ''; return; }
+      error = err instanceof Error ? err.message : t('common.somethingWrong');
     } finally {
       busy = false;
     }
@@ -82,8 +85,8 @@
     {#if branding.welcome}<p class="welcome">{branding.welcome}</p>{/if}
     {#if registration.demo && mode === 'signin' && !needCode}
       <div class="demo small">
-        <strong>This is a demo server.</strong> Everyone here is made up, and it all resets every night. Try one of these
-        (password <code>{registration.demo.password}</code>), or create your own account:
+        <strong>{t('login.demoTitle')}</strong>
+        <Trans key="login.demoAbout" values={{ password: registration.demo.password }}>{#snippet code(text: string)}<code>{text}</code>{/snippet}</Trans>
         <ul>
           {#each registration.demo.accounts as d (d.email)}
             <li><button type="button" class="link-btn" onclick={() => { email = d.email; password = registration.demo!.password; }}>{d.name}</button> <span class="muted">· {d.about}</span></li>
@@ -93,54 +96,57 @@
     {/if}
     {#if offer && mode === 'register'}
       <p class="invite small" role="status">
-        You're invited to join {offer.role === 'COACH' ? 'as a coach' : 'as a member'}{offer.coach ? `, coached by ${offer.coach}` : ''}{offer.group ? ` (${offer.group})` : ''}.
+        {offer.role === 'COACH' ? t('login.invitedCoach')
+          : offer.coach && offer.group ? t('login.invitedByGroup', { coach: offer.coach, group: offer.group })
+          : offer.coach ? t('login.invitedBy', { coach: offer.coach }) : t('login.invitedMember')}
       </p>
     {:else if inviteError}<p class="error small" role="alert">{inviteError}</p>{/if}
     <p class="muted small">
-      {#if mode === 'signin'}Sign in to your account.
-      {:else if registration.firstUser}Create the first account. It becomes this server's admin.
-      {:else}Create an account.{/if}
+      {#if mode === 'signin'}{t('login.signInHere')}
+      {:else if registration.firstUser}{t('login.firstUser')}
+      {:else}{t('login.createHere')}{/if}
     </p>
     {#if mode === 'register'}
-      <label>Name <input bind:value={displayName} autocomplete="name" /></label>
+      <label>{t('login.name')} <input bind:value={displayName} autocomplete="name" /></label>
     {/if}
     {#if needCode}
-      <p class="small">Two-step sign-in is on for {email}.</p>
-      <label>Code from your authenticator app
+      <p class="small">{t('login.twoStepOn', { email })}</p>
+      <label>{t('login.code')}
         <input bind:this={codeInput} bind:value={code} required autocomplete="one-time-code" maxlength="20" spellcheck="false" placeholder="123456" />
       </label>
-      <p class="muted small">Lost your phone? Enter one of your recovery codes instead.</p>
+      <p class="muted small">{t('login.lostPhone')}</p>
     {:else}
-      <label>Email <input type="email" bind:value={email} required autocomplete="email" readonly={!!(offer?.email && mode === 'register')} /></label>
-      <label>Password
+      <label>{t('login.email')} <input type="email" bind:value={email} required autocomplete="email" readonly={!!(offer?.email && mode === 'register')} /></label>
+      <label>{t('login.password')}
         <input type="password" bind:value={password} required minlength={mode === 'register' ? 10 : undefined}
           autocomplete={mode === 'signin' ? 'current-password' : 'new-password'} />
       </label>
     {/if}
     {#if mode === 'register' && !needCode}
-      <label class="agree"><input type="checkbox" bind:checked={agreed} required /> I agree to the community rules</label>
+      <label class="agree"><input type="checkbox" bind:checked={agreed} required /> {t('login.agree')}</label>
       {#if rules}
-        <details class="rules small"><summary>Read the community rules</summary><div class="md">{@html renderMarkdown(rules.text)}</div></details>
+        <details class="rules small"><summary>{t('login.readRules')}</summary><div class="md">{@html renderMarkdown(rules.text)}</div></details>
       {/if}
     {/if}
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
-    <button class="primary" disabled={busy}>{needCode ? 'Continue' : mode === 'signin' ? 'Sign in' : 'Create account'}</button>
+    <button class="primary" disabled={busy}>{needCode ? t('common.continue') : mode === 'signin' ? t('login.signIn') : t('login.createAccount')}</button>
     {#if mode === 'signin' && !needCode && passkeysAvailable()}
-      <button type="button" disabled={busy} onclick={withPasskey}>Sign in with a passkey</button>
+      <button type="button" disabled={busy} onclick={withPasskey}>{t('login.passkey')}</button>
     {/if}
     {#if needCode}
-      <button type="button" onclick={() => { needCode = false; code = ''; password = ''; error = ''; }}>Back</button>
+      <button type="button" onclick={() => { needCode = false; code = ''; password = ''; error = ''; }}>{t('common.back')}</button>
     {:else if offer}
       <button type="button" onclick={() => { mode = mode === 'signin' ? 'register' : 'signin'; error = ''; }}>
-        {mode === 'signin' ? 'Use the invite: create an account' : 'I already have an account'}
+        {mode === 'signin' ? t('login.useInvite') : t('login.haveAccount')}
       </button>
     {:else if registration.open && !registration.firstUser}
       <button type="button" onclick={() => { mode = mode === 'signin' ? 'register' : 'signin'; error = ''; }}>
-        {mode === 'signin' ? 'Create an account' : 'I already have an account'}
+        {mode === 'signin' ? t('login.offerCreate') : t('login.haveAccount')}
       </button>
     {:else if !registration.open}
-      <p class="small muted">New sign-ups are closed on this server. Ask its admin for an account.</p>
+      <p class="small muted">{t('login.closed')}</p>
     {/if}
+    <LanguagePicker compact />
   </form>
 </div>
 

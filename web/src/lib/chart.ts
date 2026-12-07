@@ -1,3 +1,4 @@
+import { intlLocale } from './i18n.svelte';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Small helpers shared by the hand-built SVG charts.
 
@@ -39,8 +40,8 @@ export function timeTicks(from: number, to: number, widthPx: number, tz: string,
   for (let t = first; t <= to; t += step) {
     const localMidnight = ((t + off) % DAY + DAY) % DAY === 0;
     const label = step >= DAY || localMidnight
-      ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: tz })
-      : new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: tz });
+      ? new Date(t).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: tz })
+      : new Date(t).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit', timeZone: tz });
     out.push({ t, label, major: localMidnight });
   }
   return out;

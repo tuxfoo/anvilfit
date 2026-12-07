@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { disablePush } from './push';
+import { setLanguage, t } from './i18n.svelte';
 import { api, auth, viewAs } from './api';
 import type { Nutrient, UserSettings } from './types';
 
@@ -34,14 +35,8 @@ export async function viewMember(m: PersonRef) {
 }
 
 /** Data categories a member can keep from their coaches (server: SHARE_CATEGORIES). */
-export const SHARE_CATEGORIES = [
-  ['workouts', 'Workouts'], ['food', 'Food and water'], ['body', 'Check-ins'],
-  ['sleep', 'Sleep'], ['heart', 'Heart rate'], ['activity', 'Daily activity (steps, distance, calories)'],
-  ['mood', 'Mood and symptoms'],
-  ['fasting', 'Fasting'],
-  ['vitals', 'Vitals (blood pressure, glucose, HRV…)'],
-  ['mindfulness', 'Mindfulness sessions'],
-] as const;
+export const SHARE_CATEGORIES = ['workouts', 'food', 'body', 'sleep', 'heart', 'activity', 'mood', 'fasting', 'vitals', 'mindfulness'] as const;
+export const shareLabel = (c: (typeof SHARE_CATEGORIES)[number]) => t(`share.${c}`);
 
 /** How the server marks entries a coach made: `coach:<their user id>`. */
 export const myCoachTag = () => `coach:${session.me?.userId ?? ''}`;
@@ -49,9 +44,9 @@ export const myCoachTag = () => `coach:${session.me?.userId ?? ''}`;
 /** "Entered by …" for a record's enteredBy, from the viewer's point of view. */
 export function enteredByLabel(enteredBy: string | undefined, coaches: PersonRef[] = []): string | null {
   if (!enteredBy?.startsWith('coach:')) return null;
-  if (enteredBy === myCoachTag()) return 'Entered by you';
+  if (enteredBy === myCoachTag()) return t('entered.byYou');
   const c = coaches.find((x) => `coach:${x.id}` === enteredBy);
-  return `Entered by ${c ? c.displayName || c.email : 'a coach'}`;
+  return c ? t('entered.byCoach', { name: c.displayName || c.email }) : t('entered.byACoach');
 }
 
 export function stopViewing() {
@@ -70,6 +65,8 @@ export async function loadSession() {
     session.me = me;
     rulesPrompt.open = !!me.mustAcceptRules;
     session.settings = settings;
+    // The account's language wins over this browser's (and is remembered here for the sign-in page).
+    if (settings.language) await setLanguage(settings.language);
     session.nutrients = nutrients;
   } catch {
     auth.clear();

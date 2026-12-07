@@ -3,6 +3,7 @@
      (lib/markdown.ts), so the same text shows the same everywhere and can't carry scripts. Pasted
      formatting is kept only as far as that Markdown goes. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { htmlToMarkdown, renderMarkdown, videoFor } from '../lib/markdown';
 
@@ -131,7 +132,7 @@
   <div bind:this={box} class="box md" contenteditable="true" role="textbox" aria-multiline="true" aria-label={label} tabindex="0"
     data-placeholder={placeholder} style:min-height={`${rows * 1.5}em`}
     oninput={sync} onkeyup={() => { keep(); refresh(); }} onmouseup={() => { keep(); refresh(); }} onblur={keep} onfocus={onFocus} onpaste={onPaste} onkeydown={onKey}></div>
-  <div class="foot small muted"><span class:error={over}>{value.length.toLocaleString()} / {maxlength.toLocaleString()}</span></div>
+  <div class="foot small muted"><span class:error={over}>{value.length.toLocaleString(intlLocale())} / {maxlength.toLocaleString(intlLocale())}</span></div>
 </div>
 
 <style>

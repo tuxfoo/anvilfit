@@ -42,6 +42,8 @@ export interface UserSettings {
   mutedMemberKinds?: string[];
   hiddenFromCoaches?: string[];
   pushOff?: string[];
+  /** BCP 47 language tag; null/absent follows the browser. */
+  language?: string | null;
 }
 
 export interface FastingGoal { enabled: boolean; goalHours: number }

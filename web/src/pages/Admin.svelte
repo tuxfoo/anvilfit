@@ -4,6 +4,7 @@
   Admins only: sign-ups and account roles. The server enforces all of this too.
 -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import CoachAssignments from '../components/CoachAssignments.svelte';
   import AdminReports from '../components/AdminReports.svelte';
   import AdminRules from '../components/AdminRules.svelte';
@@ -112,7 +113,7 @@
     busy = true; error = ''; quotaMessage = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota });
-      quotaMessage = quota ? `Saved: ${quota.toLocaleString()} MB per account.` : 'Saved: no limit.';
+      quotaMessage = quota ? `Saved: ${quota.toLocaleString(intlLocale())} MB per account.` : 'Saved: no limit.';
     } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
     finally { busy = false; }
   }
@@ -374,7 +375,7 @@
                   </select>
                 </td>
                 <td class="small num">{mb(storage[u.id])}</td>
-                <td class="small">{new Date(u.createdAt).toLocaleDateString()}</td>
+                <td class="small">{new Date(u.createdAt).toLocaleDateString(intlLocale())}</td>
                 <td>{#if u.id !== session.me?.userId}<div class="actions">
                   {#if u.twoFactor}<button class="small-btn" disabled={busy} onclick={() => turnOffTwoFactor(u)} aria-label={`Turn off two-step sign-in for ${u.email}`}>Turn off 2-step</button>{/if}
                   {#if !u.disabled}<button class="small-btn" disabled={busy} onclick={() => resetLink(u)} aria-label={`Password reset link for ${u.email}`}>Reset password</button>{/if}
@@ -390,7 +391,7 @@
         {#if !tpage.users.length}<p class="small muted">No accounts match.</p>
         {:else}
           <div class="pager small">
-            <span>{toffset + 1}–{toffset + tpage.users.length} of {tpage.total.toLocaleString()}</span>
+            <span>{toffset + 1}–{toffset + tpage.users.length} of {tpage.total.toLocaleString(intlLocale())}</span>
             <button class="small-btn" disabled={toffset === 0} onclick={() => (toffset = Math.max(0, toffset - PAGE_SIZE))}>Previous</button>
             <button class="small-btn" disabled={toffset + PAGE_SIZE >= tpage.total} onclick={() => (toffset += PAGE_SIZE)}>Next</button>
           </div>
@@ -402,7 +403,7 @@
       </p>
       {#if resetFor}
         <div class="reset" role="status">
-          <p class="small"><strong>Password reset link for {resetFor.email}</strong>. Pass it on privately; it works once, until {new Date(resetFor.expiresAt).toLocaleString()}. Making a new link cancels this one.</p>
+          <p class="small"><strong>Password reset link for {resetFor.email}</strong>. Pass it on privately; it works once, until {new Date(resetFor.expiresAt).toLocaleString(intlLocale())}. Making a new link cancels this one.</p>
           <div class="row"><input readonly value={resetFor.url} aria-label="Reset link" onfocus={(e) => e.currentTarget.select()} /><button class="small-btn" onclick={copyLink}>{copied ? 'Copied' : 'Copy'}</button><button class="small-btn" onclick={() => (resetFor = null)}>Done</button></div>
         </div>
       {/if}

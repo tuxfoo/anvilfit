@@ -2,6 +2,7 @@
 <!-- Today: how you're feeling. Tap a face to check in (then add energy, stress, symptoms); the day's
      check-ins and the last week at a glance. Coaches viewing a member see it and can comment. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { addDays, time, zonedToIso } from '../lib/format';
@@ -41,7 +42,7 @@
     }
   }
   $effect(() => { void date; untrack(load); });
-  const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' });
+  const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { weekday: 'short', timeZone: 'UTC' });
 </script>
 
 <section class="card mood" aria-labelledby="mood-h">

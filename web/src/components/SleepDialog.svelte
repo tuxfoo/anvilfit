@@ -2,6 +2,7 @@
 <!-- One sleep period: when, how long, time asleep, heart rate while asleep, and a stage chart if the app
      that recorded it sent stages. It can be corrected or deleted (sleep from other apps too). -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { duration, isoToZoned, originLabel, time, zonedToIso } from '../lib/format';
   import { STAGE_ROWS, summarize, type SleepScore, type SleepSummary } from '../lib/sleep';
@@ -90,7 +91,7 @@
       </div>
     </div>
     <p class="small muted">
-      {new Date(sleep.end).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })}
+      {new Date(sleep.end).toLocaleDateString(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })}
       {sleep.origin ? ` · ${originLabel(sleep.origin)}` : ''}
     </p>
     {#if error}<p class="error small" role="alert">{error}</p>{/if}

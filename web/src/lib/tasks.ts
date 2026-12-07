@@ -2,6 +2,7 @@
 // Tasks a coach sets for members and groups, and members' own tasks.
 import type { PersonRef } from './session.svelte';
 import { num, type Units } from './format';
+import { intlLocale } from './i18n.svelte';
 
 export type Repeat = 'ONCE' | 'DAILY' | 'WEEKDAYS' | 'WEEKLY' | 'DAYS';
 export type MeasureKind = 'time' | 'reps' | 'distance' | 'weight' | 'number';
@@ -94,7 +95,7 @@ export function resultInput(m: Measure, v: number, units: Units): string {
 }
 
 export const autoLabel = (a: AutoCheck | null) =>
-  !a ? null : a.kind === 'steps' ? `Ticks itself at ${a.target?.toLocaleString()} steps` : 'Ticks itself when a workout is logged';
+  !a ? null : a.kind === 'steps' ? `Ticks itself at ${a.target?.toLocaleString(intlLocale())} steps` : 'Ticks itself when a workout is logged';
 
 /** An announcement. A member reading it sees [group] (the group of theirs it came through, null if sent to them by name). */
 export interface Announcement {

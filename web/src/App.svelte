@@ -1,8 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { intlLocale } from './lib/i18n.svelte';
   import { setRulesNeededHandler, setUnauthorizedHandler } from './lib/api';
   import { route, type Page } from './lib/router.svelte';
-  import { loadSession, rulesPrompt, session, SHARE_CATEGORIES, signOut, stopViewing } from './lib/session.svelte';
+  import { loadSession, rulesPrompt, session, SHARE_CATEGORIES, shareLabel, signOut, stopViewing } from './lib/session.svelte';
+  import { t, type MessageKey } from './lib/i18n.svelte';
+  import Trans from './components/Trans.svelte';
   import RulesDialog from './components/RulesDialog.svelte';
   import { go } from './lib/router.svelte';
   import Login from './pages/Login.svelte';
@@ -32,25 +35,26 @@
   loadSession();
   loadBranding();
 
-  const baseNav: { page: Page; label: string }[] = [
-    { page: 'today', label: 'Today' },
-    { page: 'heart', label: 'Heart rate' },
-    { page: 'sleep', label: 'Sleep' },
-    { page: 'mood', label: 'Mood' },
-    { page: 'vitals', label: 'Vitals' },
-    { page: 'energy', label: 'Calories & weight' },
-    { page: 'log', label: 'Log' },
-    { page: 'checkins', label: 'Check-ins' },
-    { page: 'messages', label: 'Messages' },
-    { page: 'groups', label: 'Groups' },
-    { page: 'settings', label: 'Settings' },
-    { page: 'account', label: 'Account' },
+  const baseNav: { page: Page; label: MessageKey }[] = [
+    { page: 'today', label: 'nav.today' },
+    { page: 'heart', label: 'nav.heart' },
+    { page: 'sleep', label: 'nav.sleep' },
+    { page: 'mood', label: 'nav.mood' },
+    { page: 'vitals', label: 'nav.vitals' },
+    { page: 'energy', label: 'nav.energy' },
+    { page: 'log', label: 'nav.log' },
+    { page: 'checkins', label: 'nav.checkins' },
+    { page: 'messages', label: 'nav.messages' },
+    { page: 'groups', label: 'nav.groups' },
+    { page: 'settings', label: 'nav.settings' },
+    { page: 'account', label: 'nav.account' },
   ];
   // While viewing a member: only their data pages. Staff also get Members and the admin/portal page.
   const nav = $derived(session.viewing
     ? baseNav.filter((n) => n.page !== 'account' && n.page !== 'messages' && n.page !== 'groups')
     : session.me?.isStaff
-      ? [...baseNav, { page: 'members' as Page, label: 'Members' }, { page: 'coaching' as Page, label: 'Coaching' }, { page: 'admin' as Page, label: session.me.isAdmin ? 'Server admin' : 'Portal' }]
+      ? [...baseNav, { page: 'members' as Page, label: 'nav.members' as MessageKey }, { page: 'coaching' as Page, label: 'nav.coaching' as MessageKey },
+         { page: 'admin' as Page, label: (session.me.isAdmin ? 'nav.serverAdmin' : 'nav.portal') as MessageKey }]
       : baseNav);
   const backToMine = () => { stopViewing(); go('members'); };
   /** From a member's data to writing them a task or announcement. */
@@ -58,7 +62,7 @@
 </script>
 
 {#if !session.ready}
-  <p class="muted loading">Loading…</p>
+  <p class="muted loading">{t('common.loading')}</p>
 {:else if route.page === 'reset'}
   <ResetPassword />
 {:else if route.page === 'join'}
@@ -67,27 +71,27 @@
   <Login />
 {:else}
   <div class="shell">
-    <nav aria-label="Main">
+    <nav aria-label={t('nav.main')}>
       <div class="top"><div class="brand"><BrandMark /></div><Bell /></div>
       <ul>
         {#each nav as item}
-          <li><a href={`#/${item.page}`} aria-current={route.page === item.page ? 'page' : undefined}>{item.label}</a></li>
+          <li><a href={`#/${item.page}`} aria-current={route.page === item.page ? 'page' : undefined}>{t(item.label)}</a></li>
         {/each}
       </ul>
       <div class="who small muted">
         <span>{session.me.email}</span>
-        <button onclick={signOut}>Sign out</button>
+        <button onclick={signOut}>{t('common.signOut')}</button>
       </div>
     </nav>
     <main data-readonly={session.viewing ? '' : undefined}>
       {#if session.viewing}
         <div class="viewing" role="status">
-          <span>Viewing <strong>{session.viewing.displayName || session.viewing.email}</strong>'s data · you can comment, react and add check-ins and progress photos; their own entries are read-only</span>
-          {#if session.settings?.hiddenFromCoaches?.length}<span class="small">Not shared with you: {SHARE_CATEGORIES.filter(([c]) => session.settings?.hiddenFromCoaches?.includes(c)).map(([, l]) => l.toLowerCase()).join(', ')}.</span>{/if}
+          <span><Trans key="viewing.banner" values={{ name: session.viewing.displayName || session.viewing.email }}>{#snippet strong(text: string)}<strong>{text}</strong>{/snippet}</Trans></span>
+          {#if session.settings?.hiddenFromCoaches?.length}<span class="small">{t('viewing.notShared', { list: SHARE_CATEGORIES.filter((c) => session.settings?.hiddenFromCoaches?.includes(c)).map((c) => shareLabel(c).toLocaleLowerCase(intlLocale())).join(', ') })}</span>{/if}
           <span class="row">
-            <button onclick={backToMine}>Back to my data</button>
-            <button onclick={() => coachFor('tasks')}>Give a task</button>
-            <button onclick={() => coachFor('announcements')}>Send an announcement</button>
+            <button onclick={backToMine}>{t('viewing.back')}</button>
+            <button onclick={() => coachFor('tasks')}>{t('viewing.giveTask')}</button>
+            <button onclick={() => coachFor('announcements')}>{t('viewing.announce')}</button>
           </span>
         </div>
       {/if}

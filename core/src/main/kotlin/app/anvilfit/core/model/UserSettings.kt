@@ -26,6 +26,10 @@ enum class ZoneMethod { PERCENT_MAX_HR, HEART_RATE_RESERVE }
 @Serializable
 enum class UnitSystem { METRIC, IMPERIAL }
 
+
+/** A BCP 47 language tag as the apps use them: a language, optionally a script and/or region. */
+private val LANGUAGE_TAG = Regex("^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$")
+
 @Serializable
 data class UserSettings(
     val profile: ProfileSettings? = null,
@@ -57,12 +61,15 @@ data class UserSettings(
     val mutedMemberKinds: Set<String> = emptySet(),
     /** Kinds of notification not pushed to my devices (see [PUSH_CATEGORIES]); they still show in the bell. */
     val pushOff: Set<String> = emptySet(),
+    /** The language people see, as a BCP 47 tag ("en", "pt-BR"); null follows the browser or phone. */
+    val language: String? = null,
 ) {
     fun validationError(): String? = when {
         !MUTABLE_MEMBER_KINDS.containsAll(mutedMemberKinds) -> "unknown notification kind"
         !SHARE_CATEGORIES.keys.containsAll(hiddenFromCoaches) -> "unknown data category"
         !PUSH_CATEGORIES.containsAll(pushOff) -> "unknown push category"
         routePrivacyM !in 0..2000 -> "route privacy distance must be 0–2,000 m"
+        language != null && !LANGUAGE_TAG.matches(language) -> "unknown language"
         activityFactor !in 1.0..2.5 -> "activityFactor must be between 1.0 and 2.5"
         maxHrOverride != null && maxHrOverride !in 100..240 -> "maxHrOverride must be between 100 and 240"
         profile != null && profile.heightCm !in 50.0..260.0 -> "height out of range"

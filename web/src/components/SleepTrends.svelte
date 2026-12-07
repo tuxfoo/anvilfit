@@ -2,6 +2,7 @@
 <!-- Sleep over many nights: time asleep per night split by stage (deep at the bottom), and when each
      night started and ended. Both share one hover; clicking a night opens it. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { barPath, linear } from '../lib/chart';
   import { duration } from '../lib/format';
   import { clockFromNoon, minutesFromNoon, scoreLabel, STAGE_ROWS, type Night, type SleepScore, type StageKey } from '../lib/sleep';
@@ -18,7 +19,7 @@
   const barW = $derived(Math.max(2, Math.min(28, slot * 0.7)));
   const cx = (i: number) => m.l + slot * i + slot / 2;
   const labelEvery = $derived(Math.ceil(n / Math.max(2, Math.floor(innerW / 64))));
-  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
   // ---- time asleep, stacked by stage ----
   // Bottom to top. Nights without stages are one neutral bar ("asleep, no stages").

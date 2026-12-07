@@ -5,6 +5,7 @@
   import { session } from '../lib/session.svelte';
   import { GROUP_LABELS } from '../lib/nutrition';
   import type { UserSettings } from '../lib/types';
+  import LanguagePicker from '../components/LanguagePicker.svelte';
 
   const current = session.settings!;
   let s = $state<UserSettings>({ fasting: { enabled: false, goalHours: 16 }, ...structuredClone($state.snapshot(current)) });
@@ -62,6 +63,8 @@
         limits: cleanMap(nutrientLimits),
       },
       maxHrOverride: s.maxHrOverride || null,
+      // Chosen separately (and saved at once) above the form: keep the current choice.
+      language: session.settings?.language ?? null,
     };
     try {
       session.settings = await api.put<UserSettings>('/settings', next);
@@ -71,6 +74,7 @@
 </script>
 
 <h1>Settings</h1>
+{#if !session.viewing}<LanguagePicker />{/if}
 <form class="grid" onsubmit={save}>
   <fieldset class="card">
     <legend>Profile</legend>

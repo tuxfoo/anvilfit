@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Sleep stages as Health Connect (and others) send them, turned into rows for the hypnogram and totals.
 import { addDays, isoToZoned } from './format';
+import { intlLocale } from './i18n.svelte';
 
 export type StageKey = 'awake' | 'rem' | 'light' | 'asleep' | 'deep';
 
@@ -119,7 +120,7 @@ export const minutesFromNoon = (iso: string, tz: string) => {
 /** "23:40" for a minutes-after-noon value. */
 export const clockFromNoon = (min: number) => {
   const t = Math.round(min + 720) % 1440;
-  return new Date(Date.UTC(2000, 0, 1, Math.floor(t / 60), t % 60)).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+  return new Date(Date.UTC(2000, 0, 1, Math.floor(t / 60), t % 60)).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
 };
 
 export interface SleepStats { nights: number; avgAsleepMin: number; avgBed: number | null; avgWake: number | null; bedSpreadMin: number | null; stagedNights: number; avgStage: Partial<Record<StageKey, number>> }

@@ -6,6 +6,7 @@
   Photos, a Markdown note, and an optional clock time (Clear = just the day and meal).
 -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import RevertButton from './RevertButton.svelte';
   import BarcodeScanner from './BarcodeScanner.svelte';
   import { fetchProductPhoto, lookupBarcode, type FoodProduct } from '../lib/barcode';
@@ -89,7 +90,7 @@
       barcode = r.barcode; product = r.product ?? null;
       if (r.mine) {
         fillFrom(payloadOf(r.mine));
-        scanMsg = `Filled in from your entry on ${new Date(r.mine.startTime).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: tz() })}.`;
+        scanMsg = `Filled in from your entry on ${new Date(r.mine.startTime).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', timeZone: tz() })}.`;
         fromMine = true;
       } else if (product) {
         basis = product.servingAmount ? 'serving' : '100';

@@ -2,6 +2,7 @@
 <!-- Mood day by day: each day's average check-in on the five-face scale. Days without a check-in
      leave a gap. Hover a day for its check-ins; click to pick it. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { linear } from '../lib/chart';
   import { addDays, time } from '../lib/format';
   import { MOODS, moodOf, type MoodDay } from '../lib/mood';
@@ -21,8 +22,8 @@
   const cx = (i: number) => m.l + slot * i + slot / 2;
   const y = $derived(linear(1, 5, H - m.b - 6, m.t + 6));
   const labelEvery = $derived(Math.ceil(dates.length / Math.max(2, Math.floor(innerW / 64))));
-  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  const fmtLong = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const fmtLong = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
   /** Runs of consecutive days with a check-in, drawn as one line each. */
   const runs = $derived.by(() => {

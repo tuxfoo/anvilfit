@@ -1,38 +1,39 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { UserSettings } from './types';
 import { tzOffsetMs } from './chart';
+import { intlLocale, t } from './i18n.svelte';
 
 export type Units = UserSettings['units'];
 
 export const KG_PER_LB = 0.45359237;
 
 export const num = (v: number | null | undefined, digits = 0) =>
-  v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  v == null ? '—' : v.toLocaleString(intlLocale(), { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
 export const weight = (kg: number | null | undefined, units: Units) =>
-  kg == null ? '—' : units === 'IMPERIAL' ? `${num(kg / KG_PER_LB, 1)} lb` : `${num(kg, 1)} kg`;
+  kg == null ? '—' : units === 'IMPERIAL' ? t('units.lb', { v: num(kg / KG_PER_LB, 1) }) : t('units.kg', { v: num(kg, 1) });
 
 export const weightUnit = (units: Units) => (units === 'IMPERIAL' ? 'lb' : 'kg');
 export const toKg = (v: number, units: Units) => (units === 'IMPERIAL' ? v * KG_PER_LB : v);
 export const fromKg = (kg: number, units: Units) => (units === 'IMPERIAL' ? kg / KG_PER_LB : kg);
 
 export const distance = (m: number | null | undefined, units: Units) =>
-  m == null ? '—' : units === 'IMPERIAL' ? `${num(m / 1609.344, 2)} mi` : `${num(m / 1000, 2)} km`;
+  m == null ? '—' : units === 'IMPERIAL' ? t('units.mi', { v: num(m / 1609.344, 2) }) : t('units.km', { v: num(m / 1000, 2) });
 
 export const duration = (minutes: number) => {
   const h = Math.floor(minutes / 60);
   const m = Math.round(minutes % 60);
-  return h ? `${h} h ${m} min` : `${m} min`;
+  return h ? t('time.hoursMinutes', { h, m }) : t('time.minutes', { m });
 };
 
 export const time = (iso: string, tz: string) =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: tz });
+  new Date(iso).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit', timeZone: tz });
 
 export const dateTime = (iso: string, tz: string) =>
-  new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz });
+  new Date(iso).toLocaleString(intlLocale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz });
 
 export const longDate = (isoDate: string) =>
-  new Date(`${isoDate}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  new Date(`${isoDate}T12:00:00Z`).toLocaleDateString(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
 /** Today's date (YYYY-MM-DD) in a time zone. */
 export const todayIn = (tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
@@ -66,23 +67,20 @@ export const isoToZoned = (iso: string | number | Date, tz: string) => {
 
 export const nowZoned = (tz: string) => isoToZoned(Date.now(), tz);
 
+const EXERCISES = ['RUNNING', 'WALKING', 'HIKING', 'BIKING', 'STRENGTH_TRAINING', 'HIIT', 'YOGA', 'PILATES', 'GROUP_FITNESS', 'SWIMMING', 'ROWING', 'ELLIPTICAL', 'OTHER'] as const;
 export const exerciseLabel = (type: string) =>
-  ({
-    RUNNING: 'Running', WALKING: 'Walking', HIKING: 'Hiking', BIKING: 'Cycling', STRENGTH_TRAINING: 'Strength',
-    HIIT: 'HIIT', YOGA: 'Yoga', PILATES: 'Pilates', GROUP_FITNESS: 'Group fitness', SWIMMING: 'Swimming',
-    ROWING: 'Rowing', ELLIPTICAL: 'Elliptical', OTHER: 'Workout',
-  })[type] ?? type;
+  (EXERCISES as readonly string[]).includes(type) ? t(`exercise.${type as (typeof EXERCISES)[number]}`) : type;
 
 /** Friendly name for a data origin (HC package name). */
 export const originLabel = (origin: string) =>
-  origin === 'anvilfit' ? 'AnvilFit' : origin.startsWith('import:') ? `${origin.slice(7).toUpperCase()} file` : origin;
+  origin === 'anvilfit' ? 'AnvilFit' : origin.startsWith('import:') ? t('origin.file', { type: origin.slice(7).toUpperCase() }) : origin;
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", or a date. */
 export function relativeTime(iso: string): string {
   const s = (Date.now() - Date.parse(iso)) / 1000;
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
-  if (s < 2 * 86_400) return 'yesterday';
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  if (s < 60) return t('time.justNow');
+  if (s < 3600) return t('time.minutesAgo', { n: Math.floor(s / 60) });
+  if (s < 86_400) return t('time.hoursAgo', { n: Math.floor(s / 3600) });
+  if (s < 2 * 86_400) return t('time.yesterday');
+  return new Date(iso).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' });
 }

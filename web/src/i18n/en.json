@@ -1,0 +1,121 @@
+{
+  "common": {
+    "loading": "Loading…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "back": "Back",
+    "continue": "Continue",
+    "close": "Close",
+    "signOut": "Sign out",
+    "somethingWrong": "Something went wrong"
+  },
+  "nav": {
+    "main": "Main",
+    "today": "Today",
+    "heart": "Heart rate",
+    "sleep": "Sleep",
+    "mood": "Mood",
+    "vitals": "Vitals",
+    "energy": "Calories & weight",
+    "log": "Log",
+    "checkins": "Check-ins",
+    "messages": "Messages",
+    "groups": "Groups",
+    "settings": "Settings",
+    "account": "Account",
+    "members": "Members",
+    "coaching": "Coaching",
+    "serverAdmin": "Server admin",
+    "portal": "Portal"
+  },
+  "viewing": {
+    "banner": "Viewing <strong>{name}</strong>'s data · you can comment, react and add check-ins and progress photos; their own entries are read-only",
+    "notShared": "Not shared with you: {list}.",
+    "back": "Back to my data",
+    "giveTask": "Give a task",
+    "announce": "Send an announcement"
+  },
+  "share": {
+    "workouts": "Workouts",
+    "food": "Food and water",
+    "body": "Check-ins",
+    "sleep": "Sleep",
+    "heart": "Heart rate",
+    "activity": "Daily activity (steps, distance, calories)",
+    "mood": "Mood and symptoms",
+    "fasting": "Fasting",
+    "vitals": "Vitals (blood pressure, glucose, HRV…)",
+    "mindfulness": "Mindfulness sessions"
+  },
+  "entered": {
+    "byYou": "Entered by you",
+    "byCoach": "Entered by {name}",
+    "byACoach": "Entered by a coach"
+  },
+  "time": {
+    "justNow": "just now",
+    "minutesAgo": "{n} min ago",
+    "hoursAgo": "{n} h ago",
+    "yesterday": "yesterday",
+    "hoursMinutes": "{h} h {m} min",
+    "minutes": "{m} min"
+  },
+  "units": {
+    "kg": "{v} kg",
+    "lb": "{v} lb",
+    "km": "{v} km",
+    "mi": "{v} mi"
+  },
+  "exercise": {
+    "RUNNING": "Running",
+    "WALKING": "Walking",
+    "HIKING": "Hiking",
+    "BIKING": "Cycling",
+    "STRENGTH_TRAINING": "Strength",
+    "HIIT": "HIIT",
+    "YOGA": "Yoga",
+    "PILATES": "Pilates",
+    "GROUP_FITNESS": "Group fitness",
+    "SWIMMING": "Swimming",
+    "ROWING": "Rowing",
+    "ELLIPTICAL": "Elliptical",
+    "OTHER": "Workout"
+  },
+  "origin": {
+    "file": "{type} file"
+  },
+  "language": {
+    "title": "Language",
+    "about": "The language of this website. Dates and numbers follow it too.",
+    "browser": "Same as this browser ({name})",
+    "help": "Want AnvilFit in your language? Translations are a file per language: see docs/translating.md in the project."
+  },
+  "login": {
+    "signInHere": "Sign in to your account.",
+    "firstUser": "Create the first account. It becomes this server's admin.",
+    "createHere": "Create an account.",
+    "name": "Name",
+    "email": "Email",
+    "password": "Password",
+    "twoStepOn": "Two-step sign-in is on for {email}.",
+    "code": "Code from your authenticator app",
+    "lostPhone": "Lost your phone? Enter one of your recovery codes instead.",
+    "badCode": "That code isn't right, or it was already used. Wait for the next one.",
+    "agree": "I agree to the community rules",
+    "readRules": "Read the community rules",
+    "signIn": "Sign in",
+    "createAccount": "Create account",
+    "passkey": "Sign in with a passkey",
+    "useInvite": "Use the invite: create an account",
+    "haveAccount": "I already have an account",
+    "offerCreate": "Create an account",
+    "closed": "New sign-ups are closed on this server. Ask its admin for an account.",
+    "inviteBad": "This invite can’t be used.",
+    "invitedMember": "You're invited to join as a member.",
+    "invitedCoach": "You're invited to join as a coach.",
+    "invitedBy": "You're invited to join as a member, coached by {coach}.",
+    "invitedByGroup": "You're invited to join as a member, coached by {coach} ({group}).",
+    "demoTitle": "This is a demo server.",
+    "demoAbout": "Everyone here is made up, and it all resets every night. Try one of these (password <code>{password}</code>), or create your own account:"
+  }
+}

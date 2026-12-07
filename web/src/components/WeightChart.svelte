@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Daily weigh-ins (dots) with the smoothed trend (line) and optional goal weight. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { linear, niceTicks } from '../lib/chart';
   import { fromKg, num, weightUnit } from '../lib/format';
   import type { EnergyDay, UserSettings } from '../lib/types';
@@ -45,7 +46,7 @@
     const i = Math.floor((e.clientX - rect.left - m.l) / slot);
     hover = i >= 0 && i < days.length ? i : null;
   }
-  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const unit = $derived(weightUnit(units));
 </script>
 

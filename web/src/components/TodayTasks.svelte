@@ -3,6 +3,7 @@
      in two minutes) with an optional timer, see how earlier attempts went, and talk about them. Coaches
      viewing a member see the coaches' tasks read-only (and can comment); a member's own tasks are theirs alone. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import Markdown from './Markdown.svelte';
@@ -211,7 +212,7 @@
             {#if (t.streak ?? 0) > 1}<span class="streak">{streakLabel(t.task, t.streak!)}</span>{' · '}{/if}
             {#if t.task.repeat === 'WEEKLY'}This week · {/if}
             {t.task.personal ? 'Your own task' : `From ${t.task.createdBy?.displayName || t.task.createdBy?.email || 'a coach'}`}{t.task.group ? ` · ${t.task.group.name}` : ''}
-            {#if t.task.auto}· {t.auto ? 'done automatically' : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{` (${t.progress.toLocaleString()} so far)`}{/if}{/if}
+            {#if t.task.auto}· {t.auto ? 'done automatically' : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{` (${t.progress.toLocaleString(intlLocale())} so far)`}{/if}{/if}
           </div>
           {#if t.task.details}<div class="md small"><Markdown source={t.task.details} /></div>{/if}
           <PhotoGallery photos={t.task.photos ?? []} alt="Picture for this task" size={88} />

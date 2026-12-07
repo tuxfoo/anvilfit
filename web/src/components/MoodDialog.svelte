@@ -2,6 +2,7 @@
 <!-- One mood check-in: add or change how you feel (mood, energy, stress, symptoms, a note), and talk
      about it with your coach. Coaches viewing a member see it read-only and can comment. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { time } from '../lib/format';
   import { LEVELS, MOODS, moodOf, SYMPTOMS, type MoodPayload } from '../lib/mood';
@@ -128,7 +129,7 @@
     </form>
   {:else if record}
     {@const m = moodOf(p.mood)}
-    <p class="small muted">{new Date(record.startTime).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })}, {time(record.startTime, tz)}</p>
+    <p class="small muted">{new Date(record.startTime).toLocaleDateString(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })}, {time(record.startTime, tz)}</p>
     <div class="big"><span class="emoji" aria-hidden="true">{m.face}</span> <strong>{m.label}</strong></div>
     <dl class="stats">
       {#if p.energy}<div><dt>Energy</dt><dd>{LEVELS[p.energy - 1]}</dd></div>{/if}

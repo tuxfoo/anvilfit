@@ -2,6 +2,7 @@
 <!-- Mood over the last weeks: the daily average, energy and stress, the symptoms that come up most,
      and how mood compares after short and long nights and on workout and rest days. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, time, todayIn, zonedToIso } from '../lib/format';
   import { go } from '../lib/router.svelte';
@@ -55,7 +56,7 @@
   const stats = $derived(days ? moodStats(days) : null);
   const day = $derived(days?.find((d) => d.date === selected) ?? null);
   const level = (v: number | null) => (v == null ? '—' : LEVELS[Math.round(v) - 1]);
-  const fmtLong = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const fmtLong = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const pct = (avg: number) => `${((avg - 1) / 4) * 100}%`;
   const open = (id: string) => { const r = records.find((x) => x.id === id); if (r) dialog.open(r); };
   const maxSym = $derived(stats?.symptoms[0]?.count ?? 1);

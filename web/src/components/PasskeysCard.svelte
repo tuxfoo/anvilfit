@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Passkeys: sign in with the phone's or computer's lock (fingerprint, face, PIN) instead of a password. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { browserName } from '../lib/device';
   import { relativeTime } from '../lib/format';
@@ -50,7 +51,7 @@
           <li>
             <div>
               <strong>{p.label}</strong>
-              <div class="small muted">Added {new Date(p.createdAt).toLocaleDateString()}{p.lastUsed ? ` · last used ${relativeTime(p.lastUsed)}` : ' · not used yet'}</div>
+              <div class="small muted">Added {new Date(p.createdAt).toLocaleDateString(intlLocale())}{p.lastUsed ? ` · last used ${relativeTime(p.lastUsed)}` : ' · not used yet'}</div>
             </div>
             <button type="button" disabled={busy} onclick={() => remove(p)} aria-label={`Remove passkey ${p.label}`}>Remove</button>
           </li>

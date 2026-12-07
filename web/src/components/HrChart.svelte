@@ -4,6 +4,7 @@
   inside workouts the line is coloured by HR zone. Long ranges show min–max with the average.
 -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { exerciseLabel, time } from '../lib/format';
   import { linear, nearestIndex, niceTicks, timeTicks } from '../lib/chart';
   import type { HrTimelineResponse, TimelineSleep } from '../lib/types';
@@ -100,7 +101,7 @@
       hover = {
         px: x(p.t), py: y(p.bpm),
         lines: [
-          `${new Date(p.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: tz })} ${time(p.time, tz)}`,
+          `${new Date(p.t).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: tz })} ${time(p.time, tz)}`,
           `${p.bpm} bpm`,
           ...(s ? [`${exerciseLabel(s.type)}${p.zone ? ` · Zone ${p.zone}` : ''}`] : []),
           ...(overBand ? ['Click to open'] : []),
@@ -111,7 +112,7 @@
       hover = {
         px: x(b.t), py: y(b.avg),
         lines: [
-          new Date(b.t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz }),
+          new Date(b.t).toLocaleString(intlLocale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz }),
           `avg ${b.avg} bpm`, `range ${b.min}–${b.max} bpm`,
         ],
       };
@@ -119,7 +120,7 @@
   }
 
   const summary = $derived(
-    `Heart rate from ${new Date(from).toLocaleDateString()} to ${new Date(to).toLocaleDateString()}. ` +
+    `Heart rate from ${new Date(from).toLocaleDateString(intlLocale())} to ${new Date(to).toLocaleDateString(intlLocale())}. ` +
     `Average ${data.stats.average ?? 'unknown'} bpm, peak ${data.stats.peak ?? 'unknown'} bpm, ${data.sessions.length} workouts, ${data.sleeps.length} sleep periods.`,
   );
 </script>

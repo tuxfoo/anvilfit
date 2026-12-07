@@ -3,4 +3,6 @@ import { mount } from 'svelte';
 import './app.css';
 import App from './App.svelte';
 
-mount(App, { target: document.getElementById('app')! });
+import { initLanguage } from './lib/i18n.svelte';
+
+initLanguage().finally(() => mount(App, { target: document.getElementById('app')! }));

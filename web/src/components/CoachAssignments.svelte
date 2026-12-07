@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Admins: who coaches whom. Pick a coach, then tick members (searched on the server) or a whole group. -->
 <script lang="ts">
+  import { intlLocale } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
 
   interface Person { id: string; email: string; displayName: string }
@@ -114,7 +115,7 @@
             </ul>
             {#if found.total > PAGE}
               <div class="pager small">
-                <span>{offset + 1}–{offset + found.users.length} of {found.total.toLocaleString()}</span>
+                <span>{offset + 1}–{offset + found.users.length} of {found.total.toLocaleString(intlLocale())}</span>
                 <button class="small-btn" disabled={offset === 0} onclick={() => (offset = Math.max(0, offset - PAGE))}>Previous</button>
                 <button class="small-btn" disabled={offset + PAGE >= found.total} onclick={() => (offset += PAGE)}>Next</button>
               </div>
