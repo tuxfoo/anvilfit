@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One workout: its numbers, its route on a map, and editing (any workout, whichever app made it). -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import RevertButton from './RevertButton.svelte';
   import { api } from '../lib/api';
   import { distance, duration, exerciseLabel, num, originLabel, time } from '../lib/format';
@@ -129,8 +129,8 @@
       <div class="spread">
         <h2 id="workout-title">{s.title ?? exerciseLabel(s.type)}</h2>
         <div class="row">
-          <button type="button" class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Comments</button>
-          <button type="button" class="icon" aria-label="Close" onclick={() => dialog.close()}>✕</button>
+          <button type="button" class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('workout.comments')}</button>
+          <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
         </div>
       </div>
       <p class="small muted">
@@ -139,28 +139,28 @@
         <RevertButton {record} onreverted={(r) => { open(r); onsaved?.(); }} />
       </p>
       <dl class="stats">
-        {#if minutes}<div><dt>Duration</dt><dd>{duration(minutes)}</dd></div>{/if}
-        {#if s.distanceM}<div><dt>Distance</dt><dd>{distance(s.distanceM, units())}</dd></div>{/if}
-        {#if pace}<div><dt>Pace</dt><dd>{pace}</dd></div>{/if}
-        {#if speed}<div><dt>Speed</dt><dd>{speed}</dd></div>{/if}
-        {#if s.elevationGainM != null}<div><dt>Climb</dt><dd>{units() === 'IMPERIAL' ? `${num(s.elevationGainM * 3.28084)} ft` : `${num(s.elevationGainM)} m`}</dd></div>{/if}
-        {#if s.activeKcal != null}<div><dt>Active calories</dt><dd>{num(s.activeKcal)} kcal</dd></div>{/if}
-        {#if detail?.avgHr}<div><dt>Heart rate</dt><dd>{detail.avgHr} <span class="sub">avg</span> · {detail.maxHr} <span class="sub">max</span></dd></div>{/if}
-        {#if detail?.steps}<div><dt>Steps</dt><dd>{num(detail.steps)}</dd></div>{/if}
-        {#if detail?.avgPowerW}<div><dt>Power (W)</dt><dd>{detail.avgPowerW} <span class="sub">avg</span> · {detail.maxPowerW} <span class="sub">max</span></dd></div>{/if}
-        {#if detail?.avgCadence}<div><dt>Cadence</dt><dd>{detail.avgCadence} <span class="sub">{detail.cadenceUnit === 'rpm' ? 'rpm' : 'spm'} avg</span></dd></div>{/if}
+        {#if minutes}<div><dt>{t('workout.duration')}</dt><dd>{duration(minutes)}</dd></div>{/if}
+        {#if s.distanceM}<div><dt>{t('workout.distance')}</dt><dd>{distance(s.distanceM, units())}</dd></div>{/if}
+        {#if pace}<div><dt>{t('workout.pace')}</dt><dd>{pace}</dd></div>{/if}
+        {#if speed}<div><dt>{t('workout.speed')}</dt><dd>{speed}</dd></div>{/if}
+        {#if s.elevationGainM != null}<div><dt>{t('workout.climb')}</dt><dd>{units() === 'IMPERIAL' ? `${num(s.elevationGainM * 3.28084)} ft` : `${num(s.elevationGainM)} m`}</dd></div>{/if}
+        {#if s.activeKcal != null}<div><dt>{t('workout.activeCalories')}</dt><dd>{num(s.activeKcal)} kcal</dd></div>{/if}
+        {#if detail?.avgHr}<div><dt>{t('workout.heartRate')}</dt><dd>{detail.avgHr} <span class="sub">{t('workout.avg')}</span> · {detail.maxHr} <span class="sub">{t('workout.max')}</span></dd></div>{/if}
+        {#if detail?.steps}<div><dt>{t('workout.steps')}</dt><dd>{num(detail.steps)}</dd></div>{/if}
+        {#if detail?.avgPowerW}<div><dt>{t('workout.powerW')}</dt><dd>{detail.avgPowerW} <span class="sub">{t('workout.avg')}</span> · {detail.maxPowerW} <span class="sub">{t('workout.max')}</span></dd></div>{/if}
+        {#if detail?.avgCadence}<div><dt>{t('workout.cadence')}</dt><dd>{detail.avgCadence} <span class="sub">{detail.cadenceUnit === 'rpm' ? 'rpm' : 'spm'} avg</span></dd></div>{/if}
       </dl>
       {#if s.routeHidden}
         <p class="small muted">This workout has a GPS route, but {session.viewing?.displayName || 'the member'} hasn't shared routes with coaches.</p>
       {/if}
       {#if s.route?.length}
         <RouteMap points={s.route} label={`Route of ${s.title ?? exerciseLabel(s.type)}, ${distance(s.distanceM, units())}`} />
-        <button class="link small gpx" onclick={() => record && api.download(`/records/${record.id}/gpx`, 'workout.gpx').catch((e) => (detailError = e instanceof Error ? e.message : 'Could not download'))}>Download GPX</button>
+        <button class="link small gpx" onclick={() => record && api.download(`/records/${record.id}/gpx`, 'workout.gpx').catch((e) => (detailError = e instanceof Error ? e.message : 'Could not download'))}>{t('workout.downloadGpx')}</button>
       {/if}
       {#if detailError}<p class="small error">{detailError}</p>{/if}
       {#if detail && zoneTotal > 0}
         <section aria-labelledby="zones-h">
-          <h3 id="zones-h">Heart-rate zones</h3>
+          <h3 id="zones-h">{t('workout.heartRateZones')}</h3>
           <ul class="zones">
             {#each [...detail.zones].reverse() as z (z.zone)}
               {@const pct = (z.seconds / zoneTotal) * 100}
@@ -171,22 +171,22 @@
               </li>
             {/each}
           </ul>
-          <p class="small muted">Zones from your max heart rate (Settings). Every reading counts until the next one; if readings stop for more than 2 minutes (strap lost contact, paused), only 2 minutes of the gap count.</p>
+          <p class="small muted">{t('workout.zonesFromMaxHeart')}</p>
         </section>
       {/if}
       {#if rows.length}
         <section aria-labelledby="charts-h">
-          <h3 id="charts-h">Over the workout</h3>
+          <h3 id="charts-h">{t('workout.overWorkout')}</h3>
           <WorkoutCharts {rows} durationS={detail!.durationS} />
         </section>
       {:else if detail}
-        <p class="small muted">No heart rate, route or step data was recorded during this workout.</p>
+        <p class="small muted">{t('workout.noHeartRateRoute')}</p>
       {/if}
       {#if splits.length > 1}
         <section aria-labelledby="splits-h">
-          <h3 id="splits-h">Splits</h3>
+          <h3 id="splits-h">{t('workout.splits')}</h3>
           <table class="splits">
-            <thead><tr><th>{imperial ? 'Mile' : 'Km'}</th><th class="n">Time</th><th class="n">Pace</th><th class="n">Climb</th><th class="n">Avg HR</th></tr></thead>
+            <thead><tr><th>{imperial ? 'Mile' : 'Km'}</th><th class="n">{t('workout.time')}</th><th class="n">{t('workout.pace')}</th><th class="n">{t('workout.climb')}</th><th class="n">{t('workout.avgHr')}</th></tr></thead>
             <tbody>
               {#each splits as sp (sp.index)}
                 <tr class:best={sp.seconds === fastest && sp.distanceM >= unitM * 0.99}>
@@ -203,10 +203,10 @@
         </section>
       {/if}
       <fieldset class="writes" disabled={busy}>
-        <label>Type <select bind:value={type}>{#each types.includes(type) ? types : [...types, type] as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select></label>
-        <label>Title <input bind:value={title} maxlength="200" placeholder={exerciseLabel(type)} /></label>
+        <label>{t('workout.type')} <select bind:value={type}>{#each types.includes(type) ? types : [...types, type] as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select></label>
+        <label>{t('workout.title')} <input bind:value={title} maxlength="200" placeholder={exerciseLabel(type)} /></label>
         {#if s.route?.length && coachCount > 0 && !session.settings?.shareRoutes}
-          <label class="share"><input type="checkbox" bind:checked={shareRoute} /> Share this route with my coaches</label>
+          <label class="share"><input type="checkbox" bind:checked={shareRoute} /> {t('workout.shareRouteMyCoaches')}</label>
         {/if}
       </fieldset>
       {#if record.provenance.origin !== ORIGIN_ANVILFIT && !record.provenance.origin.startsWith('import:')}
@@ -214,10 +214,10 @@
       {/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="spread actions writes">
-        <button type="button" class="danger" disabled={busy} onclick={remove}>Delete</button>
+        <button type="button" class="danger" disabled={busy} onclick={remove}>{t('common.delete')}</button>
         <div class="row">
-          <button type="button" onclick={() => dialog.close()}>Cancel</button>
-          <button class="primary" disabled={busy}>Save changes</button>
+          <button type="button" onclick={() => dialog.close()}>{t('common.cancel')}</button>
+          <button class="primary" disabled={busy}>{t('workout.saveChanges')}</button>
         </div>
       </div>
     </form>

@@ -4,7 +4,7 @@
   with the current goal or limit as a dashed line. Days with nothing logged are gaps, not zeros.
 -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, isoToZoned, num, todayIn, zonedToIso } from '../lib/format';
   import { MAIN_KEYS, allNutrients, amount, goalsFrom, shortLabel, totals } from '../lib/nutrition';

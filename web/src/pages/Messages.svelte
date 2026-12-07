@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Direct messages: a member with each of their coaches; a coach with each of their members. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { relativeTime } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
@@ -40,14 +41,14 @@
   const preview = (c: Conversation) => c.last ? `${c.last.mine ? 'You: ' : ''}${plain(c.last.body) || 'Photo'}` : 'No messages yet';
 </script>
 
-<h1>Messages</h1>
+<h1>{t('messages.messages')}</h1>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if list && !list.length}
-  <p class="muted">No one to message yet. Once your gym assigns you a coach (or members, if you coach), you can message them here.</p>
+  <p class="muted">{t('messages.noOneMessageYet')}</p>
 {:else if list}
   <div class="layout" class:open={!!selected}>
-    <ul class="list card" aria-label="Conversations">
+    <ul class="list card" aria-label={t('messages.conversations')}>
       {#each list as c (c.id)}
         <li><button class:active={selected?.id === c.id} onclick={() => go('messages', { c: c.id })}>
           <span class="spread"><strong>{name(c.with)}</strong>{#if c.last}<span class="small muted">{relativeTime(c.last.createdAt)}</span>{/if}</span>
@@ -61,18 +62,18 @@
         <div class="spread">
           <h2>{name(selected.with)}</h2>
           <span class="acts">
-            <button class="small-btn" onclick={() => reportDialog.open({ kind: 'user', id: selected!.with.id, label: name(selected!.with), person: selected!.with })}>Report</button>
-            <button class="small-btn danger" onclick={() => block(selected!.with)}>Block</button>
-            <button class="back" onclick={() => go('messages')}>‹ All messages</button>
+            <button class="small-btn" onclick={() => reportDialog.open({ kind: 'user', id: selected!.with.id, label: name(selected!.with), person: selected!.with })}>{t('messages.report')}</button>
+            <button class="small-btn danger" onclick={() => block(selected!.with)}>{t('messages.block')}</button>
+            <button class="back" onclick={() => go('messages')}>{t('messages.allMessages')}</button>
           </span>
         </div>
         {#key selected.id}
-          <CommentThread recordId={selected.id} memberId={selected.memberId} title="Messages" reactToThread={false}
+          <CommentThread recordId={selected.id} memberId={selected.memberId} title={t('messages.messages')} reactToThread={false}
             placeholder={`Message ${name(selected.with)}…`} empty="No messages yet. Only the two of you can see this conversation."
             onchange={() => { load(); refreshBell(); }} />
         {/key}
       {:else}
-        <p class="muted">Choose a conversation.</p>
+        <p class="muted">{t('messages.chooseConversation')}</p>
       {/if}
     </section>
   </div>

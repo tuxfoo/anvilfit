@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { tz } from '../lib/session.svelte';
   import HrChart from '../components/HrChart.svelte';
@@ -40,10 +41,10 @@
 
 <div class="spread head">
   <div>
-    <h1>Heart rate</h1>
-    <p class="muted">Continuous heart rate, workouts and sleep for the selected period.</p>
+    <h1>{t('heart.heartRate')}</h1>
+    <p class="muted">{t('heart.continuousHeartRateWorkouts')}</p>
   </div>
-  <div class="segmented" role="group" aria-label="Time range">
+  <div class="segmented" role="group" aria-label={t('heart.timeRange')}>
     {#each ranges as r}
       <button aria-pressed={range === r.key} onclick={() => (range = r.key)}>{r.key}</button>
     {/each}
@@ -64,14 +65,14 @@
     {#if data.points.length || data.buckets?.length}
       <HrChart {data} tz={tz()} onworkout={openWorkout} onsleep={(s) => sleepDialog.open(s)} />
     {:else}
-      <p class="muted">No heart-rate data in this period. It arrives from Health Connect through the Android app, or from an import.</p>
+      <p class="muted">{t('heart.noHeartRateData')}</p>
     {/if}
   </div>
   {#if data.sessions.length}
     <div class="card">
-      <h2>Workouts in this period</h2>
+      <h2>{t('heart.workoutsPeriod')}</h2>
       <table>
-        <thead><tr><th>When</th><th>Type</th><th class="num">Minutes</th></tr></thead>
+        <thead><tr><th>{t('heart.when')}</th><th>{t('heart.type')}</th><th class="num">{t('heart.minutes')}</th></tr></thead>
         <tbody>
           {#each [...data.sessions].reverse() as s}
             <tr>
@@ -86,9 +87,9 @@
   {/if}
   {#if data.sleeps.length}
     <div class="card">
-      <h2>Sleep in this period</h2>
+      <h2>{t('heart.sleepPeriod')}</h2>
       <table>
-        <thead><tr><th>Night</th><th class="num">Duration</th><th class="num">Avg HR</th></tr></thead>
+        <thead><tr><th>{t('heart.night')}</th><th class="num">{t('heart.duration')}</th><th class="num">{t('heart.avgHr')}</th></tr></thead>
         <tbody>
           {#each [...data.sleeps].reverse() as s}
             <tr>
@@ -102,7 +103,7 @@
     </div>
   {/if}
 {:else if !error}
-  <p class="muted">Loading…</p>
+  <p class="muted">{t('common.loading')}</p>
 {/if}
 
 <WorkoutDialog bind:this={workoutDialog} onsaved={load} />

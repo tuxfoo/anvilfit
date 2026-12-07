@@ -2,7 +2,7 @@
 <!-- One sleep period: when, how long, time asleep, heart rate while asleep, and a stage chart if the app
      that recorded it sent stages. It can be corrected or deleted (sleep from other apps too). -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { duration, isoToZoned, originLabel, time, zonedToIso } from '../lib/format';
   import { STAGE_ROWS, summarize, type SleepScore, type SleepSummary } from '../lib/sleep';
@@ -79,15 +79,15 @@
 <dialog bind:this={dialog} aria-labelledby="sleep-title">
   {#if sleep && summary}
     <div class="spread">
-      <h2 id="sleep-title">Sleep</h2>
+      <h2 id="sleep-title">{t('sleep.sleep')}</h2>
       <div class="row">
         {#if record && !editing}
-          <button class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Comments</button>
+          <button class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('sleep.comments')}</button>
           <RevertButton {record} onreverted={(r) => { record = r; sleep = { ...sleep!, start: r.startTime, end: r.endTime ?? r.startTime, avgHr: null, minHr: null }; summary = summarize(r.startTime, r.endTime ?? r.startTime, r.payload); score = null; onchanged?.(); }} />
-          <button class="small-btn writes" onclick={startEdit}>Edit</button>
-          <button class="small-btn danger writes" disabled={busy} onclick={remove}>Delete</button>
+          <button class="small-btn writes" onclick={startEdit}>{t('common.edit')}</button>
+          <button class="small-btn danger writes" disabled={busy} onclick={remove}>{t('common.delete')}</button>
         {/if}
-        <button type="button" class="icon" aria-label="Close" onclick={() => dialog.close()}>✕</button>
+        <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
       </div>
     </div>
     <p class="small muted">
@@ -98,31 +98,31 @@
 
     {#if editing}
       <form class="edit" onsubmit={saveEdit}>
-        <label>Went to bed <input type="datetime-local" bind:value={form.bed} required /></label>
-        <label>Woke up <input type="datetime-local" bind:value={form.wake} required /></label>
+        <label>{t('sleep.wentBed')} <input type="datetime-local" bind:value={form.bed} required /></label>
+        <label>{t('sleep.wokeUp')} <input type="datetime-local" bind:value={form.wake} required /></label>
         <p class="small {formProblem ? 'error' : 'muted'}">{formProblem || duration(formMinutes)}</p>
         <div class="row">
-          <button class="primary" disabled={busy || !!formProblem}>Save</button>
-          <button type="button" onclick={() => (editing = false)}>Cancel</button>
+          <button class="primary" disabled={busy || !!formProblem}>{t('common.save')}</button>
+          <button type="button" onclick={() => (editing = false)}>{t('common.cancel')}</button>
         </div>
       </form>
     {:else}
       <dl class="stats">
-        <div><dt>Bedtime</dt><dd>{time(sleep.start, tz)}</dd></div>
-        <div><dt>Woke up</dt><dd>{time(sleep.end, tz)}</dd></div>
-        <div><dt>In bed</dt><dd>{duration(Math.round(summary.totalMin))}</dd></div>
-        {#if summary.segments.length}<div><dt>Asleep</dt><dd>{duration(Math.round(summary.asleepMin))}</dd></div>{/if}
-        {#if sleep.avgHr}<div><dt>Heart rate</dt><dd>{sleep.avgHr} <span class="sub">avg</span> · {sleep.minHr} <span class="sub">min</span></dd></div>{/if}
+        <div><dt>{t('sleep.bedtime')}</dt><dd>{time(sleep.start, tz)}</dd></div>
+        <div><dt>{t('sleep.wokeUp')}</dt><dd>{time(sleep.end, tz)}</dd></div>
+        <div><dt>{t('sleep.bed')}</dt><dd>{duration(Math.round(summary.totalMin))}</dd></div>
+        {#if summary.segments.length}<div><dt>{t('sleep.asleep')}</dt><dd>{duration(Math.round(summary.asleepMin))}</dd></div>{/if}
+        {#if sleep.avgHr}<div><dt>{t('sleep.heartRate')}</dt><dd>{sleep.avgHr} <span class="sub">{t('sleep.avg')}</span> · {sleep.minHr} <span class="sub">{t('sleep.min')}</span></dd></div>{/if}
         {#each STAGE_ROWS.filter((r) => summary!.minutes[r.key]) as r (r.key)}
           <div><dt>{r.label}</dt><dd>{duration(Math.round(summary.minutes[r.key]!))}</dd></div>
         {/each}
       </dl>
-      {#if score}<h3>Score</h3><SleepScoreView {score} />{/if}
+      {#if score}<h3>{t('sleep.score')}</h3><SleepScoreView {score} />{/if}
       {#if summary.segments.length}
-        <h3>Stages</h3>
+        <h3>{t('sleep.stages')}</h3>
         <SleepStages {summary} start={sleep.start} end={sleep.end} {tz} />
       {:else}
-        <p class="small muted">No sleep stages were recorded for this night.</p>
+        <p class="small muted">{t('sleep.noSleepStagesWere')}</p>
       {/if}
       {#if record}<div bind:this={thread}><CommentThread recordId={record.id} onchange={oncomments} /></div>{/if}
     {/if}

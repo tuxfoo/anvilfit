@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Daily weigh-ins (dots) with the smoothed trend (line) and optional goal weight. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { linear, niceTicks } from '../lib/chart';
   import { fromKg, num, weightUnit } from '../lib/format';
   import type { EnergyDay, UserSettings } from '../lib/types';
@@ -57,7 +57,7 @@
     {#if goal != null}<span><i class="goal"></i>Goal</span>{/if}
   </div>
   {#if !values.length}
-    <p class="muted small">No weigh-ins in this period.</p>
+    <p class="muted small">{t('energy.noWeighInsPeriod')}</p>
   {:else}
     <svg {width} {height} role="img" aria-label={`Weight trend in ${unit}`} onpointermove={onMove} onpointerleave={() => (hover = null)}>
       {#each yTicks as v}
@@ -69,7 +69,7 @@
       {/each}
       {#if goal != null && goal >= yMin && goal <= yMax}
         <line x1={m.l} x2={m.l + innerW} y1={y(goal)} y2={y(goal)} stroke="var(--text-secondary)" stroke-dasharray="4 4" />
-        <text x={m.l + innerW + 6} y={y(goal) + 4} class="tick">Goal</text>
+        <text x={m.l + innerW + 6} y={y(goal) + 4} class="tick">{t('energy.goal')}</text>
       {/if}
       {#each days as d, i}
         {#if d.weightKg != null}<circle cx={cx(i)} cy={y(conv(d.weightKg))} r="3" fill="var(--hr-line)" />{/if}

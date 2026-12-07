@@ -5,6 +5,7 @@
   Recovery codes are shown once.
 -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import QrCode from './QrCode.svelte';
 
@@ -71,63 +72,63 @@
 </script>
 
 <section class="card section" aria-labelledby="twofactor-h">
-  <h2 id="twofactor-h">Two-step sign-in</h2>
+  <h2 id="twofactor-h">{t('twoFactor.twoStepSign')}</h2>
   {#if !status}
-    <p class="muted small">Loading…</p>
+    <p class="muted small">{t('common.loading')}</p>
   {:else if step === 'codes'}
-    <p>Save these recovery codes somewhere safe, away from your phone. Each one signs you in once if you lose your authenticator app. They won't be shown again.</p>
+    <p>{t('twoFactor.saveTheseRecoveryCodes')}</p>
     <ol class="codes">{#each codes as c}<li><code>{c}</code></li>{/each}</ol>
     <div class="row">
       <button type="button" onclick={copyCodes}>{copied ? 'Copied' : 'Copy'}</button>
-      <button type="button" onclick={downloadCodes}>Download</button>
-      <button type="button" class="primary" onclick={() => { codes = []; copied = false; step = 'idle'; }}>I've saved them</button>
+      <button type="button" onclick={downloadCodes}>{t('twoFactor.download')}</button>
+      <button type="button" class="primary" onclick={() => { codes = []; copied = false; step = 'idle'; }}>{t('twoFactor.iveSavedThem')}</button>
     </div>
   {:else if status.enabled}
     <p><strong>On.</strong> Signing in asks for a code from your authenticator app. Recovery codes left: {status.recoveryCodesLeft}.</p>
-    {#if status.recoveryCodesLeft <= 3}<p class="small warn">You're running out of recovery codes: make new ones.</p>{/if}
+    {#if status.recoveryCodesLeft <= 3}<p class="small warn">{t('twoFactor.youreRunningOutRecovery')}</p>{/if}
     {#if step === 'manage'}
       <form class="stack" onsubmit={manage}>
         <p class="small">{action === 'recovery' ? 'New recovery codes replace the old ones.' : 'Turn off two-step sign-in?'} Confirm with your password and a current code.</p>
-        <label>Password <input type="password" bind:value={password} required autocomplete="current-password" /></label>
-        <label>Code <input bind:value={code} required autocomplete="one-time-code" maxlength="20" spellcheck="false" /></label>
+        <label>{t('twoFactor.password')} <input type="password" bind:value={password} required autocomplete="current-password" /></label>
+        <label>{t('twoFactor.code')} <input bind:value={code} required autocomplete="one-time-code" maxlength="20" spellcheck="false" /></label>
         <div class="row">
           <button class={action === 'disable' ? 'danger' : 'primary'} disabled={busy}>{action === 'recovery' ? 'Make new codes' : 'Turn off'}</button>
-          <button type="button" onclick={() => { reset(); step = 'idle'; }}>Cancel</button>
+          <button type="button" onclick={() => { reset(); step = 'idle'; }}>{t('common.cancel')}</button>
         </div>
       </form>
     {:else}
       <div class="row">
-        <button type="button" onclick={() => { action = 'recovery'; step = 'manage'; }}>New recovery codes</button>
-        <button type="button" onclick={() => { action = 'disable'; step = 'manage'; }}>Turn off</button>
+        <button type="button" onclick={() => { action = 'recovery'; step = 'manage'; }}>{t('twoFactor.newRecoveryCodes')}</button>
+        <button type="button" onclick={() => { action = 'disable'; step = 'manage'; }}>{t('twoFactor.turnOff')}</button>
       </div>
     {/if}
   {:else if step === 'password'}
     <form class="stack" onsubmit={begin}>
-      <label>Your password <input type="password" bind:value={password} required autocomplete="current-password" /></label>
+      <label>{t('twoFactor.password2')} <input type="password" bind:value={password} required autocomplete="current-password" /></label>
       <div class="row">
-        <button class="primary" disabled={busy}>Next</button>
-        <button type="button" onclick={() => { reset(); step = 'idle'; }}>Cancel</button>
+        <button class="primary" disabled={busy}>{t('twoFactor.next')}</button>
+        <button type="button" onclick={() => { reset(); step = 'idle'; }}>{t('common.cancel')}</button>
       </div>
     </form>
   {:else if step === 'scan' && setup}
-    <p class="small">Scan this with your authenticator app (for example Aegis, FreeOTP, 2FAS or your password manager), then enter the 6-digit code it shows.</p>
+    <p class="small">{t('twoFactor.scanAuthenticatorAppExample')}</p>
     <div class="scan">
       <QrCode text={setup.uri} size={200} label="QR code for your authenticator app" />
       <div class="stack">
-        <p class="small muted">Can't scan? Type this key into the app (time-based):</p>
+        <p class="small muted">{t('twoFactor.cantScanTypeKey')}</p>
         <code class="key">{grouped}</code>
         <form class="stack" onsubmit={confirm}>
-          <label>Code from the app <input bind:value={code} required autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{'{'}6{'}'}" /></label>
+          <label>{t('twoFactor.codeFromApp')} <input bind:value={code} required autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{'{'}6{'}'}" /></label>
           <div class="row">
-            <button class="primary" disabled={busy}>Turn on</button>
-            <button type="button" onclick={() => { reset(); step = 'idle'; }}>Cancel</button>
+            <button class="primary" disabled={busy}>{t('twoFactor.turn')}</button>
+            <button type="button" onclick={() => { reset(); step = 'idle'; }}>{t('common.cancel')}</button>
           </div>
         </form>
       </div>
     </div>
   {:else}
-    <p class="small">Off. With it on, signing in also needs a code from an app on your phone, so a stolen password alone isn't enough.</p>
-    <button type="button" class="primary" onclick={() => { step = 'password'; }}>Turn on</button>
+    <p class="small">{t('twoFactor.offSigningAlsoNeeds')}</p>
+    <button type="button" class="primary" onclick={() => { step = 'password'; }}>{t('twoFactor.turn')}</button>
   {/if}
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
   {#if message}<p class="small" role="status">{message}</p>{/if}

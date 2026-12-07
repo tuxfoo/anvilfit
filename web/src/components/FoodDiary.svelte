@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One day's food, grouped by meal, with macros per entry, per meal and for the day. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { num, originLabel, time } from '../lib/format';
   import { renderMarkdown } from '../lib/markdown';
   import Photo from './Photo.svelte';
@@ -36,10 +37,10 @@
   const when = (r: SyncRecord) => (payloadOf(r).timeUnknown ? 'no time' : time(r.startTime, tz));
 </script>
 
-<section class="card summary" aria-label="Day totals">
+<section class="card summary" aria-label={t('food.dayTotals')}>
   <div class="kcal">
-    <div class="small muted">Eaten</div>
-    <div class="big">{num(day.kcal)} <span class="unit">kcal</span></div>
+    <div class="small muted">{t('food.eaten')}</div>
+    <div class="big">{num(day.kcal)} <span class="unit">{t('food.kcal')}</span></div>
     {#if targetKcal != null && remaining != null}
       <div class="small" class:over={remaining < 0}>
         {remaining >= 0 ? `${num(remaining)} left of ${num(targetKcal)}` : `${num(-remaining)} over ${num(targetKcal)}`}
@@ -85,10 +86,10 @@
         </dl>
       {/each}
       {#if otherKeys.length}
-        <h3>Other values from source apps</h3>
+        <h3>{t('food.otherValuesFromSource2')}</h3>
         <dl>{#each otherKeys as k}<div><dt>{k.slice(6)}</dt><dd>{amount(day[k])}</dd></div>{/each}</dl>
       {/if}
-      <p class="small muted">— means no entry today reported it. Totals include only the entries that do.</p>
+      <p class="small muted">{t('food.meansNoEntryToday')}</p>
     {/if}
   </div>
 </section>
@@ -97,15 +98,15 @@
   <section class="card meal" aria-labelledby={`meal-${m.meal}`}>
     <div class="spread">
       <h2 id={`meal-${m.meal}`}>{m.label} <span class="muted kcal-sum">{num(m.total.kcal)} kcal</span></h2>
-      <button class="writes" onclick={() => onadd(m.meal)} aria-label={`Add food to ${m.label}`}>+ Add</button>
+      <button class="writes" onclick={() => onadd(m.meal)} aria-label={`Add food to ${m.label}`}>{t('food.add')}</button>
     </div>
     {#if m.items.length}
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th scope="col">Food</th>
-              <th scope="col" class="num">kcal</th>
+              <th scope="col">{t('food.food')}</th>
+              <th scope="col" class="num">{t('food.kcal')}</th>
               {#each mainNutrients() as n}<th scope="col" class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{shortLabel(n)} ({n.unit})</th>{/each}
             </tr>
           </thead>
@@ -135,7 +136,7 @@
           {#if m.items.length > 1}
             <tfoot>
               <tr>
-                <th scope="row">Total</th>
+                <th scope="row">{t('food.total')}</th>
                 <td class="num strong">{num(m.total.kcal)}</td>
                 {#each mainNutrients() as n}<td class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{num(m.total[n.key], 1)}</td>{/each}
               </tr>
@@ -161,12 +162,12 @@
           </li>
         {/each}
         {#if m.items.length > 1}
-          <li class="spread nowrap strong"><span>Total</span><span class="num">{num(m.total.kcal)} kcal</span></li>
+          <li class="spread nowrap strong"><span>{t('food.total')}</span><span class="num">{num(m.total.kcal)} kcal</span></li>
           <li class="small muted total-macros">P {num(m.total.proteinG, 1)} · C {num(m.total.carbsG, 1)} · F {num(m.total.fatG, 1)} g</li>
         {/if}
       </ul>
     {:else}
-      <p class="small muted">Nothing logged.</p>
+      <p class="small muted">{t('food.nothingLogged')}</p>
     {/if}
   </section>
 {/each}

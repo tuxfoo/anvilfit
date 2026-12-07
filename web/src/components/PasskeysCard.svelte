@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Passkeys: sign in with the phone's or computer's lock (fingerprint, face, PIN) instead of a password. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { browserName } from '../lib/device';
   import { relativeTime } from '../lib/format';
@@ -40,10 +40,10 @@
 </script>
 
 <section class="card section" aria-labelledby="passkeys-h">
-  <h2 id="passkeys-h">Passkeys</h2>
-  <p class="small">Sign in with your phone's or computer's screen lock (fingerprint, face or PIN) instead of typing your password. A passkey only works on this site, so it can't be phished.</p>
+  <h2 id="passkeys-h">{t('passkeys.passkeys')}</h2>
+  <p class="small">{t('passkeys.signPhonesComputersScreen')}</p>
   {#if list === null}
-    <p class="muted small">Loading…</p>
+    <p class="muted small">{t('common.loading')}</p>
   {:else}
     {#if list.length}
       <ul class="list">
@@ -53,24 +53,24 @@
               <strong>{p.label}</strong>
               <div class="small muted">Added {new Date(p.createdAt).toLocaleDateString(intlLocale())}{p.lastUsed ? ` · last used ${relativeTime(p.lastUsed)}` : ' · not used yet'}</div>
             </div>
-            <button type="button" disabled={busy} onclick={() => remove(p)} aria-label={`Remove passkey ${p.label}`}>Remove</button>
+            <button type="button" disabled={busy} onclick={() => remove(p)} aria-label={`Remove passkey ${p.label}`}>{t('passkeys.remove')}</button>
           </li>
         {/each}
       </ul>
     {/if}
     {#if !passkeysAvailable()}
-      <p class="small muted">This browser can't make passkeys here. They need the site on HTTPS (or localhost) and a recent browser.</p>
+      <p class="small muted">{t('passkeys.browserCantMakePasskeys')}</p>
     {:else if adding}
       <form class="stack" onsubmit={add}>
-        <label>Your password <input type="password" bind:value={password} required autocomplete="current-password" /></label>
-        <label>Name for it <input bind:value={label} maxlength="60" placeholder="e.g. My phone" /></label>
+        <label>{t('passkeys.password')} <input type="password" bind:value={password} required autocomplete="current-password" /></label>
+        <label>{t('passkeys.name')} <input bind:value={label} maxlength="60" placeholder={t('passkeys.eGMyPhone')} /></label>
         <div class="row">
           <button class="primary" disabled={busy}>{busy ? 'Waiting for the device…' : 'Add passkey'}</button>
-          <button type="button" onclick={() => { adding = false; password = ''; error = ''; }}>Cancel</button>
+          <button type="button" onclick={() => { adding = false; password = ''; error = ''; }}>{t('common.cancel')}</button>
         </div>
       </form>
     {:else}
-      <button type="button" class="primary" onclick={() => { adding = true; message = ''; }}>Add a passkey on this device</button>
+      <button type="button" class="primary" onclick={() => { adding = true; message = ''; }}>{t('passkeys.addPasskeyDevice')}</button>
     {/if}
   {/if}
   {#if error}<p class="error small" role="alert">{error}</p>{/if}

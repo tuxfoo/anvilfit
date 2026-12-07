@@ -2,6 +2,7 @@
 <!-- Reports from members and coaches about comments, messages, announcements or people: what was
      written (as it was when reported), by whom, and what to do about it. Admins only. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { api } from '../lib/api';
   import { dateTime } from '../lib/format';
@@ -48,27 +49,27 @@
     <h2 id="reports-h">Reports {#if open.length}<span class="badge">{open.length}</span>{/if}</h2>
     <button class="link small" onclick={() => (closed ? (closed = null) : showClosed())}>{closed ? 'Hide handled' : 'Show handled'}</button>
   </div>
-  <p class="small muted">Members and coaches can report comments, messages, announcements and people. Look at what was written, then dismiss the report, remove it, or remove it and disable the author's account.</p>
+  <p class="small muted">{t('reports.membersCoachesCanReport')}</p>
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
-  {#if !open.length}<p class="small">Nothing to look at.</p>{/if}
+  {#if !open.length}<p class="small">{t('reports.nothingLook')}</p>{/if}
   <ul>
     {#each open as r (r.id)}
       <li>
         <div class="small muted">{KIND[r.kind]} by <strong>{who(r.author)}</strong>, reported by {who(r.reporter)} · {dateTime(r.createdAt, tz())}</div>
-        <div><strong>{REASON[r.reason] ?? r.reason}</strong>{#if r.reason === 'self-harm'} <span class="small warn">Reach out to them directly if you can.</span>{/if}</div>
+        <div><strong>{REASON[r.reason] ?? r.reason}</strong>{#if r.reason === 'self-harm'} <span class="small warn">{t('reports.reachOutThemDirectly')}</span>{/if}</div>
         {#if r.details}<p class="small">"{r.details}"</p>{/if}
         {#if r.snapshot}<blockquote class="small">{r.snapshot}</blockquote>{/if}
         <div class="row">
-          <button class="small-btn" disabled={busy === r.id} onclick={() => act(r, 'dismiss')}>Dismiss</button>
-          {#if r.kind !== 'user'}<button class="small-btn" disabled={busy === r.id} onclick={() => act(r, 'remove')}>Remove it</button>{/if}
+          <button class="small-btn" disabled={busy === r.id} onclick={() => act(r, 'dismiss')}>{t('reports.dismiss')}</button>
+          {#if r.kind !== 'user'}<button class="small-btn" disabled={busy === r.id} onclick={() => act(r, 'remove')}>{t('reports.remove')}</button>{/if}
           {#if r.author}<button class="small-btn danger" disabled={busy === r.id} onclick={() => act(r, 'disable')}>{r.kind === 'user' ? 'Disable account' : 'Remove and disable account'}</button>{/if}
         </div>
       </li>
     {/each}
   </ul>
   {#if closed}
-    <h3>Handled</h3>
-    {#if !closed.length}<p class="small muted">None yet.</p>{/if}
+    <h3>{t('reports.handled')}</h3>
+    {#if !closed.length}<p class="small muted">{t('reports.noneYet')}</p>{/if}
     <ul>
       {#each closed as r (r.id)}
         <li class="small">{KIND[r.kind]} by {who(r.author)} · {REASON[r.reason] ?? r.reason} · <strong>{STATUS[r.status] ?? r.status}</strong> by {who(r.handledBy)}{r.handledAt ? ` · ${dateTime(r.handledAt, tz())}` : ''}</li>

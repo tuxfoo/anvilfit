@@ -6,6 +6,7 @@
   Private by default: coaches see only the ones they took unless the member shares them (Account).
 -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { dateTime, isoToZoned, nowZoned, zonedToIso } from '../lib/format';
   import { uploadPhoto } from '../lib/media';
@@ -104,7 +105,7 @@
 </script>
 
 <section class="card pp">
-  <h2>Progress photos</h2>
+  <h2>{t('progressPhotos.progressPhotos')}</h2>
   <p class="small muted">
     {#if viewing}
       Taking photos for <strong>{viewing.displayName || viewing.email}</strong>: they're saved to their account and marked as taken by you.
@@ -121,7 +122,7 @@
         <div class="slot">
           {#if slots[p.pose]}
             <Photo id={slots[p.pose]!} thumb alt={`${p.label} photo`} size={100} height={150} />
-            <button type="button" class="small-btn" onclick={() => (slots[p.pose] = null)}>Remove</button>
+            <button type="button" class="small-btn" onclick={() => (slots[p.pose] = null)}>{t('progressPhotos.remove')}</button>
           {:else}
             <label class="add" class:busy={uploading === p.pose}>
               <span>{uploading === p.pose ? 'Uploading…' : `＋ ${p.label}`}</span>
@@ -132,21 +133,21 @@
       {/each}
     </div>
     <div class="row wrap">
-      <label>Taken <input type="datetime-local" bind:value={at} max={nowZoned(tz())} required oninput={() => (atTouched = true)} /></label>
-      <label class="grow">Note <input bind:value={note} maxlength="2000" placeholder="optional, e.g. start of 12-week program" /></label>
+      <label>{t('progressPhotos.taken')} <input type="datetime-local" bind:value={at} max={nowZoned(tz())} required oninput={() => (atTouched = true)} /></label>
+      <label class="grow">{t('progressPhotos.note')} <input bind:value={note} maxlength="2000" placeholder={t('progressPhotos.optionalEGStart')} /></label>
     </div>
-    {#if atFromPhoto && at === atFromPhoto}<p class="small muted">Date and time from the photo.</p>{/if}
+    {#if atFromPhoto && at === atFromPhoto}<p class="small muted">{t('progressPhotos.dateTimeFromPhoto')}</p>{/if}
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
-    <div><button class="primary" disabled={busy || uploading != null}>Save photos</button></div>
+    <div><button class="primary" disabled={busy || uploading != null}>{t('progressPhotos.savePhotos')}</button></div>
   </form>
 
   {#if groups.length >= 2}
-    <h3>Compare</h3>
+    <h3>{t('progressPhotos.compare')}</h3>
     <div class="row wrap">
-      <label>From <select bind:value={cmpA}>{#each groups as [k, rs]}<option value={k}>{day(rs[0])}</option>{/each}</select></label>
-      <label>To <select bind:value={cmpB}>{#each groups as [k, rs]}<option value={k}>{day(rs[0])}</option>{/each}</select></label>
-      <label>Pose <select bind:value={cmpPose}>{#each POSES as p}<option value={p.pose}>{p.label}</option>{/each}</select></label>
+      <label>{t('progressPhotos.from')} <select bind:value={cmpA}>{#each groups as [k, rs]}<option value={k}>{day(rs[0])}</option>{/each}</select></label>
+      <label>{t('progressPhotos.to')} <select bind:value={cmpB}>{#each groups as [k, rs]}<option value={k}>{day(rs[0])}</option>{/each}</select></label>
+      <label>{t('progressPhotos.pose')} <select bind:value={cmpPose}>{#each POSES as p}<option value={p.pose}>{p.label}</option>{/each}</select></label>
     </div>
     <div class="compare">
       {#each [cmpA, cmpB] as k, i (i)}
@@ -160,7 +161,7 @@
     </div>
   {/if}
 
-  <h3>All photos</h3>
+  <h3>{t('progressPhotos.allPhotos')}</h3>
   {#each groups as [k, rs] (k)}
     <div class="day">
       <div class="small"><strong>{day(rs[0])}</strong>
@@ -175,18 +176,18 @@
               <Photo id={p.photos[0]} thumb alt="" size={90} height={135} />
             </button>
             <span class="small muted">{label(p.pose)}</span>
-            {#if canDelete(r)}<button type="button" class="del" onclick={() => remove(r)} aria-label={`Delete ${label(p.pose)} photo`}>Delete</button>{/if}
+            {#if canDelete(r)}<button type="button" class="del" onclick={() => remove(r)} aria-label={`Delete ${label(p.pose)} photo`}>{t('common.delete')}</button>{/if}
           </div>
         {/each}
       </div>
     </div>
   {:else}
-    <p class="small muted">No progress photos yet.</p>
+    <p class="small muted">{t('progressPhotos.noProgressPhotosYet')}</p>
   {/each}
 
   {#if viewer}
     <div class="viewer" role="dialog" aria-label={viewer.title}>
-      <div class="spread"><strong>{viewer.title}</strong><button type="button" onclick={() => (viewer = null)}>Close</button></div>
+      <div class="spread"><strong>{viewer.title}</strong><button type="button" onclick={() => (viewer = null)}>{t('common.close')}</button></div>
       <Photo id={viewer.id} alt={viewer.title} />
     </div>
   {/if}

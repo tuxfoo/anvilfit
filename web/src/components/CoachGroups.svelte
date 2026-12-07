@@ -3,6 +3,7 @@
      have several coaches (e.g. a gym's program): any of them edits it and runs its chat; only the one who
      made it deletes it, and the others can leave. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { session, type PersonRef } from '../lib/session.svelte';
   import type { Group } from '../lib/tasks';
@@ -63,31 +64,31 @@
 
 <section class="card">
   <div class="spread">
-    <h2>Groups</h2>
-    {#if !editing}<button onclick={() => edit(null)} disabled={!members.length}>New group</button>{/if}
+    <h2>{t('coachGroups.groups')}</h2>
+    {#if !editing}<button onclick={() => edit(null)} disabled={!members.length}>{t('coachGroups.newGroup')}</button>{/if}
   </div>
   {#if editing}
     <form class="edit" onsubmit={save}>
-      <label>Name <input bind:value={editing.name} maxlength="80" required placeholder="e.g. 12-week program, January" /></label>
+      <label>{t('coachGroups.name')} <input bind:value={editing.name} maxlength="80" required placeholder={t('coachGroups.eG12Week')} /></label>
       <fieldset>
-        <legend class="small">Members</legend>
+        <legend class="small">{t('coachGroups.members')}</legend>
         {#each members as m (m.id)}
           <label class="row small"><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> {m.displayName || m.email}</label>
         {/each}
         {#each editing.others as m (m.id)}
-          <label class="row small" title="Added by another coach of the group"><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> {who(m)} <span class="muted">(another coach's member)</span></label>
+          <label class="row small" title={t('coachGroups.addedAnotherCoachGroup')}><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> {who(m)} <span class="muted">{t('coachGroups.anotherCoachsMember')}</span></label>
         {/each}
       </fieldset>
       {#if staff.some((s) => s.id !== editing?.owner)}
         <fieldset>
-          <legend class="small">Other coaches</legend>
-          <p class="small muted">Every coach of the group sees, edits and follows the progress of its tasks and announcements, edits the group and runs its chat, so one can cover for another. They work with the members assigned to them.</p>
+          <legend class="small">{t('coachGroups.otherCoaches')}</legend>
+          <p class="small muted">{t('coachGroups.everyCoachGroupSees')}</p>
           {#each staff.filter((s) => s.id !== editing?.owner) as s (s.id)}
             <label class="row small"><input type="checkbox" checked={editing.coachIds.includes(s.id)} onchange={() => toggleCoach(s.id)} /> {s.displayName || s.email}{s.id === me() ? ' (you)' : ''}</label>
           {/each}
         </fieldset>
       {/if}
-      <div class="row"><button type="button" onclick={() => (editing = null)}>Cancel</button><button class="primary" disabled={busy}>Save group</button></div>
+      <div class="row"><button type="button" onclick={() => (editing = null)}>{t('common.cancel')}</button><button class="primary" disabled={busy}>{t('coachGroups.saveGroup')}</button></div>
     </form>
   {/if}
   {#if groups.length}
@@ -98,23 +99,23 @@
             {#if g.coaches?.length || !mine(g)}<br /><span class="small muted">Coaches: {[g.createdBy, ...(g.coaches ?? [])].filter((c): c is PersonRef => !!c).map((c) => c.id === me() ? 'you' : who(c)).join(', ')}</span>{/if}
           </span>
           <span class="row">
-            {#if onannounce}<button class="small-btn" onclick={() => onannounce(g)}>Announce</button>{/if}
-            {#if ontask}<button class="small-btn" onclick={() => ontask(g)}>Give a task</button>{/if}
+            {#if onannounce}<button class="small-btn" onclick={() => onannounce(g)}>{t('coachGroups.announce')}</button>{/if}
+            {#if ontask}<button class="small-btn" onclick={() => ontask(g)}>{t('coachGroups.giveTask')}</button>{/if}
             {#if g.chatEnabled}
-              <button class="small-btn" onclick={() => go('groups', { g: g.id })}>Open chat</button>
-              <button class="small-btn" onclick={() => setChat(g, false)}>Turn off chat</button>
+              <button class="small-btn" onclick={() => go('groups', { g: g.id })}>{t('coachGroups.openChat')}</button>
+              <button class="small-btn" onclick={() => setChat(g, false)}>{t('coachGroups.turnOffChat')}</button>
             {:else}
-              <button class="small-btn" onclick={() => setChat(g, true)} title="Members and coaches of the group can post, comment and react; coaches can delete anything">Turn on chat</button>
+              <button class="small-btn" onclick={() => setChat(g, true)} title={t('coachGroups.membersCoachesGroupCan')}>{t('coachGroups.turnChat')}</button>
             {/if}
-            <button class="small-btn" onclick={() => edit(g)}>Edit</button>
-            {#if mine(g)}<button class="small-btn danger" onclick={() => remove(g)}>Delete</button>
-            {:else}<button class="small-btn" onclick={() => leave(g)}>Leave</button>{/if}
+            <button class="small-btn" onclick={() => edit(g)}>{t('common.edit')}</button>
+            {#if mine(g)}<button class="small-btn danger" onclick={() => remove(g)}>{t('common.delete')}</button>
+            {:else}<button class="small-btn" onclick={() => leave(g)}>{t('coachGroups.leave')}</button>{/if}
           </span>
         </li>
       {/each}
     </ul>
   {:else if !editing}
-    <p class="small muted">Group members to give them tasks and announcements together, or to give them a group chat.</p>
+    <p class="small muted">{t('coachGroups.groupMembersGiveThem')}</p>
   {/if}
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
 </section>

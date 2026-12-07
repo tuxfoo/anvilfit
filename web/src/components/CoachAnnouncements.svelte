@@ -2,6 +2,7 @@
 <!-- Announcements from a coach to any mix of members and groups: written with formatting and videos,
      shown on the members' Today page. Members reply privately (Messages). -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { relativeTime } from '../lib/format';
@@ -59,24 +60,24 @@
 
 <section class="card" aria-labelledby="ann-compose">
   <h2 id="ann-compose">{editing ? 'Edit announcement' : 'New announcement'}</h2>
-  <p class="small muted">Shows on their Today page as “From your coach”. Add pictures, or a video from YouTube, Vimeo or PeerTube; members reply to you privately.</p>
+  <p class="small muted">{t('coachAnnouncements.showsTheirTodayPage')}</p>
   <form class="form" onsubmit={send} bind:this={formEl}>
     <AudiencePicker {members} {groups} bind:memberIds bind:groupIds label="To" />
-    <RichEditor bind:value={body} label="Announcement" placeholder="e.g. Check-ins this Saturday, 8:00–11:00. Here's the warm-up we'll do…" maxlength={MAX} />
+    <RichEditor bind:value={body} label="Announcement" placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
     <PhotoAttach bind:photos label="Add a picture" />
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">
       <button class="primary" disabled={busy}>{editing ? 'Save changes' : 'Post announcement'}</button>
-      {#if editing}<button type="button" onclick={reset}>Cancel</button>{/if}
+      {#if editing}<button type="button" onclick={reset}>{t('common.cancel')}</button>{/if}
     </div>
   </form>
 </section>
 
 <section class="card" aria-labelledby="ann-sent">
-  <h2 id="ann-sent">Sent</h2>
-  {#if list == null}<p class="small muted">Loading…</p>
-  {:else if !list.length}<p class="small muted">Nothing sent yet.</p>
+  <h2 id="ann-sent">{t('coachAnnouncements.sent')}</h2>
+  {#if list == null}<p class="small muted">{t('common.loading')}</p>
+  {:else if !list.length}<p class="small muted">{t('coachAnnouncements.nothingSentYet')}</p>
   {:else}
     <ul>
       {#each list as a (a.id)}
@@ -84,12 +85,12 @@
           <div class="spread meta">
             <span class="small muted">To <strong>{audienceLabel(a.members, a.groups)}</strong> · {relativeTime(a.createdAt)}{a.editedAt ? ' · edited' : ''}{a.author && a.author.id !== session.me?.userId ? ` · by ${a.author.displayName || a.author.email}` : ''}</span>
             <span class="row">
-              <button class="small-btn" onclick={() => edit(a)}>Edit</button>
-              <button class="small-btn danger" onclick={() => remove(a)}>Delete</button>
+              <button class="small-btn" onclick={() => edit(a)}>{t('common.edit')}</button>
+              <button class="small-btn danger" onclick={() => remove(a)}>{t('common.delete')}</button>
             </span>
           </div>
           <Markdown source={a.body} />
-          <PhotoGallery photos={a.photos ?? []} alt="Picture in announcement" size={72} />
+          <PhotoGallery photos={a.photos ?? []} alt={t('coachAnnouncements.pictureAnnouncement')} size={72} />
         </li>
       {/each}
     </ul>

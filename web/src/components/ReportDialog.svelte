@@ -2,6 +2,7 @@
 <!-- Report a comment, message, announcement or person to this server's admins, and (for a person)
      block them. Use: bind:this, then .open({ kind, id, label, person }). -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import type { PersonRef } from '../lib/session.svelte';
 
@@ -44,27 +45,27 @@
 <dialog bind:this={dialog} aria-labelledby="report-title">
   <div class="spread">
     <h2 id="report-title">Report {target?.label ?? ''}</h2>
-    <button type="button" class="icon" aria-label="Close" onclick={() => dialog.close()}>✕</button>
+    <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
   </div>
   {#if done}
     <p role="status">{done}</p>
-    <p class="small muted">If someone is in danger right now, contact your local emergency services.</p>
-    <div class="row"><button class="primary" onclick={() => dialog.close()}>Close</button></div>
+    <p class="small muted">{t('report.ifSomeoneDangerRight')}</p>
+    <div class="row"><button class="primary" onclick={() => dialog.close()}>{t('common.close')}</button></div>
   {:else}
     <form onsubmit={send}>
-      <p class="small muted">Reports go to this server's admins (usually the gym), with a copy of what was written. The person isn't told who reported them.</p>
+      <p class="small muted">{t('report.reportsGoServersAdmins')}</p>
       <fieldset>
-        <legend class="small">What's wrong?</legend>
+        <legend class="small">{t('report.whatsWrong')}</legend>
         {#each REASONS as [v, l] (v)}<label class="opt"><input type="radio" name="reason" value={v} bind:group={reason} /> {l}</label>{/each}
       </fieldset>
-      <label>Anything the admins should know (optional) <textarea bind:value={details} rows="3" maxlength="2000"></textarea></label>
+      <label>{t('report.anythingAdminsShouldKnow')} <textarea bind:value={details} rows="3" maxlength="2000"></textarea></label>
       {#if target?.person}
         <label class="opt"><input type="checkbox" bind:checked={alsoBlock} /> Also block {personName}: you won't see their comments, messages or announcements, and you can't message each other</label>
       {/if}
       {#if error}<p class="error small" role="alert">{error}</p>{/if}
       <div class="row">
-        <button type="button" onclick={() => dialog.close()}>Cancel</button>
-        <button class="primary" disabled={busy}>Send report</button>
+        <button type="button" onclick={() => dialog.close()}>{t('common.cancel')}</button>
+        <button class="primary" disabled={busy}>{t('report.sendReport')}</button>
       </div>
     </form>
   {/if}

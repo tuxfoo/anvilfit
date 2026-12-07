@@ -3,6 +3,7 @@
      oxygen, breathing rate and temperatures. Each has its latest reading, the period's average and
      range, a chart, and the readings. Numbers only: no judgements of what's healthy. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, dateTime, originLabel, todayIn, zonedToIso } from '../lib/format';
   import { session, tz, units } from '../lib/session.svelte';
@@ -54,10 +55,10 @@
 
 <div class="spread head">
   <div>
-    <h1>Vitals</h1>
-    <p class="muted">Readings and fitness estimates from watches, rings, blood-pressure cuffs and glucose meters, through Health Connect.</p>
+    <h1>{t('vitals.vitals')}</h1>
+    <p class="muted">{t('vitals.readingsFitnessEstimatesFrom')}</p>
   </div>
-  <div class="segmented" role="group" aria-label="Period">
+  <div class="segmented" role="group" aria-label={t('vitals.period')}>
     {#each RANGES as r (r)}<button aria-pressed={range === r} onclick={() => (range = r)}>{r} days</button>{/each}
   </div>
 </div>
@@ -65,7 +66,7 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if records == null}
-  {#if !error}<p class="muted">Loading…</p>{/if}
+  {#if !error}<p class="muted">{t('common.loading')}</p>{/if}
 {:else if !shown.length}
   <section class="card">
     <p>No vitals in the last {range} days.</p>

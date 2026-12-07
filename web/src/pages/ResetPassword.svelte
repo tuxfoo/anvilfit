@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Opened from a reset link an admin passed on: #/reset?token=… (the token never reaches server logs). -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { route, go } from '../lib/router.svelte';
   import { session, signOut } from '../lib/session.svelte';
@@ -32,14 +33,14 @@
   <form class="card" onsubmit={submit}>
     <BrandMark size="login" />
     {#if done}
-      <p>Your password is changed. You've been signed out everywhere; sign in with the new one.</p>
-      <button type="button" class="primary" onclick={() => go('today')}>Sign in</button>
+      <p>{t('resetPassword.passwordChangedYouveBeen')}</p>
+      <button type="button" class="primary" onclick={() => go('today')}>{t('resetPassword.sign')}</button>
     {:else if !token}
-      <p class="error">This link is incomplete. Ask your admin for a new one.</p>
+      <p class="error">{t('resetPassword.linkIncompleteAskAdmin')}</p>
     {:else}
-      <p class="muted small">Choose a new password (at least 10 characters).</p>
-      <label>New password <input type="password" bind:value={password} required minlength="10" autocomplete="new-password" /></label>
-      <label>New password again <input type="password" bind:value={repeat} required minlength="10" autocomplete="new-password" /></label>
+      <p class="muted small">{t('resetPassword.chooseNewPasswordLeast')}</p>
+      <label>{t('resetPassword.newPassword')} <input type="password" bind:value={password} required minlength="10" autocomplete="new-password" /></label>
+      <label>{t('resetPassword.newPasswordAgain')} <input type="password" bind:value={repeat} required minlength="10" autocomplete="new-password" /></label>
       {#if error}<p class="error small" role="alert">{error}</p>{/if}
       <button class="primary" disabled={busy}>{busy ? 'Saving…' : 'Set password'}</button>
     {/if}

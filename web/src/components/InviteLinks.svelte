@@ -2,7 +2,7 @@
 <!-- Invite links: people sign up with them even when sign-ups are closed. Coaches invite members to
      themselves (optionally into a group); admins also pick the coach, or invite coaches. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { relativeTime } from '../lib/format';
   import { session, type PersonRef } from '../lib/session.svelte';
@@ -68,45 +68,45 @@
 </script>
 
 <section class="card">
-  <h2>Invite links</h2>
+  <h2>{t('invites.inviteLinks')}</h2>
   <p class="small muted">People sign up with the link even when sign-ups are closed{isAdmin ? '' : ', and become your members'}. Send it however you like: by message, email, or print its QR code for the front desk.</p>
   <form class="form" onsubmit={create}>
     <div class="form-grid">
       {#if isAdmin}
-        <label>Joins as
-          <select bind:value={form.role}><option value="MEMBER">Member</option><option value="COACH">Coach</option></select>
+        <label>{t('invites.joinsAs')}
+          <select bind:value={form.role}><option value="MEMBER">{t('invites.member')}</option><option value="COACH">{t('invites.coach')}</option></select>
         </label>
       {/if}
       {#if form.role === 'MEMBER'}
         {#if isAdmin}
-          <label>Coach
+          <label>{t('invites.coach')}
             <select bind:value={form.coachId} onchange={() => (form.groupId = '')}>
-              <option value="">No coach yet</option>
+              <option value="">{t('invites.noCoachYet')}</option>
               {#each coaches as c (c.id)}<option value={c.id}>{name(c)}</option>{/each}
             </select>
           </label>
         {/if}
         {#if coachGroups.length && (form.coachId || !isAdmin)}
-          <label>Group (optional)
-            <select bind:value={form.groupId}><option value="">None</option>{#each coachGroups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select>
+          <label>{t('invites.groupOptional')}
+            <select bind:value={form.groupId}><option value="">{t('invites.none')}</option>{#each coachGroups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select>
           </label>
         {/if}
       {/if}
-      <label>Can be used
+      <label>{t('invites.canUsed')}
         <select bind:value={form.maxUses}>
-          <option value={1}>Once (one person)</option><option value={10}>10 times</option><option value={50}>50 times</option><option value={200}>200 times</option>
+          <option value={1}>{t('invites.onceOnePerson')}</option><option value={10}>{t('invites.n10Times')}</option><option value={50}>{t('invites.n50Times')}</option><option value={200}>{t('invites.n200Times')}</option>
         </select>
       </label>
-      <label>Works for
-        <select bind:value={form.days}><option value={1}>1 day</option><option value={7}>7 days</option><option value={14}>14 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select>
+      <label>{t('invites.works')}
+        <select bind:value={form.days}><option value={1}>{t('invites.n1Day')}</option><option value={7}>{t('invites.n7Days')}</option><option value={14}>{t('invites.n14Days')}</option><option value={30}>{t('invites.n30Days')}</option><option value={90}>{t('invites.n90Days')}</option></select>
       </label>
       {#if form.maxUses === 1}
-        <label>Only for this email (optional) <input type="email" bind:value={form.email} placeholder="name@example.com" /></label>
+        <label>{t('invites.onlyEmailOptional')} <input type="email" bind:value={form.email} placeholder={t('invites.nameExampleCom')} /></label>
       {/if}
-      <label>Note to yourself (optional) <input bind:value={form.note} maxlength="200" placeholder="e.g. January intake" /></label>
+      <label>{t('invites.noteYourselfOptional')} <input bind:value={form.note} maxlength="200" placeholder={t('invites.eGJanuaryIntake')} /></label>
     </div>
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
-    <div><button class="primary" disabled={busy}>Create invite link</button></div>
+    <div><button class="primary" disabled={busy}>{t('invites.createInviteLink')}</button></div>
   </form>
 
   {#if fresh}
@@ -114,12 +114,12 @@
       <span class="small">New invite link{fresh.email ? ` for ${fresh.email}` : ''}:</span>
       <code>{linkOf(fresh)}</code>
       <button class="small-btn" onclick={() => copy(fresh!)}>{copied === fresh.id ? 'Copied' : 'Copy'}</button>
-      <button class="small-btn" onclick={() => showQr(fresh!)}>QR code</button>
+      <button class="small-btn" onclick={() => showQr(fresh!)}>{t('invites.qrCode')}</button>
     </div>
   {/if}
 
   {#if live.length}
-    <h3>Working</h3>
+    <h3>{t('invites.working')}</h3>
     <ul>
       {#each live as i (i.id)}
         <li class="spread">
@@ -129,8 +129,8 @@
           </span>
           <span class="row">
             <button class="small-btn" onclick={() => copy(i)}>{copied === i.id ? 'Copied' : 'Copy link'}</button>
-            <button class="small-btn" onclick={() => showQr(i)}>QR code</button>
-            <button class="small-btn danger" onclick={() => revoke(i)}>Revoke</button>
+            <button class="small-btn" onclick={() => showQr(i)}>{t('invites.qrCode')}</button>
+            <button class="small-btn danger" onclick={() => revoke(i)}>{t('invites.revoke')}</button>
           </span>
         </li>
       {/each}
@@ -148,7 +148,7 @@
   {/if}
 </section>
 
-<dialog bind:this={qrDialog} class="qr-dialog" aria-label="Invite QR code" onclose={() => (qrFor = null)}>
+<dialog bind:this={qrDialog} class="qr-dialog" aria-label={t('invites.inviteQrCode')} onclose={() => (qrFor = null)}>
   {#if qrFor}
     <div class="qr-print">
       <h2>{branding.name || 'AnvilFit'}</h2>
@@ -158,8 +158,8 @@
       <p class="small muted">Works until {new Date(qrFor.expiresAt).toLocaleDateString(intlLocale())}{qrFor.maxUses > 1 ? `, for up to ${qrFor.maxUses} people` : ', for one person'}.</p>
     </div>
     <div class="row no-print">
-      <button class="primary" onclick={() => window.print()}>Print</button>
-      <button onclick={() => qrDialog?.close()}>Close</button>
+      <button class="primary" onclick={() => window.print()}>{t('invites.print')}</button>
+      <button onclick={() => qrDialog?.close()}>{t('common.close')}</button>
     </div>
   {/if}
 </dialog>

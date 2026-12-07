@@ -2,6 +2,7 @@
 <!-- Group chats: for each group whose coach turned it on, its coaches and members post (with pictures),
      comment on posts and react. Members see each other's names only. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api';
   import { relativeTime } from '../lib/format';
@@ -111,13 +112,13 @@
 
 {#snippet message(m: ChatMessage, isPost: boolean)}
   <div class="head small">
-    <strong>{m.author.name}</strong>{#if m.author.coach}<span class="badge">Coach</span>{/if}
+    <strong>{m.author.name}</strong>{#if m.author.coach}<span class="badge">{t('groups.coach')}</span>{/if}
     <span class="muted">· {relativeTime(m.createdAt)}{m.editedAt ? ' · edited' : ''}</span>
   </div>
   {#if editing?.id === m.id}
     <div class="edit">
-      <textarea bind:value={editing.body} rows="3" maxlength={MAX_CHAT_BODY} aria-label="Edit message"></textarea>
-      <div class="row"><button class="primary small-btn" disabled={busy} onclick={saveEdit}>Save</button><button class="small-btn" onclick={() => (editing = null)}>Cancel</button></div>
+      <textarea bind:value={editing.body} rows="3" maxlength={MAX_CHAT_BODY} aria-label={t('groups.editMessage')}></textarea>
+      <div class="row"><button class="primary small-btn" disabled={busy} onclick={saveEdit}>{t('common.save')}</button><button class="small-btn" onclick={() => (editing = null)}>{t('common.cancel')}</button></div>
     </div>
   {:else}
     {#if m.body}<Markdown source={m.body} />{/if}
@@ -129,18 +130,18 @@
         aria-label={`${r.emoji} ${r.count}: ${r.names.join(', ')}${r.mine ? ' (including you; press to remove yours)' : ''}`}>{r.emoji} {r.count}</button>
     {/each}
     <span class="pick">
-      <button type="button" class="chip" aria-label="Add a reaction" aria-expanded={picking === m.id} onclick={() => (picking = picking === m.id ? null : m.id)}>+ 🙂</button>
+      <button type="button" class="chip" aria-label={t('groups.addReaction')} aria-expanded={picking === m.id} onclick={() => (picking = picking === m.id ? null : m.id)}>+ 🙂</button>
       {#if picking === m.id}
-        <span class="menu" role="group" aria-label="Reactions">{#each REACTIONS as e}<button type="button" aria-label={`React ${e}`} onclick={() => react(m, e)}>{e}</button>{/each}</span>
+        <span class="menu" role="group" aria-label={t('groups.reactions')}>{#each REACTIONS as e}<button type="button" aria-label={`React ${e}`} onclick={() => react(m, e)}>{e}</button>{/each}</span>
       {/if}
     </span>
-    {#if m.mine}<button class="link" onclick={() => (editing = { id: m.id, body: m.body })}>Edit</button>{/if}
-    {#if m.mine || page?.chat.isCoach}<button class="link danger" onclick={() => remove(m, isPost)}>Delete</button>{/if}
-    {#if !m.mine}<button class="link" onclick={() => report(m, isPost)}>Report</button>{/if}
+    {#if m.mine}<button class="link" onclick={() => (editing = { id: m.id, body: m.body })}>{t('common.edit')}</button>{/if}
+    {#if m.mine || page?.chat.isCoach}<button class="link danger" onclick={() => remove(m, isPost)}>{t('common.delete')}</button>{/if}
+    {#if !m.mine}<button class="link" onclick={() => report(m, isPost)}>{t('groups.report')}</button>{/if}
   </div>
 {/snippet}
 
-<h1>Groups</h1>
+<h1>{t('groups.groups')}</h1>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if chats && !chats.length}
@@ -149,7 +150,7 @@
     : "No group chats yet. When your coach turns on a chat for a group you're in, it shows up here."}</p>
 {:else if chats}
   <div class="layout" class:open={!!selectedId}>
-    <ul class="list card" aria-label="Group chats">
+    <ul class="list card" aria-label={t('groups.groupChats')}>
       {#each chats as c (c.groupId)}
         <li><button class:active={selectedId === c.groupId} onclick={() => go('groups', { g: c.groupId })}>
           <span class="spread"><strong>{c.name}</strong>{#if c.lastAt}<span class="small muted">{relativeTime(c.lastAt)}</span>{/if}</span>
@@ -161,17 +162,17 @@
     <section class="feed">
       {#if page}
         <div class="card top">
-          <div class="spread"><h2>{page.chat.name}</h2><button class="back" onclick={() => go('groups')}>‹ All groups</button></div>
-          <p class="small muted">Everyone in the group and its coaches can read this. Be kind: the community rules apply.</p>
+          <div class="spread"><h2>{page.chat.name}</h2><button class="back" onclick={() => go('groups')}>{t('groups.allGroups')}</button></div>
+          <p class="small muted">{t('groups.everyoneGroupCoachesCan')}</p>
           <form class="compose" onsubmit={post}>
-            <textarea bind:value={draft} rows="3" maxlength={MAX_CHAT_BODY} placeholder="Share something with the group…" aria-label="New post"></textarea>
+            <textarea bind:value={draft} rows="3" maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} aria-label={t('groups.newPost')}></textarea>
             <div class="spread">
               <PhotoAttach bind:photos={draftPhotos} disabled={busy} />
-              <button class="primary" disabled={busy || (!draft.trim() && !draftPhotos.length)}>Post</button>
+              <button class="primary" disabled={busy || (!draft.trim() && !draftPhotos.length)}>{t('groups.post')}</button>
             </div>
           </form>
         </div>
-        {#if !page.posts.length}<p class="muted empty">No posts yet. Say hello!</p>{/if}
+        {#if !page.posts.length}<p class="muted empty">{t('groups.noPostsYetSay')}</p>{/if}
         {#each page.posts as p (p.id)}
           <article class="card post">
             {@render message(p, true)}
@@ -179,14 +180,14 @@
               <ul class="comments">{#each p.comments as c (c.id)}<li>{@render message(c, false)}</li>{/each}</ul>
             {/if}
             <form class="reply" onsubmit={(e) => { e.preventDefault(); reply(p); }}>
-              <input bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder="Write a comment…" aria-label={`Comment on ${p.author.name}'s post`} />
-              <button disabled={busy || !replies[p.id]?.trim()}>Reply</button>
+              <input bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder={t('groups.writeComment')} aria-label={`Comment on ${p.author.name}'s post`} />
+              <button disabled={busy || !replies[p.id]?.trim()}>{t('groups.reply')}</button>
             </form>
           </article>
         {/each}
-        {#if page.more}<button class="older" onclick={older}>Show older posts</button>{/if}
+        {#if page.more}<button class="older" onclick={older}>{t('groups.showOlderPosts')}</button>{/if}
       {:else if !selectedId}
-        <p class="muted pick-one">Choose a group.</p>
+        <p class="muted pick-one">{t('groups.chooseGroup')}</p>
       {/if}
     </section>
   </div>

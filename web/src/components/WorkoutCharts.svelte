@@ -4,6 +4,7 @@
   cadence. Each row has its own scale; one crosshair moves across all rows and shows each value.
 -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { num } from '../lib/format';
 
   export interface SeriesPoint { s: number; v: number }

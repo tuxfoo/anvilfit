@@ -4,6 +4,7 @@
   or by typing the number. Calls onresult with the digits.
 -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { tick } from 'svelte';
   import { barcodeReader, cameraAvailable, looksLikeBarcode } from '../lib/barcode';
 
@@ -88,8 +89,8 @@
 
 <dialog bind:this={dialog} aria-labelledby="scan-title" onclose={stop}>
   <div class="spread">
-    <h2 id="scan-title">Scan a barcode</h2>
-    <button type="button" class="icon" aria-label="Close" onclick={() => dialog.close()}>✕</button>
+    <h2 id="scan-title">{t('barcode.scanBarcode')}</h2>
+    <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
   </div>
   {#if live}
     <div class="viewfinder">
@@ -106,10 +107,10 @@
       <input type="file" accept="image/*" capture="environment" onchange={fromPhoto} disabled={busy} />
     </label>
     <form class="typed" onsubmit={submitTyped}>
-      <label>Or type the number
+      <label>{t('barcode.typeNumber')}
         <input bind:value={typed} inputmode="numeric" autocomplete="off" maxlength="20" placeholder="e.g. 4006381333931" />
       </label>
-      <button class="primary" type="submit">Look up</button>
+      <button class="primary" type="submit">{t('barcode.lookUp')}</button>
     </form>
   </div>
 </dialog>

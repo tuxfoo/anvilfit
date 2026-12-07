@@ -3,7 +3,7 @@
      (lib/markdown.ts), so the same text shows the same everywhere and can't carry scripts. Pasted
      formatting is kept only as far as that Markdown goes. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { htmlToMarkdown, renderMarkdown, videoFor } from '../lib/markdown';
 
@@ -108,15 +108,15 @@
 
 <div class="editor" class:over>
   <div class="bar" role="toolbar" aria-label={`${label}: formatting`}>
-    <button type="button" class:on={active.bold} aria-pressed={active.bold} title="Bold (Ctrl+B)" onmousedown={(e) => e.preventDefault()} onclick={() => cmd('bold')}><b>B</b></button>
-    <button type="button" class:on={active.italic} aria-pressed={active.italic} title="Italic (Ctrl+I)" onmousedown={(e) => e.preventDefault()} onclick={() => cmd('italic')}><i>I</i></button>
-    <button type="button" class:on={active.h} aria-pressed={active.h} title="Heading" onmousedown={(e) => e.preventDefault()} onclick={heading}>H</button>
+    <button type="button" class:on={active.bold} aria-pressed={active.bold} title={t('editor.boldCtrlB')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('bold')}><b>B</b></button>
+    <button type="button" class:on={active.italic} aria-pressed={active.italic} title={t('editor.italicCtrlI')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('italic')}><i>I</i></button>
+    <button type="button" class:on={active.h} aria-pressed={active.h} title={t('editor.heading')} onmousedown={(e) => e.preventDefault()} onclick={heading}>H</button>
     <span class="sep" aria-hidden="true"></span>
-    <button type="button" class:on={active.ul} aria-pressed={active.ul} title="Bulleted list" aria-label="Bulleted list" onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertUnorderedList')}>•&nbsp;List</button>
-    <button type="button" class:on={active.ol} aria-pressed={active.ol} title="Numbered list" aria-label="Numbered list" onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertOrderedList')}>1.&nbsp;List</button>
+    <button type="button" class:on={active.ul} aria-pressed={active.ul} title={t('editor.bulletedList')} aria-label={t('editor.bulletedList')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertUnorderedList')}>{t('editor.nbspList')}</button>
+    <button type="button" class:on={active.ol} aria-pressed={active.ol} title={t('editor.numberedList')} aria-label={t('editor.numberedList')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertOrderedList')}>{t('editor.n1NbspList')}</button>
     <span class="sep" aria-hidden="true"></span>
-    <button type="button" class:on={tool === 'link'} aria-expanded={tool === 'link'} title="Link (Ctrl+K)" onmousedown={(e) => e.preventDefault()} onclick={() => openTool('link')}>Link</button>
-    <button type="button" class:on={tool === 'video'} aria-expanded={tool === 'video'} title="Video from YouTube, Vimeo or PeerTube" onmousedown={(e) => e.preventDefault()} onclick={() => openTool('video')}>▶&nbsp;Video</button>
+    <button type="button" class:on={tool === 'link'} aria-expanded={tool === 'link'} title={t('editor.linkCtrlK')} onmousedown={(e) => e.preventDefault()} onclick={() => openTool('link')}>{t('editor.link')}</button>
+    <button type="button" class:on={tool === 'video'} aria-expanded={tool === 'video'} title={t('editor.videoFromYoutubeVimeo')} onmousedown={(e) => e.preventDefault()} onclick={() => openTool('video')}>{t('editor.nbspVideo')}</button>
   </div>
   {#if tool}
     <div class="tool">
@@ -124,9 +124,9 @@
       <input type="url" bind:value={toolUrl} autofocus aria-label={tool === 'link' ? 'Link address' : 'Video link'}
         placeholder={tool === 'link' ? 'https://…' : 'https://www.youtube.com/watch?v=…'} onkeydown={(e) => { if (e.key === 'Escape') tool = null; else if (e.key === 'Enter') { e.preventDefault(); applyTool(); } }} />
       <button type="button" class="primary small-btn" onclick={applyTool}>{tool === 'link' ? 'Add link' : 'Add video'}</button>
-      <button type="button" class="small-btn" onclick={() => (tool = null)}>Cancel</button>
+      <button type="button" class="small-btn" onclick={() => (tool = null)}>{t('common.cancel')}</button>
       {#if toolError}<span class="small error" role="alert">{toolError}</span>
-      {:else if tool === 'video'}<span class="small muted">Members see a play button; nothing loads from the video site until they press it.</span>{/if}
+      {:else if tool === 'video'}<span class="small muted">{t('editor.membersSeePlayButton')}</span>{/if}
     </div>
   {/if}
   <div bind:this={box} class="box md" contenteditable="true" role="textbox" aria-multiline="true" aria-label={label} tabindex="0"

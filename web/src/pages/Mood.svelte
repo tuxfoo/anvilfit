@@ -2,7 +2,7 @@
 <!-- Mood over the last weeks: the daily average, energy and stress, the symptoms that come up most,
      and how mood compares after short and long nights and on workout and rest days. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, time, todayIn, zonedToIso } from '../lib/format';
   import { go } from '../lib/router.svelte';
@@ -64,10 +64,10 @@
 
 <div class="spread head">
   <div>
-    <h1>Mood</h1>
+    <h1>{t('mood.mood')}</h1>
     <p class="muted">{session.viewing ? 'How they have been feeling' : 'How you have been feeling'}, from the check-ins on the Today page.</p>
   </div>
-  <div class="segmented" role="group" aria-label="Period">
+  <div class="segmented" role="group" aria-label={t('mood.period')}>
     {#each RANGES as r (r)}<button aria-pressed={range === r} onclick={() => (range = r)}>{r} days</button>{/each}
   </div>
 </div>
@@ -75,13 +75,13 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if days == null}
-  {#if !error}<p class="muted">Loading…</p>{/if}
+  {#if !error}<p class="muted">{t('common.loading')}</p>{/if}
 {:else if !days.length || !stats}
   <section class="card">
     <p>No check-ins in the last {range} days.</p>
     {#if !session.viewing}
-      <p class="small muted">Tap a face under “How are you feeling?” on the Today page. It takes a second, and over a few weeks it shows what lifts or drains you.</p>
-      <button class="primary" onclick={() => go('today')}>Check in on Today</button>
+      <p class="small muted">{t('mood.tapFaceUnderHow')}</p>
+      <button class="primary" onclick={() => go('today')}>{t('mood.checkToday')}</button>
     {/if}
   </section>
 {:else}
@@ -113,18 +113,18 @@
 
   {#if bySleep || byWorkout}
     <section class="card block">
-      <h2>What goes with a better day</h2>
-      <p class="small muted">Average mood on the days in each group. These are patterns, not proof: other things change from day to day too.</p>
-      {#if bySleep}<h3>After a night of</h3>{@render cmp(bySleep)}{/if}
-      {#if byWorkout}<h3>Workouts</h3>{@render cmp(byWorkout)}{/if}
-      <div class="scale small muted" aria-hidden="true"><span>Awful</span><span>Okay</span><span>Great</span></div>
+      <h2>{t('mood.whatGoesBetterDay')}</h2>
+      <p class="small muted">{t('mood.averageMoodDaysEach')}</p>
+      {#if bySleep}<h3>{t('mood.afterNight')}</h3>{@render cmp(bySleep)}{/if}
+      {#if byWorkout}<h3>{t('mood.workouts')}</h3>{@render cmp(byWorkout)}{/if}
+      <div class="scale small muted" aria-hidden="true"><span>{t('mood.awful')}</span><span>{t('mood.okay')}</span><span>{t('mood.great')}</span></div>
     </section>
   {/if}
 
   {#if stats.symptoms.length}
     <section class="card block">
-      <h2>Symptoms</h2>
-      <p class="small muted">How many check-ins mentioned each.</p>
+      <h2>{t('mood.symptoms')}</h2>
+      <p class="small muted">{t('mood.howManyCheckIns')}</p>
       <ul class="syms">
         {#each stats.symptoms.slice(0, 10) as s (s.name)}
           <li>

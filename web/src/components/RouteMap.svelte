@@ -4,6 +4,7 @@
   start and finish markers. Drag to move, +/− to zoom. With maps turned off, just the route's shape.
 -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { TILE, fitZoom, mapSettings, project, tileSrc, type MapSettings } from '../lib/map';
 
   let { points, height = 320, label }: { points: { lat: number; lon: number }[]; height?: number; label: string } = $props();
@@ -78,12 +79,12 @@
     </svg>
   </div>
   <div class="zoom">
-    <button type="button" aria-label="Zoom in" onclick={() => setZoom(zoom + 1)}>+</button>
-    <button type="button" aria-label="Zoom out" onclick={() => setZoom(zoom - 1)}>−</button>
+    <button type="button" aria-label={t('map.zoom')} onclick={() => setZoom(zoom + 1)}>+</button>
+    <button type="button" aria-label={t('map.zoomOut')} onclick={() => setZoom(zoom - 1)}>−</button>
   </div>
-  <div class="legend small"><span class="dot start"></span>Start <span class="dot end"></span>Finish</div>
+  <div class="legend small"><span class="dot start"></span>{t('map.start')} <span class="dot end"></span>{t('map.finish')}</div>
   {#if cfg?.enabled}<div class="attr">{cfg.attribution}</div>
-  {:else if cfg}<div class="attr">Map tiles are off on this server</div>{/if}
+  {:else if cfg}<div class="attr">{t('map.mapTilesAreOff')}</div>{/if}
 </div>
 
 <style>

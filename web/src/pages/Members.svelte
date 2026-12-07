@@ -2,7 +2,7 @@
 <!-- The members a coach is assigned to (by an admin). Viewing one shows their data, read-only. Several
      coaches can share a member; each chooses whether they're told about that member's entries. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { duration, relativeTime } from '../lib/format';
   import { go } from '../lib/router.svelte';
@@ -50,7 +50,7 @@
   }
 </script>
 
-<h1>Members</h1>
+<h1>{t('members.members')}</h1>
 <p class="muted">
   Members an admin has assigned to you. You can view their data, read-only; you can't see anyone else's.
   When several coaches share a member, only those with notifications on are told about their new entries and comments.
@@ -58,19 +58,19 @@
 </p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 <section class="card">
-  {#if members == null}<p class="muted small">Loading…</p>
-  {:else if !members.length}<p class="muted">No members are assigned to you yet. Ask your server's admin.</p>
+  {#if members == null}<p class="muted small">{t('common.loading')}</p>
+  {:else if !members.length}<p class="muted">{t('members.noMembersAreAssigned')}</p>
   {:else}
     <div class="spread top">
-      {#if members.length > 8}<label class="search">Search <input bind:value={q} placeholder="Name or email" /></label>{:else}<span></span>{/if}
+      {#if members.length > 8}<label class="search">{t('members.search')} <input bind:value={q} placeholder={t('members.nameEmail')} /></label>{:else}<span></span>{/if}
       <div class="row">
       {#if shared}
-        <div class="seg small" role="group" aria-label="Which members">
-          <button class:active={!onlyNotified} aria-pressed={!onlyNotified} onclick={() => (onlyNotified = false)}>All</button>
-          <button class:active={onlyNotified} aria-pressed={onlyNotified} onclick={() => (onlyNotified = true)} title="Members whose entries you're told about">Notified</button>
+        <div class="seg small" role="group" aria-label={t('members.whichMembers')}>
+          <button class:active={!onlyNotified} aria-pressed={!onlyNotified} onclick={() => (onlyNotified = false)}>{t('members.all')}</button>
+          <button class:active={onlyNotified} aria-pressed={onlyNotified} onclick={() => (onlyNotified = true)} title={t('members.membersWhoseEntriesYoure')}>{t('members.notified')}</button>
         </div>
       {/if}
-      <div class="seg small" role="group" aria-label="Summary period">
+      <div class="seg small" role="group" aria-label={t('members.summaryPeriod')}>
         {#each [7, 30] as d}<button class:active={days === d} aria-pressed={days === d} onclick={() => (days = d)}>Last {d} days</button>{/each}
       </div>
       </div>
@@ -90,9 +90,9 @@
               title={m.notify === false ? `You have access but aren't told about ${m.displayName || m.email}'s entries and comments. Turn on to be told.` : `You're told about ${m.displayName || m.email}'s new entries and comments. Turn off if another coach looks after them.`}>
               {m.notify === false ? 'Notifications off' : 'Notifications on'}
             </button>
-            <button onclick={() => go('messages', { to: m.id })}>Message</button>
-            <button onclick={() => go('coaching', { tab: 'tasks', to: `m:${m.id}` })}>Give a task</button>
-            <button class="primary" onclick={() => view(m)}>View data</button>
+            <button onclick={() => go('messages', { to: m.id })}>{t('members.message')}</button>
+            <button onclick={() => go('coaching', { tab: 'tasks', to: `m:${m.id}` })}>{t('members.giveTask')}</button>
+            <button class="primary" onclick={() => view(m)}>{t('members.viewData')}</button>
           </span>
         </li>
       {/each}

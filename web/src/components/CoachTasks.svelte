@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Tasks a coach sets for any mix of members and groups (details with formatting and videos), and today's progress on them. -->
 <script lang="ts">
+  import { t as tr } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { todayIn } from '../lib/format';
@@ -78,33 +79,33 @@
 </script>
 
 <section class="card">
-  <h2>Tasks</h2>
+  <h2>{tr('coachTasks.tasks')}</h2>
   <form class="form" onsubmit={create} bind:this={formEl}>
     {#if editing}<p class="small editing">Editing <strong>{editing.title}</strong>. Days already ticked off stay ticked off.</p>{/if}
     <AudiencePicker {members} {groups} bind:memberIds bind:groupIds />
     <div class="form-grid">
-      <label>Task <input bind:value={form.title} maxlength="120" required placeholder="e.g. 20 min mobility, Plank test" /></label>
+      <label>{tr('coachTasks.task')} <input bind:value={form.title} maxlength="120" required placeholder={tr('coachTasks.eG20Min')} /></label>
       {#if canAuto}
-        <label>Tick off
-          <select bind:value={form.auto}><option value="">By the member</option><option value="steps">Automatically at a step count</option><option value="workout">Automatically when a workout is logged</option></select>
+        <label>{tr('coachTasks.tickOff')}
+          <select bind:value={form.auto}><option value="">{tr('coachTasks.member')}</option><option value="steps">{tr('coachTasks.automaticallyStepCount')}</option><option value="workout">{tr('coachTasks.automaticallyWhenWorkoutLogged')}</option></select>
         </label>
-        {#if form.auto === 'steps'}<label>Steps <input type="number" min="100" max="100000" step="100" bind:value={form.steps} required /></label>{/if}
+        {#if form.auto === 'steps'}<label>{tr('coachTasks.steps')} <input type="number" min="100" max="100000" step="100" bind:value={form.steps} required /></label>{/if}
       {/if}
     </div>
     <TaskFields bind:form={fields} allowParts />
-    <div class="details"><span class="lbl">Details (optional)</span>
-      <RichEditor bind:value={form.details} label="Task details" rows={3} maxlength={10000} placeholder="e.g. hip openers, couch stretch, 90/90. Add a video to show how." /></div>
+    <div class="details"><span class="lbl">{tr('coachTasks.detailsOptional')}</span>
+      <RichEditor bind:value={form.details} label="Task details" rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
     <PhotoAttach bind:photos={fields.photos} label="Add a picture (e.g. how it should look)" />
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">
       <button class="primary" disabled={busy || !members.length}>{editing ? 'Save changes' : 'Set task'}</button>
-      {#if editing}<button type="button" onclick={cancelEdit}>Cancel</button>{/if}
+      {#if editing}<button type="button" onclick={cancelEdit}>{tr('common.cancel')}</button>{/if}
     </div>
   </form>
 
   {#if progress.length}
-    <h3>Today</h3>
+    <h3>{tr('coachTasks.today')}</h3>
     <ul>
       {#each progress as p (p.task.id)}
         <li>
@@ -117,14 +118,14 @@
   {/if}
 
   {#if tasks.length}
-    <h3>Your tasks and your groups' tasks</h3>
+    <h3>{tr('coachTasks.tasksGroupsTasks')}</h3>
     <ul>
       {#each tasks as t (t.id)}
         <li class="spread">
           <span><strong>{t.title}</strong> <span class="small muted">· {who(t)} · {repeatLabel(t)}{t.until ? ` until ${t.until}` : ''}{t.auto ? ` · ${autoLabel(t.auto)}` : ''}{shape(t)}{t.createdBy && t.createdBy.id !== session.me?.userId ? ` · set by ${t.createdBy.displayName || t.createdBy.email}` : ''}</span></span>
           <span class="row">
-            <button class="small-btn" onclick={() => startEdit(t)}>Edit</button>
-            <button class="small-btn danger" onclick={() => remove(t)}>Delete</button>
+            <button class="small-btn" onclick={() => startEdit(t)}>{tr('common.edit')}</button>
+            <button class="small-btn danger" onclick={() => remove(t)}>{tr('common.delete')}</button>
           </span>
         </li>
       {/each}

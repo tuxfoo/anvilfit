@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, num, todayIn, weight } from '../lib/format';
   import { session, tz, units } from '../lib/session.svelte';
@@ -30,10 +31,10 @@
 
 <div class="spread head">
   <div>
-    <h1>Calories & weight</h1>
-    <p class="muted">What you ate against your target, and how your weight trend is moving.</p>
+    <h1>{t('energy.caloriesWeight')}</h1>
+    <p class="muted">{t('energy.whatAteAgainstTarget')}</p>
   </div>
-  <div class="segmented" role="group" aria-label="Time range">
+  <div class="segmented" role="group" aria-label={t('energy.timeRange')}>
     {#each [30, 90, 180] as r}
       <button aria-pressed={range === r} onclick={() => (range = r)}>{r} days</button>
     {/each}
@@ -49,15 +50,15 @@
 </div>
 
 <div class="card section">
-  <h2>Calories</h2>
+  <h2>{t('energy.calories')}</h2>
   <EnergyChart {days} />
 </div>
 <div class="card section">
-  <h2>Nutrition, last 14 days</h2>
+  <h2>{t('energy.nutritionLast14Days')}</h2>
   <NutritionTrends tz={tz()} />
 </div>
 <div class="card section">
-  <h2>Weight</h2>
+  <h2>{t('energy.weight')}</h2>
   <WeightChart {days} units={units()} goalKg={session.settings?.goalWeightKg ?? null} />
 </div>
 

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Admins: who coaches whom. Pick a coach, then tick members (searched on the server) or a whole group. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
 
   interface Person { id: string; email: string; displayName: string }
@@ -82,15 +82,15 @@
 </script>
 
 <section class="card">
-  <h2>Coach assignments</h2>
-  <p class="small muted">A coach works only with the members assigned here: they see their data, comment, set tasks, and add check-ins and progress photos for them. Admins need an assignment too.</p>
-  <p class="small muted">Several coaches can share members (say, every coach of a program does the first check-in). Leave "Notify" ticked for each member's main coach only: the others get the same access without being told about every entry. Coaches can change it for themselves on Members.</p>
+  <h2>{t('assignments.coachAssignments')}</h2>
+  <p class="small muted">{t('assignments.coachWorksOnlyMembers')}</p>
+  <p class="small muted">{t('assignments.severalCoachesCanShare')}</p>
   {#if !coaches.length}
-    <p class="small">No coaches yet: set an account's role to Coach in Accounts.</p>
+    <p class="small">{t('assignments.noCoachesYetSet')}</p>
   {:else}
-    <label class="coach">Coach
+    <label class="coach">{t('assignments.coach')}
       <select value={coachId} onchange={(e) => chooseCoach(e.currentTarget.value)}>
-        <option value="" disabled>Choose a coach…</option>
+        <option value="" disabled>{t('assignments.chooseCoach')}</option>
         {#each coaches as c (c.id)}<option value={c.id}>{name(c)} ({c.email}) · {countFor(c.id)} member{countFor(c.id) === 1 ? '' : 's'}</option>{/each}
       </select>
     </label>
@@ -100,10 +100,10 @@
     {#if coachId}
       <div class="panes">
         <div class="pane">
-          <h3>Add members</h3>
-          <input type="search" placeholder="Search members by name or email" bind:value={q} oninput={() => (offset = 0)} aria-label="Search members" />
+          <h3>{t('assignments.addMembers')}</h3>
+          <input type="search" placeholder={t('assignments.searchMembersNameEmail')} bind:value={q} oninput={() => (offset = 0)} aria-label={t('assignments.searchMembers')} />
           {#if found}
-            <label class="check head"><input type="checkbox" checked={allPicked} disabled={!selectable.length} onchange={(e) => pickAll(e.currentTarget.checked)} /> Select all on this page</label>
+            <label class="check head"><input type="checkbox" checked={allPicked} disabled={!selectable.length} onchange={(e) => pickAll(e.currentTarget.checked)} /> {t('assignments.selectAllPage')}</label>
             <ul class="list">
               {#each found.users as u (u.id)}
                 {@const has = assignedIds.has(u.id)}
@@ -111,27 +111,27 @@
                   <input type="checkbox" disabled={has || u.id === coachId} checked={has || !!picked[u.id]} onchange={(e) => (picked[u.id] = e.currentTarget.checked)} />
                   <span>{name(u)} <span class="small muted">{u.email}{has ? ' · already assigned' : ''}</span></span>
                 </label></li>
-              {:else}<li class="small muted">No members match.</li>{/each}
+              {:else}<li class="small muted">{t('assignments.noMembersMatch')}</li>{/each}
             </ul>
             {#if found.total > PAGE}
               <div class="pager small">
                 <span>{offset + 1}–{offset + found.users.length} of {found.total.toLocaleString(intlLocale())}</span>
-                <button class="small-btn" disabled={offset === 0} onclick={() => (offset = Math.max(0, offset - PAGE))}>Previous</button>
-                <button class="small-btn" disabled={offset + PAGE >= found.total} onclick={() => (offset += PAGE)}>Next</button>
+                <button class="small-btn" disabled={offset === 0} onclick={() => (offset = Math.max(0, offset - PAGE))}>{t('assignments.previous')}</button>
+                <button class="small-btn" disabled={offset + PAGE >= found.total} onclick={() => (offset += PAGE)}>{t('assignments.next')}</button>
               </div>
             {/if}
           {/if}
-          <label class="check"><input type="checkbox" bind:checked={notify} /> Notify: tell this coach about these members' new entries and comments</label>
+          <label class="check"><input type="checkbox" bind:checked={notify} /> {t('assignments.notifyTellCoachAbout')}</label>
           <button class="primary" disabled={busy || !pickedIds.length} onclick={addPicked}>Assign {pickedIds.length || ''} selected</button>
           {#if groups.length}
             <div class="row group">
-              <label class="grow">Or a whole group
+              <label class="grow">{t('assignments.wholeGroup')}
                 <select bind:value={groupId}>
-                  <option value="">Choose a group…</option>
+                  <option value="">{t('assignments.chooseGroup')}</option>
                   {#each groups as g (g.id)}<option value={g.id}>{g.name} · {g.members} member{g.members === 1 ? '' : 's'}{g.createdBy ? ` (${name(g.createdBy)})` : ''}</option>{/each}
                 </select>
               </label>
-              <button disabled={busy || !groupId} onclick={addGroup}>Assign group</button>
+              <button disabled={busy || !groupId} onclick={addGroup}>{t('assignments.assignGroup')}</button>
             </div>
           {/if}
         </div>
@@ -139,7 +139,7 @@
         <div class="pane">
           <h3>Assigned ({assigned.length})</h3>
           {#if assigned.length}
-            {#if assigned.length > 8}<input type="search" placeholder="Filter" bind:value={rq} aria-label="Filter assigned members" />{/if}
+            {#if assigned.length > 8}<input type="search" placeholder={t('assignments.filter')} bind:value={rq} aria-label={t('assignments.filterAssignedMembers')} />{/if}
             <ul class="list">
               {#each shownAssigned as m (m.id)}
                 <li><label class="check"><input type="checkbox" checked={!!unpick[m.id]} onchange={(e) => (unpick[m.id] = e.currentTarget.checked)} />
@@ -147,12 +147,12 @@
               {/each}
             </ul>
             <div class="row wrap">
-              <button disabled={busy || !unpickIds.length} onclick={() => notifyPicked(true)}>Notify</button>
-              <button disabled={busy || !unpickIds.length} onclick={() => notifyPicked(false)}>Don't notify</button>
+              <button disabled={busy || !unpickIds.length} onclick={() => notifyPicked(true)}>{t('assignments.notify')}</button>
+              <button disabled={busy || !unpickIds.length} onclick={() => notifyPicked(false)}>{t('assignments.dontNotify')}</button>
               <button class="danger" disabled={busy || !unpickIds.length} onclick={removePicked}>Remove {unpickIds.length || ''} selected</button>
             </div>
           {:else}
-            <p class="small muted">No members yet.</p>
+            <p class="small muted">{t('assignments.noMembersYet')}</p>
           {/if}
         </div>
       </div>

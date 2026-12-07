@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Daily intake (bars) against the calorie target and estimated expenditure (lines). One kcal axis. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { barPath, linear, niceTicks } from '../lib/chart';
   import { num } from '../lib/format';
   import type { EnergyDay } from '../lib/types';
@@ -59,7 +59,7 @@
   {#if showTable}
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Date</th><th class="num">Eaten</th><th class="num">Target</th><th class="num">TDEE</th></tr></thead>
+        <thead><tr><th>{t('energy.date')}</th><th class="num">{t('energy.eaten')}</th><th class="num">{t('energy.target')}</th><th class="num">{t('energy.tdee')}</th></tr></thead>
         <tbody>
           {#each [...days].reverse() as d}
             <tr><td>{fmtDate(d.date)}</td><td class="num">{num(d.intakeKcal)}</td><td class="num">{num(d.targetKcal)}</td><td class="num">{num(d.tdeeKcal)}</td></tr>
@@ -68,7 +68,7 @@
       </table>
     </div>
   {:else}
-    <svg {width} {height} role="img" aria-label="Daily calories eaten compared with target and expenditure" onpointermove={onMove} onpointerleave={() => (hover = null)}>
+    <svg {width} {height} role="img" aria-label={t('energy.dailyCaloriesEatenCompared')} onpointermove={onMove} onpointerleave={() => (hover = null)}>
       {#each yTicks as v}
         <line x1={m.l} x2={m.l + innerW} y1={y(v)} y2={y(v)} stroke="var(--grid)" />
         <text x={m.l - 6} y={y(v) + 4} text-anchor="end" class="tick">{num(v)}</text>
@@ -87,8 +87,8 @@
       <line x1={m.l} x2={m.l + innerW} y1={height - m.b} y2={height - m.b} stroke="var(--axis)" />
       <path d={tdeePath} fill="none" stroke="var(--series-3)" stroke-width="2" stroke-linejoin="round" />
       <path d={targetPath} fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round" />
-      {#if lastTarget != null}<text x={m.l + innerW + 6} y={y(lastTarget) + 4} class="direct">Target</text>{/if}
-      {#if lastTdee != null}<text x={m.l + innerW + 6} y={y(lastTdee) + (lastTarget != null && Math.abs(y(lastTdee) - y(lastTarget)) < 12 ? -8 : 4)} class="direct">TDEE</text>{/if}
+      {#if lastTarget != null}<text x={m.l + innerW + 6} y={y(lastTarget) + 4} class="direct">{t('energy.target')}</text>{/if}
+      {#if lastTdee != null}<text x={m.l + innerW + 6} y={y(lastTdee) + (lastTarget != null && Math.abs(y(lastTdee) - y(lastTarget)) < 12 ? -8 : 4)} class="direct">{t('energy.tdee')}</text>{/if}
     </svg>
     {#if hover !== null}
       {@const d = days[hover]}

@@ -2,6 +2,7 @@
 <!-- Hypnogram: one row per stage (awake on top, deep at the bottom), over the night's hours.
      Position says the stage; one blue ramp (deeper = stronger) backs it up, so it reads without colour. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { duration, time } from '../lib/format';
   import { STAGE_ROWS, type SleepSummary } from '../lib/sleep';
 
@@ -31,7 +32,7 @@
 
 {#if rows.length}
   <figure class="hypno" bind:clientWidth={width}>
-    <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label="Sleep stages through the night">
+    <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={t('sleep.sleepStagesThroughNight')}>
       {#each rows as r, i}
         <text class="lbl" x={LABEL - 8} y={i * (ROW + GAP) + ROW / 2} text-anchor="end" dominant-baseline="central">{r.label}</text>
         <line class="lane" x1={LABEL} x2={W - RIGHT} y1={i * (ROW + GAP) + ROW / 2} y2={i * (ROW + GAP) + ROW / 2} />

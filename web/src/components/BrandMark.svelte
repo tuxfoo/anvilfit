@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- The portal's logo and name; "Powered by AnvilFit" when a gym has branded it. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { branding, brandName } from '../lib/branding.svelte';
 
   let { size = 'nav', preview }: { size?: 'nav' | 'login'; preview?: { name: string | null; logoUrl: string | null } } = $props();
@@ -13,7 +14,7 @@
   {#if b.logoUrl}<img src={b.logoUrl} alt={b.name ? `${b.name} logo` : 'Logo'} />{/if}
   <div class="text">
     {#if size === 'login'}<h1>{name}</h1>{:else}<span class="name">{name}</span>{/if}
-    {#if branded}<span class="powered">Powered by AnvilFit</span>{/if}
+    {#if branded}<span class="powered">{t('brand.poweredAnvilfit')}</span>{/if}
   </div>
 </div>
 

@@ -2,7 +2,7 @@
 <!-- Sleep over many nights: time asleep per night split by stage (deep at the bottom), and when each
      night started and ended. Both share one hover; clicking a night opens it. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { barPath, linear } from '../lib/chart';
   import { duration } from '../lib/format';
   import { clockFromNoon, minutesFromNoon, scoreLabel, STAGE_ROWS, type Night, type SleepScore, type StageKey } from '../lib/sleep';
@@ -59,7 +59,7 @@
 
 <div class="trends" bind:clientWidth={width}>
   <div class="spread top">
-    <div class="legend small" aria-label="Legend">
+    <div class="legend small" aria-label={t('sleep.legend')}>
       {#each presentKeys as k (k)}<span><i class="sw st-{k}"></i>{label(k)}</span>{/each}
       {#if anyUnstaged}<span><i class="sw st-none"></i>Asleep (no stages recorded)</span>{/if}
     </div>
@@ -69,7 +69,7 @@
   {#if showTable}
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Night (woke up)</th><th class="num">Bedtime</th><th class="num">Woke</th><th class="num">Score</th><th class="num">Asleep</th><th class="num">In bed</th>
+        <thead><tr><th>{t('sleep.nightWokeUp')}</th><th class="num">{t('sleep.bedtime')}</th><th class="num">{t('sleep.woke')}</th><th class="num">{t('sleep.score')}</th><th class="num">{t('sleep.asleep')}</th><th class="num">{t('sleep.bed')}</th>
           {#each presentKeys as k (k)}<th class="num">{label(k)}</th>{/each}</tr></thead>
         <tbody>
           {#each [...nights].reverse() as x (x.date)}
@@ -85,7 +85,7 @@
       </table>
     </div>
   {:else}
-    <h3>Time in bed, by stage</h3>
+    <h3>{t('sleep.timeBedStage')}</h3>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (keyboard and screen readers: the table view opens each night) -->
     <svg {width} height={H1} role="img" aria-label={`Time in bed on each of ${nights.length} nights, by sleep stage`}
       onpointermove={onMove} onpointerleave={() => (hover = null)} onclick={onClick} style:cursor={onopen && hover !== null ? 'pointer' : undefined}>
@@ -114,9 +114,9 @@
       <line x1={m.l} x2={m.l + innerW} y1={H1 - m.b} y2={H1 - m.b} stroke="var(--axis)" />
     </svg>
 
-    <h3>Bedtime and waking</h3>
+    <h3>{t('sleep.bedtimeWaking')}</h3>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (keyboard and screen readers: the table view opens each night) -->
-    <svg {width} height={H2} role="img" aria-label="When each night's sleep started and ended"
+    <svg {width} height={H2} role="img" aria-label={t('sleep.whenEachNightsSleep')}
       onpointermove={onMove} onpointerleave={() => (hover = null)} onclick={onClick} style:cursor={onopen && hover !== null ? 'pointer' : undefined}>
       {#each clockTicks as v (v)}
         <line x1={m.l} x2={m.l + innerW} y1={y2(v)} y2={y2(v)} stroke="var(--grid)" />
@@ -139,7 +139,7 @@
         <div>Asleep {duration(Math.round(x.asleepMin))} · in bed {duration(Math.round(x.inBedMin))}</div>
         {#if scores.get(x.date)}{@const sc = scores.get(x.date)!}<div>Score <strong>{sc.score}</strong> · {scoreLabel(sc.score)}</div>{/if}
         {#each STACK.filter((k) => x.minutes[k]) as k (k)}<div><i class="sw st-{k}"></i> {label(k)} {duration(Math.round(x.minutes[k]!))}</div>{/each}
-        {#if onopen}<div class="muted">Click to open</div>{/if}
+        {#if onopen}<div class="muted">{t('sleep.clickOpen')}</div>{/if}
       </div>
     {/if}
   {/if}

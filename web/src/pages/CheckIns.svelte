@@ -2,6 +2,7 @@
 <!-- Check-ins: body measurements for any date and time (including the past). Scale readings from
      Health Connect appear here automatically; deleting one removes it from AnvilFit only. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { dateTime, fromKg, nowZoned, num, originLabel, toKg, weightUnit, zonedToIso } from '../lib/format';
   import { enteredByLabel, myCoachTag, session, tz, units, type PersonRef } from '../lib/session.svelte';
@@ -84,23 +85,23 @@
   }
 </script>
 
-<h1>Check-ins</h1>
-<p class="muted">Record measurements for now or any past date. Scale readings synced from Health Connect show up here automatically.</p>
+<h1>{t('checkins.checkIns')}</h1>
+<p class="muted">{t('checkins.recordMeasurementsNowAny')}</p>
 
 {#if viewing}
   <p class="small">You can do a check-in and take progress photos for <strong>{viewing.displayName || viewing.email}</strong>. They're saved to their account, marked as entered by you; you can change or delete only what you entered.</p>
 {/if}
 <form class="card form" onsubmit={submit}>
-  <label class="when">Date and time <input type="datetime-local" bind:value={at} max={nowZoned(tz())} required /></label>
+  <label class="when">{t('checkins.dateTime')} <input type="datetime-local" bind:value={at} max={nowZoned(tz())} required /></label>
   <fieldset>
-    <legend>Body</legend>
+    <legend>{t('checkins.body')}</legend>
     <div class="form-grid">
       <label>Weight ({weightUnit(units())}) <input type="number" step="0.1" min="20" max="700" bind:value={weightVal} /></label>
-      <label>Body fat (%) <input type="number" step="0.1" min="2" max="75" bind:value={bodyFat} /></label>
+      <label>{t('checkins.bodyFat')} <input type="number" step="0.1" min="2" max="75" bind:value={bodyFat} /></label>
     </div>
   </fieldset>
   <fieldset>
-    <legend>Tape measurements (cm)</legend>
+    <legend>{t('checkins.tapeMeasurementsCm')}</legend>
     <div class="form-grid">
       {#each tape as [type, label]}
         <label>{label} <input type="number" step="0.1" min="5" max="300" bind:value={tapeVals[type]} /></label>
@@ -108,21 +109,21 @@
     </div>
   </fieldset>
   <fieldset>
-    <legend>Custom</legend>
+    <legend>{t('checkins.custom')}</legend>
     <div class="form-grid">
-      <label>Name <input bind:value={customName} placeholder="e.g. Grip strength" /></label>
-      <label>Value <input type="number" step="any" bind:value={customVal} /></label>
+      <label>{t('checkins.name')} <input bind:value={customName} placeholder={t('checkins.eGGripStrength')} /></label>
+      <label>{t('checkins.value')} <input type="number" step="any" bind:value={customVal} /></label>
     </div>
   </fieldset>
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
   {#if saved}<p class="small" role="status">{saved}</p>{/if}
-  <div><button class="primary" disabled={busy}>Save check-in</button></div>
+  <div><button class="primary" disabled={busy}>{t('checkins.saveCheck')}</button></div>
 </form>
 
 <ProgressPhotos />
 
 <div class="card history">
-  <h2>History</h2>
+  <h2>{t('checkins.history')}</h2>
   {#each groups as [when, items]}
     <div class="entry">
       <div class="spread">
@@ -132,13 +133,13 @@
       <div class="row small">
         {#each items as r}
           <span class="item">{show(r)}
-            {#if canDelete(r)}<button class="link danger" aria-label="Delete measurement" onclick={async () => { if (r.provenance.origin === ORIGIN_ANVILFIT || confirm('Delete this measurement from AnvilFit? It stays in the app that recorded it.')) { await api.remove(r, { asMember: !!viewing }); await load(); } }}>×</button>{/if}
+            {#if canDelete(r)}<button class="link danger" aria-label={t('checkins.deleteMeasurement')} onclick={async () => { if (r.provenance.origin === ORIGIN_ANVILFIT || confirm('Delete this measurement from AnvilFit? It stays in the app that recorded it.')) { await api.remove(r, { asMember: !!viewing }); await load(); } }}>×</button>{/if}
           </span>
         {/each}
       </div>
     </div>
   {:else}
-    <p class="muted small">No check-ins yet.</p>
+    <p class="muted small">{t('checkins.noCheckInsYet')}</p>
   {/each}
   {#if total > shown}
     <button onclick={() => (shown += 20)}>Show more ({total - shown} older)</button>

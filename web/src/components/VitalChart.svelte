@@ -2,6 +2,7 @@
 <!-- One vital over time: a dot per reading, joined in time order; blood pressure has two lines
      (systolic and diastolic). Hover for the nearest reading. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { linear, niceTicks, timeTicks } from '../lib/chart';
   import { dateTime } from '../lib/format';
 
@@ -47,7 +48,7 @@
 
 <div class="vc" bind:clientWidth={width}>
   {#if names}
-    <div class="legend small" aria-label="Legend"><span><i class="sw s1"></i>{names[0]}</span><span><i class="sw s2"></i>{names[1]}</span></div>
+    <div class="legend small" aria-label={t('vitals.legend')}><span><i class="sw s1"></i>{names[0]}</span><span><i class="sw s2"></i>{names[1]}</span></div>
   {/if}
   <svg {width} height={H} role="img" aria-label={`${points.length} readings`} onpointermove={move} onpointerleave={() => (hover = null)}>
     {#each ticks as v (v)}

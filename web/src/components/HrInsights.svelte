@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Plain-language feedback on heart rate (age-aware). Each item has an icon and a label, not colour alone. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { session } from '../lib/session.svelte';
 
@@ -32,7 +33,7 @@
         </li>
       {/each}
     </ul>
-    <p class="small muted">General wellness guidance from your recent data, based on common reference ranges. It isn't medical advice and can't diagnose anything.</p>
+    <p class="small muted">{t('heart.generalWellnessGuidanceFrom')}</p>
   </section>
 {/if}
 

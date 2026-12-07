@@ -6,7 +6,7 @@
   Photos, a Markdown note, and an optional clock time (Clear = just the day and meal).
 -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import RevertButton from './RevertButton.svelte';
   import BarcodeScanner from './BarcodeScanner.svelte';
   import { fetchProductPhoto, lookupBarcode, type FoodProduct } from '../lib/barcode';
@@ -247,7 +247,7 @@
   <form onsubmit={save}>
     <div class="spread">
       <h2 id="food-dialog-title">{record ? 'Edit food' : 'Add food'}</h2>
-      <button type="button" class="icon" aria-label="Close" onclick={() => dialog.close()}>✕</button>
+      <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
     </div>
     {#if external && record}
       <p class="small muted">
@@ -267,8 +267,8 @@
         <p class="small muted base">Barcode {barcode}</p>
       {/if}
       {#if !record && recent.length}
-        <div class="recent" role="group" aria-label="Recent foods">
-          <span class="small muted">Recent</span>
+        <div class="recent" role="group" aria-label={t('food.recentFoods')}>
+          <span class="small muted">{t('food.recent')}</span>
           {#each recent.slice(0, 8) as r (r.id)}
             {@const p = payloadOf(r)}
             <button type="button" class="chip" aria-pressed={recentFrom === r.id} onclick={() => useRecent(r)}
@@ -278,7 +278,7 @@
       {/if}
       {#if scanMsg}<p class="small" role="status">{scanMsg}</p>{/if}
       {#if product && !record}
-        <div class="product" aria-label="From Open Food Facts">
+        <div class="product" aria-label={t('food.fromOpenFoodFacts')}>
           <div class="spread">
             <strong>{product.name ?? 'Unnamed product'}{product.brand ? ` · ${product.brand}` : ''}</strong>
             <span class="small muted">{product.quantity ?? ''}</span>
@@ -288,30 +288,30 @@
           </p>
           <div class="row small">
             {#if product.servingAmount}
-              <span>Fill in for</span>
-              <div class="segmented" role="group" aria-label="Fill in for">
+              <span>{t('food.fill')}</span>
+              <div class="segmented" role="group" aria-label={t('food.fill')}>
                 <button type="button" aria-pressed={basis === 'serving'} onclick={() => { basis = 'serving'; applyProduct(product!); }}>1 serving ({product.servingSize ?? `${product.servingAmount} ${product.unit}`})</button>
                 <button type="button" aria-pressed={basis === '100'} onclick={() => { basis = '100'; applyProduct(product!); }}>100 {product.unit}</button>
               </div>
             {/if}
             {#if fromMine}
-              <button type="button" onclick={() => { basis = product!.servingAmount ? 'serving' : '100'; applyProduct(product!); fromMine = false; scanMsg = ''; }}>Use these values</button>
+              <button type="button" onclick={() => { basis = product!.servingAmount ? 'serving' : '100'; applyProduct(product!); fromMine = false; scanMsg = ''; }}>{t('food.useTheseValues')}</button>
             {/if}
-            {#if product.nutriScore}<span class="badge" title="Nutri-Score">Nutri-Score {product.nutriScore.toUpperCase()}</span>{/if}
-            {#if product.novaGroup}<span class="badge" title="NOVA processing group (1 = unprocessed, 4 = ultra-processed)">NOVA {product.novaGroup}</span>{/if}
+            {#if product.nutriScore}<span class="badge" title={t('food.nutriScore')}>Nutri-Score {product.nutriScore.toUpperCase()}</span>{/if}
+            {#if product.novaGroup}<span class="badge" title={t('food.novaProcessingGroup1')}>NOVA {product.novaGroup}</span>{/if}
           </div>
           {#if product.allergens.length}<p class="small">Allergens: {product.allergens.join(', ')}</p>{/if}
           <div class="row small">
             {#if product.hasPhoto && !Object.keys(photoCredits).some((id) => photos.includes(id))}
               <button type="button" onclick={addPackagePhoto} disabled={fetchingPhoto || photos.length >= MAX_PHOTOS}>{fetchingPhoto ? 'Getting photo…' : 'Add package photo'}</button>
             {/if}
-            <span class="muted">From Open Food Facts (Open Database License). Check the values against the label.</span>
+            <span class="muted">{t('food.fromOpenFoodFacts2')}</span>
           </div>
         </div>
       {/if}
-      <label class="wide">Name <input bind:value={name} maxlength="200" placeholder="e.g. Porridge with milk" /></label>
-      {#if brand || barcode}<label class="wide">Brand <input bind:value={brand} maxlength="200" /></label>{/if}
-      <div class="photos" aria-label="Photos">
+      <label class="wide">{t('food.name')} <input bind:value={name} maxlength="200" placeholder={t('food.eGPorridgeMilk')} /></label>
+      {#if brand || barcode}<label class="wide">{t('food.brand')} <input bind:value={brand} maxlength="200" /></label>{/if}
+      <div class="photos" aria-label={t('food.photos')}>
         {#each photos as id, i (id)}
           <div class="thumb">
             <button type="button" class="open" onclick={() => openFull(id)} aria-label={`Show photo ${i + 1}`}>
@@ -320,10 +320,10 @@
             <button type="button" class="remove" aria-label={`Remove photo ${i + 1}`} onclick={() => (photos = photos.filter((p) => p !== id))}>✕</button>
           </div>
         {/each}
-        {#if uploading}<div class="thumb pending small muted" role="status">Uploading…</div>{/if}
+        {#if uploading}<div class="thumb pending small muted" role="status">{t('food.uploading')}</div>{/if}
         {#if photos.length + uploading < MAX_PHOTOS}
           <label class="add-photo">
-            <span aria-hidden="true">＋</span><span class="small">Photo</span>
+            <span aria-hidden="true">＋</span><span class="small">{t('food.photo')}</span>
             <input type="file" accept="image/*" multiple onchange={addPhotos} />
           </label>
         {/if}
@@ -332,30 +332,30 @@
         <p class="small muted base">{[...new Set(Object.entries(photoCredits).filter(([id]) => photos.includes(id)).map(([, c]) => c))].join('; ')}</p>
       {/if}
       {#if viewing}
-        <button type="button" class="viewer" onclick={() => (viewing = null)} aria-label="Close photo">
+        <button type="button" class="viewer" onclick={() => (viewing = null)} aria-label={t('food.closePhoto')}>
           <Photo id={viewing} alt={`Photo of ${name || 'this food'}`} />
         </button>
       {/if}
       <div class="grid">
-        <label>Servings
+        <label>{t('food.servings')}
           <input type="number" min="0.01" step="any" value={servings} required
             onchange={(e) => setServings(Number(e.currentTarget.value))} />
         </label>
-        <label>Serving size <input bind:value={servingSize} maxlength="100" placeholder="e.g. 1 cup" /></label>
-        <label>Meal
+        <label>{t('food.servingSize')} <input bind:value={servingSize} maxlength="100" placeholder={t('food.eG1Cup')} /></label>
+        <label>{t('food.meal')}
           <select bind:value={meal}>{#each MEALS as m}<option value={m.meal}>{m.label}</option>{/each}</select>
         </label>
-        <label>Date <input type="date" bind:value={date} required /></label>
+        <label>{t('food.date')} <input type="date" bind:value={date} required /></label>
         <div class="time">
-          <label>Time <input type="time" bind:value={clock} /></label>
+          <label>{t('food.time')} <input type="time" bind:value={clock} /></label>
           <div class="row">
-            <button type="button" class="link" onclick={setNow}>Now</button>
-            <button type="button" class="link" onclick={() => (clock = '')} disabled={!clock}>Clear</button>
+            <button type="button" class="link" onclick={setNow}>{t('food.now')}</button>
+            <button type="button" class="link" onclick={() => (clock = '')} disabled={!clock}>{t('food.clear')}</button>
           </div>
         </div>
       </div>
       <div class="grid">
-        <label>Calories (kcal) <input type="number" min="0" max="20000" step="any" bind:value={kcal} required /></label>
+        <label>{t('food.caloriesKcal')} <input type="number" min="0" max="20000" step="any" bind:value={kcal} required /></label>
         {#each mainNutrients() as n}
           <label>{shortLabel(n)} ({n.unit}) <input type="number" min="0" step="any" bind:value={values[n.key]} /></label>
         {/each}
@@ -380,7 +380,7 @@
         {/each}
         {#if otherEntries.length}
           <div>
-            <h3>Other values from the source app</h3>
+            <h3>{t('food.otherValuesFromSource')}</h3>
             <dl class="grid">
               {#each otherEntries as [k, v]}<div><dt>{k}</dt><dd>{amount(v)}</dd></div>{/each}
             </dl>
@@ -390,17 +390,17 @@
       {#if !clock}<p class="small muted base">No time: logged for the day under {MEALS.find((m) => m.meal === meal)?.label}.</p>{/if}
       <div class="wide note">
         <div class="spread">
-          <label for="food-note">Note</label>
-          <div class="row small" role="group" aria-label="Note view">
-            <button type="button" class="link" aria-pressed={!notePreview} onclick={() => (notePreview = false)}>Write</button>
-            <button type="button" class="link" aria-pressed={notePreview} onclick={() => (notePreview = true)} disabled={!note.trim()}>Preview</button>
+          <label for="food-note">{t('food.note')}</label>
+          <div class="row small" role="group" aria-label={t('food.noteView')}>
+            <button type="button" class="link" aria-pressed={!notePreview} onclick={() => (notePreview = false)}>{t('food.write')}</button>
+            <button type="button" class="link" aria-pressed={notePreview} onclick={() => (notePreview = true)} disabled={!note.trim()}>{t('food.preview')}</button>
           </div>
         </div>
         {#if notePreview && note.trim()}
           <div class="md">{@html renderMarkdown(note)}</div>
         {:else}
-          <textarea id="food-note" bind:value={note} maxlength="4000" rows="3" placeholder="optional"></textarea>
-          <span class="small muted">Markdown: **bold**, *italic*, - lists, [links](https://…)</span>
+          <textarea id="food-note" bind:value={note} maxlength="4000" rows="3" placeholder={t('food.optional')}></textarea>
+          <span class="small muted">{t('food.markdownBoldItalicLists')}</span>
         {/if}
       </div>
     </fieldset>
@@ -408,9 +408,9 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     <div class="spread actions writes">
-      <div>{#if record}<button type="button" class="danger" disabled={busy} onclick={remove}>Delete</button>{/if}</div>
+      <div>{#if record}<button type="button" class="danger" disabled={busy} onclick={remove}>{t('common.delete')}</button>{/if}</div>
       <div class="row">
-        <button type="button" onclick={() => dialog.close()}>Cancel</button>
+        <button type="button" onclick={() => dialog.close()}>{t('common.cancel')}</button>
         <button class="primary" disabled={busy || uploading > 0}>{record ? 'Save changes' : 'Add food'}</button>
       </div>
     </div>

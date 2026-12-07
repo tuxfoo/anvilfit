@@ -2,7 +2,7 @@
 <!-- One mood check-in: add or change how you feel (mood, energy, stress, symptoms, a note), and talk
      about it with your coach. Coaches viewing a member see it read-only and can comment. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { time } from '../lib/format';
   import { levels, MOODS, moodOf, symptoms, type MoodPayload } from '../lib/mood';
@@ -81,10 +81,10 @@
     <h2 id="mood-title">{editing ? (record ? 'Change check-in' : 'How are you feeling?') : readOnly ? 'How they felt' : 'How you felt'}</h2>
     <div class="row">
       {#if record && !editing && !readOnly}
-        <button class="small-btn" onclick={startEdit}>Edit</button>
-        <button class="small-btn danger" disabled={busy} onclick={remove}>Delete</button>
+        <button class="small-btn" onclick={startEdit}>{t('common.edit')}</button>
+        <button class="small-btn danger" disabled={busy} onclick={remove}>{t('common.delete')}</button>
       {/if}
-      <button type="button" class="icon" aria-label="Close" onclick={() => dialog.close()}>✕</button>
+      <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
     </div>
   </div>
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
@@ -92,7 +92,7 @@
   {#if editing}
     <form class="form" onsubmit={save}>
       <fieldset class="faces">
-        <legend class="sr-only">Mood</legend>
+        <legend class="sr-only">{t('mood.mood')}</legend>
         {#each MOODS as m (m.v)}
           <label class="face" class:on={form.mood === m.v}>
             <input type="radio" name="mood" value={m.v} bind:group={form.mood} class="sr-only" />
@@ -102,7 +102,7 @@
       </fieldset>
       {#each [['energy', 'Energy'], ['stress', 'Stress']] as [key, label] (key)}
         <fieldset class="levels">
-          <legend class="small">{label} <span class="muted">(optional)</span></legend>
+          <legend class="small">{label} <span class="muted">{t('common.optional')}</span></legend>
           {#each levels() as l, i (l)}
             <button type="button" class="lvl" aria-pressed={form[key as 'energy' | 'stress'] === i + 1}
               onclick={() => (form[key as 'energy' | 'stress'] = form[key as 'energy' | 'stress'] === i + 1 ? null : i + 1)}>{l}</button>
@@ -110,21 +110,21 @@
         </fieldset>
       {/each}
       <fieldset class="levels">
-        <legend class="small">Symptoms <span class="muted">(optional)</span></legend>
+        <legend class="small">{t('mood.symptoms')} <span class="muted">{t('common.optional')}</span></legend>
         {#each [...symptoms(), ...form.symptoms.filter((s) => !symptoms().includes(s))] as s (s)}
           <button type="button" class="chip" aria-pressed={form.symptoms.includes(s)} onclick={() => toggle(s)}>{s}</button>
         {/each}
         <span class="addsym">
-          <input bind:value={custom} maxlength="40" placeholder="Something else" aria-label="Another symptom"
+          <input bind:value={custom} maxlength="40" placeholder={t('mood.somethingElse')} aria-label={t('mood.anotherSymptom')}
             onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} />
-          <button type="button" class="small-btn" disabled={!custom.trim()} onclick={addCustom}>Add</button>
+          <button type="button" class="small-btn" disabled={!custom.trim()} onclick={addCustom}>{t('mood.add')}</button>
         </span>
       </fieldset>
-      <label class="small">Note <span class="muted">(optional)</span>
-        <textarea bind:value={form.note} rows="2" maxlength="2000" placeholder="Anything that explains it: a bad night, a hard session, work…"></textarea></label>
+      <label class="small">{t('mood.note')} <span class="muted">{t('common.optional')}</span>
+        <textarea bind:value={form.note} rows="2" maxlength="2000" placeholder={t('mood.anythingExplainsBadNight')}></textarea></label>
       <div class="row">
-        <button class="primary" disabled={busy}>Save</button>
-        <button type="button" onclick={() => (record ? (editing = false) : dialog.close())}>Cancel</button>
+        <button class="primary" disabled={busy}>{t('common.save')}</button>
+        <button type="button" onclick={() => (record ? (editing = false) : dialog.close())}>{t('common.cancel')}</button>
       </div>
     </form>
   {:else if record}
@@ -132,8 +132,8 @@
     <p class="small muted">{new Date(record.startTime).toLocaleDateString(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })}, {time(record.startTime, tz)}</p>
     <div class="big"><span class="emoji" aria-hidden="true">{m.face}</span> <strong>{m.label}</strong></div>
     <dl class="stats">
-      {#if p.energy}<div><dt>Energy</dt><dd>{levels()[p.energy - 1]}</dd></div>{/if}
-      {#if p.stress}<div><dt>Stress</dt><dd>{levels()[p.stress - 1]}</dd></div>{/if}
+      {#if p.energy}<div><dt>{t('mood.energy')}</dt><dd>{levels()[p.energy - 1]}</dd></div>{/if}
+      {#if p.stress}<div><dt>{t('mood.stress')}</dt><dd>{levels()[p.stress - 1]}</dd></div>{/if}
     </dl>
     {#if p.symptoms?.length}<div class="syms">{#each p.symptoms as s (s)}<span class="chip static">{s}</span>{/each}</div>{/if}
     {#if p.note}<Markdown source={p.note} />{/if}

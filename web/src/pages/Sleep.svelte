@@ -2,6 +2,7 @@
 <!-- Sleep over the last weeks: how long, which stages, how regular bed and wake times are, and each
      night to open. A night counts for the day you woke up; naps that day are added to it. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, duration, todayIn, zonedToIso } from '../lib/format';
   import { go } from '../lib/router.svelte';
@@ -59,10 +60,10 @@
 
 <div class="spread head">
   <div>
-    <h1>Sleep</h1>
-    <p class="muted">A night counts for the day you woke up; naps that day are added to it.</p>
+    <h1>{t('sleep.sleep')}</h1>
+    <p class="muted">{t('sleep.nightCountsDayWoke')}</p>
   </div>
-  <div class="segmented" role="group" aria-label="Period">
+  <div class="segmented" role="group" aria-label={t('sleep.period')}>
     {#each RANGES as r (r)}<button aria-pressed={days === r} onclick={() => (days = r)}>{r} nights</button>{/each}
   </div>
 </div>
@@ -70,12 +71,12 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if list == null}
-  {#if !error}<p class="muted">Loading…</p>{/if}
+  {#if !error}<p class="muted">{t('common.loading')}</p>{/if}
 {:else if !list.length}
   <section class="card">
     <p>No sleep recorded in the last {days} nights.</p>
     <p class="small muted">Sleep arrives from Health Connect through the Android app (or an import){session.viewing ? '' : ', or add a night by hand'}.</p>
-    {#if !session.viewing}<button class="primary" onclick={() => go('log')}>Add sleep on the Log page</button>{/if}
+    {#if !session.viewing}<button class="primary" onclick={() => go('log')}>{t('sleep.addSleepLogPage')}</button>{/if}
   </section>
 {:else if stats}
   <div class="tiles">
@@ -97,7 +98,7 @@
       <p class="small muted">{stats.nights - stats.stagedNights} of {stats.nights} nights have no stages: the app that recorded them only sent when sleep started and ended.</p>
     {/if}
     <details class="how small">
-      <summary>How the sleep score works</summary>
+      <summary>{t('sleep.howSleepScoreWorks')}</summary>
       <p>Out of 100, from four parts: <strong>duration</strong> (50: full marks for 7–9 h asleep, none at 4 h or less),
         <strong>regularity</strong> (20: bed within 30 min of your usual time over the week before, none at 2 h off),
         <strong>deep and REM</strong> (20: full marks when they're 40 % of your sleep, none at 15 %) and

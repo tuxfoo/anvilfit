@@ -2,7 +2,7 @@
 <!-- Mood day by day: each day's average check-in on the five-face scale. Days without a check-in
      leave a gap. Hover a day for its check-ins; click to pick it. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { linear } from '../lib/chart';
   import { addDays, time } from '../lib/format';
   import { MOODS, moodOf, type MoodDay } from '../lib/mood';
@@ -54,13 +54,13 @@
 
 <div class="trend" bind:clientWidth={width}>
   <div class="spread top">
-    <h3>Mood each day</h3>
+    <h3>{t('mood.moodEachDay')}</h3>
     <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? 'Show chart' : 'Show table'}</button>
   </div>
   {#if showTable}
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Day</th><th class="num">Check-ins</th><th>Average</th><th>Moods</th></tr></thead>
+        <thead><tr><th>{t('mood.day')}</th><th class="num">{t('mood.checkIns')}</th><th>{t('mood.average')}</th><th>{t('mood.moods')}</th></tr></thead>
         <tbody>
           {#each [...days].reverse() as d (d.date)}
             <tr>
@@ -104,9 +104,9 @@
             <div>{time(x.startTime, tz)} · {moodOf(x.payload.mood).face} {moodOf(x.payload.mood).label}</div>
           {/each}
           {#if day.count > 6}<div class="muted">and {day.count - 6} more</div>{/if}
-          {#if onpick}<div class="muted">Click to see them</div>{/if}
+          {#if onpick}<div class="muted">{t('mood.clickSeeThem')}</div>{/if}
         {:else}
-          <div class="muted">No check-in</div>
+          <div class="muted">{t('mood.noCheck')}</div>
         {/if}
       </div>
     {/if}

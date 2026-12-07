@@ -2,6 +2,7 @@
 <!-- Who an announcement or task is for: any mix of the coach's groups and members, picked from a
      searchable list. Shows how many people that reaches. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import type { PersonRef } from '../lib/session.svelte';
   import type { Group } from '../lib/tasks';
 
@@ -47,27 +48,27 @@
   {#if chips.length}<span class="small muted reach">Reaches {reach} member{reach === 1 ? '' : 's'}</span>{/if}
 
   {#if open}
-    <div class="pop" role="dialog" aria-label="Choose who it's for">
+    <div class="pop" role="dialog" aria-label={t('audience.chooseWho')}>
       <!-- svelte-ignore a11y_autofocus -->
-      <input type="search" bind:value={q} placeholder="Search groups and members" aria-label="Search groups and members" autofocus />
+      <input type="search" bind:value={q} placeholder={t('audience.searchGroupsMembers')} aria-label={t('audience.searchGroupsMembers')} autofocus />
       <div class="lists">
         {#if shownGroups.length}
-          <div class="head small">Groups</div>
+          <div class="head small">{t('audience.groups')}</div>
           {#each shownGroups as g (g.id)}
             <label class="opt"><input type="checkbox" checked={groupIds.includes(g.id)} onchange={() => (groupIds = toggle(groupIds, g.id))} />
               <span>{g.name} <span class="small muted">{g.members.length} member{g.members.length === 1 ? '' : 's'}</span></span></label>
           {/each}
         {/if}
         <div class="head small spread">
-          <span>Members</span>
-          {#if !q.trim() && members.length > 1}<label class="all"><input type="checkbox" checked={allMembers} onchange={(e) => everyone(e.currentTarget.checked)} /> All</label>{/if}
+          <span>{t('audience.members')}</span>
+          {#if !q.trim() && members.length > 1}<label class="all"><input type="checkbox" checked={allMembers} onchange={(e) => everyone(e.currentTarget.checked)} /> {t('audience.all')}</label>{/if}
         </div>
         {#each shownMembers as m (m.id)}
           <label class="opt"><input type="checkbox" checked={memberIds.includes(m.id)} onchange={() => (memberIds = toggle(memberIds, m.id))} />
             <span>{name(m)}{#if m.displayName}<span class="small muted"> · {m.email}</span>{/if}</span></label>
-        {:else}<p class="small muted">No members match.</p>{/each}
+        {:else}<p class="small muted">{t('audience.noMembersMatch')}</p>{/each}
       </div>
-      <div class="done"><button type="button" class="small-btn" onclick={() => (open = false)}>Done</button></div>
+      <div class="done"><button type="button" class="small-btn" onclick={() => (open = false)}>{t('audience.done')}</button></div>
     </div>
   {/if}
 </div>

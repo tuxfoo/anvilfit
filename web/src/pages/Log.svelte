@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Food diary (by meal), water, workouts and sleep for any day. Everything syncs to the phone like any other change. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { addDays, dateTime, duration, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
@@ -163,20 +164,20 @@
 
 <div class="spread head">
   <div>
-    <h1>Log</h1>
-    <p class="muted">Food, water, workouts and sleep for any day. You can change entries from other apps too; your changes are kept in AnvilFit.</p>
+    <h1>{t('log.log')}</h1>
+    <p class="muted">{t('log.foodWaterWorkoutsSleep')}</p>
   </div>
   <div class="row">
-    <button onclick={() => go('log', { date: addDays(date, -1) })} aria-label="Previous day">‹</button>
-    <input type="date" value={date} max={todayIn(tz())} onchange={(e) => go('log', { date: e.currentTarget.value })} aria-label="Choose day" />
-    <button onclick={() => go('log', { date: addDays(date, 1) })} disabled={date === todayIn(tz())} aria-label="Next day">›</button>
+    <button onclick={() => go('log', { date: addDays(date, -1) })} aria-label={t('log.previousDay')}>‹</button>
+    <input type="date" value={date} max={todayIn(tz())} onchange={(e) => go('log', { date: e.currentTarget.value })} aria-label={t('log.chooseDay')} />
+    <button onclick={() => go('log', { date: addDays(date, 1) })} disabled={date === todayIn(tz())} aria-label={t('log.nextDay')}>›</button>
   </div>
 </div>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <div class="spread food-head">
-  <h2>Food</h2>
-  <button class="primary writes" onclick={() => addFood()}>Add food</button>
+  <h2>{t('log.food')}</h2>
+  <button class="primary writes" onclick={() => addFood()}>{t('log.addFood')}</button>
 </div>
 <FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} {macroTargets} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} {counts} />
 <FoodDialog bind:this={foodDialog} onsaved={load} oncomments={loadCounts} />
@@ -184,42 +185,42 @@
 
 <div class="two-col lower">
   <section class="card">
-    <h2>Water</h2>
+    <h2>{t('log.water')}</h2>
     <form class="form-grid writes" onsubmit={addWater}>
-      <label>Amount (ml) <input type="number" min="1" max="5000" bind:value={water.ml} required /></label>
-      <label>When <input type="datetime-local" bind:value={water.at} required /></label>
-      <div><button class="primary" disabled={busy}>Add water</button></div>
+      <label>{t('log.amountMl')} <input type="number" min="1" max="5000" bind:value={water.ml} required /></label>
+      <label>{t('log.when')} <input type="datetime-local" bind:value={water.at} required /></label>
+      <div><button class="primary" disabled={busy}>{t('log.addWater')}</button></div>
     </form>
     <ul class="entries">
       {#each byKind(KINDS.hydration) as r}
         <li class="spread">
           <span>{num(p(r).volumeMl)} ml <span class="small muted">{time(r.startTime, tz())} · {originLabel(r.provenance.origin)}</span></span>
-          <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>Delete</button>
+          <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>{t('common.delete')}</button>
         </li>
-      {:else}<li class="muted small">No water logged this day.</li>{/each}
+      {:else}<li class="muted small">{t('log.noWaterLoggedDay')}</li>{/each}
     </ul>
   </section>
 
   <section class="card">
-    <h2>Workout</h2>
+    <h2>{t('log.workout')}</h2>
     <form class="form-grid writes" onsubmit={addWorkout}>
-      <label>Type
+      <label>{t('log.type')}
         <select bind:value={workout.type}>{#each types as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select>
       </label>
-      <label>Title <input bind:value={workout.title} placeholder="optional" /></label>
-      <label>Start <input type="datetime-local" bind:value={workout.at} required /></label>
-      <label>Duration (min) <input type="number" min="1" max="1440" bind:value={workout.minutes} required /></label>
-      <label>Active calories <input type="number" min="0" bind:value={workout.activeKcal} /></label>
+      <label>{t('log.title')} <input bind:value={workout.title} placeholder={t('log.optional')} /></label>
+      <label>{t('log.start')} <input type="datetime-local" bind:value={workout.at} required /></label>
+      <label>{t('log.durationMin')} <input type="number" min="1" max="1440" bind:value={workout.minutes} required /></label>
+      <label>{t('log.activeCalories')} <input type="number" min="0" bind:value={workout.activeKcal} /></label>
       <label>Distance ({units() === 'IMPERIAL' ? 'mi' : 'km'}) <input type="number" min="0" step="0.01" bind:value={workout.distanceKm} /></label>
-      <div><button class="primary" disabled={busy}>Add workout</button></div>
+      <div><button class="primary" disabled={busy}>{t('log.addWorkout')}</button></div>
     </form>
     <div class="import writes">
       <label class="filebtn" class:disabled={!!importing}>
         {importing || 'Import from files'}
         <input type="file" multiple accept=".gpx,.tcx,.fit,.kml,.kmz,.geojson,.json" onchange={importRoutes} disabled={!!importing} />
       </label>
-      <span class="small muted">GPX, TCX, FIT, KML, KMZ or GeoJSON from a watch or app; pick several at once if you like. Routes without times use the start and duration above.</span>
-      <label class="merge small"><input type="checkbox" bind:checked={mergeImports} /> Add the route to a matching workout if one is already logged (e.g. from a watch app without GPS)</label>
+      <span class="small muted">{t('log.gpxTcxFitKml')}</span>
+      <label class="merge small"><input type="checkbox" bind:checked={mergeImports} /> {t('log.addRouteMatchingWorkout')}</label>
     </div>
     {#if importResults.length}
       <ul class="results small" role="status">
@@ -235,43 +236,43 @@
       {#each byKind(KINDS.session) as r}
         <li class="spread">
           <span><button class="entry" onclick={() => workoutDialog.open(r)}>{p(r).title ?? exerciseLabel(p(r).type)}</button><CommentBadge count={counts[r.id]} /> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
-          <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>Delete</button>
+          <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>{t('common.delete')}</button>
         </li>
-      {:else}<li class="muted small">No workouts this day.</li>{/each}
+      {:else}<li class="muted small">{t('log.noWorkoutsDay')}</li>{/each}
     </ul>
   </section>
 </div>
 
 <section class="card sleep-card">
-  <h2>Sleep</h2>
+  <h2>{t('log.sleep')}</h2>
   <form class="sleep-form writes" onsubmit={addSleep}>
-    <label>Went to bed <input type="datetime-local" bind:value={sleep.bed} required /></label>
-    <label>Woke up <input type="datetime-local" bind:value={sleep.wake} required /></label>
+    <label>{t('log.wentBed')} <input type="datetime-local" bind:value={sleep.bed} required /></label>
+    <label>{t('log.wokeUp')} <input type="datetime-local" bind:value={sleep.wake} required /></label>
     <div class="sleep-add">
-      <button class="primary" disabled={busy || !!sleepProblem}>Add sleep</button>
+      <button class="primary" disabled={busy || !!sleepProblem}>{t('log.addSleep')}</button>
       {#if sleepProblem}<span class="small error">{sleepProblem}</span>{:else if sleepMinutes}<span class="small muted">{duration(sleepMinutes)}</span>{/if}
     </div>
   </form>
-  <p class="small muted">For nights (or naps) your phone or watch didn't record. A night counts for the day you woke up.</p>
+  <p class="small muted">{t('log.nightsNapsPhoneWatch')}</p>
   {#each sleeps as r (r.id)}
     {@const sum = summarize(r.startTime, r.endTime!, r.payload)}
     <article class="night">
       <div class="spread">
         <button class="entry" onclick={() => openSleep(r)}>{time(r.startTime, tz())}–{time(r.endTime!, tz())}</button><CommentBadge count={counts[r.id]} />
         <div class="row">
-          <button class="small-btn writes" onclick={() => openSleep(r)}>Edit</button>
-          <button class="danger small-btn writes" onclick={() => confirm('Delete this sleep?') && save(() => api.remove(r))}>Delete</button>
+          <button class="small-btn writes" onclick={() => openSleep(r)}>{t('common.edit')}</button>
+          <button class="danger small-btn writes" onclick={() => confirm('Delete this sleep?') && save(() => api.remove(r))}>{t('common.delete')}</button>
         </div>
       </div>
       <dl class="facts small">
-        <div><dt>In bed</dt><dd>{duration(Math.round(sum.totalMin))}</dd></div>
-        {#if sum.segments.length}<div><dt>Asleep</dt><dd>{duration(Math.round(sum.asleepMin))}</dd></div>{/if}
+        <div><dt>{t('log.bed')}</dt><dd>{duration(Math.round(sum.totalMin))}</dd></div>
+        {#if sum.segments.length}<div><dt>{t('log.asleep')}</dt><dd>{duration(Math.round(sum.asleepMin))}</dd></div>{/if}
         {#each STAGE_ROWS.filter((x) => sum.minutes[x.key]) as st (st.key)}<div><dt>{st.label}</dt><dd>{duration(Math.round(sum.minutes[st.key]!))}</dd></div>{/each}
-        <div><dt>Source</dt><dd>{originLabel(r.provenance.origin)}</dd></div>
+        <div><dt>{t('log.source')}</dt><dd>{originLabel(r.provenance.origin)}</dd></div>
       </dl>
       {#if sum.segments.length}<SleepStages summary={sum} start={r.startTime} end={r.endTime!} tz={tz()} />{/if}
     </article>
-  {:else}<p class="muted small">No sleep logged for this day.</p>{/each}
+  {:else}<p class="muted small">{t('log.noSleepLoggedDay')}</p>{/each}
 </section>
 
 <WorkoutDialog bind:this={workoutDialog} onsaved={load} oncomments={loadCounts} {types} />

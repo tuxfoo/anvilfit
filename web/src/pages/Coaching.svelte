@@ -2,6 +2,7 @@
 <!-- Coaches: announcements, tasks and groups for their members. ?tab=announcements|tasks|groups,
      and ?to=m:<id>,g:<id> to start with those members or groups chosen. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { go, route } from '../lib/router.svelte';
   import { session, type PersonRef } from '../lib/session.svelte';
@@ -28,11 +29,11 @@
   const show = (t: Tab, to?: string) => go('coaching', { tab: t, ...(to ? { to } : {}) });
 </script>
 
-<h1>Coaching</h1>
-<p class="muted">Announcements, tasks and groups for the members assigned to you.</p>
+<h1>{t('coaching.coaching')}</h1>
+<p class="muted">{t('coaching.announcementsTasksGroupsMembers')}</p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-<div class="tabs" role="tablist" aria-label="Coaching">
+<div class="tabs" role="tablist" aria-label={t('coaching.coaching')}>
   {#each TABS as [t, label] (t)}
     <button role="tab" aria-selected={tab === t} class:active={tab === t} onclick={() => show(t)}>{label}</button>
   {/each}
@@ -41,9 +42,9 @@
 {#if tab === 'invites'}
   <InviteLinks groups={groups.map((g) => ({ id: g.id, name: g.name, coachId: session.me?.userId ?? '' }))} />
 {:else if members == null}
-  <p class="muted small">Loading…</p>
+  <p class="muted small">{t('common.loading')}</p>
 {:else if !members.length}
-  <section class="card"><p class="muted">No members are assigned to you yet. Invite some (Invite members), or ask your server's admin to assign them.</p></section>
+  <section class="card"><p class="muted">{t('coaching.noMembersAreAssigned')}</p></section>
 {:else}
   <!-- Keyed on the preset so following a "Give a task" link starts with those people chosen. -->
   {#key `${tab}|${route.params.get('to') ?? ''}`}
