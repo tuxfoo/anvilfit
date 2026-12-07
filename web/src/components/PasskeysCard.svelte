@@ -23,7 +23,7 @@
     busy = true; error = ''; message = '';
     try {
       const p = await addPasskey(password, label);
-      message = `Added "${p.label}". Next time, choose "Sign in with a passkey".`;
+      message = t('passkeys.added', { label: p.label });
       adding = false; password = '';
       await load();
     } catch (err) { error = passkeyError(err); }
@@ -31,10 +31,10 @@
   }
 
   async function remove(p: Passkey) {
-    if (!confirm(`Remove the passkey "${p.label}"? It won't sign in here any more (also delete it from the device if you like).`)) return;
+    if (!confirm(t('passkeys.confirmRemove', { label: p.label }))) return;
     busy = true; error = '';
     try { await api.del(`/account/passkeys/${p.id}`); await load(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not remove it'; }
+    catch (err) { error = err instanceof Error ? err.message : t('passkeys.couldNotRemove'); }
     finally { busy = false; }
   }
 </script>
@@ -53,7 +53,7 @@
               <strong>{p.label}</strong>
               <div class="small muted">Added {new Date(p.createdAt).toLocaleDateString(intlLocale())}{p.lastUsed ? ` · last used ${relativeTime(p.lastUsed)}` : ' · not used yet'}</div>
             </div>
-            <button type="button" disabled={busy} onclick={() => remove(p)} aria-label={`Remove passkey ${p.label}`}>{t('passkeys.remove')}</button>
+            <button type="button" disabled={busy} onclick={() => remove(p)} aria-label={t('passkeys.removeLabel', { label: p.label })}>{t('passkeys.remove')}</button>
           </li>
         {/each}
       </ul>
@@ -65,7 +65,7 @@
         <label>{t('passkeys.password')} <input type="password" bind:value={password} required autocomplete="current-password" /></label>
         <label>{t('passkeys.name')} <input bind:value={label} maxlength="60" placeholder={t('passkeys.eGMyPhone')} /></label>
         <div class="row">
-          <button class="primary" disabled={busy}>{busy ? 'Waiting for the device…' : 'Add passkey'}</button>
+          <button class="primary" disabled={busy}>{busy ? t('passkeys.waiting') : t('passkeys.add')}</button>
           <button type="button" onclick={() => { adding = false; password = ''; error = ''; }}>{t('common.cancel')}</button>
         </div>
       </form>

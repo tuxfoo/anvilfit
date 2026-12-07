@@ -13,7 +13,7 @@
   import InviteLinks from '../components/InviteLinks.svelte';
 
   type Tab = 'announcements' | 'tasks' | 'groups' | 'invites';
-  const TABS: [Tab, string][] = [['announcements', 'Announcements'], ['tasks', 'Tasks'], ['groups', 'Groups'], ['invites', 'Invite members']];
+  const TABS = $derived((['announcements', 'tasks', 'groups', 'invites'] as const).map((k): [Tab, string] => [k, t(`coaching.tab.${k}`)]));
   const tab = $derived<Tab>((TABS.find(([t]) => t === route.params.get('tab'))?.[0]) ?? 'announcements');
   const preset = $derived.by(() => {
     const to = (route.params.get('to') ?? '').split(',').filter(Boolean);

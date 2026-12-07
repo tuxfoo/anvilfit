@@ -52,14 +52,14 @@
 
 <div class="chart" bind:clientWidth={width}>
   <div class="legend small">
-    <span><i class="dot"></i>Weigh-in</span>
-    <span><i class="ln"></i>Trend</span>
-    {#if goal != null}<span><i class="goal"></i>Goal</span>{/if}
+    <span><i class="dot"></i>{t('energy.weightChart.weighIn')}</span>
+    <span><i class="ln"></i>{t('energy.weightChart.trend')}</span>
+    {#if goal != null}<span><i class="goal"></i>{t('energy.weightChart.goal')}</span>{/if}
   </div>
   {#if !values.length}
     <p class="muted small">{t('energy.noWeighInsPeriod')}</p>
   {:else}
-    <svg {width} {height} role="img" aria-label={`Weight trend in ${unit}`} onpointermove={onMove} onpointerleave={() => (hover = null)}>
+    <svg {width} {height} role="img" aria-label={t('energy.weightChart.label', { unit })} onpointermove={onMove} onpointerleave={() => (hover = null)}>
       {#each yTicks as v}
         <line x1={m.l} x2={m.l + innerW} y1={y(v)} y2={y(v)} stroke="var(--grid)" />
         <text x={m.l - 6} y={y(v) + 4} text-anchor="end" class="tick">{num(v)}</text>

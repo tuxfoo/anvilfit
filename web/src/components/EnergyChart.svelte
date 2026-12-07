@@ -49,11 +49,11 @@
 <div class="chart" bind:clientWidth={width}>
   <div class="spread">
     <div class="legend small">
-      <span><i class="sw" style:background="var(--series-1)"></i>Eaten</span>
-      <span><i class="ln" style:border-color="var(--series-2)"></i>Target</span>
-      <span><i class="ln" style:border-color="var(--series-3)"></i>Expenditure (TDEE)</span>
+      <span><i class="sw" style:background="var(--series-1)"></i>{t('energy.chart.eaten')}</span>
+      <span><i class="ln" style:border-color="var(--series-2)"></i>{t('energy.chart.target')}</span>
+      <span><i class="ln" style:border-color="var(--series-3)"></i>{t('energy.chart.tdee')}</span>
     </div>
-    <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? 'Show chart' : 'Show table'}</button>
+    <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? t('energy.chart.showChart') : t('energy.chart.showTable')}</button>
   </div>
 
   {#if showTable}

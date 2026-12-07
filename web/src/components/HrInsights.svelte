@@ -10,10 +10,10 @@
   api.get<Insight[]>('/hr/insights').then((i) => (insights = i)).catch(() => (insights = []));
 
   const LEVEL = {
-    GOOD: { icon: '✓', label: 'Good', color: 'var(--good-text)', bg: 'var(--good-text)', ink: 'var(--surface-1)' },
-    INFO: { icon: 'i', label: 'Info', color: 'var(--text-secondary)', bg: 'var(--text-secondary)', ink: 'var(--surface-1)' },
-    WATCH: { icon: '!', label: 'Keep an eye on', color: 'var(--warning-text)', bg: 'var(--status-warning)', ink: '#1a1a1a' },
-    SEE_DOCTOR: { icon: '!', label: 'Check with a doctor', color: 'var(--danger)', bg: 'var(--danger)', ink: 'var(--surface-1)' },
+    GOOD: { icon: '✓', get label() { return t('heart.insights.GOOD'); }, color: 'var(--good-text)', bg: 'var(--good-text)', ink: 'var(--surface-1)' },
+    INFO: { icon: 'i', get label() { return t('heart.insights.INFO'); }, color: 'var(--text-secondary)', bg: 'var(--text-secondary)', ink: 'var(--surface-1)' },
+    WATCH: { icon: '!', get label() { return t('heart.insights.WATCH'); }, color: 'var(--warning-text)', bg: 'var(--status-warning)', ink: '#1a1a1a' },
+    SEE_DOCTOR: { icon: '!', get label() { return t('heart.insights.SEE_DOCTOR'); }, color: 'var(--danger)', bg: 'var(--danger)', ink: 'var(--surface-1)' },
   };
   const order = { SEE_DOCTOR: 0, WATCH: 1, GOOD: 2, INFO: 3 };
   const sorted = $derived([...(insights ?? [])].sort((a, b) => order[a.level] - order[b.level]));
@@ -21,7 +21,7 @@
 
 {#if insights?.length}
   <section class="card" aria-labelledby="hri-h">
-    <h2 id="hri-h">{session.viewing ? `About ${session.viewing.displayName || session.viewing.email}'s heart rate` : 'About your heart rate'}</h2>
+    <h2 id="hri-h">{session.viewing ? t('heart.insights.titleOf', { name: session.viewing.displayName || session.viewing.email }) : t('heart.insights.title')}</h2>
     <ul>
       {#each sorted as i (i.key)}
         <li>

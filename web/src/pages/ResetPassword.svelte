@@ -17,14 +17,14 @@
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     error = '';
-    if (password !== repeat) { error = "The passwords don't match."; return; }
+    if (password !== repeat) { error = t('resetPassword.noMatch'); return; }
     busy = true;
     try {
       await api.post('/auth/reset', { token, password });
       done = true;
       // Whoever was signed in on this browser (maybe someone else) is signed out.
       if (session.me) await signOut();
-    } catch (err) { error = err instanceof Error ? err.message : 'Something went wrong'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('common.somethingWrong'); }
     finally { busy = false; }
   }
 </script>
@@ -42,7 +42,7 @@
       <label>{t('resetPassword.newPassword')} <input type="password" bind:value={password} required minlength="10" autocomplete="new-password" /></label>
       <label>{t('resetPassword.newPasswordAgain')} <input type="password" bind:value={repeat} required minlength="10" autocomplete="new-password" /></label>
       {#if error}<p class="error small" role="alert">{error}</p>{/if}
-      <button class="primary" disabled={busy}>{busy ? 'Saving…' : 'Set password'}</button>
+      <button class="primary" disabled={busy}>{busy ? t('resetPassword.saving') : t('resetPassword.set')}</button>
     {/if}
   </form>
 </div>

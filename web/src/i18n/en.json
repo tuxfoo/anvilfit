@@ -141,7 +141,14 @@
     "couldNotSave": "Could not save that",
     "communityRulesMarkdown": "Community rules (markdown)",
     "askEveryoneAgreeAgain": "Ask everyone to agree again (for real changes, not small fixes)",
-    "useDefaultText": "Use the default text"
+    "useDefaultText": "Use the default text",
+    "admin": {
+      "savedAsk": "Saved. Everyone will be asked to agree again before they next write.",
+      "saved": "Saved.",
+      "intro": "People agree to these when they sign up, and before they write comments, messages or announcements. App stores require them for apps where people write to each other.",
+      "isDefault": "This is the default text: change it to suit your gym.",
+      "preview": "Preview"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -1441,7 +1448,13 @@
       "https": "Passkeys need this site on HTTPS (with a domain name, not an IP address).",
       "noneChosen": "No passkey was chosen.",
       "noneMade": "No passkey was made."
-    }
+    },
+    "added": "Added \"{label}\". Next time, choose \"Sign in with a passkey\".",
+    "confirmRemove": "Remove the passkey \"{label}\"? It won't sign in here any more (also delete it from the device if you like).",
+    "couldNotRemove": "Could not remove it",
+    "removeLabel": "Remove passkey {label}",
+    "waiting": "Waiting for the device…",
+    "add": "Add passkey"
   },
   "coachGroups": {
     "eG12Week": "e.g. 12-week program, January",
@@ -1522,7 +1535,16 @@
     "assignGroup": "Assign group",
     "notify": "Notify",
     "dontNotify": "Don't notify",
-    "noMembersYet": "No members yet."
+    "noMembersYet": "No members yet.",
+    "couldNotSearch": "Could not search",
+    "members": {
+      "one": "{count} member",
+      "other": "{count} members"
+    },
+    "assigned": "Assigned {members} to {coach}.",
+    "assignedGroup": "Assigned {members} from {group} to {coach}.",
+    "allHave": "Everyone in {group} already has {coach}.",
+    "removed": "Removed {members} from {coach}."
   },
   "coachTasks": {
     "eG20Min": "e.g. 20 min mobility, Plank test",
@@ -1577,7 +1599,13 @@
   "coaching": {
     "coaching": "Coaching",
     "announcementsTasksGroupsMembers": "Announcements, tasks and groups for the members assigned to you.",
-    "noMembersAreAssigned": "No members are assigned to you yet. Invite some (Invite members), or ask your server's admin to assign them."
+    "noMembersAreAssigned": "No members are assigned to you yet. Invite some (Invite members), or ask your server's admin to assign them.",
+    "tab": {
+      "announcements": "Announcements",
+      "tasks": "Tasks",
+      "groups": "Groups",
+      "invites": "Invite members"
+    }
   },
   "sleep": {
     "period": "Period",
@@ -1696,6 +1724,26 @@
       "averageNote": "Across the period",
       "workouts": "Recorded workouts",
       "workoutsNote": "With heart rate"
+    },
+    "chart": {
+      "bpm": "{value} bpm",
+      "zone": "{name} · Zone {n}",
+      "clickToOpen": "Click to open",
+      "avg": "avg {value} bpm",
+      "range": "range {min}–{max} bpm",
+      "summary": "Heart rate from {from} to {to}. Average {avg} bpm, peak {peak} bpm, {workouts} workouts, {sleeps} sleep periods.",
+      "unknown": "unknown",
+      "sleep": "Sleep",
+      "workout": "Workout",
+      "resting": "Resting HR (period average)"
+    },
+    "insights": {
+      "GOOD": "Good",
+      "INFO": "Info",
+      "WATCH": "Keep an eye on",
+      "SEE_DOCTOR": "Check with a doctor",
+      "titleOf": "About {name}'s heart rate",
+      "title": "About your heart rate"
     }
   },
   "vitals": {
@@ -1772,7 +1820,33 @@
     "target": "Target",
     "tdee": "TDEE",
     "noWeighInsPeriod": "No weigh-ins in this period.",
-    "goal": "Goal"
+    "goal": "Goal",
+    "chart": {
+      "eaten": "Eaten",
+      "target": "Target",
+      "tdee": "Expenditure (TDEE)",
+      "showChart": "Show chart",
+      "showTable": "Show table"
+    },
+    "page": {
+      "couldNotLoad": "Could not load",
+      "avgEaten": "Average eaten",
+      "kcal": "{value} kcal",
+      "loggedDays": {
+        "one": "{count} logged day",
+        "other": "{count} logged days"
+      },
+      "tdee": "Estimated TDEE",
+      "latest": "Latest estimate",
+      "trend": "Trend change",
+      "overDays": "over {count} days"
+    },
+    "weightChart": {
+      "weighIn": "Weigh-in",
+      "trend": "Trend",
+      "goal": "Goal",
+      "label": "Weight trend in {unit}"
+    }
   },
   "reports": {
     "membersCoachesCanReport": "Members and coaches can report comments, messages, announcements and people. Look at what was written, then dismiss the report, remove it, or remove it and disable the author's account.",
@@ -1832,7 +1906,12 @@
     "n1NbspList": "1. List",
     "link": "Link",
     "nbspVideo": "▶ Video",
-    "membersSeePlayButton": "Members see a play button; nothing loads from the video site until they press it."
+    "membersSeePlayButton": "Members see a play button; nothing loads from the video site until they press it.",
+    "pasteVideo": "Paste a YouTube, Vimeo or PeerTube video link.",
+    "linkAddress": "Link address",
+    "videoLink": "Video link",
+    "addLink": "Add link",
+    "addVideo": "Add video"
   },
   "messages": {
     "conversations": "Conversations",
@@ -1870,7 +1949,10 @@
     "linkIncompleteAskAdmin": "This link is incomplete. Ask your admin for a new one.",
     "chooseNewPasswordLeast": "Choose a new password (at least 10 characters).",
     "newPassword": "New password",
-    "newPasswordAgain": "New password again"
+    "newPasswordAgain": "New password again",
+    "noMatch": "The passwords don't match.",
+    "saving": "Saving…",
+    "set": "Set password"
   },
   "join": {
     "useSignOutFirst": "To use it, sign out first. To keep using this account, carry on.",

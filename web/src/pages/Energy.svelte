@@ -18,7 +18,7 @@
     error = '';
     const to = todayIn(tz());
     try { days = await api.get<EnergyDay[]>(`/energy/days?from=${addDays(to, -(range - 1))}&to=${to}`); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not load'; }
+    catch (e) { error = e instanceof Error ? e.message : t('energy.page.couldNotLoad'); }
   }
   $effect(() => { void range; load(); });
 
@@ -44,9 +44,9 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <div class="tiles">
-  <StatTile label="Average eaten" value={avgIntake != null ? `${num(avgIntake)} kcal` : '—'} note={`${logged.length} logged days`} />
-  <StatTile label="Estimated TDEE" value={latestTdee != null ? `${num(latestTdee)} kcal` : '—'} note="Latest estimate" />
-  <StatTile label="Trend change" value={change != null ? `${change > 0 ? '+' : ''}${weight(change, units())}` : '—'} note={`over ${range} days`} />
+  <StatTile label={t('energy.page.avgEaten')} value={avgIntake != null ? t('energy.page.kcal', { value: num(avgIntake) }) : '—'} note={t('energy.page.loggedDays', { count: logged.length })} />
+  <StatTile label={t('energy.page.tdee')} value={latestTdee != null ? t('energy.page.kcal', { value: num(latestTdee) }) : '—'} note={t('energy.page.latest')} />
+  <StatTile label={t('energy.page.trend')} value={change != null ? `${change > 0 ? '+' : ''}${weight(change, units())}` : '—'} note={t('energy.page.overDays', { count: range })} />
 </div>
 
 <div class="card section">

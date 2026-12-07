@@ -4,7 +4,7 @@
   inside workouts the line is coloured by HR zone. Long ranges show min–max with the average.
 -->
 <script lang="ts">
-  import { intlLocale, t } from '../lib/i18n.svelte';
+  import { intlLocale, t as tr } from '../lib/i18n.svelte';
   import { exerciseLabel, time } from '../lib/format';
   import { linear, nearestIndex, niceTicks, timeTicks } from '../lib/chart';
   import type { HrTimelineResponse, TimelineSleep } from '../lib/types';
@@ -102,9 +102,9 @@
         px: x(p.t), py: y(p.bpm),
         lines: [
           `${new Date(p.t).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: tz })} ${time(p.time, tz)}`,
-          `${p.bpm} bpm`,
-          ...(s ? [`${exerciseLabel(s.type)}${p.zone ? ` · Zone ${p.zone}` : ''}`] : []),
-          ...(overBand ? ['Click to open'] : []),
+          tr('heart.chart.bpm', { value: p.bpm }),
+          ...(s ? [p.zone ? tr('heart.chart.zone', { name: exerciseLabel(s.type), n: p.zone }) : exerciseLabel(s.type)] : []),
+          ...(overBand ? [tr('heart.chart.clickToOpen')] : []),
         ],
       };
     } else if (buckets.length) {
@@ -113,15 +113,14 @@
         px: x(b.t), py: y(b.avg),
         lines: [
           new Date(b.t).toLocaleString(intlLocale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz }),
-          `avg ${b.avg} bpm`, `range ${b.min}–${b.max} bpm`,
+          tr('heart.chart.avg', { value: b.avg }), tr('heart.chart.range', { min: b.min, max: b.max }),
         ],
       };
     }
   }
 
   const summary = $derived(
-    `Heart rate from ${new Date(from).toLocaleDateString(intlLocale())} to ${new Date(to).toLocaleDateString(intlLocale())}. ` +
-    `Average ${data.stats.average ?? 'unknown'} bpm, peak ${data.stats.peak ?? 'unknown'} bpm, ${data.sessions.length} workouts, ${data.sleeps.length} sleep periods.`,
+    tr('heart.chart.summary', { from: new Date(from).toLocaleDateString(intlLocale()), to: new Date(to).toLocaleDateString(intlLocale()), avg: data.stats.average ?? tr('heart.chart.unknown'), peak: data.stats.peak ?? tr('heart.chart.unknown'), workouts: data.sessions.length, sleeps: data.sleeps.length }),
   );
 </script>
 
@@ -189,10 +188,10 @@
   {/if}
 
   <div class="legend small">
-    <span><i class="sw" style:background="var(--sleep-wash)"></i>Sleep</span>
-    <span><i class="sw" style:background="var(--workout-wash)"></i>Workout</span>
+    <span><i class="sw" style:background="var(--sleep-wash)"></i>{tr('heart.chart.sleep')}</span>
+    <span><i class="sw" style:background="var(--workout-wash)"></i>{tr('heart.chart.workout')}</span>
     <span><i class="dot" style:background="var(--status-warning)"></i>⚠ Elevated outside exercise</span>
-    <span><i class="dash"></i>Resting HR (period average)</span>
+    <span><i class="dash"></i>{tr('heart.chart.resting')}</span>
   </div>
   <div class="legend small">
     {#each data.zones as z}

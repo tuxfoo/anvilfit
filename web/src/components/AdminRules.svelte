@@ -24,8 +24,8 @@
     try {
       rules = await api.put<CommunityRules>('/admin/rules', body);
       text = rules.text; askAgain = false;
-      message = body.askAgain ? 'Saved. Everyone will be asked to agree again before they next write.' : 'Saved.';
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+      message = body.askAgain ? t('rules.admin.savedAsk') : t('rules.admin.saved');
+    } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
   const submit = (e: SubmitEvent) => { e.preventDefault(); save({ text, askAgain }); };
@@ -34,8 +34,7 @@
 <section class="card">
   <h2>{t('rules.title')}</h2>
   <p class="small muted">
-    People agree to these when they sign up, and before they write comments, messages or announcements. App stores require
-    them for apps where people write to each other. {rules?.isDefault ? 'This is the default text: change it to suit your gym.' : ''}
+    {t('rules.admin.intro')} {rules?.isDefault ? t('rules.admin.isDefault') : ''}
   </p>
   <form onsubmit={submit}>
     {#if preview}<div class="md box">{@html renderMarkdown(text)}</div>
@@ -46,7 +45,7 @@
     {#if message}<p class="small" role="status">{message}</p>{/if}
     <div class="row">
       <button class="primary" disabled={busy || !text.trim()}>{t('common.save')}</button>
-      <button type="button" onclick={() => (preview = !preview)}>{preview ? 'Edit' : 'Preview'}</button>
+      <button type="button" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('rules.admin.preview')}</button>
       {#if rules && !rules.isDefault}<button type="button" disabled={busy} onclick={() => save({ text: null, askAgain })}>{t('rules.useDefaultText')}</button>{/if}
     </div>
   </form>

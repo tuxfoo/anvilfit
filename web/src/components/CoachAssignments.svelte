@@ -40,7 +40,7 @@
     timer = setTimeout(async () => {
       const s = ++seq;
       try { const r = await api.get<{ total: number; users: UserSummary[] }>(`/admin/users/search?${params}`); if (s === seq) found = r; }
-      catch (e) { error = e instanceof Error ? e.message : 'Could not search'; }
+      catch (e) { error = e instanceof Error ? e.message : t('assignments.couldNotSearch'); }
     }, 200);
   });
   const selectable = $derived((found?.users ?? []).filter((u) => !assignedIds.has(u.id) && u.id !== coachId));
@@ -65,17 +65,17 @@
       const r = await api.post<{ changed: number; assignments: Assignment[] }>(`/admin/assignments/${path}`, { coachId, ...body });
       assignments = r.assignments;
       message = done(r.changed);
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
-  const plural = (n: number) => `${n} member${n === 1 ? '' : 's'}`;
+  const plural = (n: number) => t('assignments.members', { count: n });
   const coachName = $derived(coaches.find((c) => c.id === coachId)?.email ?? '');
-  const addPicked = () => bulk('bulk', { memberIds: pickedIds, notify }, (n) => { picked = {}; return `Assigned ${plural(n)} to ${coachName}.`; });
+  const addPicked = () => bulk('bulk', { memberIds: pickedIds, notify }, (n) => { picked = {}; return t('assignments.assigned', { members: plural(n), coach: coachName }); });
   const addGroup = () => {
     const g = groups.find((x) => x.id === groupId);
-    return bulk('bulk', { groupIds: [groupId], notify }, (n) => { groupId = ''; return n ? `Assigned ${plural(n)} from ${g?.name} to ${coachName}.` : `Everyone in ${g?.name} already has ${coachName}.`; });
+    return bulk('bulk', { groupIds: [groupId], notify }, (n) => { groupId = ''; return n ? t('assignments.assignedGroup', { members: plural(n), group: g?.name ?? '', coach: coachName }) : t('assignments.allHave', { group: g?.name ?? '', coach: coachName }); });
   };
-  const removePicked = () => bulk('remove', { memberIds: unpickIds }, (n) => { unpick = {}; return `Removed ${plural(n)} from ${coachName}.`; });
+  const removePicked = () => bulk('remove', { memberIds: unpickIds }, (n) => { unpick = {}; return t('assignments.removed', { members: plural(n), coach: coachName }); });
   const notifyPicked = (on: boolean) => bulk('notify', { memberIds: unpickIds, notify: on }, (n) => {
     unpick = {}; return `${coachName} is ${on ? 'now' : 'no longer'} told about ${plural(n)}' entries.`;
   });
