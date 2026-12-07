@@ -20,6 +20,7 @@ import androidx.health.connect.client.PermissionController
 import app.anvilfit.android.ui.AccountScreen
 import app.anvilfit.android.ui.AccountsScreen
 import app.anvilfit.android.ui.AddAccountScreen
+import app.anvilfit.android.ui.TasksScreen
 import app.anvilfit.android.ui.AnvilTheme
 import app.anvilfit.android.ui.AppViewModel
 import app.anvilfit.android.ui.DayScreen
@@ -48,8 +49,9 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("log:") -> LogScreen(vm, screen.removePrefix("log:")) { screen = "accounts" }
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:")) { screen = "accounts" }
                         screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:")) { screen = "accounts" }
+                        screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:")) { screen = "accounts" }
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:")) { screen = "accounts" }
-                        else -> AccountsScreen(vm, onAdd = { screen = "add" }, onOpen = { screen = "account:$it" }, onDay = { screen = "day:$it" }, onFood = { screen = "food:$it" }, onLog = { screen = "log:$it" }, onGrantHc = { permissions.launch(vm.hcPermissions) })
+                        else -> AccountsScreen(vm, onAdd = { screen = "add" }, onOpen = { screen = "account:$it" }, onDay = { screen = "day:$it" }, onFood = { screen = "food:$it" }, onLog = { screen = "log:$it" }, onTasks = { screen = "tasks:$it" }, onGrantHc = { permissions.launch(vm.hcPermissions) })
                     }
                 }
             }

@@ -32,6 +32,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
 @Serializable data class Branding(val name: String? = null)
 @Serializable data class ZoneOnly(val timeZone: String? = null)
+@Serializable data class UnitsOnly(val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC)
 @Serializable data class Registration(val open: Boolean = false)
 @Serializable data class PasswordOnly(val password: String)
 @Serializable data class SubscriptionKeys(val p256dh: String, val auth: String)
@@ -74,6 +75,19 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun recentFoods(): List<SyncRecord> = call("GET", "/food/recent", ListSerializer(SyncRecord.serializer()))
 
     suspend fun me(): Me = call("GET", "/me", Me.serializer())
+
+    /** The member's tasks on [date] (yyyy-mm-dd). */
+    suspend fun tasksDay(date: String): List<app.anvilfit.core.tasks.TaskDay> =
+        call("GET", "/tasks/day?date=$date", ListSerializer(app.anvilfit.core.tasks.TaskDay.serializer()))
+
+    suspend fun taskDone(dayId: String, done: Boolean) =
+        call<Unit>("POST", "/tasks/$dayId/done", null, json.encodeToString(app.anvilfit.core.tasks.DoneRequest.serializer(), app.anvilfit.core.tasks.DoneRequest(done)))
+
+    suspend fun taskResult(dayId: String, req: app.anvilfit.core.tasks.ResultRequest) =
+        call<Unit>("POST", "/tasks/$dayId/result", null, json.encodeToString(app.anvilfit.core.tasks.ResultRequest.serializer(), req))
+
+    suspend fun units(): app.anvilfit.core.model.UnitSystem =
+        runCatching { call("GET", "/settings", UnitsOnly.serializer()).units }.getOrDefault(app.anvilfit.core.model.UnitSystem.METRIC)
 
     /** The account's time zone (days are counted in it, as on the website). */
     suspend fun timeZone(): String? = runCatching { call("GET", "/settings", ZoneOnly.serializer()).timeZone }.getOrNull()

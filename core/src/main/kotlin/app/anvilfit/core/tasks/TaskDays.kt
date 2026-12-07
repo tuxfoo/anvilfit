@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.core.tasks
+
+import app.anvilfit.core.model.UnitSystem
+import kotlinx.serialization.Serializable
+import kotlin.math.floor
+import kotlin.math.roundToLong
+
+/*
+ * A member's tasks as apps receive them from GET /tasks/day, and how results are shown and typed in
+ * (the same rules as the website's lib/tasks.ts), for the phone apps. The server keeps its own,
+ * fuller types; these hold only what a member's app needs.
+ */
+
+/** What the member records. Values are seconds (time), reps, metres (distance), kg (weight), or [unit]. */
+@Serializable
+data class Measure(val kind: String, val unit: String? = null, val better: String = "higher", val timerSeconds: Int? = null)
+
+@Serializable
+data class TaskPart(val id: String = "", val title: String, val details: String? = null, val measure: Measure? = null)
+
+/** A recorded result or ticked-off part; [part] is "" for the task itself. */
+@Serializable
+data class TaskResult(val part: String, val value: Double? = null)
+
+@Serializable
+data class TaskPerson(val id: String, val email: String = "", val displayName: String = "") {
+    val name get() = displayName.ifBlank { email }
+}
+
+@Serializable
+data class AutoCheck(val kind: String, val target: Int? = null)
+
+@Serializable
+data class TaskInfo(
+    val id: String,
+    val title: String,
+    val details: String? = null,
+    val createdBy: TaskPerson? = null,
+    val date: String,
+    val repeat: String,
+    val auto: AutoCheck? = null,
+    val weekdays: List<Int> = emptyList(),
+    val measure: Measure? = null,
+    val parts: List<TaskPart> = emptyList(),
+    val personal: Boolean = false,
+)
+
+/** One task on one day. [id] identifies this day's instance (results and ticks go to it). */
+@Serializable
+data class TaskDay(
+    val id: String,
+    val task: TaskInfo,
+    val day: String,
+    val done: Boolean,
+    val auto: Boolean = false,
+    val progress: Int? = null,
+    val streak: Int? = null,
+    val results: List<TaskResult> = emptyList(),
+    val previous: Map<String, Double> = emptyMap(),
+    val best: Map<String, Double> = emptyMap(),
+) {
+    /** The recorded value for [part] ("" for the task), or null. */
+    fun result(part: String = ""): Double? = results.firstOrNull { it.part == part }?.value
+    /** Whether [part] has been ticked off or has a result. */
+    fun partDone(part: String): Boolean = results.any { it.part == part }
+    /** Ticked by hand: no result to record, no parts, and not ticked by the day's data. */
+    val simple get() = task.measure == null && task.parts.isEmpty() && task.auto == null
+}
+
+/** For POST /tasks/{id}/result. done = false clears it. */
+@Serializable
+data class ResultRequest(val part: String = "", val value: Double? = null, val done: Boolean = true)
+
+@Serializable
+data class DoneRequest(val done: Boolean)
+
+object TaskResults {
+    private const val MILE_M = 1609.344
+    private const val LB_KG = 0.45359237
+    val DAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+    /** The unit a value is typed in. */
+    fun inputUnit(m: Measure, units: UnitSystem): String = when (m.kind) {
+        "time" -> "m:ss"
+        "reps" -> "reps"
+        "distance" -> if (units == UnitSystem.IMPERIAL) "mi" else "km"
+        "weight" -> if (units == UnitSystem.IMPERIAL) "lb" else "kg"
+        else -> m.unit.orEmpty()
+    }
+
+    /** "1:45", "32 reps", "1.20 km", "60.0 kg", "12 laps". */
+    fun format(m: Measure?, v: Double?, units: UnitSystem): String {
+        if (v == null || m == null) return "—"
+        return when (m.kind) {
+            "time" -> {
+                val s = v.roundToLong(); val h = s / 3600; val mi = (s % 3600) / 60; val sec = s % 60
+                if (h > 0) "%d:%02d:%02d".format(h, mi, sec) else "%d:%02d".format(mi, sec)
+            }
+            "reps" -> "${whole(v)} reps"
+            "distance" -> if (units == UnitSystem.IMPERIAL) "%.2f mi".format(v / MILE_M) else "%.2f km".format(v / 1000)
+            "weight" -> if (units == UnitSystem.IMPERIAL) "%.1f lb".format(v / LB_KG) else "%.1f kg".format(v)
+            else -> "${if (v == floor(v)) whole(v) else "%.2f".format(v)} ${m.unit.orEmpty()}".trim()
+        }
+    }
+
+    /** What the member typed, as the stored value; null if it doesn't make sense. "1:45" or "105" for a time. */
+    fun parse(m: Measure, text: String, units: UnitSystem): Double? {
+        val t = text.trim().replace(',', '.')
+        if (t.isEmpty()) return null
+        if (m.kind == "time") {
+            if (!Regex("^\\d+(:\\d{1,2}){0,2}(\\.\\d+)?$").matches(t)) return null
+            return t.split(':').fold(0.0) { acc, p -> acc * 60 + p.toDouble() }
+        }
+        val n = t.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: return null
+        return when (m.kind) {
+            "distance" -> n * (if (units == UnitSystem.IMPERIAL) MILE_M else 1000.0)
+            "weight" -> if (units == UnitSystem.IMPERIAL) n * LB_KG else n
+            else -> n
+        }
+    }
+
+    /** The value as it would be typed back in, for editing. */
+    fun input(m: Measure, v: Double, units: UnitSystem): String = when (m.kind) {
+        "time" -> format(m, v, units)
+        "distance" -> trimZeros("%.3f".format(v / (if (units == UnitSystem.IMPERIAL) MILE_M else 1000.0)))
+        "weight" -> trimZeros("%.1f".format(if (units == UnitSystem.IMPERIAL) v / LB_KG else v))
+        else -> if (v == floor(v)) whole(v) else v.toString()
+    }
+
+    /** "Every day", "Weekdays", "Weekly (from Sun)", "Mon, Wed", "On 2026-12-07". */
+    fun repeatLabel(t: TaskInfo): String = when (t.repeat) {
+        "DAILY" -> "Every day"
+        "WEEKDAYS" -> "Weekdays"
+        "WEEKLY" -> "Weekly (from ${DAY_NAMES[java.time.LocalDate.parse(t.date).dayOfWeek.value - 1]})"
+        "DAYS" -> t.weekdays.joinToString(", ") { DAY_NAMES[it - 1] }
+        else -> "On ${t.date}"
+    }
+
+    fun streakLabel(t: TaskInfo, n: Int) = "$n ${if (t.repeat == "WEEKLY") "week" else "day"}${if (n == 1) "" else "s"} in a row"
+
+    private fun whole(v: Double) = "%,d".format(v.roundToLong())
+    private fun trimZeros(s: String) = if ('.' in s) s.trimEnd('0').trimEnd('.') else s
+}

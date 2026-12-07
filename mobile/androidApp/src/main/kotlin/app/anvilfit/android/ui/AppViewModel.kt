@@ -164,6 +164,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         PortalApi(acc.serverUrl, token).barcode(code)
     }
 
+    /** The account's API, signed in; fails with a message to show. */
+    private fun apiFor(id: String): PortalApi {
+        val acc = a.accounts.get(id) ?: error("No such account")
+        return PortalApi(acc.serverUrl, acc.token ?: error("Sign in again first"))
+    }
+
+    /** Tasks on [date] for an account, with its units (needs a connection). */
+    suspend fun tasks(id: String, date: java.time.LocalDate): Result<Pair<List<app.anvilfit.core.tasks.TaskDay>, app.anvilfit.core.model.UnitSystem>> = runCatching {
+        val api = apiFor(id)
+        api.tasksDay(date.toString()) to api.units()
+    }
+
+    suspend fun setTaskDone(id: String, dayId: String, done: Boolean): String? =
+        runCatching { apiFor(id).taskDone(dayId, done) }.exceptionOrNull()?.let { it.message ?: "Could not save it" }
+
+    suspend fun recordTask(id: String, dayId: String, req: app.anvilfit.core.tasks.ResultRequest): String? =
+        runCatching { apiFor(id).taskResult(dayId, req) }.exceptionOrNull()?.let { it.message ?: "Could not save it" }
+
     /** The account's recent foods (empty when offline). */
     suspend fun recentFoods(id: String): List<SyncRecord> = runCatching {
         val acc = a.accounts.get(id) ?: return emptyList()

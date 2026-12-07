@@ -35,7 +35,7 @@ export const repeatLabel = (t: Task) =>
       : t.repeat === 'DAYS' ? (t.weekdays ?? []).map((d) => DAY_NAMES[d - 1]).join(', ') : `On ${t.date}`;
 
 /** Streaks count weeks for weekly tasks. */
-export const streakLabel = (t: Task, n: number) => `${n} ${t.repeat === 'WEEKLY' ? 'weeks' : 'days'} in a row`;
+export const streakLabel = (t: Task, n: number) => `${n} ${t.repeat === 'WEEKLY' ? 'week' : 'day'}${n === 1 ? '' : 's'} in a row`;
 
 export const MEASURE_LABELS: Record<MeasureKind, string> = { time: 'A time', reps: 'Reps', distance: 'A distance', weight: 'A weight', number: 'A number' };
 
