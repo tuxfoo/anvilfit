@@ -90,21 +90,16 @@
       barcode = r.barcode; product = r.product ?? null;
       if (r.mine) {
         fillFrom(payloadOf(r.mine));
-        scanMsg = `Filled in from your entry on ${new Date(r.mine.startTime).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', timeZone: tz() })}.`;
+        scanMsg = t('food.filledFromEntry', { date: new Date(r.mine.startTime).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', timeZone: tz() }) });
         fromMine = true;
       } else if (product) {
         basis = product.servingAmount ? 'serving' : '100';
         applyProduct(product);
         scanMsg = '';
       } else {
-        scanMsg = {
-          not_found: "This product isn't in Open Food Facts yet. Fill it in below: the barcode is saved with the entry, so scanning it again fills it in for you.",
-          off: "Looking up barcodes is turned off on this server. Fill it in below: the barcode is saved, so scanning it again fills it in for you.",
-          unavailable: "The food database can't be reached right now. Fill it in below, or try again later.",
-          found: '',
-        }[r.lookup];
+        scanMsg = r.lookup === 'found' ? '' : t(`food.lookup.${r.lookup}`);
       }
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not look it up'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('food.couldNotLookUp'); }
     finally { looking = false; }
   }
 
@@ -129,12 +124,12 @@
   }
 
   function per100Summary(p: FoodProduct): string {
-    const parts = [p.per100.kcal != null ? `${num(p.per100.kcal)} kcal` : 'calories not listed'];
+    const parts = [p.per100.kcal != null ? t('food.kcalValue', { value: num(p.per100.kcal) }) : t('food.caloriesNotListed')];
     for (const n of mainNutrients().slice(0, 3)) {
       const v = p.per100[n.key];
-      if (v != null) parts.push(`${amount(v)} ${n.unit} ${shortLabel(n).toLowerCase()}`);
+      if (v != null) parts.push(t('food.nutrientAmount', { amount: amount(v), unit: n.unit, name: shortLabel(n).toLocaleLowerCase(intlLocale()) }));
     }
-    return `Per 100 ${p.unit}: ${parts.join(' · ')}`;
+    return t('food.per100', { unit: p.unit, parts: parts.join(' · ') });
   }
 
   async function addPackagePhoto() {
@@ -144,7 +139,7 @@
       const ph = await fetchProductPhoto(barcode);
       photos = [...photos, ph.id];
       photoCredits = { ...photoCredits, [ph.id]: ph.credit };
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not get the photo'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('food.couldNotGetPhoto'); }
     finally { fetchingPhoto = false; }
   }
 
@@ -228,7 +223,7 @@
       }]);
       dialog.close();
       onsaved();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
@@ -236,7 +231,7 @@
     if (!record) return;
     busy = true; error = '';
     try { await api.remove(record); dialog.close(); onsaved(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
 
@@ -246,7 +241,7 @@
 <dialog bind:this={dialog} aria-labelledby="food-dialog-title">
   <form onsubmit={save}>
     <div class="spread">
-      <h2 id="food-dialog-title">{record ? 'Edit food' : 'Add food'}</h2>
+      <h2 id="food-dialog-title">{record ? t('food.editFood') : t('food.addFood')}</h2>
       <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
     </div>
     {#if external && record}
@@ -260,7 +255,7 @@
     <fieldset disabled={busy}>
       {#if !record}
         <div class="scan-row">
-          <button type="button" onclick={() => scanner.open()} disabled={looking}>{looking ? 'Looking it up…' : barcode ? 'Scan another barcode' : 'Scan barcode'}</button>
+          <button type="button" onclick={() => scanner.open()} disabled={looking}>{looking ? t('food.lookingUp') : barcode ? t('food.scanAnother') : t('food.scan')}</button>
           {#if barcode}<span class="small muted">Barcode {barcode}</span>{/if}
         </div>
       {:else if barcode}
@@ -280,7 +275,7 @@
       {#if product && !record}
         <div class="product" aria-label={t('food.fromOpenFoodFacts')}>
           <div class="spread">
-            <strong>{product.name ?? 'Unnamed product'}{product.brand ? ` · ${product.brand}` : ''}</strong>
+            <strong>{product.brand ? t('food.withBrand', { name: product.name ?? t('food.unnamedProduct'), brand: product.brand }) : product.name ?? t('food.unnamedProduct')}</strong>
             <span class="small muted">{product.quantity ?? ''}</span>
           </div>
           <p class="small muted">
@@ -303,7 +298,7 @@
           {#if product.allergens.length}<p class="small">Allergens: {product.allergens.join(', ')}</p>{/if}
           <div class="row small">
             {#if product.hasPhoto && !Object.keys(photoCredits).some((id) => photos.includes(id))}
-              <button type="button" onclick={addPackagePhoto} disabled={fetchingPhoto || photos.length >= MAX_PHOTOS}>{fetchingPhoto ? 'Getting photo…' : 'Add package photo'}</button>
+              <button type="button" onclick={addPackagePhoto} disabled={fetchingPhoto || photos.length >= MAX_PHOTOS}>{fetchingPhoto ? t('food.gettingPhoto') : t('food.addPackagePhoto')}</button>
             {/if}
             <span class="muted">{t('food.fromOpenFoodFacts2')}</span>
           </div>
@@ -314,10 +309,10 @@
       <div class="photos" aria-label={t('food.photos')}>
         {#each photos as id, i (id)}
           <div class="thumb">
-            <button type="button" class="open" onclick={() => openFull(id)} aria-label={`Show photo ${i + 1}`}>
-              <Photo {id} thumb alt={`Photo ${i + 1} of ${name || 'this food'}`} size={72} />
+            <button type="button" class="open" onclick={() => openFull(id)} aria-label={t('food.showPhoto', { n: i + 1 })}>
+              <Photo {id} thumb alt={t('food.photoOf', { n: i + 1, name: name || t('food.thisFood') })} size={72} />
             </button>
-            <button type="button" class="remove" aria-label={`Remove photo ${i + 1}`} onclick={() => (photos = photos.filter((p) => p !== id))}>✕</button>
+            <button type="button" class="remove" aria-label={t('food.removePhoto', { n: i + 1 })} onclick={() => (photos = photos.filter((p) => p !== id))}>✕</button>
           </div>
         {/each}
         {#if uploading}<div class="thumb pending small muted" role="status">{t('food.uploading')}</div>{/if}
@@ -333,7 +328,7 @@
       {/if}
       {#if viewing}
         <button type="button" class="viewer" onclick={() => (viewing = null)} aria-label={t('food.closePhoto')}>
-          <Photo id={viewing} alt={`Photo of ${name || 'this food'}`} />
+          <Photo id={viewing} alt={t('food.photoOfFood', { name: name || t('food.thisFood') })} />
         </button>
       {/if}
       <div class="grid">
@@ -365,7 +360,7 @@
       {/if}
 
       <button type="button" class="link" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
-        {showMore ? 'Hide' : 'Show'} fats, minerals, vitamins and more
+        {showMore ? t('food.hideMore') : t('food.showMore')}
       </button>
       {#if showMore}
         {#each moreByGroup() as g}
@@ -411,7 +406,7 @@
       <div>{#if record}<button type="button" class="danger" disabled={busy} onclick={remove}>{t('common.delete')}</button>{/if}</div>
       <div class="row">
         <button type="button" onclick={() => dialog.close()}>{t('common.cancel')}</button>
-        <button class="primary" disabled={busy || uploading > 0}>{record ? 'Save changes' : 'Add food'}</button>
+        <button class="primary" disabled={busy || uploading > 0}>{record ? t('food.saveChanges') : t('food.addFood')}</button>
       </div>
     </div>
   </form>

@@ -2,6 +2,7 @@
 <!-- Sleep over the last weeks: how long, which stages, how regular bed and wake times are, and each
      night to open. A night counts for the day you woke up; naps that day are added to it. -->
 <script lang="ts">
+  import Trans from '../components/Trans.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, duration, todayIn, zonedToIso } from '../lib/format';
@@ -33,7 +34,7 @@
       const all = toNights(recs, tz());
       scores = scoreNights(all, tz());
       list = all.filter((n) => n.date >= first && n.date <= today);
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not load sleep'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('sleep.page.couldNotLoad'); }
   }
   $effect(() => { void days; load(); });
 
@@ -43,7 +44,7 @@
     return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
   });
   const lastScore = $derived(list?.length ? scores.get(list[list.length - 1].date) ?? null : null);
-  const spreadNote = (min: number | null) => min == null ? '' : min <= 30 ? 'Very regular' : min <= 60 ? 'Fairly regular' : 'Irregular';
+  const spreadNote = (min: number | null) => min == null ? '' : min <= 30 ? t('sleep.page.veryRegular') : min <= 60 ? t('sleep.page.fairlyRegular') : t('sleep.page.irregular');
 
   /** Opens a night's longest piece, with heart rate while asleep from the timeline. */
   async function open(n: Night) {
@@ -81,30 +82,25 @@
 {:else if stats}
   <div class="tiles">
     {#if avgScore != null}
-      <StatTile label="Sleep score" value={`${avgScore} · ${scoreLabel(avgScore)}`}
-        note={lastScore ? `Latest night ${lastScore.score} · open a night to see why` : 'Average of the nights shown'} />
+      <StatTile label={t('sleep.page.score')} value={t('sleep.page.scoreValue', { score: avgScore, rating: scoreLabel(avgScore) })}
+        note={lastScore ? t('sleep.page.latest', { score: lastScore.score }) : t('sleep.page.average')} />
     {/if}
-    <StatTile label="Average asleep" value={duration(Math.round(stats.avgAsleepMin))} note={`${stats.nights} of ${days} nights recorded`} />
-    <StatTile label="Average bedtime" value={stats.avgBed != null ? clockFromNoon(stats.avgBed) : '—'} note={stats.bedSpreadMin != null ? `± ${Math.round(stats.bedSpreadMin)} min · ${spreadNote(stats.bedSpreadMin)}` : ''} />
-    <StatTile label="Average wake-up" value={stats.avgWake != null ? clockFromNoon(stats.avgWake) : '—'} />
+    <StatTile label={t('sleep.page.avgAsleep')} value={duration(Math.round(stats.avgAsleepMin))} note={t('sleep.page.nightsRecorded', { count: stats.nights, days })} />
+    <StatTile label={t('sleep.page.avgBed')} value={stats.avgBed != null ? clockFromNoon(stats.avgBed) : '—'} note={stats.bedSpreadMin != null ? t('sleep.page.spread', { min: Math.round(stats.bedSpreadMin), note: spreadNote(stats.bedSpreadMin) }) : ''} />
+    <StatTile label={t('sleep.page.avgWake')} value={stats.avgWake != null ? clockFromNoon(stats.avgWake) : '—'} />
     {#if stats.stagedNights}
-      <StatTile label="Deep and REM" value={duration(Math.round((stats.avgStage.deep ?? 0) + (stats.avgStage.rem ?? 0)))}
-        note={`Deep ${duration(Math.round(stats.avgStage.deep ?? 0))} · REM ${duration(Math.round(stats.avgStage.rem ?? 0))} a night`} />
+      <StatTile label={t('sleep.page.deepRem')} value={duration(Math.round((stats.avgStage.deep ?? 0) + (stats.avgStage.rem ?? 0)))}
+        note={t('sleep.page.deepRemNote', { deep: duration(Math.round(stats.avgStage.deep ?? 0)), rem: duration(Math.round(stats.avgStage.rem ?? 0)) })} />
     {/if}
   </div>
   <section class="card chart-card">
     <SleepTrends nights={list} tz={tz()} onopen={open} {scores} />
     {#if stats.stagedNights < stats.nights}
-      <p class="small muted">{stats.nights - stats.stagedNights} of {stats.nights} nights have no stages: the app that recorded them only sent when sleep started and ended.</p>
+      <p class="small muted">{t('sleep.page.noStages', { count: stats.nights - stats.stagedNights, nights: stats.nights })}</p>
     {/if}
     <details class="how small">
       <summary>{t('sleep.howSleepScoreWorks')}</summary>
-      <p>Out of 100, from four parts: <strong>duration</strong> (50: full marks for 7–9 h asleep, none at 4 h or less),
-        <strong>regularity</strong> (20: bed within 30 min of your usual time over the week before, none at 2 h off),
-        <strong>deep and REM</strong> (20: full marks when they're 40 % of your sleep, none at 15 %) and
-        <strong>time awake in bed</strong> (10: full marks at 5 % or less, none at 20 %).
-        If your device doesn't record stages, those parts are left out and the rest is scaled to 100.
-        Open a night to see its parts.</p>
+      <p><Trans key="sleep.page.how">{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
     </details>
   </section>
 {/if}

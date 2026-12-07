@@ -2,21 +2,17 @@
 <!-- Check-ins: body measurements for any date and time (including the past). Scale readings from
      Health Connect appear here automatically; deleting one removes it from AnvilFit only. -->
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte';
+  import Trans from '../components/Trans.svelte';
+  import { t, tx } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { dateTime, fromKg, nowZoned, num, originLabel, toKg, weightUnit, zonedToIso } from '../lib/format';
   import { enteredByLabel, myCoachTag, session, tz, units, type PersonRef } from '../lib/session.svelte';
   import ProgressPhotos from '../components/ProgressPhotos.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type SyncChange, type SyncRecord } from '../lib/types';
 
-  const tape = [
-    ['NECK', 'Neck'], ['CHEST', 'Chest'], ['WAIST', 'Waist'], ['HIPS', 'Hips'],
-    ['ARM', 'Arm'], ['FOREARM', 'Forearm'], ['THIGH', 'Thigh'], ['CALF', 'Calf'],
-  ] as const;
-  const labels: Record<string, string> = {
-    WEIGHT: 'Weight', BODY_FAT_PCT: 'Body fat', LEAN_MASS: 'Lean mass', BONE_MASS: 'Bone mass',
-    BODY_WATER_MASS: 'Body water', BMR: 'BMR', HEIGHT: 'Height', ...Object.fromEntries(tape),
-  };
+  const TAPE = ['NECK', 'CHEST', 'WAIST', 'HIPS', 'ARM', 'FOREARM', 'THIGH', 'CALF'] as const;
+  const tape = $derived(TAPE.map((k) => [k, t(`checkins.measure.${k}`)] as const));
+  const label = (type: string) => tx(`checkins.measure.${type}`, type);
 
   let at = $state(nowZoned(tz()));
   let weightVal = $state<number | null>(null);
@@ -38,7 +34,7 @@
     const to = new Date(Date.now() + 86_400_000).toISOString();
     const from = new Date(Date.now() - 400 * 86_400_000).toISOString();
     try { records = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.body}&from=${from}&to=${to}`); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not load check-ins'; }
+    catch (e) { error = e instanceof Error ? e.message : t('checkins.couldNotLoad'); }
   }
   load();
 
@@ -51,16 +47,16 @@
     const changes: SyncChange[] = [];
     if (weightVal != null) changes.push(make('WEIGHT', toKg(weightVal, units())));
     if (bodyFat != null) changes.push(make('BODY_FAT_PCT', bodyFat));
-    for (const [type] of tape) if (tapeVals[type] != null) changes.push(make(type, tapeVals[type]!));
+    for (const type of TAPE) if (tapeVals[type] != null) changes.push(make(type, tapeVals[type]!));
     if (customName && customVal != null) changes.push(make('CUSTOM', customVal, customName));
     if (!changes.length) { error = 'Enter at least one measurement.'; return; }
     busy = true;
     try {
       await api.push(changes, { asMember: !!viewing });
-      saved = `Saved ${changes.length} measurement${changes.length > 1 ? 's' : ''}${viewing ? ` to ${viewing.displayName || viewing.email}'s account` : ''}.`;
+      saved = viewing ? t('checkins.savedFor', { count: changes.length, name: viewing.displayName || viewing.email }) : t('checkins.saved', { count: changes.length });
       weightVal = bodyFat = customVal = null; tapeVals = {}; customName = '';
       await load();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
@@ -76,7 +72,7 @@
 
   function show(r: SyncRecord): string {
     const p = r.payload as { type: string; value: number; customName?: string };
-    const name = p.type === 'CUSTOM' ? p.customName ?? 'Custom' : labels[p.type] ?? p.type;
+    const name = p.type === 'CUSTOM' ? p.customName ?? t('checkins.custom') : label(p.type);
     if (['WEIGHT', 'LEAN_MASS', 'BONE_MASS', 'BODY_WATER_MASS'].includes(p.type)) return `${name} ${num(fromKg(p.value, units()), 1)} ${weightUnit(units())}`;
     if (p.type === 'BODY_FAT_PCT') return `${name} ${num(p.value, 1)} %`;
     if (p.type === 'BMR') return `${name} ${num(p.value)} kcal`;
@@ -89,7 +85,7 @@
 <p class="muted">{t('checkins.recordMeasurementsNowAny')}</p>
 
 {#if viewing}
-  <p class="small">You can do a check-in and take progress photos for <strong>{viewing.displayName || viewing.email}</strong>. They're saved to their account, marked as entered by you; you can change or delete only what you entered.</p>
+  <p class="small"><Trans key="checkins.forMember" values={{ name: viewing.displayName || viewing.email }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
 {/if}
 <form class="card form" onsubmit={submit}>
   <label class="when">{t('checkins.dateTime')} <input type="datetime-local" bind:value={at} max={nowZoned(tz())} required /></label>
@@ -128,12 +124,12 @@
     <div class="entry">
       <div class="spread">
         <strong>{dateTime(when, tz())}</strong>
-        <span class="badge">{enteredByLabel((items[0].payload as { enteredBy?: string }).enteredBy, coaches) ?? `${originLabel(items[0].provenance.origin)}${items[0].provenance.origin !== ORIGIN_ANVILFIT ? ' · automatic' : ''}`}</span>
+        <span class="badge">{enteredByLabel((items[0].payload as { enteredBy?: string }).enteredBy, coaches) ?? (items[0].provenance.origin !== ORIGIN_ANVILFIT ? t('checkins.automatic', { origin: originLabel(items[0].provenance.origin) }) : originLabel(items[0].provenance.origin))}</span>
       </div>
       <div class="row small">
         {#each items as r}
           <span class="item">{show(r)}
-            {#if canDelete(r)}<button class="link danger" aria-label={t('checkins.deleteMeasurement')} onclick={async () => { if (r.provenance.origin === ORIGIN_ANVILFIT || confirm('Delete this measurement from AnvilFit? It stays in the app that recorded it.')) { await api.remove(r, { asMember: !!viewing }); await load(); } }}>×</button>{/if}
+            {#if canDelete(r)}<button class="link danger" aria-label={t('checkins.deleteMeasurement')} onclick={async () => { if (r.provenance.origin === ORIGIN_ANVILFIT || confirm(t('checkins.confirmDelete'))) { await api.remove(r, { asMember: !!viewing }); await load(); } }}>×</button>{/if}
           </span>
         {/each}
       </div>

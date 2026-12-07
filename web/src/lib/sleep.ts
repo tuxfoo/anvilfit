@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Sleep stages as Health Connect (and others) send them, turned into rows for the hypnogram and totals.
 import { addDays, isoToZoned } from './format';
-import { intlLocale } from './i18n.svelte';
+import { intlLocale, t } from './i18n.svelte';
 
 export type StageKey = 'awake' | 'rem' | 'light' | 'asleep' | 'deep';
 
 /** Top to bottom on the chart: awake at the top, deepest sleep at the bottom. */
 export const STAGE_ROWS: { key: StageKey; label: string }[] = [
-  { key: 'awake', label: 'Awake' }, { key: 'rem', label: 'REM' }, { key: 'light', label: 'Light' },
-  { key: 'asleep', label: 'Asleep' }, { key: 'deep', label: 'Deep' },
+  ...(['awake', 'rem', 'light', 'asleep', 'deep'] as const).map((key) => ({ key, get label() { return t(`sleep.stage.${key}`); } })),
 ];
 
 // Health Connect's stage numbers and names. "Out of bed" and "awake in bed" count as awake;
@@ -156,33 +155,33 @@ export interface SleepScore { score: number; parts: ScorePart[]; missing: string
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const ramp = (v: number, zeroAt: number, fullAt: number) => clamp01((v - zeroAt) / (fullAt - zeroAt));
-export const scoreLabel = (s: number) => (s >= 85 ? 'Great' : s >= 70 ? 'Good' : s >= 50 ? 'Fair' : 'Poor');
+export const scoreLabel = (s: number) => t(s >= 85 ? 'sleep.rating.great' : s >= 70 ? 'sleep.rating.good' : s >= 50 ? 'sleep.rating.fair' : 'sleep.rating.poor');
 
 export function sleepScore(n: Night, earlierBeds: number[], tz: string): SleepScore {
   const parts: ScorePart[] = [];
   const missing: string[] = [];
   const h = n.asleepMin / 60;
   const dur = h > 9 ? Math.max(0.7, 1 - (h - 9) * 0.15) : ramp(h, 4, 7);
-  parts.push({ key: 'duration', label: 'Duration', points: 50 * dur, max: 50, detail: `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min asleep (7–9 h is the aim)` });
+  parts.push({ key: 'duration', label: t('sleep.part.duration'), points: 50 * dur, max: 50, detail: t('sleep.detail.duration', { h: Math.floor(h), m: Math.round((h % 1) * 60) }) });
 
   if (earlierBeds.length >= 3) {
     const sorted = [...earlierBeds].sort((a, b) => a - b);
     const usual = sorted[Math.floor(sorted.length / 2)];
     const off = Math.abs(minutesFromNoon(n.start, tz) - usual);
-    parts.push({ key: 'regularity', label: 'Regularity', points: 20 * ramp(-off, -120, -30), max: 20,
-      detail: off <= 5 ? 'Bed at your usual time' : `Bed ${Math.round(off)} min ${minutesFromNoon(n.start, tz) > usual ? 'later' : 'earlier'} than usual (${clockFromNoon(usual)})` });
-  } else missing.push('regularity (needs 3 earlier nights)');
+    parts.push({ key: 'regularity', label: t('sleep.part.regularity'), points: 20 * ramp(-off, -120, -30), max: 20,
+      detail: off <= 5 ? t('sleep.detail.usualBed') : t(minutesFromNoon(n.start, tz) > usual ? 'sleep.detail.later' : 'sleep.detail.earlier', { min: Math.round(off), usual: clockFromNoon(usual) }) });
+  } else missing.push(t('sleep.missing.regularity'));
 
   const deepRem = (n.minutes.deep ?? 0) + (n.minutes.rem ?? 0);
   if (n.minutes.deep != null || n.minutes.rem != null) {
     const share = n.asleepMin ? deepRem / n.asleepMin : 0;
-    parts.push({ key: 'restorative', label: 'Deep and REM', points: 20 * ramp(share, 0.15, 0.4), max: 20, detail: `${Math.round(share * 100)} % of sleep (40 % or more is full marks)` });
-  } else missing.push('deep and REM (no stages recorded)');
+    parts.push({ key: 'restorative', label: t('sleep.part.restorative'), points: 20 * ramp(share, 0.15, 0.4), max: 20, detail: t('sleep.detail.restorative', { pct: Math.round(share * 100) }) });
+  } else missing.push(t('sleep.missing.restorative'));
 
   if (Object.keys(n.minutes).length) {
     const share = n.inBedMin ? (n.minutes.awake ?? 0) / n.inBedMin : 0;
-    parts.push({ key: 'awake', label: 'Awake in bed', points: 10 * ramp(-share, -0.2, -0.05), max: 10, detail: `${Math.round(n.minutes.awake ?? 0)} min awake (${Math.round(share * 100)} % of time in bed)` });
-  } else missing.push('time awake (no stages recorded)');
+    parts.push({ key: 'awake', label: t('sleep.part.awake'), points: 10 * ramp(-share, -0.2, -0.05), max: 10, detail: t('sleep.detail.awake', { min: Math.round(n.minutes.awake ?? 0), pct: Math.round(share * 100) }) });
+  } else missing.push(t('sleep.missing.awake'));
 
   const max = parts.reduce((a, p) => a + p.max, 0);
   return { score: Math.round((parts.reduce((a, p) => a + p.points, 0) / max) * 100), parts, missing };

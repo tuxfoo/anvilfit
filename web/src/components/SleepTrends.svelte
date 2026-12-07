@@ -2,6 +2,7 @@
 <!-- Sleep over many nights: time asleep per night split by stage (deep at the bottom), and when each
      night started and ended. Both share one hover; clicking a night opens it. -->
 <script lang="ts">
+  import Trans from './Trans.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { barPath, linear } from '../lib/chart';
   import { duration } from '../lib/format';
@@ -61,9 +62,9 @@
   <div class="spread top">
     <div class="legend small" aria-label={t('sleep.legend')}>
       {#each presentKeys as k (k)}<span><i class="sw st-{k}"></i>{label(k)}</span>{/each}
-      {#if anyUnstaged}<span><i class="sw st-none"></i>Asleep (no stages recorded)</span>{/if}
+      {#if anyUnstaged}<span><i class="sw st-none"></i>{t('sleep.trends.unstaged')}</span>{/if}
     </div>
-    <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? 'Show charts' : 'Show table'}</button>
+    <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? t('sleep.trends.showCharts') : t('sleep.trends.showTable')}</button>
   </div>
 
   {#if showTable}
@@ -87,7 +88,7 @@
   {:else}
     <h3>{t('sleep.timeBedStage')}</h3>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (keyboard and screen readers: the table view opens each night) -->
-    <svg {width} height={H1} role="img" aria-label={`Time in bed on each of ${nights.length} nights, by sleep stage`}
+    <svg {width} height={H1} role="img" aria-label={t('sleep.trends.chartLabel', { count: nights.length })}
       onpointermove={onMove} onpointerleave={() => (hover = null)} onclick={onClick} style:cursor={onopen && hover !== null ? 'pointer' : undefined}>
       {#each hourTicks as v (v)}
         <line x1={m.l} x2={m.l + innerW} y1={y1(v)} y2={y1(v)} stroke="var(--grid)" />
@@ -137,7 +138,7 @@
         <div class="strong">{fmtDate(x.date)}</div>
         <div>{clockFromNoon(beds[hover])}–{clockFromNoon(wakes[hover])}{x.periods.length > 1 ? ` · +${x.periods.length - 1} nap${x.periods.length > 2 ? 's' : ''}` : ''}</div>
         <div>Asleep {duration(Math.round(x.asleepMin))} · in bed {duration(Math.round(x.inBedMin))}</div>
-        {#if scores.get(x.date)}{@const sc = scores.get(x.date)!}<div>Score <strong>{sc.score}</strong> · {scoreLabel(sc.score)}</div>{/if}
+        {#if scores.get(x.date)}{@const sc = scores.get(x.date)!}<div><Trans key="sleep.trends.score" values={{ score: sc.score, rating: scoreLabel(sc.score) }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></div>{/if}
         {#each STACK.filter((k) => x.minutes[k]) as k (k)}<div><i class="sw st-{k}"></i> {label(k)} {duration(Math.round(x.minutes[k]!))}</div>{/each}
         {#if onopen}<div class="muted">{t('sleep.clickOpen')}</div>{/if}
       </div>

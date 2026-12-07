@@ -1058,7 +1058,36 @@
     "add": "+ Add",
     "food": "Food",
     "total": "Total",
-    "nothingLogged": "Nothing logged."
+    "nothingLogged": "Nothing logged.",
+    "filledFromEntry": "Filled in from your entry on {date}.",
+    "lookup": {
+      "not_found": "This product isn't in Open Food Facts yet. Fill it in below: the barcode is saved with the entry, so scanning it again fills it in for you.",
+      "off": "Looking up barcodes is turned off on this server. Fill it in below: the barcode is saved, so scanning it again fills it in for you.",
+      "unavailable": "The food database can't be reached right now. Fill it in below, or try again later."
+    },
+    "couldNotLookUp": "Could not look it up",
+    "kcalValue": "{value} kcal",
+    "caloriesNotListed": "calories not listed",
+    "nutrientAmount": "{amount} {unit} {name}",
+    "per100": "Per 100 {unit}: {parts}",
+    "couldNotGetPhoto": "Could not get the photo",
+    "editFood": "Edit food",
+    "addFood": "Add food",
+    "lookingUp": "Looking it up…",
+    "scanAnother": "Scan another barcode",
+    "scan": "Scan barcode",
+    "unnamedProduct": "Unnamed product",
+    "withBrand": "{name} · {brand}",
+    "gettingPhoto": "Getting photo…",
+    "addPackagePhoto": "Add package photo",
+    "showPhoto": "Show photo {n}",
+    "photoOf": "Photo {n} of {name}",
+    "thisFood": "this food",
+    "removePhoto": "Remove photo {n}",
+    "photoOfFood": "Photo of {name}",
+    "showMore": "Show fats, minerals, vitamins and more",
+    "hideMore": "Hide fats, minerals, vitamins and more",
+    "saveChanges": "Save changes"
   },
   "log": {
     "previousDay": "Previous day",
@@ -1156,7 +1185,32 @@
     "qrCode": "QR code",
     "working": "Working",
     "revoke": "Revoke",
-    "print": "Print"
+    "print": "Print",
+    "couldNotCreate": "Could not create the invite",
+    "confirmRevoke": "Stop this invite working? People who already joined keep their accounts.",
+    "couldNotRevoke": "Could not revoke",
+    "revoked": "Revoked",
+    "usedUp": "Used up",
+    "expired": "Expired",
+    "expires": "Expires {date}",
+    "copied": "Copied",
+    "copy": "Copy",
+    "copyLink": "Copy link",
+    "role": {
+      "COACH": "Coach",
+      "MEMBER": "Member"
+    },
+    "coachPart": " · coach {name}",
+    "part": " · {text}",
+    "showOld": {
+      "one": "Show {count} used, expired or revoked",
+      "other": "Show {count} used, expired or revoked"
+    },
+    "hideOld": {
+      "one": "Hide {count} used, expired or revoked",
+      "other": "Hide {count} used, expired or revoked"
+    },
+    "oldTail": " · used {uses} of {max} · {status} · made {when}"
   },
   "checkins": {
     "eGGripStrength": "e.g. Grip strength",
@@ -1172,7 +1226,36 @@
     "value": "Value",
     "saveCheck": "Save check-in",
     "history": "History",
-    "noCheckInsYet": "No check-ins yet."
+    "noCheckInsYet": "No check-ins yet.",
+    "measure": {
+      "WEIGHT": "Weight",
+      "BODY_FAT_PCT": "Body fat",
+      "LEAN_MASS": "Lean mass",
+      "BONE_MASS": "Bone mass",
+      "BODY_WATER_MASS": "Body water",
+      "BMR": "BMR",
+      "HEIGHT": "Height",
+      "NECK": "Neck",
+      "CHEST": "Chest",
+      "WAIST": "Waist",
+      "HIPS": "Hips",
+      "ARM": "Arm",
+      "FOREARM": "Forearm",
+      "THIGH": "Thigh",
+      "CALF": "Calf"
+    },
+    "couldNotLoad": "Could not load check-ins",
+    "saved": {
+      "one": "Saved {count} measurement.",
+      "other": "Saved {count} measurements."
+    },
+    "savedFor": {
+      "one": "Saved {count} measurement to {name}'s account.",
+      "other": "Saved {count} measurements to {name}'s account."
+    },
+    "forMember": "You can do a check-in and take progress photos for <strong>{name}</strong>. They're saved to their account, marked as entered by you; you can change or delete only what you entered.",
+    "automatic": "{origin} · automatic",
+    "confirmDelete": "Delete this measurement from AnvilFit? It stays in the app that recorded it."
   },
   "progressPhotos": {
     "optionalEGStart": "optional, e.g. start of 12-week program",
@@ -1355,7 +1438,70 @@
     "bedtimeWaking": "Bedtime and waking",
     "clickOpen": "Click to open",
     "sleepScoreOut100": "sleep score, out of 100",
-    "sleepStagesThroughNight": "Sleep stages through the night"
+    "sleepStagesThroughNight": "Sleep stages through the night",
+    "stage": {
+      "awake": "Awake",
+      "rem": "REM",
+      "light": "Light",
+      "asleep": "Asleep",
+      "deep": "Deep"
+    },
+    "rating": {
+      "great": "Great",
+      "good": "Good",
+      "fair": "Fair",
+      "poor": "Poor"
+    },
+    "part": {
+      "duration": "Duration",
+      "regularity": "Regularity",
+      "restorative": "Deep and REM",
+      "awake": "Awake in bed"
+    },
+    "detail": {
+      "duration": "{h} h {m} min asleep (7–9 h is the aim)",
+      "usualBed": "Bed at your usual time",
+      "later": "Bed {min} min later than usual ({usual})",
+      "earlier": "Bed {min} min earlier than usual ({usual})",
+      "restorative": "{pct} % of sleep (40 % or more is full marks)",
+      "awake": "{min} min awake ({pct} % of time in bed)"
+    },
+    "missing": {
+      "regularity": "regularity (needs 3 earlier nights)",
+      "restorative": "deep and REM (no stages recorded)",
+      "awake": "time awake (no stages recorded)"
+    },
+    "page": {
+      "couldNotLoad": "Could not load sleep",
+      "veryRegular": "Very regular",
+      "fairlyRegular": "Fairly regular",
+      "irregular": "Irregular",
+      "score": "Sleep score",
+      "scoreValue": "{score} · {rating}",
+      "latest": "Latest night {score} · open a night to see why",
+      "average": "Average of the nights shown",
+      "avgAsleep": "Average asleep",
+      "nightsRecorded": "{count} of {days} nights recorded",
+      "avgBed": "Average bedtime",
+      "spread": "± {min} min · {note}",
+      "avgWake": "Average wake-up",
+      "deepRem": "Deep and REM",
+      "deepRemNote": "Deep {deep} · REM {rem} a night",
+      "noStages": "{count} of {nights} nights have no stages: the app that recorded them only sent when sleep started and ended.",
+      "how": "Out of 100, from four parts: <strong>duration</strong> (50: full marks for 7–9 h asleep, none at 4 h or less), <strong>regularity</strong> (20: bed within 30 min of your usual time over the week before, none at 2 h off), <strong>deep and REM</strong> (20: full marks when they're 40 % of your sleep, none at 15 %) and <strong>time awake in bed</strong> (10: full marks at 5 % or less, none at 20 %). If your device doesn't record stages, those parts are left out and the rest is scaled to 100. Open a night to see its parts."
+    },
+    "trends": {
+      "unstaged": "Asleep (no stages recorded)",
+      "showCharts": "Show charts",
+      "showTable": "Show table",
+      "chartLabel": "Time in bed on each of {count} nights, by sleep stage",
+      "score": "Score <strong>{score}</strong> · {rating}"
+    },
+    "dialog": {
+      "wokeAfter": "Woke up must be after went to bed.",
+      "over24": "That is more than 24 hours.",
+      "confirmDelete": "Delete this sleep?"
+    }
   },
   "heart": {
     "timeRange": "Time range",
@@ -1376,7 +1522,54 @@
     "period": "Period",
     "vitals": "Vitals",
     "readingsFitnessEstimatesFrom": "Readings and fitness estimates from watches, rings, blood-pressure cuffs and glucose meters, through Health Connect.",
-    "legend": "Legend"
+    "legend": "Legend",
+    "type": {
+      "HRV_RMSSD": "Heart-rate variability",
+      "VO2_MAX": "VO₂ max",
+      "BLOOD_PRESSURE": "Blood pressure",
+      "BLOOD_GLUCOSE": "Blood glucose",
+      "OXYGEN_SATURATION": "Blood oxygen",
+      "RESPIRATORY_RATE": "Breathing rate",
+      "BODY_TEMPERATURE": "Body temperature",
+      "BASAL_BODY_TEMPERATURE": "Basal body temperature",
+      "SKIN_TEMPERATURE_DELTA": "Skin temperature"
+    },
+    "about": {
+      "HRV_RMSSD": "RMSSD, usually measured at night or on waking. It varies a lot from person to person: compare with your own usual level.",
+      "VO2_MAX": "Aerobic fitness: the most oxygen your body can use, per kilogram. Watches estimate it from runs and heart rate.",
+      "BLOOD_PRESSURE": "Systolic over diastolic.",
+      "BLOOD_GLUCOSE": "From a meter or a continuous monitor.",
+      "OXYGEN_SATURATION": "SpO₂, often measured overnight by a watch.",
+      "RESPIRATORY_RATE": "Breaths a minute, usually while asleep.",
+      "BASAL_BODY_TEMPERATURE": "Taken on waking, before getting up.",
+      "SKIN_TEMPERATURE_DELTA": "Change from your usual (baseline) skin temperature, from a watch or ring."
+    },
+    "detail": {
+      "FASTING": "fasting",
+      "BEFORE_MEAL": "before a meal",
+      "AFTER_MEAL": "after a meal",
+      "SITTING": "sitting",
+      "STANDING": "standing",
+      "LYING": "lying down",
+      "RECLINING": "reclining",
+      "LEFT_UPPER_ARM": "left arm",
+      "RIGHT_UPPER_ARM": "right arm",
+      "LEFT_WRIST": "left wrist",
+      "RIGHT_WRIST": "right wrist",
+      "CAPILLARY_BLOOD": "finger prick",
+      "INTERSTITIAL_FLUID": "sensor",
+      "ARMPIT": "armpit",
+      "MOUTH": "mouth",
+      "EAR": "ear",
+      "FOREHEAD": "forehead",
+      "WRIST": "wrist",
+      "FINGER": "finger",
+      "HEART_RATE_RATIO": "estimated from heart rate",
+      "METABOLIC_CART": "lab test",
+      "COOPER_TEST": "Cooper test",
+      "MULTISTAGE_FITNESS_TEST": "beep test",
+      "ROCKPORT_FITNESS_TEST": "Rockport walk test"
+    }
   },
   "energy": {
     "timeRange": "Time range",
@@ -1400,14 +1593,44 @@
     "dismiss": "Dismiss",
     "remove": "Remove it",
     "handled": "Handled",
-    "noneYet": "None yet."
+    "noneYet": "None yet.",
+    "kind": {
+      "comment": "A comment or message",
+      "announcement": "An announcement",
+      "chat": "A group chat post or comment",
+      "user": "A person"
+    },
+    "status": {
+      "dismissed": "Dismissed",
+      "removed": "Removed",
+      "disabled": "Removed and account disabled"
+    },
+    "deletedAccount": "a deleted account",
+    "confirmDisable": "Remove this and disable {name}'s account? They're signed out everywhere; you can re-enable them under Accounts.",
+    "hideHandled": "Hide handled",
+    "showHandled": "Show handled",
+    "disableAccount": "Disable account",
+    "removeDisable": "Remove and disable account",
+    "openLine": "{kind} by <strong>{author}</strong>, reported by {reporter} · {when}",
+    "closedLine": "{kind} by {author} · {reason} · <strong>{status}</strong> by {handler}",
+    "handledAt": " · {when}"
   },
   "report": {
     "ifSomeoneDangerRight": "If someone is in danger right now, contact your local emergency services.",
     "reportsGoServersAdmins": "Reports go to this server's admins (usually the gym), with a copy of what was written. The person isn't told who reported them.",
     "whatsWrong": "What's wrong?",
     "anythingAdminsShouldKnow": "Anything the admins should know (optional)",
-    "sendReport": "Send report"
+    "sendReport": "Send report",
+    "reason": {
+      "harassment": "Harassment or bullying",
+      "inappropriate": "Inappropriate or offensive",
+      "spam": "Spam or advertising",
+      "self-harm": "Someone may be at risk of harm",
+      "other": "Something else"
+    },
+    "thanks": "Thanks. The admins of this server will look at it.",
+    "thanksBlocked": "Thanks. The admins of this server will look at it, and you've blocked {name}.",
+    "couldNotSend": "Could not send the report"
   },
   "editor": {
     "boldCtrlB": "Bold (Ctrl+B)",

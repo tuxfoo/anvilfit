@@ -18,10 +18,7 @@
   let error = $state('');
   let done = $state('');
 
-  const REASONS: [string, string][] = [
-    ['harassment', 'Harassment or bullying'], ['inappropriate', 'Inappropriate or offensive'], ['spam', 'Spam or advertising'],
-    ['self-harm', 'Someone may be at risk of harm'], ['other', 'Something else'],
-  ];
+  const REASONS = $derived((['harassment', 'inappropriate', 'spam', 'self-harm', 'other'] as const).map((r) => [r, t(`report.reason.${r}`)] as const));
 
   export function open(t: { kind: Kind; id: string; label: string; person?: PersonRef | null }) {
     target = t; reason = 'harassment'; details = ''; alsoBlock = false; error = ''; done = '';
@@ -36,8 +33,8 @@
     try {
       await api.post('/reports', { kind: target.kind, id: target.id, reason, details: details || null });
       if (alsoBlock && target.person) { await api.post('/blocks', { userId: target.person.id }); onblocked?.(); }
-      done = `Thanks. The admins of this server will look at it${alsoBlock ? `, and you've blocked ${personName}` : ''}.`;
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not send the report'; }
+      done = alsoBlock ? t('report.thanksBlocked', { name: personName }) : t('report.thanks');
+    } catch (err) { error = err instanceof Error ? err.message : t('report.couldNotSend'); }
     finally { busy = false; }
   }
 </script>

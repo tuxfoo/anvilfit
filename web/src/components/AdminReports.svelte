@@ -2,7 +2,8 @@
 <!-- Reports from members and coaches about comments, messages, announcements or people: what was
      written (as it was when reported), by whom, and what to do about it. Admins only. -->
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte';
+  import Trans from './Trans.svelte';
+  import { t, tx } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { api } from '../lib/api';
   import { dateTime } from '../lib/format';
@@ -26,19 +27,16 @@
     if (route.params.get('tab') === 'reports') el?.scrollIntoView({ block: 'start' });
   });
 
-  const REASON: Record<string, string> = {
-    harassment: 'Harassment or bullying', inappropriate: 'Inappropriate or offensive', spam: 'Spam or advertising',
-    'self-harm': 'Someone may be at risk of harm', other: 'Something else',
-  };
-  const KIND: Record<string, string> = { comment: 'A comment or message', announcement: 'An announcement', chat: 'A group chat post or comment', user: 'A person' };
-  const STATUS: Record<string, string> = { dismissed: 'Dismissed', removed: 'Removed', disabled: 'Removed and account disabled' };
-  const who = (p: PersonRef | null | undefined) => (p ? p.displayName || p.email : 'a deleted account');
+  const reasonOf = (r: string) => tx(`report.reason.${r}`, r);
+  const kindOf = (k: string) => tx(`reports.kind.${k}`, k);
+  const statusOf = (s: string) => tx(`reports.status.${s}`, s);
+  const who = (p: PersonRef | null | undefined) => (p ? p.displayName || p.email : t('reports.deletedAccount'));
 
   async function act(r: Report, action: 'dismiss' | 'remove' | 'disable') {
-    if (action === 'disable' && !confirm(`Remove this and disable ${who(r.author)}'s account? They're signed out everywhere; you can re-enable them under Accounts.`)) return;
+    if (action === 'disable' && !confirm(t('reports.confirmDisable', { name: who(r.author) }))) return;
     busy = r.id; error = '';
     try { open = await api.post<Report[]>(`/admin/reports/${r.id}`, { action }); if (closed) showClosed(); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = ''; }
   }
   async function showClosed() { closed = await api.get<Report[]>('/admin/reports?status=closed').catch(() => []); }
@@ -47,7 +45,7 @@
 <section class="card reports" bind:this={el} aria-labelledby="reports-h">
   <div class="spread">
     <h2 id="reports-h">Reports {#if open.length}<span class="badge">{open.length}</span>{/if}</h2>
-    <button class="link small" onclick={() => (closed ? (closed = null) : showClosed())}>{closed ? 'Hide handled' : 'Show handled'}</button>
+    <button class="link small" onclick={() => (closed ? (closed = null) : showClosed())}>{closed ? t('reports.hideHandled') : t('reports.showHandled')}</button>
   </div>
   <p class="small muted">{t('reports.membersCoachesCanReport')}</p>
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
@@ -55,14 +53,14 @@
   <ul>
     {#each open as r (r.id)}
       <li>
-        <div class="small muted">{KIND[r.kind]} by <strong>{who(r.author)}</strong>, reported by {who(r.reporter)} · {dateTime(r.createdAt, tz())}</div>
-        <div><strong>{REASON[r.reason] ?? r.reason}</strong>{#if r.reason === 'self-harm'} <span class="small warn">{t('reports.reachOutThemDirectly')}</span>{/if}</div>
+        <div class="small muted"><Trans key="reports.openLine" values={{ kind: kindOf(r.kind), author: who(r.author), reporter: who(r.reporter), when: dateTime(r.createdAt, tz()) }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></div>
+        <div><strong>{reasonOf(r.reason)}</strong>{#if r.reason === 'self-harm'} <span class="small warn">{t('reports.reachOutThemDirectly')}</span>{/if}</div>
         {#if r.details}<p class="small">"{r.details}"</p>{/if}
         {#if r.snapshot}<blockquote class="small">{r.snapshot}</blockquote>{/if}
         <div class="row">
           <button class="small-btn" disabled={busy === r.id} onclick={() => act(r, 'dismiss')}>{t('reports.dismiss')}</button>
           {#if r.kind !== 'user'}<button class="small-btn" disabled={busy === r.id} onclick={() => act(r, 'remove')}>{t('reports.remove')}</button>{/if}
-          {#if r.author}<button class="small-btn danger" disabled={busy === r.id} onclick={() => act(r, 'disable')}>{r.kind === 'user' ? 'Disable account' : 'Remove and disable account'}</button>{/if}
+          {#if r.author}<button class="small-btn danger" disabled={busy === r.id} onclick={() => act(r, 'disable')}>{r.kind === 'user' ? t('reports.disableAccount') : t('reports.removeDisable')}</button>{/if}
         </div>
       </li>
     {/each}
@@ -72,7 +70,7 @@
     {#if !closed.length}<p class="small muted">{t('reports.noneYet')}</p>{/if}
     <ul>
       {#each closed as r (r.id)}
-        <li class="small">{KIND[r.kind]} by {who(r.author)} · {REASON[r.reason] ?? r.reason} · <strong>{STATUS[r.status] ?? r.status}</strong> by {who(r.handledBy)}{r.handledAt ? ` · ${dateTime(r.handledAt, tz())}` : ''}</li>
+        <li class="small"><Trans key="reports.closedLine" values={{ kind: kindOf(r.kind), author: who(r.author), reason: reasonOf(r.reason), status: statusOf(r.status), handler: who(r.handledBy) }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans>{r.handledAt ? t('reports.handledAt', { when: dateTime(r.handledAt, tz()) }) : ''}</li>
       {/each}
     </ul>
   {/if}

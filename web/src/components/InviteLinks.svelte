@@ -37,6 +37,9 @@
   const linkOf = (i: Invite) => `${location.origin}/#/join?invite=${encodeURIComponent(i.token)}`;
   const coachGroups = $derived(groups.filter((g) => g.coachId === (form.coachId || session.me?.userId)));
   const name = (p: PersonRef | null) => (p ? p.displayName || p.email : '');
+  /** " · coach Sam · 12-week program · sam@example.com · note" */
+  const details = (i: Invite) => (i.coach ? t('invites.coachPart', { name: name(i.coach) }) : '')
+    + [i.group?.name, i.email, i.note].filter(Boolean).map((x) => t('invites.part', { text: x! })).join('');
 
   async function load() { list = await api.get<Invite[]>('/invites').catch(() => list ?? []); }
   load();
@@ -50,7 +53,7 @@
       fresh = await api.post<Invite>('/invites', body);
       form = { ...blank(), coachId: form.coachId, role: form.role };
       await load();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not create the invite'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('invites.couldNotCreate'); }
     finally { busy = false; }
   }
   async function copy(i: Invite) {
@@ -58,11 +61,11 @@
     catch { prompt('Copy this link:', linkOf(i)); }
   }
   async function revoke(i: Invite) {
-    if (!confirm('Stop this invite working? People who already joined keep their accounts.')) return;
+    if (!confirm(t('invites.confirmRevoke'))) return;
     try { await api.del(`/invites/${i.id}`); if (fresh?.id === i.id) fresh = null; await load(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not revoke'; }
+    catch (err) { error = err instanceof Error ? err.message : t('invites.couldNotRevoke'); }
   }
-  const status = (i: Invite) => i.revoked ? 'Revoked' : i.uses >= i.maxUses ? 'Used up' : Date.parse(i.expiresAt) <= Date.now() ? 'Expired' : `Expires ${new Date(i.expiresAt).toLocaleDateString(intlLocale())}`;
+  const status = (i: Invite) => i.revoked ? t('invites.revoked') : i.uses >= i.maxUses ? t('invites.usedUp') : Date.parse(i.expiresAt) <= Date.now() ? t('invites.expired') : t('invites.expires', { date: new Date(i.expiresAt).toLocaleDateString(intlLocale()) });
   const live = $derived((list ?? []).filter((i) => i.usable));
   const old = $derived((list ?? []).filter((i) => !i.usable));
 </script>
@@ -113,7 +116,7 @@
     <div class="fresh" role="status">
       <span class="small">New invite link{fresh.email ? ` for ${fresh.email}` : ''}:</span>
       <code>{linkOf(fresh)}</code>
-      <button class="small-btn" onclick={() => copy(fresh!)}>{copied === fresh.id ? 'Copied' : 'Copy'}</button>
+      <button class="small-btn" onclick={() => copy(fresh!)}>{copied === fresh.id ? t('invites.copied') : t('invites.copy')}</button>
       <button class="small-btn" onclick={() => showQr(fresh!)}>{t('invites.qrCode')}</button>
     </div>
   {/if}
@@ -124,11 +127,11 @@
       {#each live as i (i.id)}
         <li class="spread">
           <span>
-            <strong>{i.role === 'COACH' ? 'Coach' : 'Member'}</strong>{i.coach ? ` · coach ${name(i.coach)}` : ''}{i.group ? ` · ${i.group.name}` : ''}{i.email ? ` · ${i.email}` : ''}{i.note ? ` · ${i.note}` : ''}
+            <strong>{t(i.role === 'COACH' ? 'invites.role.COACH' : 'invites.role.MEMBER')}</strong>{details(i)}
             <span class="small muted"> · used {i.uses} of {i.maxUses} · {status(i)}{isAdmin && i.createdBy ? ` · by ${name(i.createdBy)}` : ''}</span>
           </span>
           <span class="row">
-            <button class="small-btn" onclick={() => copy(i)}>{copied === i.id ? 'Copied' : 'Copy link'}</button>
+            <button class="small-btn" onclick={() => copy(i)}>{copied === i.id ? t('invites.copied') : t('invites.copyLink')}</button>
             <button class="small-btn" onclick={() => showQr(i)}>{t('invites.qrCode')}</button>
             <button class="small-btn danger" onclick={() => revoke(i)}>{t('invites.revoke')}</button>
           </span>
@@ -137,11 +140,11 @@
     </ul>
   {/if}
   {#if old.length}
-    <button class="link small" onclick={() => (showOld = !showOld)} aria-expanded={showOld}>{showOld ? 'Hide' : 'Show'} {old.length} used, expired or revoked</button>
+    <button class="link small" onclick={() => (showOld = !showOld)} aria-expanded={showOld}>{t(showOld ? 'invites.hideOld' : 'invites.showOld', { count: old.length })}</button>
     {#if showOld}
       <ul>
         {#each old as i (i.id)}
-          <li class="small muted">{i.role === 'COACH' ? 'Coach' : 'Member'}{i.coach ? ` · coach ${name(i.coach)}` : ''}{i.group ? ` · ${i.group.name}` : ''}{i.email ? ` · ${i.email}` : ''}{i.note ? ` · ${i.note}` : ''} · used {i.uses} of {i.maxUses} · {status(i)} · made {relativeTime(i.createdAt)}</li>
+          <li class="small muted">{t(i.role === 'COACH' ? 'invites.role.COACH' : 'invites.role.MEMBER')}{details(i)}{t('invites.oldTail', { uses: i.uses, max: i.maxUses, status: status(i), when: relativeTime(i.createdAt) })}</li>
         {/each}
       </ul>
     {/if}

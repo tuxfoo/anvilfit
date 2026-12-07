@@ -42,7 +42,7 @@
     editing = true; error = '';
   }
   const formMinutes = $derived(form.bed && form.wake ? (Date.parse(zonedToIso(form.wake, tz)) - Date.parse(zonedToIso(form.bed, tz))) / 60_000 : 0);
-  const formProblem = $derived(formMinutes <= 0 ? 'Woke up must be after went to bed.' : formMinutes > 24 * 60 ? 'That is more than 24 hours.' : '');
+  const formProblem = $derived(formMinutes <= 0 ? t('sleep.dialog.wokeAfter') : formMinutes > 24 * 60 ? t('sleep.dialog.over24') : '');
 
   async function saveEdit(e: SubmitEvent) {
     e.preventDefault();
@@ -63,15 +63,15 @@
       score = null; // out of date; the Sleep page works it out again
       editing = false;
       onchanged?.();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
   async function remove() {
-    if (!record || !confirm('Delete this sleep?')) return;
+    if (!record || !confirm(t('sleep.dialog.confirmDelete'))) return;
     busy = true; error = '';
     try { await api.remove(record); dialog.close(); onchanged?.(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
 </script>
