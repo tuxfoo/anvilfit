@@ -20,6 +20,11 @@ import app.anvilfit.server.tasks.DoneRequest
 import app.anvilfit.server.tasks.GroupInput
 import app.anvilfit.server.tasks.GroupView
 import app.anvilfit.server.tasks.NewTask
+import app.anvilfit.server.coach.PersonRef
+import app.anvilfit.server.moderation.BlockRequest
+import app.anvilfit.server.moderation.ReportAction
+import app.anvilfit.server.moderation.ReportInput
+import app.anvilfit.server.moderation.ReportView
 import app.anvilfit.server.tasks.ResultRequest
 import app.anvilfit.server.tasks.PastResult
 import app.anvilfit.server.tasks.TaskResult
@@ -1109,6 +1114,59 @@ class ServerTest {
             bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Sure, Friday 7:00?"))
         }.status)
         assertEquals(2, client.get("/api/v1/comments?record=${conv.id}") { bearerAuth(member) }.body<List<CommentView>>().size)
+    }
+
+    @Test
+    fun `people report and block each other, admins handle reports`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val stranger = client.newUser("stranger@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
+        val conv = client.get("/api/v1/messages") { bearerAuth(member) }.body<List<ConversationView>>().single()
+        val rude = client.post("/api/v1/comments?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Something rude"))
+        }.body<CommentView>()
+        suspend fun report(who: String, r: ReportInput) = client.post("/api/v1/reports") { bearerAuth(who); contentType(ContentType.Application.Json); setBody(r) }
+
+        // Reporting: only what you can see, not your own, once while open; admins are told.
+        assertEquals(HttpStatusCode.BadRequest, report(stranger, ReportInput("comment", rude.id, "harassment")).status)
+        assertEquals(HttpStatusCode.BadRequest, report(coach, ReportInput("comment", rude.id, "harassment")).status)
+        assertEquals(HttpStatusCode.BadRequest, report(member, ReportInput("comment", rude.id, "because")).status)
+        assertEquals(HttpStatusCode.Created, report(member, ReportInput("comment", rude.id, "harassment", "Not OK")).status)
+        assertEquals(HttpStatusCode.BadRequest, report(member, ReportInput("comment", rude.id, "harassment")).status)
+        assertEquals(HttpStatusCode.BadRequest, report(member, ReportInput("user", ids.getValue("stranger@example.com"), "spam")).status)
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(admin) }.body<NotificationList>().items.any { it.type == NotificationType.REPORT })
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/admin/reports") { bearerAuth(coach) }.status)
+        val open = client.get("/api/v1/admin/reports") { bearerAuth(admin) }.body<List<ReportView>>().single()
+        assertEquals("Something rude", open.snapshot)
+        assertEquals(coachId, open.author?.id)
+
+        // Blocking: only people you deal with; then their messages are hidden and neither can write.
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/blocks") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(BlockRequest(ids.getValue("stranger@example.com"))) }.status)
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/blocks") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(BlockRequest(coachId)) }.status)
+        assertTrue(client.get("/api/v1/comments?record=${conv.id}") { bearerAuth(member) }.body<List<CommentView>>().isEmpty())
+        assertTrue(client.get("/api/v1/messages") { bearerAuth(member) }.body<List<ConversationView>>().isEmpty())
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/comments?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Hello?"))
+        }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/comments") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Bye"))
+        }.status)
+        assertEquals(listOf(coachId), client.get("/api/v1/blocks") { bearerAuth(member) }.body<List<PersonRef>>().map { it.id })
+        client.delete("/api/v1/blocks/$coachId") { bearerAuth(member) }
+        assertEquals(1, client.get("/api/v1/comments?record=${conv.id}") { bearerAuth(member) }.body<List<CommentView>>().size)
+
+        // The admin removes the comment and disables the author.
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/admin/reports/${open.id}") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(ReportAction("disable")) }.status)
+        assertTrue(client.get("/api/v1/comments?record=${conv.id}") { bearerAuth(member) }.body<List<CommentView>>().isEmpty())
+        assertTrue(client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().single { it.id == coachId }.disabled)
+        assertEquals("disabled", client.get("/api/v1/admin/reports?status=closed") { bearerAuth(admin) }.body<List<ReportView>>().single().status)
     }
 
     @Test

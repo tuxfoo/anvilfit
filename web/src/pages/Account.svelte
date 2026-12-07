@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { route } from '../lib/router.svelte';
   import { api } from '../lib/api';
   import TwoFactorCard from '../components/TwoFactorCard.svelte';
   import PasskeysCard from '../components/PasskeysCard.svelte';
@@ -130,7 +131,10 @@
     } catch (err) { pwError = err instanceof Error ? err.message : 'Could not change it'; }
     finally { pwBusy = false; }
   }
-  let deleting = $state(false);
+  // #/account?delete=1 (linked from the app stores' "delete your account" page) opens this step.
+  let deleting = $state(route.params.get('delete') === '1');
+  let deleteCard = $state<HTMLElement>();
+  $effect(() => { if (route.params.get('delete') === '1') deleteCard?.scrollIntoView({ block: 'center' }); });
   let delPassword = $state(''); let delConfirm = $state(''); let delError = $state(''); let delBusy = $state(false);
   async function deleteAccount(e: SubmitEvent) {
     e.preventDefault();
@@ -142,11 +146,20 @@
     finally { delBusy = false; }
   }
 
-  async function doExport() {
+  /** Returns whether the download worked (the delete flow offers it first). */
+  async function doExport(): Promise<boolean> {
     exporting = true; error = '';
-    try { await api.download('/account/export', 'anvilfit-export.zip'); }
-    catch (e) { error = e instanceof Error ? e.message : 'Export failed'; }
+    try { await api.download('/account/export', 'anvilfit-export.zip'); exported = true; return true; }
+    catch (e) { error = e instanceof Error ? e.message : 'Export failed'; return false; }
     finally { exporting = false; }
+  }
+  let exported = $state(false);
+
+  // People this account has blocked (from a message, comment or announcement).
+  let blocked = $state<{ id: string; email: string; displayName: string }[]>([]);
+  api.get<typeof blocked>('/blocks').then((b) => (blocked = b)).catch(() => {});
+  async function unblock(id: string) {
+    try { blocked = await api.del<typeof blocked>(`/blocks/${id}`); } catch (e) { error = e instanceof Error ? e.message : 'Could not unblock'; }
   }
 
   async function pick(e: Event) {
@@ -184,6 +197,16 @@
 
 <h1>Account</h1>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#if blocked.length}
+  <section class="card section">
+    <h2>People you've blocked</h2>
+    <p class="small muted">You don't see their comments, messages or announcements, and you can't message each other. Blocking doesn't change what a coach can see: your gym's admin assigns coaches, and above you choose what they see.</p>
+    <ul class="sessions">
+      {#each blocked as b (b.id)}<li><span><strong>{b.displayName || b.email}</strong></span><button class="link-btn" onclick={() => unblock(b.id)}>Unblock</button></li>{/each}
+    </ul>
+  </section>
+{/if}
 
 <section class="card section">
   <h2>Who can see your data</h2>
@@ -363,7 +386,7 @@
     </form>
   </section>
 
-  <section class="card">
+  <section class="card" bind:this={deleteCard}>
     <h2>Delete account</h2>
     <p class="muted small">
       Deletes this account on this server and everything in it: records, check-ins, photos, settings, tasks,
@@ -373,6 +396,13 @@
       <button class="danger" onclick={() => (deleting = true)}>Delete my account…</button>
     {:else}
       <form class="grid" onsubmit={deleteAccount}>
+        <div class="backup">
+          {#if exported}<p class="small" role="status">Your copy is downloaded. Keep it somewhere safe: it can be imported into any AnvilFit server.</p>
+          {:else}
+            <p class="small"><strong>Keep a copy first?</strong> Download everything (records, check-ins, settings) as one file you can import into any AnvilFit server later.</p>
+            <button type="button" onclick={doExport} disabled={exporting}>{exporting ? 'Preparing…' : 'Download a copy'}</button>
+          {/if}
+        </div>
         <label>Type DELETE to confirm <input bind:value={delConfirm} autocomplete="off" /></label>
         <label>Password <input type="password" autocomplete="current-password" bind:value={delPassword} required /></label>
         {#if delError}<p class="error small" role="alert">{delError}</p>{/if}
@@ -387,6 +417,8 @@
 
 <style>
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .backup { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; justify-items: start; }
+  .backup p { margin: 0; }
   .devices { list-style: none; padding: 0; margin: 10px 0 0; }
   .link-btn { border: 0; background: none; padding: 4px 0; color: var(--accent-text); cursor: pointer; }
   .sessions { list-style: none; padding: 0; margin: 10px 0 0; }

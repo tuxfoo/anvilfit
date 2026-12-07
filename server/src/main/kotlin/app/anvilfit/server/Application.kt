@@ -277,6 +277,7 @@ fun Application.anvilfit(
                 NotificationType.TASK -> "$who set you a task"
                 NotificationType.TASK_DONE -> "$who finished a task"
                 NotificationType.ANNOUNCEMENT -> "$who posted an announcement"
+                NotificationType.REPORT -> "Someone reported something: have a look"
                 else -> "$who: something new"
             }
             push.send(recipients, PushMessage(title, body, url, groupKey.take(64)))
@@ -288,6 +289,7 @@ fun Application.anvilfit(
     val dayThreads = app.anvilfit.server.comments.DayThreads(dataSource)
     val invites = app.anvilfit.server.auth.Invites(dataSource)
     val food = app.anvilfit.server.food.FoodLookup(dataSource, config.foodDbUrl, foodHttp)
+    val moderation = app.anvilfit.server.moderation.Moderation(dataSource)
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
     fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
         val from = day.atStartOfDayIn(tz)
@@ -378,6 +380,7 @@ fun Application.anvilfit(
     }
     install(StatusPages) {
         exception<TaskException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
+        exception<app.anvilfit.server.moderation.ModerationException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountDisabledException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "disabled")) }
@@ -598,6 +601,30 @@ fun Application.anvilfit(
                         accounts.delete(id)
                         call.respond(accounts.listUsers())
                     }
+                    // Reports from members and coaches: open ones, or (?status=closed) the latest handled.
+                    get("/reports") {
+                        call.requireAdmin()
+                        call.respond(moderation.list(open = call.request.queryParameters["status"] != "closed"))
+                    }
+                    post("/reports/{id}") {
+                        val p = call.requireAdmin()
+                        val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: throw MissingException("no such report")
+                        val r = moderation.get(id) ?: throw MissingException("no such report")
+                        val action = call.receive<app.anvilfit.server.moderation.ReportAction>().action
+                        val status = when (action) {
+                            "dismiss" -> "dismissed"
+                            "remove" -> { moderation.removeContent(r.kind, UUID.fromString(r.targetId)); "removed" }
+                            "disable" -> {
+                                val author = r.author?.id?.let(UUID::fromString) ?: throw AccountException("the author's account no longer exists")
+                                if (author == p.userId) throw AccountException("you can't disable your own account")
+                                moderation.removeContent(r.kind, UUID.fromString(r.targetId))
+                                accounts.setDisabled(author, true); "disabled"
+                            }
+                            else -> throw IllegalArgumentException("unknown action")
+                        }
+                        moderation.close(id, p.userId, status)
+                        call.respond(moderation.list(open = true))
+                    }
                     put("/users/{id}/disabled") {
                         val p = call.requireAdmin()
                         val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -715,7 +742,8 @@ fun Application.anvilfit(
                 get("/comments") {
                     val p = call.principal<UserPrincipal>()!!
                     val record = call.commentable(call.request.queryParameters["record"]).id
-                    val list = comments.list(call.subjectId(), record, p.userId)
+                    val blocked = moderation.blocked(p.userId).map { it.toString() }.toSet()
+                    val list = comments.list(call.subjectId(), record, p.userId).filter { it.author?.id !in blocked }
                     comments.markRead(p.userId, record)
                     tell("read") { notifications.markThreadRead(p.userId, record) }
                     call.respond(list)
@@ -725,6 +753,9 @@ fun Application.anvilfit(
                     val req = call.receive<NewComment>()
                     val member = call.subjectId()
                     val rec = call.commentable(req.recordId)
+                    // Blocking works both ways for writing: no messages to or from, no comments on the other's entries.
+                    val others = rec.participants?.filter { it != p.userId } ?: listOf(member).filter { it != p.userId }
+                    if (others.any { moderation.eitherBlocked(p.userId, it) }) throw ForbiddenException("you can't write to someone who blocked you or whom you blocked")
                     val input = CommentInput(req.body, req.photos)
                     runCatching { checkPhotos(member, input.photos) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
                     val added = comments.add(member, rec.id, p.userId, input)
@@ -762,7 +793,43 @@ fun Application.anvilfit(
                 }
                 // Threads with comments I haven't read: mine and my members'.
                 // Announcements to my groups (members; a coach viewing a member sees theirs).
-                get("/announcements") { call.respond(tasks.announcementsFor(call.subjectId())) }
+                get("/announcements") {
+                    val blocked = moderation.blocked(call.principal<UserPrincipal>()!!.userId).map { it.toString() }.toSet()
+                    call.respond(tasks.announcementsFor(call.subjectId()).filter { it.author?.id !in blocked })
+                }
+                // ---- blocking and reporting ----
+                get("/blocks") { call.respond(moderation.blockedPeople(call.principal<UserPrincipal>()!!.userId)) }
+                post("/blocks") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val id = runCatching { UUID.fromString(call.receive<app.anvilfit.server.moderation.BlockRequest>().userId) }.getOrNull()
+                        ?: throw MissingException("no such person")
+                    val known = coaching.coachesOf(p.userId).any { it.id == id.toString() } || coaching.membersOf(p.userId).any { it.id == id.toString() }
+                    if (!known) throw MissingException("no such person")
+                    moderation.block(p.userId, id)
+                    call.respond(moderation.blockedPeople(p.userId))
+                }
+                delete("/blocks/{id}") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such person")
+                    moderation.unblock(p.userId, id)
+                    call.respond(moderation.blockedPeople(p.userId))
+                }
+                post("/reports") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val knows = { u: UUID -> coaching.coachesOf(p.userId).any { it.id == u.toString() } || coaching.membersOf(p.userId).any { it.id == u.toString() } }
+                    val report = moderation.report(
+                        p.userId, call.receive<app.anvilfit.server.moderation.ReportInput>(),
+                        canSeeComment = { member, _ -> member == p.userId || coaching.isAssigned(p.userId, member) },
+                        canSeeAnnouncement = { id -> tasks.announcementsFor(p.userId).any { it.id == id.toString() } },
+                        knows = knows,
+                    )
+                    tell("report") {
+                        val admins = accounts.listUsers().filter { it.role == Role.ADMIN && !it.disabled }.map { UUID.fromString(it.id) }
+                        // On each admin's own account, so the bell's coach-access check lets it through.
+                        for (a in admins) notifications.notify(listOf(a), NotificationType.REPORT, a, p.userId, "report", UUID.fromString(report.id), null, "report")
+                    }
+                    call.respond(HttpStatusCode.Created, mapOf("id" to report.id))
+                }
                 // ---- tasks: a member's day (theirs, or a coach viewing them) ----
                 get("/tasks/day") {
                     val subject = call.subjectId()
@@ -828,7 +895,9 @@ fun Application.anvilfit(
                     val p = call.principal<UserPrincipal>()!!
                     val list = conversations.list(p.userId, coaching.coachesOf(p.userId), readerIsCoach = false) +
                         (if (p.isStaff) conversations.list(p.userId, coaching.membersOf(p.userId), readerIsCoach = true) else emptyList())
-                    call.respond(list.sortedWith(compareByDescending<app.anvilfit.server.comments.ConversationView> { it.last?.createdAt }.thenBy { it.with.displayName.lowercase() }))
+                    val blocked = moderation.blocked(p.userId).map { it.toString() }.toSet()
+                    call.respond(list.filter { it.with.id !in blocked }
+                        .sortedWith(compareByDescending<app.anvilfit.server.comments.ConversationView> { it.last?.createdAt }.thenBy { it.with.displayName.lowercase() }))
                 }
                 // ---- push notifications to this user's devices ----
                 get("/push/key") { call.respond(mapOf("publicKey" to push.vapid.publicKey)) }

@@ -370,6 +370,9 @@ class Accounts(
         run("DELETE FROM comments WHERE author_id = ?")
         run("DELETE FROM group_posts WHERE author_id = ?")
         run("DELETE FROM notifications WHERE actor_id = ?")
+        // Reports keep a copy of what was written: none of it outlives the account, theirs or the reporter's.
+        run("DELETE FROM content_reports WHERE target_user_id = ?")
+        run("DELETE FROM content_reports WHERE reporter_id = ?")
         run("DELETE FROM users WHERE id = ?")
     }
 

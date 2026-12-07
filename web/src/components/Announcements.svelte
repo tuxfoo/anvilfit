@@ -6,11 +6,14 @@
   import { relativeTime } from '../lib/format';
   import { session, type PersonRef } from '../lib/session.svelte';
   import { go } from '../lib/router.svelte';
+  import ReportDialog from './ReportDialog.svelte';
 
-  interface Post { id: string; group: { id: string; name: string }; author: PersonRef | null; body: string; createdAt: string }
+  interface Post { id: string; group: { id: string; name: string } | null; author: PersonRef | null; body: string; createdAt: string }
   let posts = $state<Post[]>([]);
   const DAYS = 14;
-  api.get<Post[]>('/announcements').then((p) => (posts = p.filter((x) => Date.now() - Date.parse(x.createdAt) < DAYS * 86_400_000).slice(0, 3))).catch(() => {});
+  const load = () => api.get<Post[]>('/announcements').then((p) => (posts = p.filter((x) => Date.now() - Date.parse(x.createdAt) < DAYS * 86_400_000).slice(0, 3))).catch(() => {});
+  load();
+  let reportDialog: ReportDialog;
 </script>
 
 {#if posts.length}
@@ -18,17 +21,24 @@
     <h2 id="ann-h">From your coach</h2>
     {#each posts as p (p.id)}
       <article>
-        <div class="small muted">{p.author?.displayName || p.author?.email || 'Coach'} · {p.group.name} · {relativeTime(p.createdAt)}</div>
+        <div class="small muted">{p.author?.displayName || p.author?.email || 'Coach'} · {p.group?.name ?? 'to you'} · {relativeTime(p.createdAt)}</div>
         <Markdown source={p.body} />
-        {#if !session.viewing && p.author}<button class="link small" onclick={() => go('messages', { to: p.author!.id })}>Reply privately</button>{/if}
+        {#if !session.viewing && p.author}
+          <div class="acts">
+            <button class="link small" onclick={() => go('messages', { to: p.author!.id })}>Reply privately</button>
+            <button class="link small" onclick={() => reportDialog.open({ kind: 'announcement', id: p.id, label: 'this announcement', person: p.author })}>Report</button>
+          </div>
+        {/if}
       </article>
     {/each}
   </section>
 {/if}
+<ReportDialog bind:this={reportDialog} onblocked={load} />
 
 <style>
   .ann { margin: 16px 0 0; display: grid; gap: 10px; }
   .ann h2 { margin: 0; }
   article { border-top: 1px solid var(--border); padding-top: 8px; display: grid; gap: 2px; }
+  .acts { display: flex; gap: 14px; }
   .link { justify-self: start; border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; }
 </style>

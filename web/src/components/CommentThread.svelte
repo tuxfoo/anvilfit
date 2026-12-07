@@ -11,6 +11,7 @@
   import { session, tz } from '../lib/session.svelte';
   import Photo from './Photo.svelte';
   import ReactionBar, { type ReactionCount } from './ReactionBar.svelte';
+  import ReportDialog from './ReportDialog.svelte';
 
   let { recordId, onchange, memberId, title = 'Comments', placeholder, empty, reactToThread = true }: {
     recordId: string; onchange?: () => void;
@@ -88,6 +89,7 @@
   }
 
   const who = (c: Comment) => (c.mine ? 'You' : c.author ? c.author.displayName || c.author.email : 'Deleted account');
+  let reportDialog: ReportDialog;
 </script>
 
 <section class="thread" aria-label="Comments">
@@ -106,6 +108,7 @@
           <span class="acts">
             {#if c.mine && editing !== c.id}<button type="button" class="link" onclick={() => { editing = c.id; editBody = c.body; }}>Edit</button>{/if}
             {#if c.mine || ownEntry}<button type="button" class="link danger" onclick={() => remove(c)}>Delete</button>{/if}
+            {#if !c.mine && c.author}<button type="button" class="link" onclick={() => reportDialog.open({ kind: 'comment', id: c.id, label: `${who(c)}'s comment`, person: c.author })}>Report</button>{/if}
           </span>
         </div>
         {#if editing === c.id}
@@ -142,6 +145,8 @@
   {/if}
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
 </section>
+
+<ReportDialog bind:this={reportDialog} onblocked={load} />
 
 <style>
   .head { gap: 8px; flex-wrap: wrap; }

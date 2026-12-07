@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import CoachAssignments from '../components/CoachAssignments.svelte';
+  import AdminReports from '../components/AdminReports.svelte';
   import InviteLinks from '../components/InviteLinks.svelte';
   import { api } from '../lib/api';
   import { applyBranding, branding, contrastOnWhite, setBranding, type Branding } from '../lib/branding.svelte';
@@ -231,6 +232,7 @@
   <p class="muted">Only this server's admins and coaches can see this page.</p>
 {:else}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if session.me.isAdmin}<AdminReports />{/if}
   <div class="two-col">
     <section class="card">
       <h2>Look of the portal</h2>

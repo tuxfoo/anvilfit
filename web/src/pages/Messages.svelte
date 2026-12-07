@@ -8,6 +8,15 @@
   import type { Comment } from '../lib/comments';
   import type { PersonRef } from '../lib/session.svelte';
   import CommentThread from '../components/CommentThread.svelte';
+  import ReportDialog from '../components/ReportDialog.svelte';
+
+  let reportDialog: ReportDialog;
+  /** Blocking hides the conversation (and their comments); unblock from the Account page. */
+  async function block(p: PersonRef) {
+    if (!confirm(`Block ${name(p)}? You won't see their messages, comments or announcements, and you can't message each other. You can unblock them on your Account page.`)) return;
+    try { await api.post('/blocks', { userId: p.id }); go('messages'); await load(); }
+    catch (e) { error = e instanceof Error ? e.message : 'Could not block'; }
+  }
 
   interface Conversation { id: string; with: PersonRef; memberId: string; unread: number; last?: Comment | null }
   let list = $state<Conversation[] | null>(null);
@@ -51,7 +60,11 @@
       {#if selected}
         <div class="spread">
           <h2>{name(selected.with)}</h2>
-          <button class="back" onclick={() => go('messages')}>‹ All messages</button>
+          <span class="acts">
+            <button class="small-btn" onclick={() => reportDialog.open({ kind: 'user', id: selected!.with.id, label: name(selected!.with), person: selected!.with })}>Report</button>
+            <button class="small-btn danger" onclick={() => block(selected!.with)}>Block</button>
+            <button class="back" onclick={() => go('messages')}>‹ All messages</button>
+          </span>
         </div>
         {#key selected.id}
           <CommentThread recordId={selected.id} memberId={selected.memberId} title="Messages" reactToThread={false}
@@ -64,8 +77,11 @@
     </section>
   </div>
 {/if}
+<ReportDialog bind:this={reportDialog} onblocked={() => { go('messages'); load(); }} />
 
 <style>
+  .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; }
   .layout { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; align-items: start; }
   .list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; }
   .list button { position: relative; display: grid; gap: 2px; width: 100%; text-align: left; border: 0; background: none; padding: 10px; border-radius: 8px; color: var(--text-primary); font: inherit; cursor: pointer; }

@@ -28,6 +28,8 @@ object NotificationType {
     const val REACTION = "reaction"
     /** A coach posted to a group the member is in. */
     const val ANNOUNCEMENT = "announcement"
+    /** (Admins) someone reported a comment, message, announcement or person. */
+    const val REPORT = "report"
 }
 
 @Serializable
@@ -70,7 +72,17 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
         recipients: Collection<UUID>, type: String, member: UUID, actor: UUID?,
         recordKind: String?, recordId: UUID?, startTime: Instant?, groupKey: String, count: Int = 1,
     ) {
-        val to = recipients.filter { it != actor }.distinct()
+        var to = recipients.filter { it != actor }.distinct()
+        // Nobody hears about someone they've blocked.
+        if (actor != null && to.isNotEmpty()) {
+            val blockers = ds.connection.use { c ->
+                c.prepareStatement("SELECT blocker_id FROM user_blocks WHERE blocked_id = ? AND blocker_id = ANY (?)").use { st ->
+                    st.setObject(1, actor); st.setArray(2, c.createArrayOf("uuid", to.toTypedArray()))
+                    st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
+                }
+            }
+            to = to.filter { it !in blockers }
+        }
         if (to.isEmpty() || count <= 0) return
         ds.connection.use { c ->
             c.prepareStatement(

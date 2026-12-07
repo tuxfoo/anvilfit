@@ -6,7 +6,7 @@ import { go } from './router.svelte';
 import { session, stopViewing, tz, viewMember, type PersonRef } from './session.svelte';
 
 export interface Notification {
-  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction' | 'announcement'; member: PersonRef; actor: PersonRef | null;
+  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction' | 'announcement' | 'report'; member: PersonRef; actor: PersonRef | null;
   recordKind?: string | null; recordId?: string | null; startTime?: string | null;
   count: number; createdAt: string; updatedAt: string; read: boolean;
 }
@@ -61,6 +61,8 @@ export function describe(n: Notification): string {
       return `${name(n.actor)} posted an announcement`;
     case 'task_done':
       return `${name(n.member)} ticked off a task`;
+    case 'report':
+      return n.count > 1 ? `${n.count} new reports to look at` : 'Someone reported something: have a look';
     case 'member_entry':
       return n.recordKind === 'body_measurement'
         ? `${name(n.member)} did a check-in (${thing(n.recordKind, n.count)})`
@@ -73,6 +75,11 @@ export function describe(n: Notification): string {
 export async function openNotification(n: Notification) {
   if (!n.read) markRead([n.id]).catch(() => {});
   const mine = n.member.id === session.me?.userId;
+  if (n.recordKind === 'report') {
+    if (session.viewing) stopViewing();
+    go('admin', { tab: 'reports' });
+    return;
+  }
   if (n.recordKind === 'message') {
     if (session.viewing) stopViewing();
     go('messages', n.recordId ? { c: n.recordId } : {});
