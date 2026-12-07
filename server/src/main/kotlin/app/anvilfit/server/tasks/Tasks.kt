@@ -10,6 +10,7 @@ import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.sql.Connection
 import java.sql.Date
@@ -100,6 +101,8 @@ data class NewTask(
     val weekdays: List<Int> = emptyList(),
     val measure: Measure? = null,
     val parts: List<TaskPart> = emptyList(),
+    /** Pictures (media ids of the creator's photos), e.g. how an exercise should look. */
+    val photos: List<String> = emptyList(),
 )
 
 @Serializable
@@ -123,6 +126,7 @@ data class TaskView(
     val parts: List<TaskPart> = emptyList(),
     /** A member's own task: only they see it. */
     val personal: Boolean = false,
+    val photos: List<String> = emptyList(),
 )
 
 /** One task on one day for one member. [id] is also the id of its comment thread. */
@@ -150,7 +154,7 @@ data class TaskDay(
 data class GroupRef(val id: String, val name: String)
 
 @Serializable
-data class GroupView(val id: String, val name: String, val members: List<PersonRef>, val createdBy: PersonRef?)
+data class GroupView(val id: String, val name: String, val members: List<PersonRef>, val createdBy: PersonRef?, val chatEnabled: Boolean = false)
 
 @Serializable
 data class GroupInput(val name: String, val memberIds: List<String> = emptyList())
@@ -172,11 +176,11 @@ data class TaskProgress(
 data class DoneRequest(val done: Boolean)
 
 @Serializable
-data class PostInput(val body: String)
+data class PostInput(val body: String, val photos: List<String> = emptyList())
 
 /** A new or changed announcement: its text (Markdown) and who it's for. */
 @Serializable
-data class AnnouncementInput(val body: String, val memberIds: List<String> = emptyList(), val groupIds: List<String> = emptyList())
+data class AnnouncementInput(val body: String, val memberIds: List<String> = emptyList(), val groupIds: List<String> = emptyList(), val photos: List<String> = emptyList())
 
 /**
  * An announcement from a coach to members and/or groups. For a member reading it, [group] is the group
@@ -192,6 +196,8 @@ data class GroupPost(
     val editedAt: Instant? = null,
     val members: List<PersonRef> = emptyList(),
     val groups: List<GroupRef> = emptyList(),
+    /** Pictures (media ids of the author's photos). */
+    val photos: List<String> = emptyList(),
 )
 
 /** Who an announcement or task is for, checked: named members, groups, and everyone they add up to. */
@@ -211,19 +217,21 @@ class Tasks(private val ds: DataSource) {
 
     // ---- groups ----
 
+    private data class GroupRow(val id: UUID, val name: String, val by: PersonRef?, val chat: Boolean)
+
     fun groupsOf(coach: UUID): List<GroupView> = ds.connection.use { c ->
         val groups = c.prepareStatement(
-            "SELECT g.id, g.name, u.id, u.email, u.display_name FROM member_groups g LEFT JOIN users u ON u.id = g.created_by WHERE g.created_by = ? ORDER BY lower(g.name)",
+            "SELECT g.id, g.name, u.id, u.email, u.display_name, g.chat_enabled FROM member_groups g LEFT JOIN users u ON u.id = g.created_by WHERE g.created_by = ? ORDER BY lower(g.name)",
         ).use { st ->
             st.setObject(1, coach)
             st.executeQuery().use { rs ->
                 generateSequence {
-                    if (!rs.next()) null else Triple(rs.getObject(1, UUID::class.java), rs.getString(2),
-                        rs.getObject(3, UUID::class.java)?.let { PersonRef(it.toString(), rs.getString(4), rs.getString(5)) })
+                    if (!rs.next()) null else GroupRow(rs.getObject(1, UUID::class.java), rs.getString(2),
+                        rs.getObject(3, UUID::class.java)?.let { PersonRef(it.toString(), rs.getString(4), rs.getString(5)) }, rs.getBoolean(6))
                 }.toList()
             }
         }
-        groups.map { (id, name, by) -> GroupView(id.toString(), name, c.groupMembers(id), by) }
+        groups.map { (id, name, by, chat) -> GroupView(id.toString(), name, c.groupMembers(id), by, chat) }
     }
 
     fun createGroup(coach: UUID, input: GroupInput, mayAdd: (UUID) -> Boolean): GroupView {
@@ -253,7 +261,8 @@ class Tasks(private val ds: DataSource) {
             for (m in members) { st.setObject(1, id); st.setObject(2, m); st.addBatch() }
             st.executeBatch()
         }
-        GroupView(id.toString(), name, c.groupMembers(id), null)
+        val chat = c.prepareStatement("SELECT chat_enabled FROM member_groups WHERE id = ?").use { st -> st.setObject(1, id); st.executeQuery().use { it.next() && it.getBoolean(1) } }
+        GroupView(id.toString(), name, c.groupMembers(id), null, chat)
     }
 
     /** The coach who made a group. */
@@ -342,8 +351,8 @@ class Tasks(private val ds: DataSource) {
         ds.connection.use { c ->
             c.autoCommit = false
             try {
-                c.prepareStatement("INSERT INTO group_posts (id, group_id, author_id, body) VALUES (?, NULL, ?, ?)").use { st ->
-                    st.setObject(1, id); st.setObject(2, coach); st.setString(3, body); st.executeUpdate()
+                c.prepareStatement("INSERT INTO group_posts (id, group_id, author_id, body, photos) VALUES (?, NULL, ?, ?, ?::jsonb)").use { st ->
+                    st.setObject(1, id); st.setObject(2, coach); st.setString(3, body); st.setString(4, photosJson(input.photos)); st.executeUpdate()
                 }
                 c.setAudience("post_audience", "post_id", id, r)
                 c.commit()
@@ -360,8 +369,8 @@ class Tasks(private val ds: DataSource) {
         val n = ds.connection.use { c ->
             c.autoCommit = false
             try {
-                val n = c.prepareStatement("UPDATE group_posts SET body = ?, edited_at = now() WHERE id = ? AND author_id = ? AND NOT deleted").use { st ->
-                    st.setString(1, body); st.setObject(2, id); st.setObject(3, coach); st.executeUpdate()
+                val n = c.prepareStatement("UPDATE group_posts SET body = ?, photos = ?::jsonb, edited_at = now() WHERE id = ? AND author_id = ? AND NOT deleted").use { st ->
+                    st.setString(1, body); st.setString(2, photosJson(input.photos)); st.setObject(3, id); st.setObject(4, coach); st.executeUpdate()
                 }
                 if (n > 0) c.setAudience("post_audience", "post_id", id, r)
                 c.commit(); n
@@ -386,7 +395,7 @@ class Tasks(private val ds: DataSource) {
     /** Posts to a coach's own group (older clients); returns the post and its members (to tell them). */
     fun post(coach: UUID, groupId: UUID, input: PostInput, mayAdd: (UUID) -> Boolean): Pair<GroupPost, List<UUID>>? {
         if (groupsOf(coach).none { it.id == groupId.toString() }) return null
-        return announce(coach, AnnouncementInput(input.body, groupIds = listOf(groupId.toString())), mayAdd)
+        return announce(coach, AnnouncementInput(input.body, groupIds = listOf(groupId.toString()), photos = input.photos), mayAdd)
     }
 
     fun postsOf(coach: UUID, groupId: UUID): List<GroupPost> = posts(
@@ -432,7 +441,7 @@ class Tasks(private val ds: DataSource) {
     private fun posts(where: String, args: List<Any>): List<GroupPost> = ds.connection.use { c ->
         val rows = c.prepareStatement(
             """
-            SELECT p.id, u.id, u.email, u.display_name, p.body, p.created_at, p.edited_at
+            SELECT p.id, u.id, u.email, u.display_name, p.body, p.created_at, p.edited_at, p.photos
             FROM group_posts p LEFT JOIN users u ON u.id = p.author_id
             $where
             """.trimIndent(),
@@ -444,6 +453,7 @@ class Tasks(private val ds: DataSource) {
                         rs.getObject(1, UUID::class.java).toString(), null,
                         rs.getObject(2, UUID::class.java)?.let { PersonRef(it.toString(), rs.getString(3), rs.getString(4)) },
                         rs.getString(5), rs.getTimestamp(6).toKotlin(), rs.getTimestamp(7)?.toKotlin(),
+                        photos = json.decodeFromString(ListSerializer(String.serializer()), rs.getString(8)),
                     )
                 }.toList()
             }
@@ -528,6 +538,7 @@ class Tasks(private val ds: DataSource) {
                     st.executeUpdate()
                 }
                 c.setAudience("task_audience", "task_id", id, r)
+                c.setPhotos(id, t.photos)
                 c.commit()
             } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
         }
@@ -554,6 +565,7 @@ class Tasks(private val ds: DataSource) {
                     st.setObject(10, id); st.setObject(11, coach); st.setBoolean(12, own)
                     st.executeUpdate()
                 }
+                if (n > 0) c.setPhotos(id, t.photos)
                 if (n > 0 && r != null) c.setAudience("task_audience", "task_id", id, r)
                 c.commit(); n
             } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
@@ -777,7 +789,7 @@ class Tasks(private val ds: DataSource) {
     private fun query(where: String, vararg args: Any): List<TaskView> = ds.connection.use { c ->
         c.prepareStatement(
             """
-            SELECT t.id, t.title, t.details, t.start_date, t.repeat, t.until_date, t.auto, t.weekdays, t.measure, t.parts, t.personal,
+            SELECT t.id, t.title, t.details, t.start_date, t.repeat, t.until_date, t.auto, t.weekdays, t.measure, t.parts, t.personal, t.photos,
                    cb.id AS cb_id, cb.email AS cb_email, cb.display_name AS cb_name
             FROM tasks t LEFT JOIN users cb ON cb.id = t.created_by
             $where
@@ -809,9 +821,20 @@ class Tasks(private val ds: DataSource) {
         measure = getString("measure")?.let { json.decodeFromString(Measure.serializer(), it) },
         parts = getString("parts")?.let { json.decodeFromString(ListSerializer(TaskPart.serializer()), it) } ?: emptyList(),
         personal = getBoolean("personal"),
+        photos = json.decodeFromString(ListSerializer(String.serializer()), getString("photos")),
     )
 
+    private fun java.sql.Connection.setPhotos(task: UUID, photos: List<String>) =
+        prepareStatement("UPDATE tasks SET photos = ?::jsonb WHERE id = ?").use { st -> st.setString(1, photosJson(photos)); st.setObject(2, task); st.executeUpdate() }
+
+    private fun photosJson(photos: List<String>): String {
+        if (photos.size > MAX_PHOTOS) throw TaskException("$MAX_PHOTOS pictures at most")
+        return json.encodeToString(ListSerializer(String.serializer()), photos.distinct())
+    }
+
     companion object {
+        const val MAX_PHOTOS = 4
+
         /** Whether [t] comes round on [day] (for weekly tasks, only the day of the week it started on). */
         fun occursOn(t: TaskView, day: LocalDate): Boolean {
             val start = LocalDate.parse(t.date)

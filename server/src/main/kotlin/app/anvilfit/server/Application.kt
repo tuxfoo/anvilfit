@@ -253,6 +253,7 @@ fun Application.anvilfit(
         val title = instance.get().branding.name?.takeIf { it.isNotBlank() } ?: "AnvilFit"
         val url = when {
             kind == "message" -> "#/messages"
+            type == NotificationType.GROUP_CHAT -> "#/groups"
             type == NotificationType.MEMBER_ENTRY -> "#/members"
             else -> "#/today"
         }
@@ -261,6 +262,7 @@ fun Application.anvilfit(
             NotificationType.REACTION -> "reactions"
             NotificationType.TASK, NotificationType.TASK_DONE -> "tasks"
             NotificationType.ANNOUNCEMENT -> "announcements"
+            NotificationType.GROUP_CHAT -> "group_chat"
             NotificationType.COACH_ENTRY -> "coach_entries"
             NotificationType.MEMBER_ENTRY -> "member_entries"
             else -> null
@@ -278,6 +280,7 @@ fun Application.anvilfit(
                 NotificationType.TASK -> "$who set you a task"
                 NotificationType.TASK_DONE -> "$who finished a task"
                 NotificationType.ANNOUNCEMENT -> "$who posted an announcement"
+                NotificationType.GROUP_CHAT -> "$who wrote in a group chat"
                 NotificationType.REPORT -> "Someone reported something: have a look"
                 else -> "$who: something new"
             }
@@ -291,6 +294,7 @@ fun Application.anvilfit(
     val invites = app.anvilfit.server.auth.Invites(dataSource)
     val food = app.anvilfit.server.food.FoodLookup(dataSource, config.foodDbUrl, foodHttp)
     val moderation = app.anvilfit.server.moderation.Moderation(dataSource)
+    val groupChat = app.anvilfit.server.groupchat.GroupChat(dataSource)
     /** Has [user] agreed to the community rules since they last really changed? */
     fun rulesCurrent(user: UUID): Boolean {
         val at = accounts.rulesAcceptedAt(user) ?: return false
@@ -301,6 +305,16 @@ fun Application.anvilfit(
     fun demoLocked(user: UUID) {
         if (config.demo && accounts.emailOf(user)?.let(app.anvilfit.server.tools.DemoSeed::isShared) == true)
             throw ForbiddenException("this is a shared demo account, so that's turned off: create your own account to try it")
+    }
+    /** People [user] blocked. Email addresses only of their coaches and members: fellow group members see names only. */
+    fun blockedList(user: UUID): List<app.anvilfit.server.coach.PersonRef> {
+        val known = (coaching.coachesOf(user) + coaching.membersOf(user)).map { it.id }.toSet()
+        return moderation.blockedPeople(user).map { if (it.id in known) it else it.copy(email = "", displayName = app.anvilfit.server.groupchat.GroupChat.name(it.displayName)) }
+    }
+    /** Pictures attached to a task or announcement must be the author's own uploads. */
+    fun ownPhotos(owner: UUID, photos: List<String>) {
+        val ids = photos.map { runCatching { UUID.fromString(it) }.getOrNull() ?: throw IllegalArgumentException("bad photo id") }
+        if (media.owned(owner, ids).size != ids.toSet().size) throw IllegalArgumentException("unknown photo")
     }
     fun requireRules(user: UUID) { if (!rulesCurrent(user)) throw app.anvilfit.server.moderation.RulesNotAcceptedException() }
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
@@ -319,6 +333,10 @@ fun Application.anvilfit(
     fun tellAnnouncement(coach: UUID, post: GroupPost, members: List<UUID>) = tell("announcement") {
         for (m in members) notifications.notify(listOf(m), NotificationType.ANNOUNCEMENT, m, coach, "announcement",
             UUID.fromString(post.id), post.createdAt, "announcement:${post.id}")
+    }
+    /** Tells each person in a group chat on their own account (so the bell shows it), grouped per chat. */
+    fun tellChat(group: UUID, to: List<UUID>, actor: UUID) = tell("group chat") {
+        for (u in to) notifications.notify(listOf(u), NotificationType.GROUP_CHAT, u, actor, "group_chat", group, null, "chat:$group")
     }
 
     /**
@@ -394,6 +412,7 @@ fun Application.anvilfit(
     install(StatusPages) {
         exception<TaskException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<app.anvilfit.server.moderation.RulesNotAcceptedException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message!!, "rules_not_accepted")) }
+        exception<app.anvilfit.server.groupchat.ChatException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<app.anvilfit.server.moderation.ModerationException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
@@ -744,7 +763,13 @@ fun Application.anvilfit(
                     val subject = call.subjectId()
                     val visible = id != null && (subject == p.userId ||
                         media.coachMayView(subject, id, Payloads.coachTag(p.userId.toString()), settingsRepo.get(subject).shareProgressPhotos))
-                    val img = if (visible) media.getOwned(id!!, subject, thumb = call.request.queryParameters["size"] == "thumb") else null
+                    val thumb = call.request.queryParameters["size"] == "thumb"
+                    // Or a picture on a task, announcement or group chat message that reached the reader.
+                    val img = if (id == null) null
+                        else (if (visible) media.getOwned(id, subject, thumb = thumb) else null)
+                            // A coach's own picture on a task, while viewing a member.
+                            ?: (if (subject != p.userId) media.getOwned(id, p.userId, thumb = thumb) else null)
+                            ?: (if (media.sharedWith(p.userId, id)) media.getAny(id, thumb) else null)
                     if (img == null) { call.respond(HttpStatusCode.NotFound, ErrorResponse("no such photo")); return@get }
                     // Ids never change content, so the browser may keep it; "private" keeps shared caches out.
                     call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
@@ -836,30 +861,32 @@ fun Application.anvilfit(
                     call.respond(tasks.announcementsFor(call.subjectId()).filter { it.author?.id !in blocked })
                 }
                 // ---- blocking and reporting ----
-                get("/blocks") { call.respond(moderation.blockedPeople(call.principal<UserPrincipal>()!!.userId)) }
+                get("/blocks") { call.respond(blockedList(call.principal<UserPrincipal>()!!.userId)) }
                 post("/blocks") {
                     val p = call.principal<UserPrincipal>()!!
                     val id = runCatching { UUID.fromString(call.receive<app.anvilfit.server.moderation.BlockRequest>().userId) }.getOrNull()
                         ?: throw MissingException("no such person")
-                    val known = coaching.coachesOf(p.userId).any { it.id == id.toString() } || coaching.membersOf(p.userId).any { it.id == id.toString() }
+                    val known = coaching.coachesOf(p.userId).any { it.id == id.toString() } || coaching.membersOf(p.userId).any { it.id == id.toString() } ||
+                        groupChat.together(p.userId, id)
                     if (!known) throw MissingException("no such person")
                     moderation.block(p.userId, id)
-                    call.respond(moderation.blockedPeople(p.userId))
+                    call.respond(blockedList(p.userId))
                 }
                 delete("/blocks/{id}") {
                     val p = call.principal<UserPrincipal>()!!
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such person")
                     moderation.unblock(p.userId, id)
-                    call.respond(moderation.blockedPeople(p.userId))
+                    call.respond(blockedList(p.userId))
                 }
                 post("/reports") {
                     val p = call.principal<UserPrincipal>()!!
-                    val knows = { u: UUID -> coaching.coachesOf(p.userId).any { it.id == u.toString() } || coaching.membersOf(p.userId).any { it.id == u.toString() } }
+                    val knows = { u: UUID -> coaching.coachesOf(p.userId).any { it.id == u.toString() } || coaching.membersOf(p.userId).any { it.id == u.toString() } || groupChat.together(p.userId, u) }
                     val report = moderation.report(
                         p.userId, call.receive<app.anvilfit.server.moderation.ReportInput>(),
                         canSeeComment = { member, _ -> member == p.userId || coaching.isAssigned(p.userId, member) },
                         canSeeAnnouncement = { id -> tasks.announcementsFor(p.userId).any { it.id == id.toString() } },
                         knows = knows,
+                        canSeeChat = { g -> groupChat.access(p.userId, g) != null },
                     )
                     tell("report") {
                         val admins = accounts.listUsers().filter { it.role == Role.ADMIN && !it.disabled }.map { UUID.fromString(it.id) }
@@ -867,6 +894,77 @@ fun Application.anvilfit(
                         for (a in admins) notifications.notify(listOf(a), NotificationType.REPORT, a, p.userId, "report", UUID.fromString(report.id), null, "report")
                     }
                     call.respond(HttpStatusCode.Created, mapOf("id" to report.id))
+                }
+                // ---- group chats: a coach turns one on for a group; its coach and members post, comment and react ----
+                route("/chats") {
+                    get { call.respond(groupChat.chatsFor(call.principal<UserPrincipal>()!!.userId)) }
+                    fun ApplicationCall.chat(): app.anvilfit.server.groupchat.GroupChat.Access {
+                        val id = runCatching { UUID.fromString(parameters["id"]) }.getOrNull() ?: throw MissingException("no such group chat")
+                        return groupChat.access(principal<UserPrincipal>()!!.userId, id) ?: throw MissingException("no such group chat")
+                    }
+                    /** A message in this chat, by its id in the path. */
+                    fun ApplicationCall.message(a: app.anvilfit.server.groupchat.GroupChat.Access, param: String): Pair<UUID, app.anvilfit.server.groupchat.GroupChat.Ref> {
+                        val id = runCatching { UUID.fromString(parameters[param]) }.getOrNull() ?: throw MissingException("no such message")
+                        val r = groupChat.ref(id)?.takeIf { it.group == a.group } ?: throw MissingException("no such message")
+                        return id to r
+                    }
+                    fun checkChatPhotos(author: UUID, photos: List<String>) {
+                        val ids = photos.map { runCatching { UUID.fromString(it) }.getOrNull() ?: throw app.anvilfit.server.groupchat.ChatException("bad photo id") }
+                        if (media.owned(author, ids).size != ids.toSet().size) throw app.anvilfit.server.groupchat.ChatException("unknown photo")
+                    }
+                    get("/{id}") {
+                        val p = call.principal<UserPrincipal>()!!
+                        val a = call.chat()
+                        val before = call.request.queryParameters["before"]?.let { runCatching { kotlin.time.Instant.parse(it) }.getOrNull() }
+                        val page = groupChat.page(p.userId, a, before)
+                        if (before == null) groupChat.markRead(a.group, p.userId)
+                        call.respond(page)
+                    }
+                    post("/{id}/posts") {
+                        val p = call.principal<UserPrincipal>()!!
+                        requireRules(p.userId)
+                        val a = call.chat()
+                        val input = call.receive<app.anvilfit.server.groupchat.ChatInput>()
+                        checkChatPhotos(p.userId, input.photos)
+                        val id = groupChat.add(a, p.userId, input)
+                        tellChat(a.group, groupChat.people(a), p.userId)
+                        call.respond(HttpStatusCode.Created, mapOf("id" to id.toString()))
+                    }
+                    post("/{id}/posts/{post}/comments") {
+                        val p = call.principal<UserPrincipal>()!!
+                        requireRules(p.userId)
+                        val a = call.chat()
+                        val (post, r) = call.message(a, "post")
+                        if (r.parent != null) throw app.anvilfit.server.groupchat.ChatException("reply to the post, not to a comment")
+                        val input = call.receive<app.anvilfit.server.groupchat.ChatInput>()
+                        checkChatPhotos(p.userId, input.photos)
+                        val id = groupChat.add(a, p.userId, input, parent = post)
+                        // The post's author and the others in its thread, while they're still in the chat.
+                        val inChat = groupChat.people(a).toSet()
+                        tellChat(a.group, groupChat.thread(post).filter { it in inChat }, p.userId)
+                        call.respond(HttpStatusCode.Created, mapOf("id" to id.toString()))
+                    }
+                    put("/{id}/messages/{msg}") {
+                        val p = call.principal<UserPrincipal>()!!
+                        requireRules(p.userId)
+                        val (id, _) = call.message(call.chat(), "msg")
+                        if (!groupChat.edit(id, p.userId, call.receive())) throw ForbiddenException("you can only edit your own messages")
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    delete("/{id}/messages/{msg}") {
+                        val p = call.principal<UserPrincipal>()!!
+                        val a = call.chat()
+                        val (id, _) = call.message(a, "msg")
+                        if (!groupChat.delete(id, p.userId, asCoach = a.isCoach)) throw ForbiddenException("you can only delete your own messages")
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    put("/{id}/messages/{msg}/reactions") {
+                        val p = call.principal<UserPrincipal>()!!
+                        val (id, _) = call.message(call.chat(), "msg")
+                        val req = call.receive<app.anvilfit.server.groupchat.ChatReactionRequest>()
+                        groupChat.react(id, p.userId, req.emoji, req.on)
+                        call.respond(HttpStatusCode.NoContent)
+                    }
                 }
                 // ---- tasks: a member's day (theirs, or a coach viewing them) ----
                 get("/tasks/day") {
@@ -903,12 +1001,12 @@ fun Application.anvilfit(
                 post("/tasks/mine") {
                     val p = call.principal<UserPrincipal>()!!
                     if (tasks.ownTasks(p.userId).size >= 100) throw TaskException("100 tasks of your own at most")
-                    call.respond(HttpStatusCode.Created, tasks.createOwn(p.userId, call.receive<NewTask>()))
+                    call.respond(HttpStatusCode.Created, tasks.createOwn(p.userId, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos) }))
                 }
                 put("/tasks/mine/{id}") {
                     val p = call.principal<UserPrincipal>()!!
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
-                    call.respond(tasks.update(p.userId, id, call.receive<NewTask>(), own = true)?.first ?: throw MissingException("no such task of yours"))
+                    call.respond(tasks.update(p.userId, id, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos) }, own = true)?.first ?: throw MissingException("no such task of yours"))
                 }
                 delete("/tasks/mine/{id}") {
                     val p = call.principal<UserPrincipal>()!!
@@ -1050,6 +1148,13 @@ fun Application.anvilfit(
                         if (!tasks.deleteGroup(p.userId, id)) throw MissingException("no such group of yours")
                         call.respond(HttpStatusCode.NoContent)
                     }
+                    // Turn a group's chat on or off.
+                    put("/groups/{id}/chat") {
+                        val p = call.requireStaff()
+                        val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
+                        if (!groupChat.setEnabled(p.userId, id, call.receive<app.anvilfit.server.groupchat.ChatEnable>().enabled)) throw MissingException("no such group of yours")
+                        call.respond(tasks.groupsOf(p.userId))
+                    }
                     get("/groups/{id}/posts") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
@@ -1059,7 +1164,7 @@ fun Application.anvilfit(
                         val p = call.requireStaff()
                         requireRules(p.userId)
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
-                        val (post, members) = tasks.post(p.userId, id, call.receive<PostInput>()) { coaching.isAssigned(p.userId, it) }
+                        val (post, members) = tasks.post(p.userId, id, call.receive<PostInput>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such group of yours")
                         tellAnnouncement(p.userId, post, members)
                         call.respond(HttpStatusCode.Created, post)
@@ -1069,7 +1174,7 @@ fun Application.anvilfit(
                     post("/announcements") {
                         val p = call.requireStaff()
                         requireRules(p.userId)
-                        val (post, members) = tasks.announce(p.userId, call.receive<AnnouncementInput>()) { coaching.isAssigned(p.userId, it) }
+                        val (post, members) = tasks.announce(p.userId, call.receive<AnnouncementInput>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
                         tellAnnouncement(p.userId, post, members)
                         call.respond(HttpStatusCode.Created, post)
                     }
@@ -1077,7 +1182,7 @@ fun Application.anvilfit(
                         val p = call.requireStaff()
                         requireRules(p.userId)
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such announcement")
-                        val (post, added) = tasks.editAnnouncement(p.userId, id, call.receive<AnnouncementInput>()) { coaching.isAssigned(p.userId, it) }
+                        val (post, added) = tasks.editAnnouncement(p.userId, id, call.receive<AnnouncementInput>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such announcement of yours")
                         tellAnnouncement(p.userId, post, added)
                         call.respond(post)
@@ -1098,7 +1203,7 @@ fun Application.anvilfit(
                     put("/tasks/{id}") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
-                        val (task, added) = tasks.update(p.userId, id, call.receive<NewTask>(), mayAdd = { coaching.isAssigned(p.userId, it) })
+                        val (task, added) = tasks.update(p.userId, id, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos) }, mayAdd = { coaching.isAssigned(p.userId, it) })
                             ?: throw MissingException("no such task of yours")
                         tell("task") {
                             for (m in added) notifications.notify(listOf(m), NotificationType.TASK, m, p.userId, "task", UUID.fromString(task.id),
@@ -1108,7 +1213,7 @@ fun Application.anvilfit(
                     }
                     post("/tasks") {
                         val p = call.requireStaff()
-                        val (task, recipients) = tasks.create(p.userId, call.receive<NewTask>()) { coaching.isAssigned(p.userId, it) }
+                        val (task, recipients) = tasks.create(p.userId, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
                         tell("task") {
                             for (m in recipients) notifications.notify(listOf(m), NotificationType.TASK, m, p.userId, "task", UUID.fromString(task.id),
                                 noonUtc(LocalDate.parse(task.date)), "task:${p.userId}:${Clock.System.now().toString().take(10)}")

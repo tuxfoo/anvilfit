@@ -7,6 +7,11 @@ import app.anvilfit.core.sync.PushRequest
 import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.server.groupchat.ChatReactionRequest
+import app.anvilfit.server.groupchat.ChatEnable
+import app.anvilfit.server.groupchat.ChatSummary
+import app.anvilfit.server.groupchat.ChatPage
+import app.anvilfit.server.groupchat.ChatInput
 import app.anvilfit.server.moderation.RulesUpdate
 import app.anvilfit.server.moderation.CommunityRulesView
 import app.anvilfit.server.comments.CommentInput
@@ -1252,6 +1257,93 @@ class ServerTest {
             bearerAuth(mine); contentType(ContentType.Application.Json); setBody(DeleteAccountRequest("correct horse battery"))
         }.status)
         db.connection.use { it.createStatement().execute("DELETE FROM instance_settings") }
+    }
+
+    @Test
+    fun `coaches turn group chats on, members post, comment, react, and see each other's pictures`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val ann = client.newUser("ann@example.com")
+        val bob = client.newUser("bob@example.com")
+        val carl = client.newUser("carl@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        for (m in listOf("ann", "bob", "carl")) client.put("/api/v1/admin/assignments") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, ids.getValue("$m@example.com")))
+        }
+        val group = client.post("/api/v1/coach/groups") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Runners", listOf("ann", "bob").map { ids.getValue("$it@example.com") }))
+        }.body<GroupView>()
+        val jpeg = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()
+        suspend fun upload(t: String) = client.post("/api/v1/media") { bearerAuth(t); setBody(jpeg) }.body<app.anvilfit.server.media.StoredImage>().id
+        suspend fun page(t: String) = client.get("/api/v1/chats/${group.id}") { bearerAuth(t) }
+        suspend fun post(t: String, path: String, body: ChatInput) = client.post("/api/v1/chats/${group.id}$path") {
+            bearerAuth(t); contentType(ContentType.Application.Json); setBody(body)
+        }
+
+        // Off until the coach turns it on.
+        assertTrue(client.get("/api/v1/chats") { bearerAuth(ann) }.body<List<ChatSummary>>().isEmpty())
+        assertEquals(HttpStatusCode.NotFound, page(ann).status)
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/coach/groups/${group.id}/chat") {
+            bearerAuth(ann); contentType(ContentType.Application.Json); setBody(ChatEnable(true))
+        }.status)
+        assertTrue(client.put("/api/v1/coach/groups/${group.id}/chat") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(ChatEnable(true))
+        }.body<List<GroupView>>().single().chatEnabled)
+
+        // Ann posts with a picture; Bob sees it (names only, no email addresses), Carl (not in the group) doesn't.
+        val pic = upload(ann)
+        val postId = post(ann, "/posts", ChatInput("Who's up for Saturday's long run?", listOf(pic))).body<Map<String, String>>().getValue("id")
+        val seen = page(bob).body<ChatPage>()
+        val p1 = seen.posts.single()
+        assertEquals("Fake User", p1.author.name)
+        assertFalse("ann@example.com" in kotlinx.serialization.json.Json.encodeToString(ChatPage.serializer(), seen))
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/$pic") { bearerAuth(bob) }.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/$pic") { bearerAuth(carl) }.status)
+        assertEquals(HttpStatusCode.NotFound, page(carl).status)
+        assertEquals(HttpStatusCode.BadRequest, post(bob, "/posts", ChatInput("mine?", listOf(pic))).status)
+
+        // Comments and reactions; Ann hears about Bob's comment.
+        assertEquals(HttpStatusCode.Created, post(bob, "/posts/$postId/comments", ChatInput("Me! 7am?")).status)
+        client.put("/api/v1/chats/${group.id}/messages/$postId/reactions") { bearerAuth(bob); contentType(ContentType.Application.Json); setBody(ChatReactionRequest("💪")) }
+        val withAll = page(ann).body<ChatPage>().posts.single()
+        assertEquals("Me! 7am?", withAll.comments.single().body)
+        assertEquals(1, withAll.reactions.single().count)
+        assertFalse(withAll.reactions.single().mine)
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(ann) }.body<NotificationList>().items.any { it.type == NotificationType.GROUP_CHAT })
+
+        // Only authors (and the coach) delete; members can report and block each other.
+        val comment = withAll.comments.single().id
+        assertEquals(HttpStatusCode.Forbidden, client.delete("/api/v1/chats/${group.id}/messages/$postId") { bearerAuth(bob) }.status)
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/reports") {
+            bearerAuth(ann); contentType(ContentType.Application.Json); setBody(ReportInput("chat", comment, "spam"))
+        }.status)
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/blocks") {
+            bearerAuth(ann); contentType(ContentType.Application.Json); setBody(BlockRequest(ids.getValue("bob@example.com")))
+        }.status)
+        assertTrue(page(ann).body<ChatPage>().posts.single().comments.isEmpty())
+        assertEquals("", client.get("/api/v1/blocks") { bearerAuth(ann) }.body<List<PersonRef>>().single().email)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/chats/${group.id}/messages/$comment") { bearerAuth(coach) }.status)
+
+        // Pictures on tasks: the members it's for see them; others don't; it must be the coach's own photo.
+        val howTo = upload(coach)
+        val annId = ids.getValue("ann@example.com")
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/tasks") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewTask("Squats", memberIds = listOf(annId), date = "2026-11-01", photos = listOf(pic)))
+        }.status)
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/coach/tasks") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewTask("Squats", memberIds = listOf(annId), date = "2026-11-01", photos = listOf(howTo)))
+        }.status)
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/$howTo") { bearerAuth(ann) }.status)
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/$howTo?member=$annId") { bearerAuth(coach) }.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/$howTo") { bearerAuth(carl) }.status)
+
+        // Turning the chat off hides it again.
+        client.put("/api/v1/coach/groups/${group.id}/chat") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(ChatEnable(false)) }
+        assertEquals(HttpStatusCode.NotFound, page(bob).status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/$pic") { bearerAuth(bob) }.status)
     }
 
     @Test

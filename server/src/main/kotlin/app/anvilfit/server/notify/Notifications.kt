@@ -28,6 +28,8 @@ object NotificationType {
     const val REACTION = "reaction"
     /** A coach posted to a group the member is in. */
     const val ANNOUNCEMENT = "announcement"
+    /** Someone posted in (or commented on your post in) a group chat; grouped per chat. */
+    const val GROUP_CHAT = "group_chat"
     /** (Admins) someone reported a comment, message, announcement or person. */
     const val REPORT = "report"
 }

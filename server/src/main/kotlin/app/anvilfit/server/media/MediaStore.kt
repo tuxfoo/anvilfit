@@ -74,6 +74,43 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
     /** Any image by id (the public portal logo). */
     fun get(id: UUID): MediaBytes? = fetch(id, null, thumb = false)
 
+    /**
+     * Whether [reader] may see a photo because it's on something that reached them: a task or announcement
+     * for them (by name or through a group, from a coach still assigned to them), or a message in a group
+     * chat they're in. The author sees their own through ownership.
+     */
+    fun sharedWith(reader: UUID, id: UUID): Boolean = ds.connection.use { c ->
+        c.prepareStatement(
+            """
+            SELECT 1 FROM tasks t
+            WHERE NOT t.deleted AND t.photos @> jsonb_build_array(?::text)
+              AND EXISTS (SELECT 1 FROM task_audience a WHERE a.task_id = t.id AND
+                  (a.member_id = ? OR a.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
+              AND (t.personal OR EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.coach_id = t.created_by AND ca.member_id = ?))
+            UNION ALL
+            SELECT 1 FROM group_posts p
+            WHERE NOT p.deleted AND p.photos @> jsonb_build_array(?::text)
+              AND EXISTS (SELECT 1 FROM post_audience a WHERE a.post_id = p.id AND
+                  (a.member_id = ? OR a.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
+              AND EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.coach_id = p.author_id AND ca.member_id = ?)
+            UNION ALL
+            SELECT 1 FROM group_chat x JOIN member_groups g ON g.id = x.group_id
+            WHERE NOT x.deleted AND g.chat_enabled AND x.photos @> jsonb_build_array(?::text)
+              AND (g.created_by = ? OR (
+                  EXISTS (SELECT 1 FROM member_group_members gm WHERE gm.group_id = g.id AND gm.member_id = ?)
+                  AND EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.coach_id = g.created_by AND ca.member_id = ?)))
+            LIMIT 1
+            """.trimIndent(),
+        ).use { st ->
+            val sid = id.toString()
+            listOf(sid, reader, reader, reader, sid, reader, reader, reader, sid, reader, reader, reader).forEachIndexed { i, a -> st.setObject(i + 1, a) }
+            st.executeQuery().use { it.next() }
+        }
+    }
+
+    /** Any photo by id (after the caller checked access). */
+    fun getAny(id: UUID, thumb: Boolean = false): MediaBytes? = fetch(id, null, thumb)
+
     /** A photo, only for its owner. [thumb] gives the small version. */
     fun getOwned(id: UUID, owner: UUID, thumb: Boolean = false): MediaBytes? = fetch(id, owner, thumb)
 
@@ -158,6 +195,9 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                 SELECT 1 FROM comments c
                 WHERE c.member_id = m.owner_id AND NOT c.deleted AND c.photos @> jsonb_build_array(m.id::text)
               )
+              AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.created_by = m.owner_id AND NOT t.deleted AND t.photos @> jsonb_build_array(m.id::text))
+              AND NOT EXISTS (SELECT 1 FROM group_posts p WHERE p.author_id = m.owner_id AND NOT p.deleted AND p.photos @> jsonb_build_array(m.id::text))
+              AND NOT EXISTS (SELECT 1 FROM group_chat g WHERE g.author_id = m.owner_id AND NOT g.deleted AND g.photos @> jsonb_build_array(m.id::text))
             """.trimIndent(),
         ).use { st -> st.setInt(1, graceHours); st.executeUpdate() }
     }

@@ -53,7 +53,7 @@ class ModerationException(message: String) : Exception(message)
 class Moderation(private val ds: DataSource) {
     companion object {
         val REASONS = setOf("harassment", "spam", "inappropriate", "self-harm", "other")
-        val KINDS = setOf("comment", "announcement", "user")
+        val KINDS = setOf("comment", "announcement", "chat", "user")
     }
 
     fun block(blocker: UUID, blocked: UUID) {
@@ -106,6 +106,8 @@ class Moderation(private val ds: DataSource) {
         canSeeComment: (member: UUID, recordId: UUID) -> Boolean,
         canSeeAnnouncement: (UUID) -> Boolean,
         knows: (UUID) -> Boolean,
+        /** Whether the reporter is in a group's chat. */
+        canSeeChat: (group: UUID) -> Boolean = { false },
     ): ReportView {
         if (input.kind !in KINDS) throw ModerationException("unknown kind of report")
         if (input.reason !in REASONS) throw ModerationException("choose a reason")
@@ -124,6 +126,10 @@ class Moderation(private val ds: DataSource) {
                 "announcement" -> c.prepareStatement("SELECT author_id, body FROM group_posts WHERE id = ?").use { st ->
                     st.setObject(1, target)
                     st.executeQuery().use { rs -> if (!rs.next() || !canSeeAnnouncement(target)) null else rs.getObject(1, UUID::class.java) to rs.getString(2) }
+                }
+                "chat" -> c.prepareStatement("SELECT group_id, author_id, body FROM group_chat WHERE id = ? AND NOT deleted").use { st ->
+                    st.setObject(1, target)
+                    st.executeQuery().use { rs -> if (!rs.next() || !canSeeChat(rs.getObject(1, UUID::class.java))) null else rs.getObject(2, UUID::class.java) to rs.getString(3) }
                 }
                 else -> if (knows(target)) target to null else null
             }
@@ -172,8 +178,10 @@ class Moderation(private val ds: DataSource) {
 
     /** Deletes reported content: a comment or an announcement (marked deleted, like their authors' own deletes). */
     fun removeContent(kind: String, target: UUID) = ds.connection.use { c ->
-        val table = when (kind) { "comment" -> "comments"; "announcement" -> "group_posts"; else -> return@use }
-        c.prepareStatement("UPDATE $table SET deleted = TRUE WHERE id = ?").use { st -> st.setObject(1, target); st.executeUpdate() }
+        val table = when (kind) { "comment" -> "comments"; "announcement" -> "group_posts"; "chat" -> "group_chat"; else -> return@use }
+        // A group chat post takes its comments with it.
+        val where = if (kind == "chat") "id = ? OR parent_id = ?" else "id = ? OR id = ?"
+        c.prepareStatement("UPDATE $table SET deleted = TRUE WHERE $where").use { st -> st.setObject(1, target); st.setObject(2, target); st.executeUpdate() }
     }
 
     private fun reports(where: String, args: List<Any>): List<ReportView> = ds.connection.use { c ->
