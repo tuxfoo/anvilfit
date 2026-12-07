@@ -46,6 +46,7 @@ import app.anvilfit.server.tasks.GroupInput
 import app.anvilfit.server.tasks.GroupPost
 import app.anvilfit.server.tasks.NewTask
 import app.anvilfit.server.tasks.PostInput
+import app.anvilfit.server.tasks.ResultRequest
 import app.anvilfit.server.tasks.TaskException
 import app.anvilfit.server.tasks.Tasks
 import app.anvilfit.server.notify.Notifications
@@ -767,7 +768,48 @@ fun Application.anvilfit(
                     val subject = call.subjectId()
                     val tz = TimeZone.of(settingsRepo.get(subject).timeZone)
                     val day = call.request.queryParameters["date"]?.let { LocalDate.parse(it) } ?: Clock.System.now().toLocalDateTime(tz).date
-                    call.respond(tasks.day(subject, day) { dayData(subject, it, tz) })
+                    // A member's own tasks are theirs alone: a coach viewing them doesn't see those.
+                    val own = subject == call.principal<UserPrincipal>()!!.userId
+                    call.respond(tasks.day(subject, day, withPersonal = own) { dayData(subject, it, tz) })
+                }
+                // Record a result (a time, reps…) or tick off a part of a task day; done = false clears it.
+                post("/tasks/{id}/result") {
+                    val p = call.principal<UserPrincipal>()!!
+                    if (call.subjectId() != p.userId) throw ForbiddenException("only the member can record their results")
+                    val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task")
+                    val (task, day, completed) = tasks.record(p.userId, id, call.receive<ResultRequest>()) ?: throw MissingException("no such task")
+                    val coach = task.createdBy?.id?.let(UUID::fromString)
+                    if (completed && coach != null && !task.personal) tell("task done") {
+                        notifications.notify(listOf(coach), NotificationType.TASK_DONE, p.userId, p.userId, "task", id, noonUtc(day), "task_done:$id")
+                    }
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                // Earlier results behind a task day, for "how did I do before" (the member, or their coach).
+                get("/tasks/{id}/history") {
+                    val subject = call.subjectId()
+                    val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task")
+                    val own = subject == call.principal<UserPrincipal>()!!.userId
+                    val (task, _) = tasks.instance(subject, id) ?: throw MissingException("no such task")
+                    if (task.personal && !own) throw MissingException("no such task")
+                    call.respond(tasks.historyFor(subject, id) ?: throw MissingException("no such task"))
+                }
+                // A member's own tasks (planks every Sunday, a 5 km time each month…): only they see them.
+                get("/tasks/mine") { call.respond(tasks.ownTasks(call.principal<UserPrincipal>()!!.userId)) }
+                post("/tasks/mine") {
+                    val p = call.principal<UserPrincipal>()!!
+                    if (tasks.ownTasks(p.userId).size >= 100) throw TaskException("100 tasks of your own at most")
+                    call.respond(HttpStatusCode.Created, tasks.createOwn(p.userId, call.receive<NewTask>()))
+                }
+                put("/tasks/mine/{id}") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
+                    call.respond(tasks.update(p.userId, id, call.receive<NewTask>(), own = true)?.first ?: throw MissingException("no such task of yours"))
+                }
+                delete("/tasks/mine/{id}") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
+                    if (!tasks.delete(p.userId, id, own = true)) throw MissingException("no such task of yours")
+                    call.respond(HttpStatusCode.NoContent)
                 }
                 post("/tasks/{id}/done") {
                     val p = call.principal<UserPrincipal>()!!
@@ -776,7 +818,7 @@ fun Application.anvilfit(
                     val done = call.receive<DoneRequest>().done
                     val (task, day) = tasks.setDone(p.userId, id, done) ?: throw MissingException("no such task")
                     val coach = task.createdBy?.id?.let(UUID::fromString)
-                    if (done && coach != null) tell("task done") {
+                    if (done && coach != null && !task.personal) tell("task done") {
                         notifications.notify(listOf(coach), NotificationType.TASK_DONE, p.userId, p.userId, "task", id, noonUtc(day), "task_done:$id")
                     }
                     call.respond(HttpStatusCode.NoContent)
@@ -946,7 +988,7 @@ fun Application.anvilfit(
                     put("/tasks/{id}") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
-                        val (task, added) = tasks.update(p.userId, id, call.receive<NewTask>()) { coaching.isAssigned(p.userId, it) }
+                        val (task, added) = tasks.update(p.userId, id, call.receive<NewTask>(), mayAdd = { coaching.isAssigned(p.userId, it) })
                             ?: throw MissingException("no such task of yours")
                         tell("task") {
                             for (m in added) notifications.notify(listOf(m), NotificationType.TASK, m, p.userId, "task", UUID.fromString(task.id),

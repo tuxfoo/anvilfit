@@ -20,6 +20,11 @@ import app.anvilfit.server.tasks.DoneRequest
 import app.anvilfit.server.tasks.GroupInput
 import app.anvilfit.server.tasks.GroupView
 import app.anvilfit.server.tasks.NewTask
+import app.anvilfit.server.tasks.ResultRequest
+import app.anvilfit.server.tasks.PastResult
+import app.anvilfit.server.tasks.TaskResult
+import app.anvilfit.server.tasks.TaskPart
+import app.anvilfit.server.tasks.Measure
 import app.anvilfit.server.tasks.Repeat
 import app.anvilfit.server.tasks.TaskDay
 import app.anvilfit.server.tasks.TaskProgress
@@ -72,6 +77,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.hours
@@ -513,6 +519,103 @@ class ServerTest {
         client.post("/api/v1/notifications/read") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(MarkRead(all = true)) }
         client.push(member, toast.copy(id = UUID.randomUUID().toString()))
         assertEquals(0, client.get("/api/v1/notifications") { bearerAuth(coach) }.body<NotificationList>().unread)
+    }
+
+    @Test
+    fun `tasks record results, come in parts, repeat weekly, and members set their own`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
+        val today = kotlinx.datetime.LocalDate.parse(kotlin.time.Clock.System.now().toString().take(10))
+        val d = { n: Int -> today.minus(kotlinx.datetime.DatePeriod(days = n)).toString() }
+        suspend fun task(t: NewTask) = client.post("/api/v1/coach/tasks") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(t) }
+        suspend fun dayOf(date: String, who: String = member, q: String = "") =
+            client.get("/api/v1/tasks/day?date=$date$q") { bearerAuth(who) }.body<List<TaskDay>>()
+        suspend fun record(id: String, r: ResultRequest) =
+            client.post("/api/v1/tasks/$id/result") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(r) }
+
+        // A weekly plank test that started 7 days ago: it came round a week ago and today, and shows all week.
+        val plank = task(NewTask("Plank test", memberIds = listOf(memberId), date = d(7), repeat = Repeat.WEEKLY,
+            measure = Measure("time", better = "higher", timerSeconds = 120))).body<TaskView>()
+        val lastWeek = dayOf(d(4)).single { it.task.id == plank.id }
+        assertEquals(d(7), lastWeek.day, "a weekly task shows as the day it came round")
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/tasks/${lastWeek.id}/done") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(DoneRequest(true))
+        }.status, "a result is needed, not a tick")
+        assertEquals(HttpStatusCode.BadRequest, record(lastWeek.id, ResultRequest(value = null)).status)
+        assertEquals(HttpStatusCode.NoContent, record(lastWeek.id, ResultRequest(value = 95.0)).status)
+        val now = dayOf(today.toString()).single { it.task.id == plank.id }
+        assertEquals(today.toString(), now.day)
+        assertFalse(now.done)
+        assertEquals(95.0, now.previous[""])
+        record(now.id, ResultRequest(value = 110.0))
+        with(dayOf(today.toString()).single { it.task.id == plank.id }) {
+            assertTrue(done); assertEquals(listOf(TaskResult("", 110.0)), results); assertEquals(2, streak, "two weeks in a row")
+        }
+        assertEquals(listOf(95.0, 110.0), client.get("/api/v1/tasks/${now.id}/history") { bearerAuth(member) }.body<List<PastResult>>().map { it.value })
+        assertEquals(110.0, client.get("/api/v1/coach/tasks/progress") { bearerAuth(coach) }.body<List<TaskProgress>>().single { it.task.id == plank.id }.results[memberId])
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(coach) }.body<NotificationList>().items.any { it.type == NotificationType.TASK_DONE })
+
+        // A fitness test in parts: done once every part is.
+        val test = task(NewTask("Fitness test", memberIds = listOf(memberId), date = today.toString(), parts = listOf(
+            TaskPart(title = "1 km run", measure = Measure("time", better = "lower")),
+            TaskPart(title = "Squats in 2 minutes", measure = Measure("reps", timerSeconds = 120)),
+            TaskPart(title = "Warm down"),
+        ))).body<TaskView>()
+        assertEquals(3, test.parts.map { it.id }.toSet().size)
+        val (run, squats, warm) = test.parts
+        val testDay = dayOf(today.toString()).single { it.task.id == test.id }
+        assertEquals(HttpStatusCode.BadRequest, record(testDay.id, ResultRequest(value = 1.0)).status, "parts are recorded one by one")
+        assertEquals(HttpStatusCode.BadRequest, record(testDay.id, ResultRequest(warm.id, value = 3.0)).status, "warm down has no result")
+        record(testDay.id, ResultRequest(run.id, value = 290.0))
+        record(testDay.id, ResultRequest(squats.id, value = 48.0))
+        assertFalse(dayOf(today.toString()).single { it.task.id == test.id }.done)
+        record(testDay.id, ResultRequest(warm.id))
+        assertTrue(dayOf(today.toString()).single { it.task.id == test.id }.done)
+        record(testDay.id, ResultRequest(warm.id, done = false))
+        assertFalse(dayOf(today.toString()).single { it.task.id == test.id }.done, "un-ticking a part un-does the day")
+        // Bad shapes are refused.
+        assertEquals(HttpStatusCode.BadRequest, task(NewTask("Both", memberIds = listOf(memberId), date = today.toString(), measure = Measure("reps"),
+            parts = listOf(TaskPart(title = "x")))).status)
+        assertEquals(HttpStatusCode.BadRequest, task(NewTask("Odd", memberIds = listOf(memberId), date = today.toString(), measure = Measure("furlongs"))).status)
+        assertEquals(HttpStatusCode.BadRequest, task(NewTask("Weekly auto", memberIds = listOf(memberId), date = today.toString(), repeat = Repeat.WEEKLY,
+            auto = AutoCheck("workout"))).status)
+
+        // Chosen days of the week.
+        val dow = today.dayOfWeek.isoDayNumber
+        val days = task(NewTask("Mobility", memberIds = listOf(memberId), date = d(14), repeat = Repeat.DAYS, weekdays = listOf(dow))).body<TaskView>()
+        assertTrue(dayOf(today.toString()).any { it.task.id == days.id })
+        assertTrue(dayOf(d(1)).none { it.task.id == days.id })
+
+        // A member's own task: theirs alone, not their coach's.
+        val own = client.post("/api/v1/tasks/mine") {
+            bearerAuth(member); contentType(ContentType.Application.Json)
+            setBody(NewTask("Pull-ups", date = today.toString(), repeat = Repeat.DAILY, measure = Measure("reps")))
+        }
+        assertEquals(HttpStatusCode.Created, own.status)
+        val mine = own.body<TaskView>()
+        assertTrue(mine.personal)
+        val ownDay = dayOf(today.toString()).single { it.task.id == mine.id }
+        assertEquals(HttpStatusCode.NoContent, record(ownDay.id, ResultRequest(value = 8.0)).status)
+        assertTrue(dayOf(today.toString(), coach, "&member=$memberId").none { it.task.id == mine.id }, "coaches don't see a member's own tasks")
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/tasks/${ownDay.id}/history?member=$memberId") { bearerAuth(coach) }.status)
+        assertTrue(client.get("/api/v1/coach/tasks") { bearerAuth(coach) }.body<List<TaskView>>().none { it.id == mine.id })
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/coach/tasks/${mine.id}") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewTask("x", date = today.toString()))
+        }.status)
+        assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/tasks/mine/${plank.id}") { bearerAuth(member) }.status, "a coach's task isn't the member's to delete")
+        assertEquals(HttpStatusCode.OK, client.put("/api/v1/tasks/mine/${mine.id}") {
+            bearerAuth(member); contentType(ContentType.Application.Json)
+            setBody(NewTask("Pull-ups (strict)", date = today.toString(), repeat = Repeat.DAILY, measure = Measure("reps")))
+        }.status)
+        assertEquals(listOf("Pull-ups (strict)"), client.get("/api/v1/tasks/mine") { bearerAuth(member) }.body<List<TaskView>>().map { it.title })
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/tasks/mine/${mine.id}") { bearerAuth(member) }.status)
     }
 
     @Test

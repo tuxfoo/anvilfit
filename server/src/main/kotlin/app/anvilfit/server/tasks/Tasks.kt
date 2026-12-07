@@ -6,8 +6,10 @@ import app.anvilfit.server.db.toKotlin
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.sql.Connection
 import java.sql.Date
@@ -16,8 +18,54 @@ import java.util.UUID
 import javax.sql.DataSource
 import kotlin.time.Instant
 
+/**
+ * How often a task comes round. WEEKLY tasks come round on the start date's day of the week and stay
+ * on Today for that whole week (do the plank test any day this week); DAYS uses [NewTask.weekdays].
+ */
 @Serializable
-enum class Repeat { ONCE, DAILY, WEEKDAYS }
+enum class Repeat { ONCE, DAILY, WEEKDAYS, WEEKLY, DAYS }
+
+/**
+ * A result the member records for a task or one of its parts: a time (seconds), reps, a distance
+ * (metres), a weight (kg) or a number in the coach's own [unit]. [better] says which way is progress,
+ * for "best so far". [timerSeconds] puts an optional countdown next to it (squats in 2 minutes); the
+ * member can ignore it and use their own timer.
+ */
+@Serializable
+data class Measure(
+    val kind: String,
+    val unit: String? = null,
+    val better: String = "higher",
+    val timerSeconds: Int? = null,
+) {
+    fun validationError(): String? = when {
+        kind !in KINDS -> "unknown kind of result"
+        better !in setOf("higher", "lower") -> "better must be higher or lower"
+        kind == "number" && unit.isNullOrBlank() -> "give the unit for a number"
+        (unit?.length ?: 0) > 20 -> "unit is too long (20 characters max)"
+        timerSeconds != null && timerSeconds !in 5..3600 -> "timer must be 5 seconds to an hour"
+        else -> null
+    }
+
+    companion object {
+        val KINDS = setOf("time", "reps", "distance", "weight", "number")
+    }
+}
+
+/** One part of a task in parts (one exercise of a fitness test). [id] is kept across edits so results stay attached. */
+@Serializable
+data class TaskPart(val id: String = "", val title: String, val details: String? = null, val measure: Measure? = null)
+
+/** A recorded result or a ticked-off part. [part] is "" for the task itself. */
+@Serializable
+data class TaskResult(val part: String, val value: Double? = null)
+
+/** An earlier result, for history and "best so far". */
+@Serializable
+data class PastResult(val day: String, val part: String, val value: Double)
+
+@Serializable
+data class ResultRequest(val part: String = "", val value: Double? = null, val done: Boolean = true)
 
 /** A task that ticks itself off from the day's data. */
 @Serializable
@@ -48,6 +96,10 @@ data class NewTask(
     val repeat: Repeat = Repeat.ONCE,
     val until: String? = null,
     val auto: AutoCheck? = null,
+    /** For [Repeat.DAYS]: ISO days of the week, 1 = Monday. */
+    val weekdays: List<Int> = emptyList(),
+    val measure: Measure? = null,
+    val parts: List<TaskPart> = emptyList(),
 )
 
 @Serializable
@@ -66,6 +118,11 @@ data class TaskView(
     val auto: AutoCheck?,
     val members: List<PersonRef> = emptyList(),
     val groups: List<GroupRef> = emptyList(),
+    val weekdays: List<Int> = emptyList(),
+    val measure: Measure? = null,
+    val parts: List<TaskPart> = emptyList(),
+    /** A member's own task: only they see it. */
+    val personal: Boolean = false,
 )
 
 /** One task on one day for one member. [id] is also the id of its comment thread. */
@@ -80,8 +137,13 @@ data class TaskDay(
     val doneAt: Instant? = null,
     /** e.g. steps so far. */
     val progress: Int? = null,
-    /** For repeating tasks: days in a row it's been done, counting today only once it's done. */
+    /** For repeating tasks: days (weeks, for weekly tasks) in a row it's been done, counting this one only once it's done. */
     val streak: Int? = null,
+    /** Results recorded and parts ticked off on this day. */
+    val results: List<TaskResult> = emptyList(),
+    /** Per part ("" for the task): the latest result before this day, and the best ever. */
+    val previous: Map<String, Double> = emptyMap(),
+    val best: Map<String, Double> = emptyMap(),
 )
 
 @Serializable
@@ -102,6 +164,8 @@ data class TaskProgress(
     val notDone: List<PersonRef>,
     /** Member id → current streak (repeating tasks only). */
     val streaks: Map<String, Int> = emptyMap(),
+    /** Member id → their result, for tasks that record one (not in parts). */
+    val results: Map<String, Double> = emptyMap(),
 )
 
 @Serializable
@@ -390,7 +454,10 @@ class Tasks(private val ds: DataSource) {
 
     // ---- tasks ----
 
-    private class Checked(val title: String, val details: String?, val start: LocalDate, val until: LocalDate?, val auto: String?)
+    private class Checked(
+        val title: String, val details: String?, val start: LocalDate, val until: LocalDate?, val auto: String?,
+        val weekdays: List<Int>?, val measure: String?, val parts: String?,
+    )
 
     private fun check(t: NewTask): Checked {
         val title = t.title.trim()
@@ -400,7 +467,36 @@ class Tasks(private val ds: DataSource) {
         val start = runCatching { LocalDate.parse(t.date) }.getOrNull() ?: throw TaskException("bad date")
         val until = t.until?.let { runCatching { LocalDate.parse(it) }.getOrNull() ?: throw TaskException("bad end date") }
         if (until != null && until < start) throw TaskException("end date is before the start")
-        return Checked(title, t.details?.trim()?.ifEmpty { null }, start, until, t.auto?.let { json.encodeToString(AutoCheck.serializer(), it) })
+        val weekdays = if (t.repeat == Repeat.DAYS) {
+            val d = t.weekdays.toSortedSet()
+            if (d.isEmpty() || d.any { it !in 1..7 }) throw TaskException("choose the days of the week")
+            d.toList()
+        } else null
+        t.measure?.validationError()?.let { throw TaskException(it) }
+        if (t.parts.size > 20) throw TaskException("20 parts at most")
+        val parts = t.parts.map { p ->
+            val pt = p.title.trim()
+            if (pt.isEmpty() || pt.length > 120) throw TaskException("each part needs a name (120 characters max)")
+            if ((p.details?.length ?: 0) > 2_000) throw TaskException("a part's details are too long (2,000 characters max)")
+            p.measure?.validationError()?.let { throw TaskException("${p.title}: $it") }
+            val id = p.id.takeIf { it.matches(Regex("[A-Za-z0-9-]{1,40}")) } ?: UUID.randomUUID().toString().take(8)
+            TaskPart(id, pt, p.details?.trim()?.ifEmpty { null }, p.measure)
+        }
+        if (parts.map { it.id }.toSet().size != parts.size) throw TaskException("parts must have different ids")
+        if (parts.isNotEmpty() && t.measure != null) throw TaskException("a task in parts records results per part")
+        if (t.auto != null && (t.measure != null || parts.isNotEmpty())) throw TaskException("a task that records results is ticked off by the member")
+        if (t.auto != null && t.repeat == Repeat.WEEKLY) throw TaskException("automatic ticking works for daily tasks, not weekly ones")
+        return Checked(
+            title, t.details?.trim()?.ifEmpty { null }, start, until, t.auto?.let { json.encodeToString(AutoCheck.serializer(), it) },
+            weekdays, t.measure?.let { json.encodeToString(Measure.serializer(), it) },
+            parts.takeIf { it.isNotEmpty() }?.let { json.encodeToString(ListSerializer(TaskPart.serializer()), it) },
+        )
+    }
+
+    private fun java.sql.PreparedStatement.setExtras(from: Int, c: Connection, v: Checked) {
+        setArray(from, v.weekdays?.let { c.createArrayOf("int2", it.map { d -> d.toShort() }.toTypedArray()) })
+        setString(from + 1, v.measure)
+        setString(from + 2, v.parts)
     }
 
     private val NewTask.allMembers get() = memberIds + listOfNotNull(memberId)
@@ -410,23 +506,32 @@ class Tasks(private val ds: DataSource) {
     fun create(coach: UUID, t: NewTask, mayAdd: (UUID) -> Boolean): Pair<TaskView, List<UUID>> {
         val v = check(t)
         val r = resolve(coach, t.allMembers, t.allGroups, mayAdd)
+        return insert(coach, t, v, r, personal = false) to r.recipients
+    }
+
+    /** A member's own task, for them alone. */
+    fun createOwn(member: UUID, t: NewTask): TaskView =
+        insert(member, t, check(t), Resolved(setOf(member), emptySet(), listOf(member)), personal = true)
+
+    private fun insert(by: UUID, t: NewTask, v: Checked, r: Resolved, personal: Boolean): TaskView {
         val id = UUID.randomUUID()
         ds.connection.use { c ->
             c.autoCommit = false
             try {
                 c.prepareStatement(
-                    "INSERT INTO tasks (id, created_by, title, details, start_date, repeat, until_date, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb)",
+                    "INSERT INTO tasks (id, created_by, title, details, start_date, repeat, until_date, auto, weekdays, measure, parts, personal) VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?::jsonb, ?)",
                 ).use { st ->
-                    st.setObject(1, id); st.setObject(2, coach); st.setString(3, v.title); st.setString(4, v.details)
+                    st.setObject(1, id); st.setObject(2, by); st.setString(3, v.title); st.setString(4, v.details)
                     st.setDate(5, Date.valueOf(v.start.toString())); st.setString(6, t.repeat.name)
                     st.setDate(7, v.until?.let { Date.valueOf(it.toString()) }); st.setString(8, v.auto)
+                    st.setExtras(9, c, v); st.setBoolean(12, personal)
                     st.executeUpdate()
                 }
                 c.setAudience("task_audience", "task_id", id, r)
                 c.commit()
             } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
         }
-        return byId(id)!! to r.recipients
+        return byId(id)!!
     }
 
     /**
@@ -434,18 +539,19 @@ class Tasks(private val ds: DataSource) {
      * anyone. Days already ticked off stay ticked off; days that no longer occur just stop showing.
      * Returns the task and members it reaches now but didn't before.
      */
-    fun update(coach: UUID, id: UUID, t: NewTask, mayAdd: (UUID) -> Boolean = { false }): Pair<TaskView, List<UUID>>? {
+    fun update(coach: UUID, id: UUID, t: NewTask, mayAdd: (UUID) -> Boolean = { false }, own: Boolean = false): Pair<TaskView, List<UUID>>? {
         val v = check(t)
-        val r = if (t.allMembers.isEmpty() && t.allGroups.isEmpty()) null else resolve(coach, t.allMembers, t.allGroups, mayAdd)
+        val r = if (own || (t.allMembers.isEmpty() && t.allGroups.isEmpty())) null else resolve(coach, t.allMembers, t.allGroups, mayAdd)
         val before = if (r != null) recipientsOfTask(id) else emptySet()
         val n = ds.connection.use { c ->
             c.autoCommit = false
             try {
                 val n = c.prepareStatement(
-                    "UPDATE tasks SET title = ?, details = ?, start_date = ?, repeat = ?, until_date = ?, auto = ?::jsonb WHERE id = ? AND created_by = ? AND NOT deleted",
+                    "UPDATE tasks SET title = ?, details = ?, start_date = ?, repeat = ?, until_date = ?, auto = ?::jsonb, weekdays = ?, measure = ?::jsonb, parts = ?::jsonb WHERE id = ? AND created_by = ? AND personal = ? AND NOT deleted",
                 ).use { st ->
                     st.setString(1, v.title); st.setString(2, v.details); st.setDate(3, Date.valueOf(v.start.toString())); st.setString(4, t.repeat.name)
-                    st.setDate(5, v.until?.let { Date.valueOf(it.toString()) }); st.setString(6, v.auto); st.setObject(7, id); st.setObject(8, coach)
+                    st.setDate(5, v.until?.let { Date.valueOf(it.toString()) }); st.setString(6, v.auto); st.setExtras(7, c, v)
+                    st.setObject(10, id); st.setObject(11, coach); st.setBoolean(12, own)
                     st.executeUpdate()
                 }
                 if (n > 0 && r != null) c.setAudience("task_audience", "task_id", id, r)
@@ -468,40 +574,130 @@ class Tasks(private val ds: DataSource) {
         }
     }
 
-    fun delete(coach: UUID, id: UUID): Boolean = ds.connection.use { c ->
-        c.prepareStatement("UPDATE tasks SET deleted = TRUE WHERE id = ? AND created_by = ? AND NOT deleted").use { st ->
-            st.setObject(1, id); st.setObject(2, coach); st.executeUpdate() > 0
+    fun delete(coach: UUID, id: UUID, own: Boolean = false): Boolean = ds.connection.use { c ->
+        c.prepareStatement("UPDATE tasks SET deleted = TRUE WHERE id = ? AND created_by = ? AND personal = ? AND NOT deleted").use { st ->
+            st.setObject(1, id); st.setObject(2, coach); st.setBoolean(3, own); st.executeUpdate() > 0
         }
     }
 
     /** Tasks a coach set (live ones, newest first). */
-    fun createdBy(coach: UUID): List<TaskView> = query("WHERE t.created_by = ? AND NOT t.deleted ORDER BY t.created_at DESC", coach)
+    fun createdBy(coach: UUID): List<TaskView> = query("WHERE t.created_by = ? AND NOT t.personal AND NOT t.deleted ORDER BY t.created_at DESC", coach)
+
+    /** A member's own tasks (live ones, newest first). */
+    fun ownTasks(member: UUID): List<TaskView> = query("WHERE t.created_by = ? AND t.personal AND NOT t.deleted ORDER BY t.created_at DESC", member)
 
     fun byId(id: UUID): TaskView? = query("WHERE t.id = ?", id).firstOrNull()
 
-    /** A member's tasks for [day], creating their day rows. Auto checks use [data]. */
-    fun day(member: UUID, day: LocalDate, data: (LocalDate) -> DayData): List<TaskDay> {
+    /**
+     * A member's tasks for [day], creating their day rows. Auto checks use [data]. A weekly task shows
+     * all week, as the day it came round on. [withPersonal]: include the member's own tasks (not for coaches).
+     */
+    fun day(member: UUID, day: LocalDate, withPersonal: Boolean = true, data: (LocalDate) -> DayData): List<TaskDay> {
         val tasks = query(
             """
             WHERE NOT t.deleted AND EXISTS (SELECT 1 FROM task_audience ta WHERE ta.task_id = t.id AND
                 (ta.member_id = ? OR ta.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
-              AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = t.created_by AND a.member_id = ?)
-            ORDER BY t.created_at
-            """.trimIndent(), member, member, member,
-        ).filter { occursOn(it, day) }
+              AND ((NOT t.personal AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = t.created_by AND a.member_id = ?))
+                OR (t.personal AND t.created_by = ? AND ?))
+            ORDER BY t.personal, t.created_at
+            """.trimIndent(), member, member, member, member, withPersonal,
+        ).mapNotNull { t -> occurrence(t, day)?.let { t to it } }
         if (tasks.isEmpty()) return emptyList()
         val cache = HashMap<LocalDate, DayData>()
         val dataOn = { d: LocalDate -> cache.getOrPut(d) { data(d) } }
         return ds.connection.use { c ->
-            tasks.map { t ->
-                val (id, doneAt) = c.instance(UUID.fromString(t.id), member, day)
-                val d = if (t.auto != null) dataOn(day) else null
+            tasks.map { (t, on) ->
+                val (id, doneAt) = c.instance(UUID.fromString(t.id), member, on)
+                val d = if (t.auto != null) dataOn(on) else null
                 val progress = when (t.auto?.kind) { "steps" -> d!!.steps.toInt(); "workout" -> d!!.workouts; else -> null }
                 val autoDone = d != null && autoDone(t, d)
                 val done = doneAt != null || autoDone
-                val streak = if (t.repeat == Repeat.ONCE) null else c.streak(t, member, day, done, dataOn)
-                TaskDay(id.toString(), t, day.toString(), done, auto = autoDone && doneAt == null, doneAt = doneAt, progress = progress, streak = streak)
+                val streak = if (t.repeat == Repeat.ONCE) null else c.streak(t, member, on, done, dataOn)
+                val results = if (t.measure != null || t.parts.isNotEmpty()) c.results(id) else emptyList()
+                val past = if (t.measures) c.history(UUID.fromString(t.id), member, before = on) else emptyList()
+                TaskDay(
+                    id.toString(), t, on.toString(), done, auto = autoDone && doneAt == null, doneAt = doneAt, progress = progress, streak = streak,
+                    results = results,
+                    previous = past.groupBy { it.part }.mapValues { (_, xs) -> xs.maxBy { it.day }.value },
+                    best = past.groupBy { it.part }.mapNotNull { (part, xs) -> t.measureOf(part)?.let { m -> part to (if (m.better == "lower") xs.minOf { it.value } else xs.maxOf { it.value }) } }.toMap(),
+                )
             }
+        }
+    }
+
+    /** Whether a task records any results (itself or a part). */
+    private val TaskView.measures get() = measure != null || parts.any { it.measure != null }
+
+    private fun TaskView.measureOf(part: String): Measure? = if (part.isEmpty()) measure else parts.firstOrNull { it.id == part }?.measure
+
+    private fun Connection.results(instance: UUID): List<TaskResult> =
+        prepareStatement("SELECT part_id, value FROM task_results WHERE instance_id = ?").use { st ->
+            st.setObject(1, instance)
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) TaskResult(rs.getString(1), rs.getDouble(2).takeUnless { rs.wasNull() }) else null }.toList() }
+        }
+
+    /** A member's results for a task, oldest first (the last 200), optionally only before [before]. */
+    private fun Connection.history(task: UUID, member: UUID, before: LocalDate? = null): List<PastResult> =
+        prepareStatement(
+            """
+            SELECT * FROM (SELECT i.day, r.part_id, r.value FROM task_results r JOIN task_instances i ON i.id = r.instance_id
+            WHERE i.task_id = ? AND i.member_id = ? AND r.value IS NOT NULL ${if (before != null) "AND i.day < ?" else ""}
+            ORDER BY i.day DESC LIMIT 200) x ORDER BY day
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, task); st.setObject(2, member)
+            if (before != null) st.setDate(3, Date.valueOf(before.toString()))
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) PastResult(rs.getDate(1).toString(), rs.getString(2), rs.getDouble(3)) else null }.toList() }
+        }
+
+    /** The results history behind one of a member's task days (theirs, or a coach's member's). */
+    fun historyFor(member: UUID, instanceId: UUID): List<PastResult>? {
+        val (task, _) = instance(member, instanceId) ?: return null
+        return ds.connection.use { c -> c.history(UUID.fromString(task.id), member) }
+    }
+
+    /**
+     * Records a result or ticks a part off (or clears it, with done = false) on a member's task day.
+     * The day counts as done once the task's own result is in, or every part is done.
+     * Returns the task and day, whether this completed it, or null if it isn't theirs.
+     */
+    fun record(member: UUID, instanceId: UUID, req: ResultRequest): Triple<TaskView, LocalDate, Boolean>? {
+        val (task, day) = instance(member, instanceId) ?: return null
+        val measure = if (req.part.isEmpty()) {
+            if (task.parts.isNotEmpty()) throw TaskException("record each part")
+            task.measure
+        } else {
+            (task.parts.firstOrNull { it.id == req.part } ?: throw TaskException("no such part")).measure
+        }
+        val value = req.value
+        if (req.done) {
+            if (measure != null && value == null) throw TaskException("enter a result")
+            if (measure == null && value != null) throw TaskException("this doesn't record a result")
+            if (value != null && (value.isNaN() || value < 0 || value > 1e7)) throw TaskException("that result doesn't look right")
+        }
+        return ds.connection.use { c ->
+            c.autoCommit = false
+            try {
+                val wasDone = c.prepareStatement("SELECT done_at IS NOT NULL FROM task_instances WHERE id = ? FOR UPDATE").use { st ->
+                    st.setObject(1, instanceId); st.executeQuery().use { it.next(); it.getBoolean(1) }
+                }
+                if (req.done) {
+                    c.prepareStatement(
+                        "INSERT INTO task_results (instance_id, part_id, value) VALUES (?, ?, ?) ON CONFLICT (instance_id, part_id) DO UPDATE SET value = EXCLUDED.value, done_at = now()",
+                    ).use { st -> st.setObject(1, instanceId); st.setString(2, req.part); if (value == null) st.setNull(3, java.sql.Types.DOUBLE) else st.setDouble(3, value); st.executeUpdate() }
+                } else {
+                    c.prepareStatement("DELETE FROM task_results WHERE instance_id = ? AND part_id = ?").use { st ->
+                        st.setObject(1, instanceId); st.setString(2, req.part); st.executeUpdate()
+                    }
+                }
+                val have = c.results(instanceId).map { it.part }.toSet()
+                val complete = if (task.parts.isEmpty()) "" in have else task.parts.all { it.id in have }
+                c.prepareStatement("UPDATE task_instances SET done_at = ${if (complete) "coalesce(done_at, now())" else "NULL"} WHERE id = ?").use { st ->
+                    st.setObject(1, instanceId); st.executeUpdate()
+                }
+                c.commit()
+                Triple(task, day, complete && !wasDone)
+            } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
         }
     }
 
@@ -532,6 +728,9 @@ class Tasks(private val ds: DataSource) {
 
     /** Ticks a task day off (or back on) for its member. Returns the task and day, or null if it isn't theirs. */
     fun setDone(member: UUID, instanceId: UUID, done: Boolean): Pair<TaskView, LocalDate>? = ds.connection.use { c ->
+        instance(member, instanceId)?.first?.let { t ->
+            if (t.measure != null || t.parts.isNotEmpty()) throw TaskException("record the result (or tick off each part) instead")
+        }
         val row = c.prepareStatement("UPDATE task_instances SET done_at = ${if (done) "coalesce(done_at, now())" else "NULL"} WHERE id = ? AND member_id = ? RETURNING task_id, day").use { st ->
             st.setObject(1, instanceId); st.setObject(2, member)
             st.executeQuery().use { rs -> if (rs.next()) rs.getObject(1, UUID::class.java) to LocalDate.parse(rs.getDate(2).toString()) else null }
@@ -552,7 +751,7 @@ class Tasks(private val ds: DataSource) {
         val byMember = members.associate { m ->
             val id = UUID.fromString(m.id)
             val d = dayOf(id)
-            m to (d to day(id, d) { data(id, it) }.filter { it.task.createdBy?.id == coach.toString() })
+            m to (d to day(id, d, withPersonal = false) { data(id, it) }.filter { it.task.createdBy?.id == coach.toString() })
         }
         return createdBy(coach).mapNotNull { t ->
             val rows = byMember.mapNotNull { (m, v) -> v.second.firstOrNull { it.task.id == t.id }?.let { m to it } }
@@ -560,6 +759,7 @@ class Tasks(private val ds: DataSource) {
             else TaskProgress(
                 t, rows.first().second.day, rows.filter { it.second.done }.map { it.first }, rows.filter { !it.second.done }.map { it.first },
                 rows.mapNotNull { (m, r) -> r.streak?.let { m.id to it } }.toMap(),
+                rows.mapNotNull { (m, r) -> r.results.firstOrNull { it.part == "" }?.value?.let { m.id to it } }.toMap(),
             )
         }
     }
@@ -577,7 +777,7 @@ class Tasks(private val ds: DataSource) {
     private fun query(where: String, vararg args: Any): List<TaskView> = ds.connection.use { c ->
         c.prepareStatement(
             """
-            SELECT t.id, t.title, t.details, t.start_date, t.repeat, t.until_date, t.auto,
+            SELECT t.id, t.title, t.details, t.start_date, t.repeat, t.until_date, t.auto, t.weekdays, t.measure, t.parts, t.personal,
                    cb.id AS cb_id, cb.email AS cb_email, cb.display_name AS cb_name
             FROM tasks t LEFT JOIN users cb ON cb.id = t.created_by
             $where
@@ -605,9 +805,14 @@ class Tasks(private val ds: DataSource) {
         repeat = Repeat.valueOf(getString("repeat")),
         until = getDate("until_date")?.toString(),
         auto = getString("auto")?.let { json.decodeFromString(AutoCheck.serializer(), it) },
+        weekdays = (getArray("weekdays")?.array as? Array<*>)?.map { (it as Number).toInt() } ?: emptyList(),
+        measure = getString("measure")?.let { json.decodeFromString(Measure.serializer(), it) },
+        parts = getString("parts")?.let { json.decodeFromString(ListSerializer(TaskPart.serializer()), it) } ?: emptyList(),
+        personal = getBoolean("personal"),
     )
 
     companion object {
+        /** Whether [t] comes round on [day] (for weekly tasks, only the day of the week it started on). */
         fun occursOn(t: TaskView, day: LocalDate): Boolean {
             val start = LocalDate.parse(t.date)
             if (day < start || (t.until != null && day > LocalDate.parse(t.until))) return false
@@ -615,7 +820,17 @@ class Tasks(private val ds: DataSource) {
                 Repeat.ONCE -> day == start
                 Repeat.DAILY -> true
                 Repeat.WEEKDAYS -> day.dayOfWeek != DayOfWeek.SATURDAY && day.dayOfWeek != DayOfWeek.SUNDAY
+                Repeat.WEEKLY -> day.dayOfWeek == start.dayOfWeek
+                Repeat.DAYS -> day.dayOfWeek.isoDayNumber in t.weekdays
             }
+        }
+
+        /** The day [t] came round on that shows on [day]: [day] itself, or for weekly tasks the start of its week. */
+        fun occurrence(t: TaskView, day: LocalDate): LocalDate? {
+            if (t.repeat != Repeat.WEEKLY) return day.takeIf { occursOn(t, it) }
+            val start = LocalDate.parse(t.date)
+            val back = (day.dayOfWeek.isoDayNumber - start.dayOfWeek.isoDayNumber + 7) % 7
+            return day.minus(DatePeriod(days = back)).takeIf { occursOn(t, it) }
         }
     }
 }

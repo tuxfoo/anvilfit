@@ -67,7 +67,7 @@ class CoachOverview(
         var d = from
         while (d <= today) {
             val day = d
-            for (t in tasks.day(id, day) { dayData(id, it, tz) }.filter { it.task.createdBy?.id == coach.toString() }) {
+            for (t in tasks.day(id, day, withPersonal = false) { dayData(id, it, tz) }.filter { it.task.createdBy?.id == coach.toString() }) {
                 total++; if (t.done) done++
             }
             d = d.plus(DatePeriod(days = 1))

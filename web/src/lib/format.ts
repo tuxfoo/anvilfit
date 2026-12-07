@@ -2,7 +2,7 @@
 import type { UserSettings } from './types';
 import { tzOffsetMs } from './chart';
 
-type Units = UserSettings['units'];
+export type Units = UserSettings['units'];
 
 export const KG_PER_LB = 0.45359237;
 

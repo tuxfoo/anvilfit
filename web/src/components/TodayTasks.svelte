@@ -1,24 +1,34 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- The day's tasks from coaches: tick them off and talk about them. Coaches viewing a member see them read-only (and can comment). -->
+<!-- The day's tasks, from coaches and the member's own: tick them off, record results (a plank time, reps
+     in two minutes) with an optional timer, see how earlier attempts went, and talk about them. Coaches
+     viewing a member see the coaches' tasks read-only (and can comment); a member's own tasks are theirs alone. -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import Markdown from './Markdown.svelte';
-  import { session } from '../lib/session.svelte';
-  import { autoLabel, type TaskDay } from '../lib/tasks';
+  import { session, units } from '../lib/session.svelte';
+  import {
+    autoLabel, formatResult, inputUnit, parseResult, repeatLabel, resultInput, streakLabel,
+    type Measure, type PastResult, type Task, type TaskDay,
+  } from '../lib/tasks';
   import type { ThreadCount } from '../lib/comments';
   import CommentThread from './CommentThread.svelte';
   import CommentBadge from './CommentBadge.svelte';
+  import TaskTimer from './TaskTimer.svelte';
+  import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
 
   let { date }: { date: string } = $props();
   let items = $state<TaskDay[]>([]);
   let counts = $state<Record<string, ThreadCount>>({});
   let open = $state<string | null>(null);
   let error = $state('');
+  let loaded = $state(false);
   const viewing = $derived(session.viewing);
 
   async function load() {
     try {
       items = await api.get<TaskDay[]>(`/tasks/day?date=${date}`);
+      loaded = true;
       loadCounts();
     } catch (e) { error = e instanceof Error ? e.message : 'Could not load tasks'; }
   }
@@ -33,29 +43,219 @@
     catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
   }
   const doneCount = $derived(items.filter((i) => i.done).length);
+
+  // ---- results ----
+  /** What's typed per task day and part: key `${dayId}/${partId}`. */
+  let typed = $state<Record<string, string>>({});
+  let editingResult = $state<Record<string, boolean>>({});
+  const key = (t: TaskDay, part: string) => `${t.id}/${part}`;
+  const resultOf = (t: TaskDay, part: string) => t.results?.find((r) => r.part === part);
+
+  async function record(t: TaskDay, part: string, measure: Measure | null | undefined, done = true) {
+    error = '';
+    let value: number | null = null;
+    if (done && measure) {
+      value = parseResult(measure, typed[key(t, part)] ?? '', units());
+      if (value == null) { error = measure.kind === 'time' ? 'Enter a time like 1:45 (or seconds).' : 'Enter a number.'; return; }
+    }
+    try {
+      await api.post(`/tasks/${t.id}/result`, { part, value, done });
+      typed[key(t, part)] = ''; editingResult[key(t, part)] = false;
+      await load();
+      if (history[t.id]) loadHistory(t);
+    } catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+  }
+  function change(t: TaskDay, part: string, m: Measure, v: number) {
+    typed[key(t, part)] = resultInput(m, v, units()); editingResult[key(t, part)] = true;
+  }
+
+  // ---- history ----
+  let history = $state<Record<string, PastResult[] | undefined>>({});
+  async function loadHistory(t: TaskDay) {
+    history[t.id] = await api.get<PastResult[]>(`/tasks/${t.id}/history`).catch(() => []);
+  }
+  function toggleHistory(t: TaskDay) {
+    if (history[t.id]) history[t.id] = undefined; else loadHistory(t);
+  }
+  const partName = (task: Task, part: string) => (part ? task.parts?.find((p) => p.id === part)?.title ?? 'Part' : '');
+  const measureOf = (task: Task, part: string) => (part ? task.parts?.find((p) => p.id === part)?.measure : task.measure);
+  const measured = (task: Task) => !!task.measure || !!task.parts?.some((p) => p.measure);
+  /** "Last time 1:32 · best 1:45" */
+  function compare(t: TaskDay, part: string, m: Measure): string {
+    const prev = t.previous?.[part], best = t.best?.[part];
+    const out: string[] = [];
+    if (prev != null) out.push(`last time ${formatResult(m, prev, units())}`);
+    if (best != null && best !== prev) out.push(`best ${formatResult(m, best, units())}`);
+    return out.join(' · ');
+  }
+
+  // ---- the member's own tasks ----
+  let ownOpen = $state(false);
+  let own = $state<Task[]>([]);
+  let ownEditing = $state<Task | null>(null);
+  let ownTitle = $state('');
+  let ownDetails = $state('');
+  let ownFields = $state<TaskFieldsForm>(blankFields(untrack(() => date)));
+  let ownBusy = $state(false);
+  let ownMsg = $state('');
+  async function openOwn() {
+    ownOpen = !ownOpen;
+    if (ownOpen) { ownFields = blankFields(date); own = await api.get<Task[]>('/tasks/mine').catch(() => []); }
+  }
+  async function saveOwn(e: SubmitEvent) {
+    e.preventDefault();
+    ownBusy = true; ownMsg = ''; error = '';
+    const body = { title: ownTitle, details: ownDetails || null, ...fieldsBody(ownFields), parts: [] };
+    try {
+      if (ownEditing) await api.put(`/tasks/mine/${ownEditing.id}`, body); else await api.post('/tasks/mine', body);
+      ownMsg = ownEditing ? `"${ownTitle}" updated.` : `"${ownTitle}" added.`;
+      resetOwn();
+      own = await api.get<Task[]>('/tasks/mine').catch(() => own);
+      await load();
+    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    finally { ownBusy = false; }
+  }
+  function editOwn(t: Task) { ownEditing = t; ownTitle = t.title; ownDetails = t.details ?? ''; ownFields = fieldsFrom(t); ownMsg = ''; }
+  function resetOwn() { ownEditing = null; ownTitle = ''; ownDetails = ''; ownFields = blankFields(date); }
+  async function removeOwn(t: Task) {
+    if (!confirm(`Delete your task "${t.title}" and its results?`)) return;
+    try { await api.del(`/tasks/mine/${t.id}`); own = own.filter((x) => x.id !== t.id); await load(); }
+    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+  }
 </script>
 
-{#if items.length}
+{#snippet resultEntry(t: TaskDay, part: string, m: Measure)}
+  {@const r = resultOf(t, part)}
+  {@const k = key(t, part)}
+  <div class="result">
+    {#if r?.value != null && !editingResult[k]}
+      <span class="value">{formatResult(m, r.value, units())}</span>
+      {#if !viewing}
+        <button class="link small" onclick={() => change(t, part, m, r.value!)}>Change</button>
+        <button class="link small" onclick={() => record(t, part, m, false)}>Clear</button>
+      {/if}
+    {:else if !viewing}
+      <form class="entry" onsubmit={(e) => { e.preventDefault(); record(t, part, m); }}>
+        <input aria-label={`${partName(t.task, part) || t.task.title}: result in ${inputUnit(m, units())}`} bind:value={typed[k]}
+          inputmode={m.kind === 'time' ? 'text' : 'decimal'} placeholder={inputUnit(m, units())} size="8" />
+        <button class="small-btn">Save</button>
+      </form>
+      {#if m.timerSeconds || m.kind === 'time'}
+        <TaskTimer seconds={m.timerSeconds ?? null} onuse={(s) => { typed[k] = formatResult({ ...m, kind: 'time' }, s, units()); }} />
+      {/if}
+    {:else}
+      <span class="muted small">Not recorded yet</span>
+    {/if}
+    {#if compare(t, part, m)}<span class="small muted">{compare(t, part, m)}</span>{/if}
+  </div>
+{/snippet}
+
+{#if items.length || (loaded && !viewing)}
   <section class="card tasks" aria-labelledby="tasks-h">
     <div class="spread">
       <h2 id="tasks-h">Tasks</h2>
-      <span class="small muted">{doneCount} of {items.length} done</span>
+      <span class="row">
+        {#if items.length}<span class="small muted">{doneCount} of {items.length} done</span>{/if}
+        {#if !viewing}<button class="small-btn" aria-expanded={ownOpen} onclick={openOwn}>{ownOpen ? 'Close' : 'Your own tasks'}</button>{/if}
+      </span>
     </div>
+    {#if !items.length && !ownOpen}<p class="small muted">Nothing for today. Set yourself a task (a plank every Sunday, a weekly 1 km time) with <em>Your own tasks</em>.</p>{/if}
+
+    {#if ownOpen}
+      <form class="own" onsubmit={saveOwn}>
+        <p class="small muted">Tasks you set yourself. Only you see them, not your coach.</p>
+        <div class="form-grid">
+          <label>Task <input bind:value={ownTitle} maxlength="120" required placeholder="e.g. Plank, 1 km run, Pull-ups" /></label>
+          <label>Notes (optional) <input bind:value={ownDetails} maxlength="2000" /></label>
+        </div>
+        <TaskFields bind:form={ownFields} />
+        <div class="row">
+          <button class="primary" disabled={ownBusy}>{ownEditing ? 'Save changes' : 'Add task'}</button>
+          {#if ownEditing}<button type="button" onclick={resetOwn}>Cancel</button>{/if}
+          {#if ownMsg}<span class="small" role="status">{ownMsg}</span>{/if}
+        </div>
+        {#if own.length}
+          <ul class="own-list">
+            {#each own as t (t.id)}
+              <li class="spread">
+                <span><strong>{t.title}</strong> <span class="small muted">· {repeatLabel(t)}{t.until ? ` until ${t.until}` : ''}</span></span>
+                <span class="row">
+                  <button type="button" class="small-btn" onclick={() => editOwn(t)}>Edit</button>
+                  <button type="button" class="small-btn danger" onclick={() => removeOwn(t)}>Delete</button>
+                </span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </form>
+    {/if}
+
     <ul>
       {#each items as t (t.id)}
+        {@const parts = t.task.parts ?? []}
+        {@const plain = !parts.length && !t.task.measure}
         <li class:done={t.done}>
-          <label class="check">
-            <input type="checkbox" checked={t.done} disabled={!!viewing || t.auto} onchange={() => toggle(t)} />
-            <span class="title">{t.task.title}</span>
-          </label>
+          {#if plain}
+            <label class="check">
+              <input type="checkbox" checked={t.done} disabled={!!viewing || t.auto} onchange={() => toggle(t)} />
+              <span class="title">{t.task.title}</span>
+            </label>
+          {:else}
+            <div class="check"><span class="state" aria-hidden="true">{t.done ? '✓' : ''}</span><span class="title">{t.task.title}</span>
+              {#if t.done}<span class="sr-only">(done)</span>{/if}</div>
+          {/if}
           <div class="meta small muted">
-            {#if (t.streak ?? 0) > 1}<span class="streak">{t.streak} days in a row</span>{' · '}{/if}From {t.task.createdBy?.displayName || t.task.createdBy?.email || 'a coach'}{t.task.group ? ` · ${t.task.group.name}` : ''}
+            {#if (t.streak ?? 0) > 1}<span class="streak">{streakLabel(t.task, t.streak!)}</span>{' · '}{/if}
+            {#if t.task.repeat === 'WEEKLY'}This week · {/if}
+            {t.task.personal ? 'Your own task' : `From ${t.task.createdBy?.displayName || t.task.createdBy?.email || 'a coach'}`}{t.task.group ? ` · ${t.task.group.name}` : ''}
             {#if t.task.auto}· {t.auto ? 'done automatically' : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{` (${t.progress.toLocaleString()} so far)`}{/if}{/if}
           </div>
           {#if t.task.details}<div class="md small"><Markdown source={t.task.details} /></div>{/if}
-          <button class="link small" aria-expanded={open === t.id} onclick={() => (open = open === t.id ? null : t.id)}>
-            {open === t.id ? 'Hide comments' : 'Comments'}<CommentBadge count={counts[t.id]} />
-          </button>
+
+          {#if t.task.measure && !parts.length}
+            <div class="body">{@render resultEntry(t, '', t.task.measure)}</div>
+          {/if}
+          {#if parts.length}
+            <ol class="parts">
+              {#each parts as p (p.id)}
+                {@const r = resultOf(t, p.id)}
+                <li class:done={!!r}>
+                  {#if p.measure}
+                    <span class="part-title">{p.title}</span>
+                    {@render resultEntry(t, p.id, p.measure)}
+                  {:else}
+                    <label class="check"><input type="checkbox" checked={!!r} disabled={!!viewing} onchange={() => record(t, p.id, null, !r)} /> <span>{p.title}</span></label>
+                  {/if}
+                </li>
+              {/each}
+            </ol>
+          {/if}
+
+          <div class="links">
+            {#if measured(t.task)}
+              <button class="link small" aria-expanded={!!history[t.id]} onclick={() => toggleHistory(t)}>{history[t.id] ? 'Hide history' : 'History'}</button>
+            {/if}
+            {#if !t.task.personal}
+              <button class="link small" aria-expanded={open === t.id} onclick={() => (open = open === t.id ? null : t.id)}>
+                {open === t.id ? 'Hide comments' : 'Comments'}<CommentBadge count={counts[t.id]} />
+              </button>
+            {/if}
+          </div>
+          {#if history[t.id]}
+            {@const h = history[t.id]!}
+            {#if !h.length}<p class="small muted body">No results yet.</p>
+            {:else}
+              <table class="history small body">
+                <thead><tr><th scope="col">Day</th>{#if parts.length}<th scope="col">Part</th>{/if}<th scope="col" class="num">Result</th></tr></thead>
+                <tbody>
+                  {#each [...h].reverse().slice(0, 20) as r (r.day + r.part)}
+                    {@const m = measureOf(t.task, r.part)}
+                    <tr class:best={t.best?.[r.part] === r.value}><td>{r.day}</td>{#if parts.length}<td>{partName(t.task, r.part)}</td>{/if}<td class="num">{formatResult(m, r.value, units())}</td></tr>
+                  {/each}
+                </tbody>
+              </table>
+            {/if}
+          {/if}
           {#if open === t.id}<CommentThread recordId={t.id} onchange={loadCounts} />{/if}
         </li>
       {/each}
@@ -68,12 +268,32 @@
   .tasks { margin: 16px 0; }
   ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; }
   li { border-top: 1px solid var(--border); padding: 10px 0 6px; display: grid; gap: 4px; }
-  .check { display: flex; gap: 10px; align-items: center; cursor: pointer; }
-  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .check { display: flex; gap: 10px; align-items: center; cursor: pointer; color: var(--text-primary); font-size: 1rem; }
+  .check input { width: 18px; height: 18px; margin: 0 2px; accent-color: var(--accent); flex: none; }
+  .state { width: 18px; height: 18px; border: 2px solid var(--text-secondary); border-radius: 4px; display: inline-grid; place-items: center; font-size: 0.8rem; color: var(--good-text); flex: none; }
   .title { font-weight: 600; }
   .streak { color: var(--good-text); font-weight: 600; }
-  li.done .title { text-decoration: line-through; color: var(--text-secondary); }
-  .meta, .md { padding-left: 28px; }
-  .link { justify-self: start; margin-left: 28px; border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; }
+  li.done > .check .title { text-decoration: line-through; color: var(--text-secondary); }
+  .meta, .md, .body, .links { padding-left: 28px; }
+  .links { display: flex; gap: 14px; }
+  .link { justify-self: start; border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; }
   li :global(.thread) { margin-left: 28px; }
+  .result { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .value { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .entry { display: flex; gap: 6px; align-items: center; }
+  .entry input { width: 7em; }
+  .parts { margin: 2px 0 0 28px; padding: 0 0 0 18px; display: grid; gap: 6px; }
+  .parts li { border: 0; padding: 0; display: grid; gap: 2px; }
+  .parts li.done .part-title { color: var(--text-secondary); }
+  .part-title { font-weight: 500; }
+  .history { border-collapse: collapse; margin-left: 28px; max-width: 420px; }
+  .history th, .history td { text-align: left; padding: 2px 10px 2px 0; border-bottom: 1px solid var(--border); }
+  .history .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .history tr.best td { font-weight: 600; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .own { display: grid; gap: 10px; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-top: 8px; }
+  .own p { margin: 0; }
+  .own-list li { padding: 6px 0; display: flex; gap: 12px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
