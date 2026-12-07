@@ -9,6 +9,7 @@ import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.model.StepsInterval
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -43,5 +44,48 @@ class SessionMetricsTest {
     @Test
     fun `daily energy adds session active calories to BMR only`() {
         assertEquals(1800.0 + 300 + 380, DailyEnergy.expenditure(1800.0, listOf(300.0, 380.0)), 0.001)
+    }
+
+    @Test
+    fun `steps counted by two apps at once are not added together`() {
+        val phone = Provenance("phone")
+        // The phone and the watch both saw the same morning walk; the watch also caught an evening walk.
+        val steps = listOf(
+            StepsInterval(t0, t0 + 30.minutes, 3000, phone),
+            StepsInterval(t0, t0 + 30.minutes, 3200, watch),
+            StepsInterval(t0 + 10.hours, t0 + 10.hours + 15.minutes, 1500, watch),
+        )
+        assertEquals(4700, SessionMetrics.stepsBetween(t0, t0 + 1.days, steps))
+    }
+
+    @Test
+    fun `one app's steps are its own total, minute records or hourly`() {
+        val minutes = (0 until 60).map { StepsInterval(t0 + it.minutes, t0 + (it + 1).minutes, 100, watch) }
+        assertEquals(6000, SessionMetrics.stepsBetween(t0, t0 + 1.days, minutes))
+        val hourly = listOf(StepsInterval(t0, t0 + 1.hours, 6000, watch))
+        assertEquals(1500, SessionMetrics.stepsBetween(t0, t0 + 15.minutes, hourly))
+        // A coarse record and a fine one from different apps: never less than either alone.
+        val mixed = hourly + listOf(StepsInterval(t0, t0 + 1.minutes, 2000, Provenance("phone")))
+        val n = SessionMetrics.stepsBetween(t0, t0 + 1.days, mixed)
+        assert(n in 6000..8000) { "got $n" }
+    }
+
+    @Test
+    fun `distance on foot counts walks and runs once and leaves rides out`() {
+        val tracker = "tracker"
+        val phone = "phone"
+        val ride = ExerciseSession("b", t0 + 2.hours, t0 + 3.hours, ExerciseType.BIKING, distanceM = 20_000.0, provenance = Provenance(tracker))
+        val run = ExerciseSession("r", t0, t0 + 30.minutes, ExerciseType.RUNNING, distanceM = 5000.0, provenance = Provenance(tracker))
+        val walk = ExerciseSession("w", t0 + 5.hours, t0 + 6.hours, ExerciseType.WALKING, distanceM = 4000.0, provenance = Provenance("watch-only"))
+        val distances = listOf(
+            SessionMetrics.Amount(run.start, run.end, 5000.0, tracker),       // the run, from the tracking app…
+            SessionMetrics.Amount(run.start, run.end, 4800.0, phone),         // …and the phone's pedometer
+            SessionMetrics.Amount(ride.start, ride.end, 20_000.0, tracker),   // the ride: not on foot
+        )
+        val d = SessionMetrics.distanceBetween(t0, t0 + 1.days, distances, listOf(ride, run, walk))
+        assertEquals(9000.0, d.onFootM, 1.0) // 5 km run + 4 km walk from a workout with no distance records
+        assertEquals(5000.0, d.runM, 0.1)
+        assertEquals(4000.0, d.walkM, 0.1)
+        assertEquals(20_000.0, d.rideM, 0.1)
     }
 }

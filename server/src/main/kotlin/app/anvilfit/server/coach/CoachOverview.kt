@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server.coach
 
+import app.anvilfit.core.activity.SessionMetrics
 import app.anvilfit.core.model.SHARE_CATEGORIES
 import app.anvilfit.core.model.kindsHiddenFromCoaches
 import app.anvilfit.core.sync.Payloads
@@ -73,8 +74,9 @@ class CoachOverview(
         }
         val shown = { kind: String -> kind !in hidden }
         val workouts = recs.filter { it.kind == RecordKinds.EXERCISE_SESSION }
-        val stepsByDay = recs.filter { it.kind == RecordKinds.STEPS }
-            .groupBy { it.startTime.toLocalDateTime(tz).date }.mapValues { (_, rs) -> rs.sumOf { Payloads.steps(it).count } }
+        val stepRecs = recs.filter { it.kind == RecordKinds.STEPS }.map(Payloads::steps)
+        val stepsByDay = generateSequence(from) { it.plus(DatePeriod(days = 1)) }.takeWhile { it <= today }
+            .associateWith { day -> SessionMetrics.stepsBetween(day.atStartOfDayIn(tz), day.plus(DatePeriod(days = 1)).atStartOfDayIn(tz), stepRecs) }
             .filterValues { it > 0 }
         MemberSummary(
             member = m, from = from.toString(), to = today.toString(), tasksDone = done, tasksTotal = total,

@@ -293,7 +293,7 @@ fun Application.anvilfit(
         val to = day.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
         val recs = queries.inRange(member, listOf(RecordKinds.STEPS, RecordKinds.EXERCISE_SESSION), from, to)
         return DayData(
-            steps = recs.filter { it.kind == RecordKinds.STEPS && it.startTime >= from }.sumOf { Payloads.steps(it).count },
+            steps = app.anvilfit.core.activity.SessionMetrics.stepsBetween(from, to, recs.filter { it.kind == RecordKinds.STEPS }.map(Payloads::steps)),
             workouts = recs.count { it.kind == RecordKinds.EXERCISE_SESSION && it.startTime >= from },
         )
     }

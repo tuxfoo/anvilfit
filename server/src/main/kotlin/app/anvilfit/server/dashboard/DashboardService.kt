@@ -27,6 +27,8 @@ import app.anvilfit.core.model.MeasurementType
 import app.anvilfit.core.model.UserSettings
 import app.anvilfit.core.model.ZoneMethod
 import app.anvilfit.core.sync.Payloads
+import app.anvilfit.core.day.DayView
+import app.anvilfit.core.day.SleepNights
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.server.settings.SettingsRepository
 import kotlinx.datetime.DatePeriod
@@ -68,7 +70,16 @@ data class SessionSummary(
 )
 
 @Serializable
-data class SleepSummary(val start: Instant, val end: Instant, val minutes: Long)
+data class SleepSummary(
+    val start: Instant,
+    val end: Instant,
+    /** Time asleep (stages that aren't awake; the whole span when there are no stages). */
+    val minutes: Long,
+    /** From the first piece's start to the last piece's end. */
+    val inBedMin: Long = minutes,
+    /** How many recorded sessions the night was put together from. */
+    val pieces: Int = 1,
+)
 
 @Serializable
 data class EnergySummary(
@@ -100,6 +111,12 @@ data class DaySummary(
     /** Null when the water goal is off. */
     val waterGoalMl: Int? = null,
     val steps: Long,
+    /** Walked and ran this day, in metres (see SessionMetrics.distanceBetween). */
+    val distanceOnFootM: Double = 0.0,
+    /** From the day's workouts: running, walking and hiking, cycling. */
+    val runM: Double = 0.0,
+    val walkM: Double = 0.0,
+    val rideM: Double = 0.0,
     val restingHr: Int?,
     val sleep: SleepSummary?,
     val sessions: List<SessionSummary>,
@@ -172,18 +189,22 @@ class DashboardService(
             listOf(
                 RecordKinds.EXERCISE_SESSION, RecordKinds.STEPS, RecordKinds.NUTRITION, RecordKinds.HYDRATION,
                 RecordKinds.RESTING_HEART_RATE, RecordKinds.HEART_RATE_SERIES, RecordKinds.ACTIVE_CALORIES,
-                RecordKinds.FLOORS, RecordKinds.WHEELCHAIR_PUSHES, RecordKinds.MINDFULNESS,
+                RecordKinds.FLOORS, RecordKinds.WHEELCHAIR_PUSHES, RecordKinds.MINDFULNESS, RecordKinds.DISTANCE,
             ),
             dayStart, dayEnd,
         )
         // Sleep that ended this morning counts as last night's sleep for this day.
-        val sleepRecs = records.inRange(userId, listOf(RecordKinds.SLEEP_SESSION), dayStart - 12.hours, dayEnd)
-            .map(Payloads::sleep)
-            .filter { it.end in dayStart..<dayEnd }
+        // Watches often split a night into pieces; SleepNights puts them back together.
+        val sleepPieces = records.inRange(userId, listOf(RecordKinds.SLEEP_SESSION), dayStart - 12.hours, dayEnd)
+            .filter { r -> r.startTime >= dayStart - 12.hours && (r.endTime ?: r.startTime).let { it > dayStart && it <= dayEnd } }
+            .map(DayView::sleepPiece)
 
         val sessions = recs.filter { it.kind == RecordKinds.EXERCISE_SESSION && it.startTime >= dayStart }.map(Payloads::session)
         val steps = recs.filter { it.kind == RecordKinds.STEPS }.map(Payloads::steps)
         val calories = recs.filter { it.kind == RecordKinds.ACTIVE_CALORIES }.map(Payloads::calories)
+        val dist = SessionMetrics.distanceBetween(
+            dayStart, dayEnd, recs.filter { it.kind == RecordKinds.DISTANCE }.mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }, sessions,
+        )
         val hr = recs.filter { it.kind == RecordKinds.HEART_RATE_SERIES }.flatMap(Payloads::heartRate)
         val food = recs.filter { it.kind == RecordKinds.NUTRITION && it.startTime >= dayStart }.map(Payloads::nutrition)
         val water = recs.filter { it.kind == RecordKinds.HYDRATION && it.startTime >= dayStart }.map(Payloads::hydration)
@@ -216,7 +237,7 @@ class DashboardService(
                 macroTargets = MacroGoal.targets(settings.macros, target.targetKcal, trendKg ?: history.latestWeight(date)),
             )
         }
-        val sleep = sleepRecs.maxByOrNull { it.end - it.start }
+        val sleep = SleepNights.main(sleepPieces)
 
         return DaySummary(
             date = date, timeZone = settings.timeZone,
@@ -230,8 +251,9 @@ class DashboardService(
             hydrationMl = water.sumOf { it.volumeMl },
             waterGoalMl = settings.water.targetMl(trendKg ?: history.latestWeight(date)),
             steps = SessionMetrics.stepsBetween(dayStart, dayEnd, steps),
+            distanceOnFootM = dist.onFootM, runM = dist.runM, walkM = dist.walkM, rideM = dist.rideM,
             restingHr = resting.maxByOrNull { it.time }?.bpm,
-            sleep = sleep?.let { SleepSummary(it.start, it.end, (it.end - it.start).inWholeMinutes) },
+            sleep = sleep?.let { SleepSummary(it.start, it.end, it.asleepMin, inBedMin = (it.end - it.start).inWholeMinutes, pieces = it.pieces.size) },
             sessions = sessionSummaries,
             latestWeightKg = history.latestWeight(date),
             weightTrendKg = trendKg,
@@ -433,9 +455,13 @@ class DashboardService(
 
         val days = ArrayList<EnergyDay>()
         var d = from
+        // The trend runs to the last weigh-in; days after it (no weigh-in yet today) keep its last value,
+        // as Today shows, instead of a gap at the end of the chart.
+        val lastTrend = trend.keys.maxOrNull()
         while (d <= to) {
             val target = withTdee.computeTarget(d, activeKcal = 0.0)?.target?.targetKcal
-            days += EnergyDay(d, intakeByDay[d], weights[d], trend[d], tdee[d]?.kcal, target)
+            val trendKg = trend[d] ?: lastTrend?.takeIf { it < d }?.let { trend[it] }
+            days += EnergyDay(d, intakeByDay[d], weights[d], trendKg, tdee[d]?.kcal, target)
             d = d.plus(DatePeriod(days = 1))
         }
         return History(settings, trend, measurements, tdee, days, tz)

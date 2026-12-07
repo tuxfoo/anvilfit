@@ -90,6 +90,14 @@
     const part = (l: string, v: number, goal?: number) => `${l} ${num(v)}${goal != null ? `/${num(goal)}` : ''} g`;
     return [part('P', d.macros.proteinG, mt?.proteinG), part('C', d.macros.carbsG, mt?.carbsG), part('F', d.macros.fatG, mt?.fatG)].join(' · ');
   }
+  /** Which workouts the day's distance came from, and any ride (not counted on foot). */
+  function distanceNote(d: DaySummary): string {
+    const parts: string[] = [];
+    if (d.runM) parts.push(`${distance(d.runM, units())} run`);
+    if (d.walkM) parts.push(`${distance(d.walkM, units())} walk`);
+    const note = parts.length ? `Workouts: ${parts.join(' + ')}` : '';
+    return [note, d.rideM ? `plus ${distance(d.rideM, units())} cycling` : ''].filter(Boolean).join(' · ');
+  }
 </script>
 
 <div class="spread head">
@@ -157,6 +165,7 @@
       <StatTile label="Eaten" value={`${num(day.intakeKcal)} kcal`} note={macroNote(day)} />
       <StatTile label="Active calories" value={`${num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0))} kcal`} note={`${day.sessions.length} workout${day.sessions.length === 1 ? '' : 's'}`} />
       <StatTile label="Steps" value={num(day.steps)} />
+      <StatTile label="Walked & ran" value={day.distanceOnFootM ? distance(day.distanceOnFootM, units()) : '—'} note={distanceNote(day)} />
       <StatTile label="Resting HR" value={day.restingHr ? `${day.restingHr} bpm` : '—'} />
       <StatTile label="Sleep" value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}${sleepScore ? ` · score ${sleepScore.score} (${scoreLabel(sleepScore.score).toLowerCase()})` : ''}` : 'Not recorded: add it'}
         onclick={day.sleep ? () => openSleep(day!.sleep!) : () => go('log', { date })} />

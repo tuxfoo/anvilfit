@@ -386,6 +386,11 @@ object Payloads {
 
     fun steps(r: SyncRecord) = StepsInterval(r.startTime, r.endTime ?: r.startTime, decode(Count.serializer(), r).count, r.provenance)
 
+    /** A DISTANCE record as an amount in metres from its app. */
+    fun distance(r: SyncRecord) = app.anvilfit.core.activity.SessionMetrics.Amount(
+        r.startTime, r.endTime ?: r.startTime, decode(Meters.serializer(), r).meters, r.provenance.origin,
+    )
+
     fun calories(r: SyncRecord) = CaloriesInterval(
         r.startTime, r.endTime ?: r.startTime, decode(Kcal.serializer(), r).kcal,
         if (r.kind == RecordKinds.TOTAL_CALORIES) CaloriesKind.TOTAL else CaloriesKind.ACTIVE, r.provenance,

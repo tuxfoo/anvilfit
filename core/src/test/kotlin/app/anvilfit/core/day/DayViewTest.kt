@@ -3,6 +3,7 @@ package app.anvilfit.core.day
 
 import app.anvilfit.core.fake.FakeDataGenerator
 import app.anvilfit.core.fake.FakeSync
+import app.anvilfit.core.model.ExerciseType
 import app.anvilfit.core.model.MealType
 import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.RecordKinds
@@ -30,7 +31,8 @@ class DayViewTest {
         val date = LocalDate(2026, 11, 4) // a Wednesday: morning run and strength class
         val d = DayView.of(records, date, tz, Instant.parse("2026-12-01T00:00:00Z"))
         assertTrue(d.steps > 3000)
-        assertEquals(2, d.workouts.size)
+        assertTrue(d.workouts.any { it.type == ExerciseType.RUNNING } && d.workouts.any { it.type == ExerciseType.STRENGTH_TRAINING })
+        assertTrue(d.distanceOnFootM > 4000, "the run (and any walk), counted once")
         assertTrue(d.intakeKcal > 1500)
         assertEquals(d.intakeKcal, d.meals.sumOf { it.kcal }, 0.01)
         assertTrue(d.meals.map { it.type.ordinal }.zipWithNext().all { (a, b) -> a < b }, "meals in order")

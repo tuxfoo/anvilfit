@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.fake
 
+import app.anvilfit.core.activity.SessionMetrics
 import app.anvilfit.core.energy.Profile
 import app.anvilfit.core.energy.Sex
 import app.anvilfit.core.model.BodyMeasurement
@@ -9,6 +10,7 @@ import app.anvilfit.core.model.CaloriesKind
 import app.anvilfit.core.model.ExerciseSession
 import app.anvilfit.core.model.ExerciseType
 import app.anvilfit.core.model.HeartRateSample
+import app.anvilfit.core.model.HydrationEntry
 import app.anvilfit.core.model.MealType
 import app.anvilfit.core.model.MeasurementType
 import app.anvilfit.core.model.NutritionEntry
@@ -51,6 +53,9 @@ data class FakeDataset(
     val sleep: List<SleepSession>,
     val measurements: List<BodyMeasurement>,
     val nutrition: List<NutritionEntry>,
+    /** DISTANCE records: the phone's pedometer and the tracking app's walks and runs. */
+    val distance: List<SessionMetrics.Amount> = emptyList(),
+    val hydration: List<HydrationEntry> = emptyList(),
 )
 
 /**
@@ -58,7 +63,17 @@ data class FakeDataset(
  * databases and emulator screenshots. The same seed always produces the same dataset.
  *
  * Fake origins stand in for the real apps: [ORIGIN_WATCH] (all-day HR, steps, resting HR, sleep),
- * [ORIGIN_RUNNER] (GPS runs), [ORIGIN_CLASSES] (group classes), [ORIGIN_SCALE] and [ORIGIN_FOOD].
+ * [ORIGIN_PHONE] (the phone's own step counter), [ORIGIN_RUNNER] (GPS runs and walks), [ORIGIN_CLASSES]
+ * (group classes), [ORIGIN_SCALE], [ORIGIN_FOOD] and [ORIGIN_DRINKS].
+ *
+ * Real Health Connect data is messier than one tidy record per thing, and the generator copies the
+ * mess so the dashboards are built for it: the phone and the watch both count steps (in different
+ * slices: the phone per minute while walking, the watch per hour); the tracking app writes distance
+ * records next to its workouts; the watch splits many nights into two or three sleep sessions with
+ * short gaps, and sometimes re-records an overlapping piece; water comes from its own app; weigh-ins
+ * aren't daily unless asked for, and the scale also sends body water and bone mass.
+ * That extra mess comes from a second random stream, so the energy and weight numbers the engine
+ * tests depend on don't move.
  */
 class FakeDataGenerator(
     private val seed: Long = 42,
@@ -70,6 +85,8 @@ class FakeDataGenerator(
         const val ORIGIN_CLASSES = "example.fake.classes"
         const val ORIGIN_SCALE = "example.fake.scale"
         const val ORIGIN_FOOD = "example.fake.food"
+        const val ORIGIN_PHONE = "example.fake.phone"
+        const val ORIGIN_DRINKS = "example.fake.drinks"
 
         /** A made-up start point for run routes (a public park area; not anyone's home). */
         private const val ROUTE_LAT = 48.8462
@@ -82,8 +99,13 @@ class FakeDataGenerator(
         trueTdee: Double = 2700.0,
         dailyDeficit: Double = 400.0,
         startWeightKg: Double = 92.0,
+        /** Days of the week with a weigh-in (all by default; real people weigh in a few times a week). */
+        weighInDays: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
     ): FakeDataset {
         val rnd = Random(seed)
+        val mess = Random(seed * 31 + 7)
+        val distance = ArrayList<SessionMetrics.Amount>()
+        val hydration = ArrayList<HydrationEntry>()
         val profile = Profile(sex = Sex.MALE, ageYears = 40, heightCm = 178.0)
         val hr = ArrayList<HeartRateSample>()
         val resting = ArrayList<RestingHeartRate>()
@@ -104,7 +126,7 @@ class FakeDataGenerator(
             val weekendNight = date.dayOfWeek == kotlinx.datetime.DayOfWeek.SATURDAY || date.dayOfWeek == kotlinx.datetime.DayOfWeek.SUNDAY
             val sleepStart = midnight - 30.minutes + rnd.nextInt(-25, 26).minutes + (if (weekendNight) 50.minutes else 0.minutes)
             val sleepEnd = at(7, rnd.nextInt(0, 20))
-            sleeps += SleepSession(sleepStart, sleepEnd, Provenance(ORIGIN_WATCH))
+            sleeps += splitNight(sleepStart, sleepEnd, mess)
 
             // Workouts: a morning run every day except Sunday; a group class Mon/Wed/Fri evening.
             val daySessions = ArrayList<ExerciseSession>()
@@ -124,6 +146,21 @@ class FakeDataGenerator(
                     provenance = Provenance(ORIGIN_RUNNER, hcRecordId = "run-$date"),
                 )
                 calories += CaloriesInterval(start, end, active, CaloriesKind.ACTIVE, Provenance(ORIGIN_RUNNER))
+                distance += SessionMetrics.Amount(start, end, minutes * 170.0, ORIGIN_RUNNER)
+            }
+            // An evening walk most days, tracked with GPS (like a run, but slower and longer).
+            if (mess.nextDouble() < 0.55) {
+                val start = at(19, 45) + mess.nextInt(0, 40).minutes
+                val end = start + (25 + mess.nextInt(0, 35)).minutes
+                val minutes = (end - start).inWholeMinutes
+                val metres = minutes * (78.0 + mess.nextDouble(-6.0, 8.0))
+                daySessions += ExerciseSession(
+                    id = "walk-$date", start = start, end = end, type = ExerciseType.WALKING, title = "Evening walk",
+                    activeKcal = minutes * 4.2, distanceM = metres, elevationGainM = mess.nextDouble(2.0, 18.0),
+                    route = fakeRoute(start, end, metres),
+                    provenance = Provenance(ORIGIN_RUNNER, hcRecordId = "walk-$date"),
+                )
+                distance += SessionMetrics.Amount(start, end, metres, ORIGIN_RUNNER)
             }
             if (date.dayOfWeek in setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)) {
                 val start = at(18)
@@ -175,8 +212,31 @@ class FakeDataGenerator(
                 val runMinutes = daySessions
                     .filter { it.type == ExerciseType.RUNNING }
                     .sumOf { it.overlapSeconds(start, start + 1.hours) } / 60
-                val count = rnd.nextLong(200, 700) + runMinutes * 160
+                val walkMinutes = daySessions
+                    .filter { it.type == ExerciseType.WALKING }
+                    .sumOf { it.overlapSeconds(start, start + 1.hours) } / 60
+                val count = rnd.nextLong(200, 700) + runMinutes * 160 + walkMinutes * 105
                 steps += StepsInterval(start, start + 1.hours, count, Provenance(ORIGIN_WATCH))
+                // The phone counts too, per minute and only while it's carried: a few short bouts an
+                // hour, plus the walk (left at home for runs). It misses some steps the watch catches.
+                val bouts = (count - runMinutes * 160) * mess.nextDouble(0.7, 0.95)
+                if (bouts > 50) {
+                    val n = 1 + mess.nextInt(0, 4)
+                    repeat(n) { b ->
+                        val boutStart = start + (b * 60 / n + mess.nextInt(0, 60 / n - 4)).minutes
+                        val len = 2 + mess.nextInt(0, 3)
+                        val perMinute = (bouts / n / len).roundToLong()
+                        repeat(len) { m ->
+                            val t = boutStart + m.minutes
+                            steps += StepsInterval(t, t + 1.minutes, perMinute, Provenance(ORIGIN_PHONE))
+                            distance += SessionMetrics.Amount(t, t + 1.minutes, perMinute * 0.74, ORIGIN_PHONE)
+                        }
+                    }
+                }
+            }
+            // Water from a drinks app: a few glasses or bottles through the day.
+            repeat(3 + mess.nextInt(0, 4)) { i ->
+                hydration += HydrationEntry(at(8 + i * 3, mess.nextInt(0, 50)), listOf(250.0, 330.0, 500.0)[mess.nextInt(3)], Provenance(ORIGIN_DRINKS))
             }
 
             // Food: intake = true TDEE − deficit ± noise, split over the day's meals. Each meal is two
@@ -208,17 +268,45 @@ class FakeDataGenerator(
             val bodyFatPct = 24.0 - (startWeightKg - tissueWeight) * 0.5 + rnd.nextDouble(-0.4, 0.4)
             val weighIn = at(6, 45)
             val scale = Provenance(ORIGIN_SCALE)
-            measurements += BodyMeasurement(weighIn, MeasurementType.WEIGHT, round1(scaleWeight), provenance = scale)
-            measurements += BodyMeasurement(weighIn, MeasurementType.BODY_FAT_PCT, round1(bodyFatPct), provenance = scale)
-            measurements += BodyMeasurement(
-                weighIn, MeasurementType.LEAN_MASS, round1(scaleWeight * (1 - bodyFatPct / 100)), provenance = scale,
-            )
+            if (date.dayOfWeek in weighInDays) {
+                val lean = scaleWeight * (1 - bodyFatPct / 100)
+                measurements += BodyMeasurement(weighIn, MeasurementType.WEIGHT, round1(scaleWeight), provenance = scale)
+                measurements += BodyMeasurement(weighIn, MeasurementType.BODY_FAT_PCT, round1(bodyFatPct), provenance = scale)
+                measurements += BodyMeasurement(weighIn, MeasurementType.LEAN_MASS, round1(lean), provenance = scale)
+                measurements += BodyMeasurement(weighIn, MeasurementType.BODY_WATER_MASS, round1(lean * 0.73), provenance = scale)
+                measurements += BodyMeasurement(weighIn, MeasurementType.BONE_MASS, round1(scaleWeight * 0.04), provenance = scale)
+            }
         }
 
         return FakeDataset(
             profile, startDate, days, trueTdee,
-            hr, resting, steps, sessions, calories, sleeps, measurements, nutrition,
+            hr, resting, steps, sessions, calories, sleeps, measurements, nutrition, distance, hydration,
         )
+    }
+
+    /**
+     * The watch's record of one night: whole about a third of the time; otherwise two or three pieces
+     * with gaps of 5–60 minutes where it thought you'd woken; now and then an extra piece that overlaps
+     * the one before (a re-recorded stretch).
+     */
+    private fun splitNight(start: Instant, end: Instant, r: Random): List<SleepSession> {
+        val watch = Provenance(ORIGIN_WATCH)
+        val pieces = when (r.nextInt(10)) { in 0..2 -> 1; in 3..7 -> 2; else -> 3 }
+        if (pieces == 1) return listOf(SleepSession(start, end, watch))
+        val out = ArrayList<SleepSession>()
+        val span = end - start
+        var from = start
+        for (i in 1 until pieces) {
+            val cut = start + span * (i.toDouble() / pieces + r.nextDouble(-0.08, 0.08))
+            out += SleepSession(from, cut, watch)
+            from = cut + (5 + r.nextInt(0, 56)).minutes
+        }
+        if (from < end - 20.minutes) out += SleepSession(from, end, watch) else out[out.lastIndex] = out.last().copy(end = end)
+        if (r.nextInt(8) == 0 && out.size > 1) {
+            val a = out[0]
+            out += SleepSession(a.end - 40.minutes, a.end + 15.minutes, watch)
+        }
+        return out
     }
 
     /**

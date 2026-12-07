@@ -113,7 +113,7 @@ class AccountTransferTest {
         assertEquals(0, result.rejected)
         val targetCounts = client.countAll(target)
         assertEquals(setOf(RecordKinds.EXERCISE_SESSION, RecordKinds.BODY_MEASUREMENT), targetCounts.keys)
-        assertEquals(7 * 3, targetCounts[RecordKinds.BODY_MEASUREMENT]) // 3 scale readings a day
+        assertEquals(4 * 5, targetCounts[RecordKinds.BODY_MEASUREMENT]) // 4 weigh-ins a week, 5 scale readings each
         assertEquals(result.imported.toInt(), targetCounts.values.sum())
 
         // Importing the same file again changes nothing.

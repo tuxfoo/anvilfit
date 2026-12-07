@@ -44,9 +44,10 @@
   const lastScore = $derived(list?.length ? scores.get(list[list.length - 1].date) ?? null : null);
   const spreadNote = (min: number | null) => min == null ? '' : min <= 30 ? 'Very regular' : min <= 60 ? 'Fairly regular' : 'Irregular';
 
-  /** Opens a night's main period, with heart rate while asleep from the timeline. */
+  /** Opens a night's longest piece, with heart rate while asleep from the timeline. */
   async function open(n: Night) {
-    const main = n.periods.find((p) => p.start === n.start) ?? n.periods[0];
+    const len = (p: { start: string; end: string }) => Date.parse(p.end) - Date.parse(p.start);
+    const main = n.periods.reduce((a, b) => (len(b) > len(a) ? b : a));
     const s = { start: main.start, end: main.end, id: main.id, origin: main.origin };
     try {
       const from = new Date(Date.parse(s.start) - 60_000).toISOString(), to = new Date(Date.parse(s.end) + 60_000).toISOString();

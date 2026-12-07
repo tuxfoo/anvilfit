@@ -25,6 +25,8 @@ import kotlin.time.Instant
 data class DayView(
     val date: LocalDate,
     val steps: Long,
+    /** Walked and ran, in metres (see [SessionMetrics.distanceBetween]). */
+    val distanceOnFootM: Double,
     val intakeKcal: Double,
     val proteinG: Double, val carbsG: Double, val fatG: Double,
     val waterMl: Double,
@@ -57,6 +59,14 @@ data class DayView(
         val FAST_LOOKBACK = 7.days
         private val AWAKE = setOf("AWAKE", "OUT_OF_BED", "AWAKE_IN_BED")
 
+        /** A sleep record as a piece of a night: asleep wherever its stages aren't awake (all of it without stages). */
+        fun sleepPiece(r: SyncRecord): SleepNights.Piece {
+            val end = r.endTime ?: r.startTime
+            val stages = runCatching { Payloads.decode(Payloads.Sleep.serializer(), r).stages }.getOrDefault(emptyList())
+            val asleep = if (stages.isEmpty()) listOf(r.startTime to end) else stages.filter { it.stage !in AWAKE }.map { it.start to it.end }
+            return SleepNights.Piece(r.startTime, end, asleep, r.provenance.origin, r.id)
+        }
+
         /** The time range of records [of] needs: from the earliest lookback to the end of the day. */
         fun range(date: LocalDate, tz: TimeZone): Pair<Instant, Instant> =
             date.atStartOfDayIn(tz) - WEIGHT_LOOKBACK to date.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
@@ -77,17 +87,17 @@ data class DayView(
             val water = kind(RecordKinds.HYDRATION).filter(::inDay).mapNotNull { runCatching { Payloads.hydration(it) }.getOrNull() }.sortedBy { it.time }
             val resting = kind(RecordKinds.RESTING_HEART_RATE).filter(::inDay).mapNotNull { runCatching { Payloads.restingHeartRate(it) }.getOrNull() }
 
-            // Last night: the longest sleep that ended this day.
-            val night = kind(RecordKinds.SLEEP_SESSION)
-                .filter { it.endTime != null && it.endTime!! > start && it.endTime!! <= end && it.startTime >= start - SLEEP_LOOKBACK }
-                .maxByOrNull { it.endTime!! - it.startTime }
-                ?.let { r ->
-                    val stages = runCatching { Payloads.decode(Payloads.Sleep.serializer(), r).stages }.getOrDefault(emptyList())
-                    val asleep = if (stages.isEmpty()) (r.endTime!! - r.startTime).inWholeMinutes
-                    else stages.filter { it.stage !in AWAKE }.sumOf { (it.end - it.start).inWholeMinutes }
-                    Night(r.startTime, r.endTime!!, asleep, r.provenance.origin)
-                }
+            // Last night: the pieces of sleep that ended this day, put back together (see SleepNights).
+            val night = SleepNights.main(
+                kind(RecordKinds.SLEEP_SESSION)
+                    .filter { it.endTime != null && it.endTime!! > start && it.endTime!! <= end && it.startTime >= start - SLEEP_LOOKBACK }
+                    .map { r -> sleepPiece(r) },
+            )?.let { Night(it.start, it.end, it.asleepMin, it.origin) }
 
+            val sessions = kind(RecordKinds.EXERCISE_SESSION).filter(::inDay).mapNotNull { runCatching { Payloads.session(it) }.getOrNull() }
+            val distance = SessionMetrics.distanceBetween(
+                start, end, kind(RecordKinds.DISTANCE).mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }, sessions,
+            ).onFootM
             val workouts = kind(RecordKinds.EXERCISE_SESSION).filter(::inDay).mapNotNull { r ->
                 runCatching { Payloads.session(r) }.getOrNull()?.let { s -> Workout(r.id, s.type, s.title, s.start, s.end, s.distanceM, s.activeKcal, r.provenance.origin) }
             }.sortedBy { it.start }
@@ -113,7 +123,7 @@ data class DayView(
                 .maxByOrNull { it.time }
 
             return DayView(
-                date = date, steps = steps,
+                date = date, steps = steps, distanceOnFootM = distance,
                 intakeKcal = food.sumOf { it.second.kcal },
                 proteinG = food.sumOf { it.second.proteinG ?: 0.0 }, carbsG = food.sumOf { it.second.carbsG ?: 0.0 }, fatG = food.sumOf { it.second.fatG ?: 0.0 },
                 waterMl = water.sumOf { it.volumeMl }, restingHr = resting.maxByOrNull { it.time }?.bpm,

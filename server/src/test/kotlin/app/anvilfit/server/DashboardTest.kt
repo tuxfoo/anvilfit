@@ -125,7 +125,9 @@ class DashboardTest {
         val from = yesterday.minus(DatePeriod(days = 13))
         val days = client.get("/api/v1/energy/days?from=$from&to=$yesterday") { bearerAuth(token) }.body<List<EnergyDay>>()
         assertEquals(14, days.size)
-        assertTrue(days.all { it.tdeeKcal != null && it.targetKcal != null && it.weightKg != null })
+        assertTrue(days.all { it.tdeeKcal != null && it.targetKcal != null && it.trendKg != null }, days.joinToString("\n"))
+        // The fake user weighs in four days a week; the days between have the trend but no weigh-in.
+        assertEquals(8, days.count { it.weightKg != null })
     }
 
     @Test

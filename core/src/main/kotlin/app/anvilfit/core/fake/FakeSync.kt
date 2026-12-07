@@ -78,6 +78,14 @@ object FakeSync {
             val payload = JsonObject(core + it.micros.mapValues { (_, v) -> JsonPrimitive(v) })
             out += SyncChange(id(), RecordKinds.NUTRITION, it.provenance.copy(hcRecordId = hcId("food")), it.time, payload = payload)
         }
+        data.distance.forEach {
+            out += SyncChange(id(), RecordKinds.DISTANCE, app.anvilfit.core.model.Provenance(it.origin, hcRecordId = hcId("dist")), it.start, it.end,
+                Payloads.encode(Payloads.Meters.serializer(), Payloads.Meters(it.value)))
+        }
+        data.hydration.forEach {
+            out += SyncChange(id(), RecordKinds.HYDRATION, it.provenance.copy(hcRecordId = hcId("water")), it.time,
+                payload = Payloads.encode(Payloads.Hydration.serializer(), Payloads.Hydration(it.volumeMl)))
+        }
         // Everything here stands in for the phone's Health Connect importer.
         return out.map { it.copy(fromSource = true) }
     }

@@ -48,11 +48,19 @@ export function summarize(start: string, end: string, payload: unknown): SleepSu
 // ---- nights, for trends ----
 
 
-/** Everything slept that counts for one day (the day you woke up): the main sleep plus any naps. */
+/** Pieces of sleep further apart than this are separate sleeps (a night and a nap); closer, one night. */
+export const MAX_GAP_MIN = 90;
+
+/**
+ * Everything slept that counts for one day (the day you woke up): the main sleep plus any naps.
+ * Many watches split a night into two to four pieces (closing a session when you stir); those are
+ * put back together, and where pieces overlap the time is counted once. Same rules as the server's
+ * SleepNights.
+ */
 export interface Night {
   /** yyyy-mm-dd, the day woken up on. */
   date: string;
-  /** The longest period's times (naps don't move bedtime). */
+  /** The main sleep's times, from its first piece to its last (naps don't move bedtime). */
   start: string; end: string;
   inBedMin: number; asleepMin: number;
   /** Minutes per stage over all periods; empty when nothing sent stages. */
@@ -64,20 +72,43 @@ export interface Night {
 interface SleepRecordLike { id: string; startTime: string; endTime?: string | null; payload: unknown; provenance: { origin: string } }
 
 export function nights(records: SleepRecordLike[], tz: string): Night[] {
-  const byDate = new Map<string, Night>();
+  const byDate = new Map<string, SleepRecordLike[]>();
   for (const r of records) {
-    if (!r.endTime) continue;
-    const s = summarize(r.startTime, r.endTime, r.payload);
+    if (!r.endTime || Date.parse(r.endTime) <= Date.parse(r.startTime)) continue;
     const date = isoToZoned(r.endTime, tz).slice(0, 10);
-    const n = byDate.get(date) ?? { date, start: r.startTime, end: r.endTime, inBedMin: 0, asleepMin: 0, minutes: {}, periods: [] };
-    const longest = n.periods.length ? Math.max(...n.periods.map((p) => Date.parse(p.end) - Date.parse(p.start))) : 0;
-    if (Date.parse(r.endTime) - Date.parse(r.startTime) > longest) { n.start = r.startTime; n.end = r.endTime; }
-    n.inBedMin += s.totalMin; n.asleepMin += s.asleepMin;
-    for (const [k, v] of Object.entries(s.minutes)) n.minutes[k as StageKey] = (n.minutes[k as StageKey] ?? 0) + (v ?? 0);
-    n.periods.push({ id: r.id, start: r.startTime, end: r.endTime, origin: r.provenance.origin });
-    byDate.set(date, n);
+    byDate.set(date, [...(byDate.get(date) ?? []), r]);
   }
-  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const out: Night[] = [];
+  for (const [date, recs] of byDate) {
+    recs.sort((x, y) => Date.parse(x.startTime) - Date.parse(y.startTime));
+    const n: Night = { date, start: '', end: '', inBedMin: 0, asleepMin: 0, minutes: {}, periods: [] };
+    // Time already counted, as merged [start, end] spans.
+    const covered: [number, number][] = [];
+    const newShare = (a: number, b: number) => {
+      let seen = 0;
+      for (const [c, d] of covered) seen += Math.max(0, Math.min(b, d) - Math.max(a, c));
+      return Math.max(0, 1 - seen / (b - a));
+    };
+    // Groups of pieces close together; the one with the most sleep is the night.
+    const groups: { start: number; end: number; asleep: number }[] = [];
+    for (const r of recs) {
+      const a = Date.parse(r.startTime), b = Date.parse(r.endTime!);
+      const share = newShare(a, b);
+      const s = summarize(r.startTime, r.endTime!, r.payload);
+      n.inBedMin += s.totalMin * share; n.asleepMin += s.asleepMin * share;
+      for (const [k, v] of Object.entries(s.minutes)) n.minutes[k as StageKey] = (n.minutes[k as StageKey] ?? 0) + (v ?? 0) * share;
+      n.periods.push({ id: r.id, start: r.startTime, end: r.endTime!, origin: r.provenance.origin });
+      const last = covered[covered.length - 1];
+      if (last && a <= last[1]) last[1] = Math.max(last[1], b); else covered.push([a, b]);
+      const g = groups[groups.length - 1];
+      if (g && a - g.end <= MAX_GAP_MIN * 60_000) { g.end = Math.max(g.end, b); g.asleep += s.asleepMin * share; }
+      else groups.push({ start: a, end: b, asleep: s.asleepMin * share });
+    }
+    const main = groups.reduce((x, y) => (y.asleep > x.asleep ? y : x));
+    n.start = new Date(main.start).toISOString(); n.end = new Date(main.end).toISOString();
+    out.push(n);
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** Minutes after local noon (so 23:30 and 00:30 sit next to each other): for averaging bed and wake times. */

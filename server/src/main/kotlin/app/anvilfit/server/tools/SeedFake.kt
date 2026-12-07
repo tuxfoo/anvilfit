@@ -11,6 +11,7 @@ import app.anvilfit.server.auth.Accounts
 import app.anvilfit.server.settings.SettingsRepository
 import app.anvilfit.server.sync.SyncRepository
 import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
@@ -31,7 +32,11 @@ object SeedFake {
             .replaceFirstChar { it.uppercase() }.ifEmpty { "Demo" } + " (fake)"
         val userId = accounts.register(email, password, name)
         val today = Clock.System.now().toLocalDateTime(TimeZone.UTC).date
-        val data = FakeDataGenerator().generate(today.minus(DatePeriod(days = days - 1)), days)
+        // Weigh-ins four days a week, like most people (see the generator for the rest of the real-world mess).
+        val data = FakeDataGenerator().generate(
+            today.minus(DatePeriod(days = days - 1)), days,
+            weighInDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY),
+        )
         SettingsRepository(ds).put(
             userId,
             UserSettings(

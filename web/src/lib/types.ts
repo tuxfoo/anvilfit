@@ -80,6 +80,7 @@ export interface DaySummary {
   } | null;
   intakeKcal: number; macros: { proteinG: number; carbsG: number; fatG: number; fiberG: number; sugarG: number };
   hydrationMl: number; waterGoalMl: number | null; steps: number; restingHr: number | null;
+  distanceOnFootM?: number; runM?: number; walkM?: number; rideM?: number;
   sleep: { start: string; end: string; minutes: number } | null;
   sessions: SessionSummary[];
   latestWeightKg: number | null; weightTrendKg: number | null; latestBodyFatPct: number | null;
