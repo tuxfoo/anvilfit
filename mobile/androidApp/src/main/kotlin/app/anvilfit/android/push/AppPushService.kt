@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import app.anvilfit.android.AnvilFitApp
 import app.anvilfit.android.R
+import app.anvilfit.android.errorText
 import app.anvilfit.android.net.NewSubscription
 import app.anvilfit.android.net.PortalApi
 import app.anvilfit.android.net.PushPayload
@@ -46,7 +47,7 @@ class AppPushService : PushService() {
                 app.accounts.update(instance) { it.copy(push = true, pushEndpoint = endpoint.url, pushError = null) }
             }.onFailure { e ->
                 Log.w(TAG, "subscribe failed", e)
-                app.accounts.update(instance) { it.copy(pushError = e.message ?: "Could not turn on notifications") }
+                app.accounts.update(instance) { it.copy(pushError = errorText(e, R.string.push_could_not_turn_on)) }
             }
         }
     }
@@ -60,10 +61,10 @@ class AppPushService : PushService() {
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {
         val why = when (reason) {
-            FailedReason.VAPID_REQUIRED -> "The distributor needs a server key"
-            FailedReason.NETWORK -> "The distributor couldn't reach its server"
-            FailedReason.ACTION_REQUIRED -> "Open your UnifiedPush distributor app to finish setting it up"
-            else -> "The distributor refused ($reason)"
+            FailedReason.VAPID_REQUIRED -> getString(R.string.push_needs_key)
+            FailedReason.NETWORK -> getString(R.string.push_distributor_offline)
+            FailedReason.ACTION_REQUIRED -> getString(R.string.push_finish_setup)
+            else -> getString(R.string.push_refused_reason, reason.toString())
         }
         app.accounts.update(instance) { it.copy(push = false, pushError = why) }
     }
@@ -83,7 +84,7 @@ class AppPushService : PushService() {
 
         fun show(context: Context, accountId: String, serverUrl: String, push: PushPayload) {
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Comments, messages and tasks", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.push_channel), NotificationManager.IMPORTANCE_DEFAULT))
             // Opens the page on the account's website (the app has no screen for threads yet).
             val open = Intent(Intent.ACTION_VIEW, Uri.parse(serverUrl.trimEnd('/') + "/" + push.url.trimStart('/')))
             val tag = "$accountId:${push.tag ?: push.body}"

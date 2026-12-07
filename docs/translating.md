@@ -46,9 +46,30 @@ where a longer translation would need more room.
 
 ## The Android app
 
-The app is being moved to Android's standard `res/values/strings.xml`. Once a screen's text is there,
-translations go in `res/values-xx/strings.xml` (e.g. `values-de/`), which Android picks by the phone's
-language.
+All of the app's text is in Android's standard
+`mobile/androidApp/src/main/res/values/strings.xml` (about 320 strings). To add a language:
+
+1. Copy that file to `res/values-xx/strings.xml`, e.g. `values-de/` or `values-pt-rBR/`, and translate
+   the text between the tags. Leave the `name="…"` alone, and leave out strings marked
+   `translatable="false"`.
+2. Keep placeholders such as `%1$s` and `%2$d`: each is a value the app fills in (a name, a number). You
+   can move them around the sentence; the number says which value goes where.
+3. Words that change with a number are `<plurals>`: give the forms your language needs (`one`, `few`,
+   `many`, `other`, …); Android picks the right one.
+4. Apostrophes and quotes need a backslash: `l\'app`, `\"word\"`.
+
+Android chooses the language from the phone's settings, and from Android 13 also from **Settings → Apps →
+AnvilFit → Language**, which lists every language that has a `values-xx` folder. Dates, times, weekday
+names and number separators come from Android, so they are already right in every language. The
+`strings.xml` keeps the website's wording where the two show the same thing (server errors are the
+`server_*` strings, workout types the `exercise_*` ones), so a translation of one is a good start for
+the other.
+
+**Checking it:** debug builds include Android's pseudo languages. Turn on Developer options, add
+"English (XA)" under Settings → System → Languages (or run
+`adb shell cmd locale set-app-locales app.anvilfit.android --locales en-XA`), and every translated
+string shows as `[Ŝţŕéţçĥéð ţéxţ one two]`: plain English left on the screen is text that still needs a
+string, and anything cut off needs more room.
 
 ## Messages from the server
 
@@ -56,7 +77,8 @@ Most errors are caught in the website before anything is sent, so they are in th
 rest. Errors that only the server can know about (a wrong password, an expired invite, a full photo
 store, too many attempts) come with a stable `code`, and the website shows them from the `server`
 section of the message files, e.g. `server.invite_invalid`. Values such as `{minutes}` come from the
-server. Other server messages are shown in English as the server wrote them.
+server. The Android app does the same with its `server_*` strings (`errorText` in `Strings.kt`). Other
+server messages are shown in English as the server wrote them.
 
 Some text is written by the people running a server, not by AnvilFit: the community rules, the sign-in
 page tagline and the gym's name. Those stay as they wrote them.

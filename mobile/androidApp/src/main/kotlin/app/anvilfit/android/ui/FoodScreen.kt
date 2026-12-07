@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import app.anvilfit.android.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -64,7 +67,7 @@ import app.anvilfit.core.sync.SyncRecord
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
-private val MEALS = listOf(MealType.BREAKFAST to "Breakfast", MealType.LUNCH to "Lunch", MealType.DINNER to "Dinner", MealType.SNACK to "Snack")
+private val MEALS = listOf(MealType.BREAKFAST to R.string.meal_breakfast, MealType.LUNCH to R.string.meal_lunch, MealType.DINNER to R.string.meal_dinner, MealType.SNACK to R.string.meal_snack)
 
 private fun mealNow(): MealType = LocalTime.now().hour.let { h ->
     when { h < 11 -> MealType.BREAKFAST; h < 16 -> MealType.LUNCH; h < 21 -> MealType.DINNER; else -> MealType.SNACK }
@@ -87,6 +90,7 @@ private fun num(s: String): Double? = s.trim().replace(',', '.').toDoubleOrNull(
 @Composable
 fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     val context = LocalContext.current
+    val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var meal by remember { mutableStateOf(mealNow()) }
     var name by remember { mutableStateOf("") }
@@ -122,7 +126,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     }
 
     fun onCode(raw: String) {
-        val code = Barcodes.normalize(raw) ?: run { status = "That isn't a valid barcode: check the numbers under the stripes."; return }
+        val code = Barcodes.normalize(raw) ?: run { status = res.getString(R.string.food_invalid_barcode); return }
         scanning = false; looking = true; status = null
         scope.launch {
             val result = vm.lookupBarcode(accountId, code)
@@ -130,29 +134,29 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
             barcode = code
             result.onFailure {
                 product = null
-                status = "Couldn't look it up (no connection?). Fill it in below: the barcode is saved with the entry."
+                status = res.getString(R.string.food_lookup_failed)
             }.onSuccess { r ->
                 product = r.product
                 val mine = r.mine
                 when {
                     mine != null -> {
                         fill(Payloads.json.decodeFromJsonElement(Payloads.Nutrition.serializer(), mine.payload))
-                        status = "Filled in from your last entry of this."
+                        status = res.getString(R.string.food_filled_from_last)
                     }
                     r.product != null -> {
                         perServing = r.product!!.servingAmount != null; servings = if (perServing) "1" else "100"
                         applyProduct(r.product!!); status = null
                     }
-                    r.lookup == BarcodeResult.NOT_FOUND -> status = "Not in Open Food Facts yet. Fill it in below: the barcode is saved, so scanning it again fills it in."
-                    r.lookup == BarcodeResult.OFF -> status = "Looking up barcodes is turned off on this server. Fill it in below: the barcode is saved with the entry."
-                    else -> status = "The food database can't be reached right now. Fill it in below, or try again later."
+                    r.lookup == BarcodeResult.NOT_FOUND -> status = res.getString(R.string.food_not_found)
+                    r.lookup == BarcodeResult.OFF -> status = res.getString(R.string.food_lookup_off)
+                    else -> status = res.getString(R.string.food_database_down)
                 }
             }
         }
     }
 
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) scanning = true else status = "Without the camera you can type the barcode's numbers instead."
+        if (granted) scanning = true else status = res.getString(R.string.food_no_camera)
     }
     fun startScan() {
         status = null
@@ -162,7 +166,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
 
     val kcalValue = num(kcal)
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Add food") }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
+        TopAppBar(title = { Text(stringResource(R.string.accounts_add_food)) }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -171,53 +175,53 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
             ) {
                 if (scanning) {
                     CameraScanner(::onCode, Modifier.fillMaxWidth().aspectRatio(4f / 3f))
-                    Text("Point the camera at the barcode.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { scanning = false }) { Text("Stop scanning") }
+                    Text(stringResource(R.string.food_point_camera_barcode), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { scanning = false }) { Text(stringResource(R.string.food_stop_scanning)) }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Button(onClick = ::startScan, enabled = !looking) {
-                            Icon(Icons.Outlined.QrCodeScanner, null); Text(if (looking) "  Looking it up…" else if (barcode != null) "  Scan another" else "  Scan barcode")
+                            Icon(Icons.Outlined.QrCodeScanner, null); Text("  " + stringResource(if (looking) R.string.food_looking_up else if (barcode != null) R.string.food_scan_another else R.string.food_scan_barcode))
                         }
-                        barcode?.let { Text("Barcode $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        barcode?.let { Text(stringResource(R.string.food_barcode, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(typed, { typed = it.filter(Char::isDigit).take(14) }, label = { Text("Or type the barcode") }, singleLine = true,
+                    OutlinedTextField(typed, { typed = it.filter(Char::isDigit).take(14) }, label = { Text(stringResource(R.string.food_type_barcode)) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onCode(typed) }, enabled = typed.length >= 8 && !looking) { Text("Look up") }
+                    TextButton(onClick = { onCode(typed) }, enabled = typed.length >= 8 && !looking) { Text(stringResource(R.string.food_look_up)) }
                 }
                 status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
 
                 product?.let { p ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(listOfNotNull(p.name ?: "Unnamed product", p.brand).joinToString(" · "), fontWeight = FontWeight.SemiBold)
-                            Text("Per 100 ${p.unit}: " + listOfNotNull(
-                                p.per100["kcal"]?.let { "${Math.round(it)} kcal" },
-                                p.per100["proteinG"]?.let { "${fmt(it)} g protein" },
-                                p.per100["carbsG"]?.let { "${fmt(it)} g carbs" },
-                                p.per100["fatG"]?.let { "${fmt(it)} g fat" },
-                            ).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                            Text(listOfNotNull(p.name ?: stringResource(R.string.food_unnamed_product), p.brand).joinToString(" · "), fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.food_per_100, p.unit, listOfNotNull(
+                                p.per100["kcal"]?.let { res.getString(R.string.unit_kcal, Math.round(it).toString()) },
+                                p.per100["proteinG"]?.let { res.getString(R.string.food_g_protein, fmt(it)) },
+                                p.per100["carbsG"]?.let { res.getString(R.string.food_g_carbs, fmt(it)) },
+                                p.per100["fatG"]?.let { res.getString(R.string.food_g_fat, fmt(it)) },
+                            ).joinToString(" · ")), style = MaterialTheme.typography.bodySmall)
                             if (p.servingAmount != null) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                 SegmentedButton(perServing, { perServing = true; servings = "1"; applyProduct(p) }, SegmentedButtonDefaults.itemShape(0, 2)) {
-                                    Text("1 serving (${p.servingSize ?: "${fmt(p.servingAmount)} ${p.unit}"})")
+                                    Text(stringResource(R.string.food_one_serving, p.servingSize ?: "${fmt(p.servingAmount)} ${p.unit}"))
                                 }
-                                SegmentedButton(!perServing, { perServing = false; servings = "100"; applyProduct(p) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("By weight") }
+                                SegmentedButton(!perServing, { perServing = false; servings = "100"; applyProduct(p) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text(stringResource(R.string.food_weight)) }
                             }
                             OutlinedTextField(servings, { servings = it; if (num(it)?.let { n -> n > 0 } == true) applyProduct(p) },
-                                label = { Text(if (byServing(p)) "Servings" else "Amount (${p.unit})") }, singleLine = true,
+                                label = { Text(if (byServing(p)) stringResource(R.string.food_servings) else stringResource(R.string.food_amount, p.unit)) }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                             listOfNotNull(p.nutriScore?.let { "Nutri-Score ${it.uppercase()}" }, p.novaGroup?.let { "NOVA $it" })
                                 .takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall) }
-                            if (p.allergens.isNotEmpty()) Text("Allergens: ${p.allergens.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
-                            Text("From Open Food Facts (Open Database License). Check the values against the label.",
+                            if (p.allergens.isNotEmpty()) Text(stringResource(R.string.food_allergens, p.allergens.joinToString(", ")), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.food_from_open_food_facts),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
 
                 if (recent.isNotEmpty() && barcode == null) {
-                    Text("Recent", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.food_recent), style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (r in recent.take(8)) {
                             val n = runCatching { Payloads.json.decodeFromJsonElement(Payloads.Nutrition.serializer(), r.payload) }.getOrNull() ?: continue
@@ -229,17 +233,17 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
 
                 HorizontalDivider()
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    MEALS.forEachIndexed { i, (m, label) -> SegmentedButton(meal == m, { meal = m }, SegmentedButtonDefaults.itemShape(i, MEALS.size)) { Text(label) } }
+                    MEALS.forEachIndexed { i, (m, label) -> SegmentedButton(meal == m, { meal = m }, SegmentedButtonDefaults.itemShape(i, MEALS.size)) { Text(stringResource(label)) } }
                 }
-                OutlinedTextField(name, { name = it.take(200) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (barcode != null || brand.isNotEmpty()) OutlinedTextField(brand, { brand = it.take(200) }, label = { Text("Brand") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it.take(200) }, label = { Text(stringResource(R.string.food_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (barcode != null || brand.isNotEmpty()) OutlinedTextField(brand, { brand = it.take(200) }, label = { Text(stringResource(R.string.food_brand)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField(kcal, { kcal = it }, "Calories (kcal)", Modifier.weight(1f))
-                    NumberField(protein, { protein = it }, "Protein (g)", Modifier.weight(1f))
+                    NumberField(kcal, { kcal = it }, stringResource(R.string.food_calories_kcal), Modifier.weight(1f))
+                    NumberField(protein, { protein = it }, stringResource(R.string.food_protein_g), Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField(carbs, { carbs = it }, "Carbs (g)", Modifier.weight(1f))
-                    NumberField(fat, { fat = it }, "Fat (g)", Modifier.weight(1f))
+                    NumberField(carbs, { carbs = it }, stringResource(R.string.food_carbs_g), Modifier.weight(1f))
+                    NumberField(fat, { fat = it }, stringResource(R.string.food_fat_g), Modifier.weight(1f))
                 }
                 Button(
                     onClick = {
@@ -252,8 +256,8 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                     },
                     enabled = kcalValue != null && kcalValue < 20_000 && name.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Add food") }
-                Text("Saved on the phone and sent with the next sync, so it works without a connection.",
+                ) { Text(stringResource(R.string.accounts_add_food)) }
+                Text(stringResource(R.string.log_saved_phone_sent_next),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

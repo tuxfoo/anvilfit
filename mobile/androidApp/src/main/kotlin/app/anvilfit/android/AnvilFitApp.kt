@@ -21,7 +21,7 @@ class AnvilFitApp : Application() {
         accounts = AccountStore(this)
         db = LocalDb(this)
         hc = HcReader(this)
-        engine = SyncEngine(accounts, db, hc)
+        engine = SyncEngine(this, accounts, db, hc)
         SyncWorker.schedule(this)
     }
 }

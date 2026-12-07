@@ -6,6 +6,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.anvilfit.android.AnvilFitApp
+import app.anvilfit.android.AppError
+import app.anvilfit.android.R
+import app.anvilfit.android.errorText
 import app.anvilfit.android.data.Account
 import app.anvilfit.android.data.Secrets
 import app.anvilfit.core.sync.SharePolicy
@@ -37,6 +40,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val message = MutableStateFlow<String?>(null)
     val hcPermissions: Set<String> get() = a.hc.wanted
 
+    private fun str(id: Int, vararg args: Any): String = a.getString(id, *args)
+    private fun err(e: Throwable, fallback: Int): String = a.errorText(e, fallback)
+
     init { refreshHc() }
 
     fun refreshHc() = viewModelScope.launch {
@@ -53,9 +59,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = runCatching { a.engine.syncAll() }.getOrNull()
         syncing.value = false
         message.value = when {
-            r == null -> "Sync failed"
+            r == null -> str(R.string.sync_failed)
             r.errors.isNotEmpty() -> r.errors.joinToString("\n")
-            else -> "Synced: ${r.sent} sent, ${r.received} received" + if (r.hcRead > 0) " (${r.hcRead} from Health Connect)" else ""
+            r.hcRead > 0 -> str(R.string.synced_with_hc, r.sent, r.received, r.hcRead)
+            else -> str(R.string.synced, r.sent, r.received)
         }
     }
 
@@ -65,7 +72,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     suspend fun addAccount(url: String, email: String, password: String, create: Boolean, name: String, share: SharePolicy, historyDays: Int?, code: String? = null, acceptRules: Boolean = false): String? = runCatching {
         val server = PortalApi.normalize(url)
-        if (accounts.value.any { it.serverUrl == server && it.email.equals(email.trim(), ignoreCase = true) }) return "This account is already added."
+        if (accounts.value.any { it.serverUrl == server && it.email.equals(email.trim(), ignoreCase = true) }) return str(R.string.account_already_added)
         if (create) PortalApi(server).register(email, password, name, acceptRules)
         val (token, label) = a.engine.signIn(server, email, password, code)
         a.accounts.add(Account(serverUrl = server, email = email.trim(), label = label, encryptedToken = Secrets.encrypt(token), share = share, historyDays = historyDays, historyDone = historyDays == null))
@@ -75,16 +82,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrElse(::signInError)
 
     suspend fun reSignIn(id: String, password: String, code: String? = null): String? = runCatching {
-        val acc = a.accounts.get(id) ?: return "No such account"
+        val acc = a.accounts.get(id) ?: return str(R.string.error_no_account)
         val (token, _) = a.engine.signIn(acc.serverUrl, acc.email, password, code)
-        a.accounts.update(id) { it.copy(encryptedToken = Secrets.encrypt(token), lastError = null) }
+        a.accounts.update(id) { it.copy(encryptedToken = Secrets.encrypt(token), lastError = null, signedOut = false) }
         syncNow()
         null
     }.getOrElse(::signInError)
 
     private fun signInError(e: Throwable): String = when {
         e is ApiException && e.code == TWO_FACTOR_REQUIRED -> NEEDS_CODE
-        else -> e.message ?: "Could not sign in"
+        else -> err(e, R.string.error_sign_in)
     }
 
     fun setShare(id: String, share: SharePolicy) = a.accounts.update(id) { it.copy(share = share) }
@@ -107,23 +114,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Deletes the account on its server, then removes it here. Returns an error message, or null. */
     /** Saves the account's export to [uri] (from the system's "save as"); null when done, else what went wrong. */
     suspend fun exportTo(id: String, uri: android.net.Uri): String? = runCatching {
-        val acc = a.accounts.get(id) ?: return "No such account"
-        val token = acc.token ?: return "Sign in again first"
-        val out = getApplication<android.app.Application>().contentResolver.openOutputStream(uri) ?: return "Could not write the file"
+        val acc = a.accounts.get(id) ?: return str(R.string.error_no_account)
+        val token = acc.token ?: return str(R.string.error_sign_in_again)
+        val out = getApplication<android.app.Application>().contentResolver.openOutputStream(uri) ?: return str(R.string.error_write_file)
         out.use { PortalApi(acc.serverUrl, token).exportTo(it) }
         null
-    }.getOrElse { it.message ?: "Could not download a copy" }
+    }.getOrElse { err(it, R.string.error_download_copy) }
 
     suspend fun deleteOnServer(id: String, password: String): String? = runCatching {
         val acc = a.accounts.get(id) ?: return null
-        val token = acc.token ?: return "Sign in again first"
+        val token = acc.token ?: return str(R.string.error_sign_in_again)
         PortalApi(acc.serverUrl, token).deleteAccount(password)
         UnifiedPush.unregister(getApplication(), id)
         a.db.forget(id)
         a.accounts.remove(id)
-        message.value = "${acc.label} deleted"
+        message.value = str(R.string.account_deleted, acc.label)
         null
-    }.getOrElse { it.message ?: "Could not delete it" }
+    }.getOrElse { err(it, R.string.error_delete) }
 
     /** Turns on notifications for an account through the user's UnifiedPush distributor. */
     fun enablePush(activity: Activity, id: String) = viewModelScope.launch {
@@ -131,18 +138,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val token = acc.token ?: return@launch
         a.accounts.update(id) { it.copy(pushError = null) }
         if (UnifiedPush.getDistributors(activity).isEmpty()) {
-            a.accounts.update(id) { it.copy(pushError = "Notifications need a UnifiedPush distributor app, such as ntfy (on F-Droid). Install one, then try again.") }
+            a.accounts.update(id) { it.copy(pushError = str(R.string.push_need_distributor)) }
             return@launch
         }
         val key = runCatching { PortalApi(acc.serverUrl, token).pushKey() }.getOrElse { e ->
-            a.accounts.update(id) { it.copy(pushError = e.message ?: "Could not reach the server") }
+            a.accounts.update(id) { it.copy(pushError = err(e, R.string.error_offline)) }
             return@launch
         }
         // Uses the distributor picked before, the system default, or asks when there are several.
         UnifiedPush.tryUseCurrentOrDefaultDistributor(activity) { ok ->
-            if (!ok) a.accounts.update(id) { it.copy(pushError = "No distributor was chosen") }
+            if (!ok) a.accounts.update(id) { it.copy(pushError = str(R.string.push_no_distributor)) }
             else runCatching { UnifiedPush.register(activity, id, null, key) }
-                .onFailure { e -> a.accounts.update(id) { it.copy(pushError = e.message ?: "The distributor refused") } }
+                .onFailure { e -> a.accounts.update(id) { it.copy(pushError = e.message ?: str(R.string.push_refused)) } }
             // The endpoint arrives later, in AppPushService.onNewEndpoint.
         }
     }
@@ -159,15 +166,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A scanned or typed barcode, looked up through the account's server. */
     suspend fun lookupBarcode(id: String, code: String): Result<app.anvilfit.core.food.BarcodeResult> = runCatching {
-        val acc = a.accounts.get(id) ?: error("No such account")
-        val token = acc.token ?: error("Sign in again first")
+        val acc = a.accounts.get(id) ?: throw AppError(R.string.error_no_account)
+        val token = acc.token ?: throw AppError(R.string.error_sign_in_again)
         PortalApi(acc.serverUrl, token).barcode(code)
     }
 
     /** The account's API, signed in; fails with a message to show. */
     private fun apiFor(id: String): PortalApi {
-        val acc = a.accounts.get(id) ?: error("No such account")
-        return PortalApi(acc.serverUrl, acc.token ?: error("Sign in again first"))
+        val acc = a.accounts.get(id) ?: throw AppError(R.string.error_no_account)
+        return PortalApi(acc.serverUrl, acc.token ?: throw AppError(R.string.error_sign_in_again))
     }
 
     /** Tasks on [date] for an account, with its units (needs a connection). */
@@ -183,10 +190,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrNull()
 
     suspend fun setTaskDone(id: String, dayId: String, done: Boolean): String? =
-        runCatching { apiFor(id).taskDone(dayId, done) }.exceptionOrNull()?.let { it.message ?: "Could not save it" }
+        runCatching { apiFor(id).taskDone(dayId, done) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
     suspend fun recordTask(id: String, dayId: String, req: app.anvilfit.core.tasks.ResultRequest): String? =
-        runCatching { apiFor(id).taskResult(dayId, req) }.exceptionOrNull()?.let { it.message ?: "Could not save it" }
+        runCatching { apiFor(id).taskResult(dayId, req) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
     /** The account's recent foods (empty when offline). */
     suspend fun recentFoods(id: String): List<SyncRecord> = runCatching {
@@ -198,7 +205,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addFood(id: String, food: Payloads.Nutrition) {
         a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Nutrition.serializer(), food)))
-        message.value = "${food.name ?: "Food"} added"
+        message.value = food.name?.let { str(R.string.food_added, it) } ?: str(R.string.food_added_unnamed)
         syncNow()
     }
 
@@ -206,7 +213,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addWeight(id: String, kg: Double) {
         a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(MeasurementType.WEIGHT, kg))))
-        message.value = "Weight saved"
+        message.value = str(R.string.weight_saved)
         syncNow()
     }
 
@@ -214,7 +221,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addMood(id: String, mood: Int) {
         a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.MOOD, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Mood.serializer(), Payloads.Mood(mood))))
-        message.value = "Mood saved"
+        message.value = str(R.string.mood_saved)
         syncNow()
     }
 
@@ -222,7 +229,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addSleep(id: String, start: kotlin.time.Instant, end: kotlin.time.Instant) {
         a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.SLEEP_SESSION, Provenance.anvilfit(), start, end,
             payload = Payloads.encode(Payloads.Sleep.serializer(), Payloads.Sleep())))
-        message.value = "Sleep saved"
+        message.value = str(R.string.sleep_saved)
         syncNow()
     }
 
@@ -230,7 +237,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addWater(id: String, ml: Int) {
         a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Hydration.serializer(), Payloads.Hydration(ml.toDouble()))))
-        message.value = "$ml ml added"
+        message.value = str(R.string.water_added, ml)
         syncNow()
     }
 

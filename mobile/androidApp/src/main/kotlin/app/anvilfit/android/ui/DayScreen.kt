@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import app.anvilfit.android.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,14 +72,15 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     // Recomputed after a sync (the account's cursor and counters change) or a new date.
     val day = remember(dateStr, a.cursor, a.lastSyncAt, vm.pending(id), syncing) { vm.day(id, date) }
     val pending = vm.pending(id)
+    val ctx = LocalResources.current
 
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(a.label) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
             actions = {
                 if (syncing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
-                else IconButton(onClick = { vm.syncNow() }) { Icon(Icons.Default.Sync, "Sync now") }
+                else IconButton(onClick = { vm.syncNow() }) { Icon(Icons.Default.Sync, stringResource(R.string.accounts_sync_now)) }
             },
         )
     }) { pad ->
@@ -85,71 +90,71 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { dateStr = date.minusDays(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous day") }
+                    IconButton(onClick = { dateStr = date.minusDays(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.day_previous_day)) }
                     Text(
-                        if (date == today) "Today" else if (date == today.minusDays(1)) "Yesterday" else date.format(DateTimeFormatter.ofPattern("EEE d MMM")),
+                        ctx.dayTitle(date, today),
                         style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() },
                     )
-                    if (date != today) TextButton(onClick = { dateStr = today.toString() }) { Text("Today") }
-                    IconButton(onClick = { dateStr = date.plusDays(1).toString() }, enabled = date < today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next day") }
+                    if (date != today) TextButton(onClick = { dateStr = today.toString() }) { Text(stringResource(R.string.day_today)) }
+                    IconButton(onClick = { dateStr = date.plusDays(1).toString() }, enabled = date < today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.day_next_day)) }
                 }
                 Text(
-                    buildString {
-                        append("From this phone's copy")
-                        if (zone != ZoneId.systemDefault()) append(" · times in ${zone.id}")
-                        a.lastSyncAt?.let { append(" · synced ${clock(zone, Instant.fromEpochMilliseconds(it.toEpochMilliseconds()), withDay = true)}") }
-                        if (pending > 0) append(" · $pending not sent yet (shown)")
-                    },
+                    listOfNotNull(
+                        stringResource(R.string.day_from_phone),
+                        if (zone != ZoneId.systemDefault()) stringResource(R.string.day_times_in, zone.id) else null,
+                        a.lastSyncAt?.let { stringResource(R.string.day_synced, ctx.clock(zone, Instant.fromEpochMilliseconds(it.toEpochMilliseconds()), withDay = true)) },
+                        if (pending > 0) pluralStringResource(R.plurals.day_not_sent, pending.toInt(), pending) else null,
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 if (day.isEmpty) {
-                    Text("Nothing recorded on this day.", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.day_nothing_recorded_day), style = MaterialTheme.typography.bodyMedium)
                 } else {
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Tile("Steps", "%,d".format(day.steps))
-                    if (day.distanceOnFootM > 0) Tile("Walked & ran", "%.2f km".format(day.distanceOnFootM / 1000))
-                    Tile("Eaten", "%,d kcal".format(day.intakeKcal.toInt()), if (day.intakeKcal > 0) "P ${day.proteinG.toInt()} · C ${day.carbsG.toInt()} · F ${day.fatG.toInt()} g" else null)
-                    Tile("Water", "%,d ml".format(day.waterMl.toInt()))
-                    day.sleep?.let { Tile("Sleep", hm(it.asleepMin), "${clock(zone, it.start)}–${clock(zone, it.end)}") }
-                    day.restingHr?.let { Tile("Resting HR", "$it bpm") }
-                    day.weightKg?.let { Tile("Weight", "%.1f kg".format(it), day.weightAt?.let { t -> "weighed ${clock(zone, t, withDay = true)}" }) }
+                    Tile(stringResource(R.string.day_steps), ctx.num(day.steps.toLong()))
+                    if (day.distanceOnFootM > 0) Tile(stringResource(R.string.day_walked_ran), stringResource(R.string.unit_km, ctx.dec(day.distanceOnFootM / 1000, 2)))
+                    Tile(stringResource(R.string.day_eaten), stringResource(R.string.unit_kcal, ctx.num(day.intakeKcal.toLong())), if (day.intakeKcal > 0) stringResource(R.string.day_macros, day.proteinG.toInt(), day.carbsG.toInt(), day.fatG.toInt()) else null)
+                    Tile(stringResource(R.string.day_water), stringResource(R.string.unit_ml_text, ctx.num(day.waterMl.toLong())))
+                    day.sleep?.let { Tile(stringResource(R.string.day_sleep), ctx.hm(it.asleepMin), "${ctx.clock(zone, it.start)}–${ctx.clock(zone, it.end)}") }
+                    day.restingHr?.let { Tile(stringResource(R.string.day_resting_hr), stringResource(R.string.unit_bpm, it)) }
+                    day.weightKg?.let { Tile(stringResource(R.string.day_weight), stringResource(R.string.unit_kg, ctx.dec(it)), day.weightAt?.let { t -> stringResource(R.string.day_weighed, ctx.clock(zone, t, withDay = true)) }) }
                 }
 
-                if (day.workouts.isNotEmpty()) Section("Workouts") {
+                if (day.workouts.isNotEmpty()) Section(stringResource(R.string.day_workouts)) {
                     for (w in day.workouts) Line(
-                        w.title ?: label(w.type.name),
-                        listOfNotNull("${clock(zone, w.start)}–${clock(zone, w.end)}", hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { "%.2f km".format(it / 1000) }, w.activeKcal?.let { "${it.toInt()} kcal" }).joinToString(" · "),
+                        w.title ?: ctx.exerciseName(w.type.name),
+                        listOfNotNull("${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { ctx.getString(R.string.unit_km, ctx.dec(it / 1000, 2)) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
                     )
                 }
-                if (day.meals.isNotEmpty()) Section("Food") {
+                if (day.meals.isNotEmpty()) Section(stringResource(R.string.day_food)) {
                     for (m in day.meals) {
-                        Text("${mealLabel(m.type)} · ${m.kcal.toInt()} kcal", style = MaterialTheme.typography.titleSmall)
-                        for (f in m.items) Line(f.name ?: "Food", "${clock(zone, f.time)} · ${f.kcal.toInt()} kcal")
+                        Text("${ctx.mealLabel(m.type)} · ${stringResource(R.string.unit_kcal, ctx.num(m.kcal.toLong()))}", style = MaterialTheme.typography.titleSmall)
+                        for (f in m.items) Line(f.name ?: stringResource(R.string.day_food), "${ctx.clock(zone, f.time)} · ${stringResource(R.string.unit_kcal, ctx.num(f.kcal.toLong()))}")
                     }
                 }
-                if (day.water.isNotEmpty()) Section("Water") {
-                    Text(day.water.joinToString(" · ") { (t, ml) -> "${clock(zone, t)} ${ml.toInt()} ml" }, style = MaterialTheme.typography.bodyMedium)
+                if (day.water.isNotEmpty()) Section(stringResource(R.string.day_water)) {
+                    Text(day.water.joinToString(" · ") { (t, ml) -> "${ctx.clock(zone, t)} ${ctx.getString(R.string.unit_ml_text, ctx.num(ml.toLong()))}" }, style = MaterialTheme.typography.bodyMedium)
                 }
-                if (day.moods.isNotEmpty()) Section("Mood") {
+                if (day.moods.isNotEmpty()) Section(stringResource(R.string.day_mood)) {
                     for (m in day.moods) Line(
-                        "${FACES.getOrElse(m.mood - 1) { "" }} ${MOODS.getOrElse(m.mood - 1) { "" }}",
-                        listOfNotNull(clock(zone, m.time), m.energy?.let { "energy $it/5" }, m.stress?.let { "stress $it/5" }, m.symptoms.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · "),
+                        "${MOOD_FACES.getOrElse(m.mood - 1) { "" }} ${ctx.moodName(m.mood)}",
+                        listOfNotNull(ctx.clock(zone, m.time), m.energy?.let { ctx.getString(R.string.day_energy, it) }, m.stress?.let { ctx.getString(R.string.day_stress, it) }, m.symptoms.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · "),
                     )
                 }
-                if (day.fasts.isNotEmpty()) Section("Fasting") {
+                if (day.fasts.isNotEmpty()) Section(stringResource(R.string.day_fasting)) {
                     val now = kotlin.time.Clock.System.now()
                     for (f in day.fasts) {
                         val mins = ((f.end ?: now) - f.start).inWholeMinutes
                         Line(
-                            if (f.end == null) "In progress: ${hm(mins)}" else hm(mins),
-                            "goal ${f.goalHours.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }} h · from ${clock(zone, f.start, withDay = true)}" +
-                                if (f.end != null && mins >= f.goalHours * 60) " · ✓ reached" else "",
+                            if (f.end == null) stringResource(R.string.day_fast_in_progress, ctx.hm(mins)) else ctx.hm(mins),
+                            stringResource(R.string.day_fast_goal, f.goalHours.let { if (it % 1.0 == 0.0) it.toInt().toString() else ctx.dec(it) }, ctx.clock(zone, f.start, withDay = true)) +
+                                if (f.end != null && mins >= f.goalHours * 60) " · " + stringResource(R.string.day_fast_reached) else "",
                         )
                     }
                 }
-                Text("Charts, insights and your calorie target are on the website.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.day_charts_insights_calorie_target), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -184,24 +189,4 @@ private fun Line(title: String, detail: String) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-private val FACES = listOf("😣", "🙁", "😐", "🙂", "😄")
-private val MOODS = listOf("Awful", "Bad", "Okay", "Good", "Great")
-
-private fun mealLabel(t: MealType) = when (t) {
-    MealType.BREAKFAST -> "Breakfast"; MealType.LUNCH -> "Lunch"; MealType.DINNER -> "Dinner"; MealType.SNACK -> "Snacks"; MealType.UNKNOWN -> "Other"
-}
-
-/** "STRENGTH_TRAINING" → "Strength training". */
-private fun label(enumName: String) = enumName.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
-
-private fun hm(minutes: Long) = if (minutes < 60) "$minutes min" else "${minutes / 60} h${if (minutes % 60 > 0) " ${minutes % 60} min" else ""}"
-
-private fun clock(zone: ZoneId, t: Instant, withDay: Boolean = false): String {
-    val z = java.time.Instant.ofEpochMilli(t.toEpochMilliseconds()).atZone(zone)
-    val time = z.toLocalTime().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-    if (!withDay) return time
-    val d = z.toLocalDate(); val today = LocalDate.now(zone)
-    return when (d) { today -> "today $time"; today.minusDays(1) -> "yesterday $time"; else -> "${d.format(DateTimeFormatter.ofPattern("d MMM"))} $time" }
 }

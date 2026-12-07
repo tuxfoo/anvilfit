@@ -80,7 +80,6 @@ data class DoneRequest(val done: Boolean)
 object TaskResults {
     private const val MILE_M = 1609.344
     private const val LB_KG = 0.45359237
-    val DAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
     /** The unit a value is typed in. */
     fun inputUnit(m: Measure, units: UnitSystem): String = when (m.kind) {
@@ -129,17 +128,6 @@ object TaskResults {
         "weight" -> trimZeros("%.1f".format(if (units == UnitSystem.IMPERIAL) v / LB_KG else v))
         else -> if (v == floor(v)) whole(v) else v.toString()
     }
-
-    /** "Every day", "Weekdays", "Weekly (from Sun)", "Mon, Wed", "On 2026-12-07". */
-    fun repeatLabel(t: TaskInfo): String = when (t.repeat) {
-        "DAILY" -> "Every day"
-        "WEEKDAYS" -> "Weekdays"
-        "WEEKLY" -> "Weekly (from ${DAY_NAMES[java.time.LocalDate.parse(t.date).dayOfWeek.value - 1]})"
-        "DAYS" -> t.weekdays.joinToString(", ") { DAY_NAMES[it - 1] }
-        else -> "On ${t.date}"
-    }
-
-    fun streakLabel(t: TaskInfo, n: Int) = "$n ${if (t.repeat == "WEEKLY") "week" else "day"}${if (n == 1) "" else "s"} in a row"
 
     private fun whole(v: Double) = "%,d".format(v.roundToLong())
     private fun trimZeros(s: String) = if ('.' in s) s.trimEnd('0').trimEnd('.') else s

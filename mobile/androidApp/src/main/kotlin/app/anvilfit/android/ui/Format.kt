@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.ui
+
+import android.content.res.Resources
+import android.text.format.DateFormat
+import app.anvilfit.android.R
+import app.anvilfit.core.model.MealType
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+import kotlin.time.Instant
+
+/*
+ * Words and dates shared by the screens, in the app's language. Resources extensions rather than
+ * composables so they also work inside lambdas (joinToString, let); screens pass LocalResources.current.
+ */
+
+private fun Resources.locale(): Locale = configuration.locales[0]
+
+/** "45 min", "1 h 5 min", "8 h". */
+fun Resources.hm(minutes: Long): String = when {
+    minutes < 60 -> getString(R.string.duration_min, minutes)
+    minutes % 60 == 0L -> getString(R.string.duration_h, minutes / 60)
+    else -> getString(R.string.duration_h_min, minutes / 60, minutes % 60)
+}
+
+/** Mood 1 (awful) to 5 (great). */
+fun Resources.moodName(mood: Int): String =
+    listOf(R.string.mood_awful, R.string.mood_bad, R.string.mood_okay, R.string.mood_good, R.string.mood_great).getOrNull(mood - 1)?.let(::getString).orEmpty()
+
+val MOOD_FACES = listOf("😣", "🙁", "😐", "🙂", "😄")
+
+fun Resources.mealLabel(t: MealType): String = getString(when (t) {
+    MealType.BREAKFAST -> R.string.meal_breakfast
+    MealType.LUNCH -> R.string.meal_lunch
+    MealType.DINNER -> R.string.meal_dinner
+    MealType.SNACK -> R.string.meal_snacks
+    MealType.UNKNOWN -> R.string.meal_other
+})
+
+/** A date in the phone's own order, from a skeleton such as "EEEdMMM" ("Mon 7 Dec", "Mon, Dec 7"). */
+fun Resources.dateText(d: LocalDate, skeleton: String = "EEEdMMM"): String =
+    d.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale(), skeleton), locale()))
+
+/** "Today", "Yesterday", or the date. */
+fun Resources.dayTitle(d: LocalDate, today: LocalDate): String = when (d) {
+    today -> getString(R.string.day_today)
+    today.minusDays(1) -> getString(R.string.day_yesterday)
+    else -> dateText(d)
+}
+
+/** A clock time in [zone]; [withDay] adds "today", "yesterday" or the date. */
+fun Resources.clock(zone: ZoneId, t: Instant, withDay: Boolean = false): String {
+    val z = java.time.Instant.ofEpochMilli(t.toEpochMilliseconds()).atZone(zone)
+    val time = z.toLocalTime().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale()))
+    if (!withDay) return time
+    val d = z.toLocalDate(); val today = LocalDate.now(zone)
+    return when (d) {
+        today -> getString(R.string.clock_today, time)
+        today.minusDays(1) -> getString(R.string.clock_yesterday, time)
+        else -> getString(R.string.clock_on_day, dateText(d, "dMMM"), time)
+    }
+}
+
+/** Numbers with the phone's separators: "%,d" and "%.1f" in its locale. */
+fun Resources.num(n: Long): String = String.format(locale(), "%,d", n)
+fun Resources.dec(x: Double, digits: Int = 1): String = String.format(locale(), "%.${digits}f", x)
+
+/** A workout type ("STRENGTH_TRAINING") by name: the app's string when it has one, else "Strength training". */
+@android.annotation.SuppressLint("DiscouragedApi") // The type names are open-ended: looked up by name, with a fallback.
+fun Resources.exerciseName(type: String): String {
+    val id = getIdentifier("exercise_" + type.lowercase(), "string", R::class.java.`package`!!.name)
+    return if (id != 0) getString(id) else type.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+/** A clock time in the phone's style ("23:00", "11:00 PM"). */
+fun Resources.timeText(t: java.time.LocalTime): String = t.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale()))
+
+/** A date and time ("Mon 7 Dec, 23:00"). */
+fun Resources.dateTimeText(t: java.time.LocalDateTime): String = getString(R.string.date_time, dateText(t.toLocalDate()), timeText(t.toLocalTime()))
+
+/** "Every day", "Weekdays", "Weekly (from Sun)", "Mon, Wed", "On 7 Dec". */
+fun Resources.repeatLabel(t: app.anvilfit.core.tasks.TaskInfo): String {
+    fun dayName(iso: Int) = java.time.DayOfWeek.of(iso).getDisplayName(java.time.format.TextStyle.SHORT, locale())
+    return when (t.repeat) {
+        "DAILY" -> getString(R.string.repeat_daily)
+        "WEEKDAYS" -> getString(R.string.repeat_weekdays)
+        "WEEKLY" -> getString(R.string.repeat_weekly, dayName(LocalDate.parse(t.date).dayOfWeek.value))
+        "DAYS" -> t.weekdays.joinToString(", ") { dayName(it) }
+        else -> getString(R.string.repeat_once, runCatching { dateText(LocalDate.parse(t.date), "dMMMy") }.getOrDefault(t.date))
+    }
+}
+
+/** "3 days in a row", "2 weeks in a row". */
+fun Resources.streakLabel(t: app.anvilfit.core.tasks.TaskInfo, n: Int): String =
+    getQuantityString(if (t.repeat == "WEEKLY") R.plurals.streak_weeks else R.plurals.streak_days, n, n)
+
+/** A task result ("1:45", "32 reps", "1.20 km"): core's format, with the words translated. */
+fun Resources.resultText(m: app.anvilfit.core.tasks.Measure, v: Double, units: app.anvilfit.core.model.UnitSystem): String =
+    if (m.kind == "reps") Math.round(v).let { getQuantityString(R.plurals.result_reps, it.toInt(), num(it)) }
+    else app.anvilfit.core.tasks.TaskResults.format(m, v, units)
+
+/** The unit a result is typed in ("reps" translated; symbols such as km kept). */
+fun Resources.inputUnit(m: app.anvilfit.core.tasks.Measure, units: app.anvilfit.core.model.UnitSystem): String =
+    if (m.kind == "reps") getString(R.string.result_reps_unit) else app.anvilfit.core.tasks.TaskResults.inputUnit(m, units)

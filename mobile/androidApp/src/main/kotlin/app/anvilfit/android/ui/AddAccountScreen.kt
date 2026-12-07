@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import app.anvilfit.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +52,8 @@ import app.anvilfit.android.net.PortalApi
 import app.anvilfit.android.sync.SyncEngine
 import kotlinx.coroutines.launch
 
-val HISTORY_CHOICES = listOf<Pair<Int?, String>>(null to "None, only new data", 30 to "Last 30 days", 365 to "Last year", SyncEngine.ALL_HISTORY to "Everything")
+/** How much history to send: days (null for none) and the choice's label. */
+val HISTORY_CHOICES = listOf<Pair<Int?, Int>>(null to R.string.history_none, 30 to R.string.history_30_days, 365 to R.string.history_year, SyncEngine.ALL_HISTORY to R.string.history_everything)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,57 +75,59 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
     var rules by remember { mutableStateOf<String?>(null) }
     var rulesLoaded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val rulesFailed = stringResource(R.string.add_account_rules_failed)
+    val codeWrong = stringResource(R.string.code_wrong)
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Add account") }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
+        TopAppBar(title = { Text(stringResource(R.string.accounts_add_account)) }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedTextField(url, { url = it }, label = { Text("Server address") }, placeholder = { Text("fit.example.com") }, singleLine = true,
+                OutlinedTextField(url, { url = it }, label = { Text(stringResource(R.string.add_account_server_address)) }, placeholder = { Text(stringResource(R.string.add_account_fit_example_com)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
                 if (url.trim().startsWith("http://")) Text(
-                    "Not encrypted: your password and health data would cross the network readable by anyone on it. Use http:// only for a server on your own home network.",
+                    stringResource(R.string.add_account_not_encrypted_password_health),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
                 )
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    SegmentedButton(!create, { create = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Sign in") }
-                    SegmentedButton(create, { create = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Create account") }
+                    SegmentedButton(!create, { create = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text(stringResource(R.string.add_account_sign)) }
+                    SegmentedButton(create, { create = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text(stringResource(R.string.add_account_create_account)) }
                 }
-                if (create) OutlinedTextField(name, { name = it }, label = { Text("Your name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true,
+                if (create) OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.add_account_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(email, { email = it }, label = { Text(stringResource(R.string.common_email)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD,
+                OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.common_password)) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD,
                     modifier = Modifier.fillMaxWidth())
                 if (needCode) TwoStepCodeField(code) { code = it }
                 if (create) Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).toggleable(agreed, role = Role.Checkbox) { agreed = it }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(agreed, null); Text("I agree to the server's community rules", Modifier.padding(start = 8.dp))
+                        Checkbox(agreed, null); Text(stringResource(R.string.add_account_i_agree_servers_community), Modifier.padding(start = 8.dp))
                     }
                     TextButton(enabled = url.isNotBlank(), onClick = {
                         scope.launch {
                             val r = runCatching { PortalApi(url).communityRules() }
                             rulesLoaded = r.isSuccess
-                            rules = r.getOrElse { "Couldn't load the rules from this server: check its address." }
+                            rules = r.getOrElse { rulesFailed }
                         }
-                    }) { Text("Read") }
+                    }) { Text(stringResource(R.string.add_account_read)) }
                 }
 
                 HorizontalDivider()
-                Text("What this account gets from Health Connect", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.add_account_what_account_gets_from), style = MaterialTheme.typography.titleSmall)
                 ShareControls(share) { share = it }
 
                 HorizontalDivider()
-                Text("Send history now?", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.add_account_send_history_now), style = MaterialTheme.typography.titleSmall)
                 Column {
                     for ((days, label) in HISTORY_CHOICES) Row(
                         Modifier.fillMaxWidth().selectable(history == days, role = Role.RadioButton) { history = days },
                         verticalAlignment = Alignment.CenterVertically,
-                    ) { RadioButton(history == days, null); Text(label, Modifier.padding(start = 8.dp)) }
+                    ) { RadioButton(history == days, null); Text(stringResource(label), Modifier.padding(start = 8.dp)) }
                 }
-                Text("Only what's ticked above is sent. Health Connect may limit history to 30 days unless you allow access to older data.",
+                Text(stringResource(R.string.add_account_only_whats_ticked_above),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -135,7 +140,7 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
                             when (result) {
                                 null -> onDone()
                                 NEEDS_CODE -> {
-                                    error = if (needCode) "That code isn't right, or it was already used. Wait for the next one." else null
+                                    error = if (needCode) codeWrong else null
                                     needCode = true; code = ""
                                 }
                                 else -> error = result
@@ -144,20 +149,20 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
                     },
                     enabled = !busy && url.isNotBlank() && email.isNotBlank() && password.isNotEmpty() && (!create || (password.length >= MIN_PASSWORD && agreed)) && (!needCode || code.isNotBlank()),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (busy) "Signing in…" else if (create) "Create account and add" else "Sign in and add") }
+                ) { Text(stringResource(if (busy) R.string.add_account_signing_in else if (create) R.string.add_account_create_and_add else R.string.add_account_sign_in_and_add)) }
             }
         }
     }
     rules?.let { text ->
         AlertDialog(
             onDismissRequest = { rules = null },
-            title = { Text("Community rules") },
+            title = { Text(stringResource(R.string.add_account_community_rules)) },
             text = { Text(plainRules(text), Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
-                if (rulesLoaded) TextButton(onClick = { agreed = true; rules = null }) { Text("I agree") }
-                else TextButton(onClick = { rules = null }) { Text("Close") }
+                if (rulesLoaded) TextButton(onClick = { agreed = true; rules = null }) { Text(stringResource(R.string.add_account_i_agree)) }
+                else TextButton(onClick = { rules = null }) { Text(stringResource(R.string.common_close)) }
             },
-            dismissButton = { if (rulesLoaded) TextButton(onClick = { rules = null }) { Text("Close") } },
+            dismissButton = { if (rulesLoaded) TextButton(onClick = { rules = null }) { Text(stringResource(R.string.common_close)) } },
         )
     }
 }
@@ -168,9 +173,9 @@ private fun plainRules(md: String) = md.replace("**", "").lines().joinToString("
 /** The code from an authenticator app, or a recovery code, for accounts with two-step sign-in. */
 @Composable
 fun TwoStepCodeField(code: String, onChange: (String) -> Unit) {
-    Text("Two-step sign-in is on for this account.", style = MaterialTheme.typography.bodyMedium)
-    OutlinedTextField(code, { onChange(it.take(20)) }, label = { Text("Code from your authenticator app") }, singleLine = true,
-        supportingText = { Text("Lost your phone? Enter a recovery code instead.") },
+    Text(stringResource(R.string.add_account_two_step_sign_account), style = MaterialTheme.typography.bodyMedium)
+    OutlinedTextField(code, { onChange(it.take(20)) }, label = { Text(stringResource(R.string.add_account_code_from_authenticator_app)) }, singleLine = true,
+        supportingText = { Text(stringResource(R.string.add_account_lost_phone_enter_recovery)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), modifier = Modifier.fillMaxWidth())
 }
 

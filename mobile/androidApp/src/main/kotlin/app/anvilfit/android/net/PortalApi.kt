@@ -20,8 +20,11 @@ import java.net.HttpURLConnection
 import java.net.URI
 import kotlin.time.Instant
 
-/** [code]: the server's stable reason when it gives one, e.g. [TWO_FACTOR_REQUIRED]. */
-class ApiException(val status: Int, message: String, val code: String? = null) : IOException(message)
+/**
+ * [code]: the server's stable reason when it gives one, e.g. [TWO_FACTOR_REQUIRED], and [params] the
+ * values its message uses; the app shows its own translation of the code (see errorText).
+ */
+class ApiException(val status: Int, message: String, val code: String? = null, val params: Map<String, String> = emptyMap()) : IOException(message)
 
 const val TWO_FACTOR_REQUIRED = "two_factor_required"
 
@@ -175,7 +178,8 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
                 val body = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
                 val msg = runCatching { body?.get("error")?.jsonPrimitive?.content }.getOrNull()
                 val code = runCatching { body?.get("code")?.jsonPrimitive?.content }.getOrNull()
-                throw ApiException(status, msg ?: "HTTP $status", code)
+                val params = runCatching { body?.get("params")?.jsonObject?.mapValues { it.value.jsonPrimitive.content } }.getOrNull().orEmpty()
+                throw ApiException(status, msg ?: "HTTP $status", code, params)
             }
             @Suppress("UNCHECKED_CAST")
             if (out == null) Unit as T else json.decodeFromString(out, text)

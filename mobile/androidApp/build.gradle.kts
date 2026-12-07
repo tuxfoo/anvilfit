@@ -20,6 +20,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Settings → System → Languages → "English (XA)" shows [Ŝţŕéţçĥéð] text: anything still
+            // hard-coded stands out, and so does a layout that can't take longer words.
+            isPseudoLocalesEnabled = true
+        }
         release {
             // R8 drops the unused parts of Compose and the icon set (debug builds are ~70 MB).
             isMinifyEnabled = true
@@ -32,6 +37,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // Lists the app's languages for Android's per-app language setting (from the values-* folders).
+    androidResources { generateLocaleConfig = true }
     packaging {
         resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
     }

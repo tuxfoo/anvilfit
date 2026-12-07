@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import androidx.compose.ui.platform.LocalResources
+import app.anvilfit.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +51,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.time.Instant
 
-private val MOODS = listOf(1 to "Awful", 2 to "Bad", 3 to "Okay", 4 to "Good", 5 to "Great")
 
 /**
  * The everyday entries for someone without a scale, sleep tracker or mood app: weight, how they
@@ -72,64 +74,65 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     val bedAt = if (bed.isAfter(wake)) LocalDateTime.of(wakeDay.minusDays(1), bed) else LocalDateTime.of(wakeDay, bed)
     val slept = Duration.between(bedAt, wakeAt)
     val kg = weight.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..400.0 }
-    val fmt = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm")
+    val ctx = LocalResources.current
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Weight, mood, sleep") }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
+        TopAppBar(title = { Text(stringResource(R.string.accounts_weight_mood_sleep)) }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Weight", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.log_weight), style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(weight, { weight = it.take(6) }, label = { Text("kg") }, singleLine = true,
+                    OutlinedTextField(weight, { weight = it.take(6) }, label = { Text(stringResource(R.string.log_kg)) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                    Button(onClick = { vm.addWeight(accountId, kg!!); info = "Weight saved: ${"%.1f".format(kg)} kg"; weight = "" }, enabled = kg != null) { Text("Save") }
+                    Button(onClick = { vm.addWeight(accountId, kg!!); info = ctx.getString(R.string.log_weight_saved, ctx.dec(kg)); weight = "" }, enabled = kg != null) { Text(stringResource(R.string.common_save)) }
                 }
 
                 HorizontalDivider()
-                Text("How are you feeling?", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.log_how_are_feeling), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((value, label) in MOODS) {
+                    for (value in 1..5) {
+                        val label = ctx.moodName(value)
                         val chosen = savedMood == value
                         if (chosen) Button(onClick = {}) { Text(label) }
-                        else OutlinedButton(onClick = { vm.addMood(accountId, value); savedMood = value; info = "Mood saved: $label" }) { Text(label) }
+                        else OutlinedButton(onClick = { vm.addMood(accountId, value); savedMood = value; info = ctx.getString(R.string.log_mood_saved, label) }) { Text(label) }
                     }
                 }
 
                 HorizontalDivider()
-                Text("Sleep", style = MaterialTheme.typography.titleMedium)
-                Text("For nights (or naps) no watch or app recorded. A night counts for the day you woke up.",
+                Text(stringResource(R.string.share_sleep), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.log_nights_naps_no_watch),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { picking = "bed" }, modifier = Modifier.weight(1f)) { Text("To bed ${bed}") }
-                    OutlinedButton(onClick = { picking = "wake" }, modifier = Modifier.weight(1f)) { Text("Woke ${wake}") }
+                    OutlinedButton(onClick = { picking = "bed" }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.log_to_bed, ctx.timeText(bed))) }
+                    OutlinedButton(onClick = { picking = "wake" }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.log_woke, ctx.timeText(wake))) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { wakeDay = wakeDay.minusDays(1) }) { Text("‹ Day before") }
-                    Text("Woke ${wakeDay.format(DateTimeFormatter.ofPattern("EEE d MMM"))}", Modifier.weight(1f))
-                    TextButton(onClick = { wakeDay = wakeDay.plusDays(1) }, enabled = wakeDay.isBefore(LocalDate.now())) { Text("Day after ›") }
+                    TextButton(onClick = { wakeDay = wakeDay.minusDays(1) }) { Text(stringResource(R.string.log_day_before)) }
+                    Text(stringResource(R.string.log_woke, ctx.dateText(wakeDay)), Modifier.weight(1f))
+                    TextButton(onClick = { wakeDay = wakeDay.plusDays(1) }, enabled = wakeDay.isBefore(LocalDate.now())) { Text(stringResource(R.string.log_day_after)) }
                 }
-                Text("${bedAt.format(fmt)} → ${wakeAt.format(fmt)} · ${slept.toHours()} h ${slept.toMinutesPart()} min",
+                Text("${ctx.dateTimeText(bedAt)} → ${ctx.dateTimeText(wakeAt)} · ${ctx.hm(slept.toMinutes())}",
                     style = MaterialTheme.typography.bodyMedium)
                 val tooLong = slept.toHours() >= 20
                 val future = wakeAt.isAfter(LocalDateTime.now().plusMinutes(5))
-                if (tooLong) Text("That's more than 20 hours: check the times.", color = MaterialTheme.colorScheme.error)
-                if (future) Text("Waking up is in the future.", color = MaterialTheme.colorScheme.error)
+                if (tooLong) Text(stringResource(R.string.log_thats_more_than_20), color = MaterialTheme.colorScheme.error)
+                if (future) Text(stringResource(R.string.log_waking_up_future), color = MaterialTheme.colorScheme.error)
                 Button(
                     onClick = {
                         vm.addSleep(accountId, Instant.fromEpochMilliseconds(bedAt.atZone(zone).toInstant().toEpochMilli()),
                             Instant.fromEpochMilliseconds(wakeAt.atZone(zone).toInstant().toEpochMilli()))
-                        info = "Sleep saved: ${slept.toHours()} h ${slept.toMinutesPart()} min"
+                        info = ctx.getString(R.string.log_sleep_saved, ctx.hm(slept.toMinutes()))
                     },
                     enabled = !tooLong && !future && !slept.isZero,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Save sleep") }
+                ) { Text(stringResource(R.string.log_save_sleep)) }
 
                 info?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                Text("Saved on the phone and sent with the next sync, so it works without a connection.",
+                Text(stringResource(R.string.log_saved_phone_sent_next),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -145,10 +148,10 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                     val t = LocalTime.of(state.hour, state.minute)
                     if (which == "bed") bed = t else wake = t
                     picking = null
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.common_ok)) }
             },
-            dismissButton = { TextButton(onClick = { picking = null }) { Text("Cancel") } },
-            title = { Text(if (which == "bed") "Went to bed" else "Woke up") },
+            dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(R.string.common_cancel)) } },
+            title = { Text(stringResource(if (which == "bed") R.string.log_went_to_bed else R.string.log_woke_up)) },
             text = { TimePicker(state) },
         )
     }

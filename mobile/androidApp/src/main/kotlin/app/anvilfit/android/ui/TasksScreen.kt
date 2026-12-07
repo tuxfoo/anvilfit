@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import app.anvilfit.android.errorText
+import androidx.compose.ui.platform.LocalResources
+import app.anvilfit.android.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import android.media.AudioManager
 import androidx.compose.foundation.Image
@@ -97,10 +102,11 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val ctx = LocalResources.current
 
     LaunchedEffect(dateStr, reload) {
         error = null
-        vm.tasks(id, date).fold({ (t, u) -> tasks = t; units = u }, { error = it.message ?: "Couldn't load tasks"; tasks = tasks ?: emptyList() })
+        vm.tasks(id, date).fold({ (t, u) -> tasks = t; units = u }, { error = ctx.errorText(it, R.string.tasks_load_failed); tasks = tasks ?: emptyList() })
     }
     /** Saves, then reloads so streaks, ticks and "best" are the server's. */
     fun save(op: suspend () -> String?) = scope.launch {
@@ -110,9 +116,9 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text("Tasks · ${a.label}") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-            actions = { IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, "Refresh") } },
+            title = { Text(stringResource(R.string.tasks_title, a.label)) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
+            actions = { IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
         )
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
@@ -121,24 +127,24 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { dateStr = date.minusDays(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous day") }
+                    IconButton(onClick = { dateStr = date.minusDays(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.day_previous_day)) }
                     Text(
-                        if (date == today) "Today" else if (date == today.minusDays(1)) "Yesterday" else date.format(DateTimeFormatter.ofPattern("EEE d MMM")),
+                        ctx.dayTitle(date, today),
                         style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() },
                     )
-                    if (date != today) TextButton(onClick = { dateStr = today.toString() }) { Text("Today") }
-                    IconButton(onClick = { dateStr = date.plusDays(1).toString() }, enabled = date < today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next day") }
+                    if (date != today) TextButton(onClick = { dateStr = today.toString() }) { Text(stringResource(R.string.day_today)) }
+                    IconButton(onClick = { dateStr = date.plusDays(1).toString() }, enabled = date < today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.day_next_day)) }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val list = tasks
                 when {
                     list == null -> CircularProgressIndicator(Modifier.size(32.dp))
-                    list.isEmpty() && error == null -> Text("No tasks on this day.", style = MaterialTheme.typography.bodyMedium)
+                    list.isEmpty() && error == null -> Text(stringResource(R.string.tasks_no_tasks_day), style = MaterialTheme.typography.bodyMedium)
                     else -> for (t in list) TaskCard(t, units, photo = { m, thumb -> vm.photo(id, m, thumb) },
                         onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
                         onResult = { req -> save { vm.recordTask(id, t.id, req) } })
                 }
-                Text("Coaches set tasks on the website, and you can add your own there (Today → Your own tasks).",
+                Text(stringResource(R.string.tasks_coaches_set_tasks_website),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -148,17 +154,18 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 @Composable
 private fun TaskCard(t: TaskDay, units: UnitSystem, photo: suspend (String, Boolean) -> Bitmap?, onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit) {
     val task = t.task
+    val ctx = LocalResources.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(task.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (t.done) Text("✓ Done", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                if (t.done) Text(stringResource(R.string.tasks_done), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             }
             Text(
                 listOfNotNull(
-                    if (task.personal) "Your own" else task.createdBy?.let { "From ${it.name}" },
-                    TaskResults.repeatLabel(task),
-                    t.streak?.takeIf { it > 0 }?.let { TaskResults.streakLabel(task, it) },
+                    if (task.personal) stringResource(R.string.tasks_your_own) else task.createdBy?.let { stringResource(R.string.tasks_from, it.name) },
+                    ctx.repeatLabel(task),
+                    t.streak?.takeIf { it > 0 }?.let { ctx.streakLabel(task, it) },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -168,19 +175,19 @@ private fun TaskCard(t: TaskDay, units: UnitSystem, photo: suspend (String, Bool
             when {
                 task.auto != null -> Text(
                     when (task.auto!!.kind) {
-                        "steps" -> "Ticks itself at %,d steps%s".format(task.auto!!.target ?: 0, t.progress?.let { " · %,d so far".format(it) } ?: "")
-                        else -> "Ticks itself when a workout is logged"
+                        "steps" -> (task.auto!!.target ?: 0).let { pluralStringResource(R.plurals.tasks_auto_steps, it.toInt(), ctx.num(it.toLong())) } + (t.progress?.let { " · " + stringResource(R.string.tasks_so_far, ctx.num(it.toLong())) } ?: "")
+                        else -> stringResource(R.string.tasks_auto_workout)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                t.simple -> Tick("Done", t.done) { onDone(it) }
+                t.simple -> Tick(stringResource(R.string.tasks_tick_done), t.done) { onDone(it) }
                 task.measure != null -> ResultEntry(task.measure!!, t.result(), t.previous[""], t.best[""], units, "") { onResult(it) }
                 else -> for (p in task.parts) {
                     HorizontalDivider()
                     Text(p.title, style = MaterialTheme.typography.titleSmall)
                     p.details?.takeIf { it.isNotBlank() }?.let { Details(it) }
                     val m = p.measure
-                    if (m == null) Tick("Done", t.partDone(p.id)) { onResult(ResultRequest(p.id, null, it)) }
+                    if (m == null) Tick(stringResource(R.string.tasks_tick_done), t.partDone(p.id)) { onResult(ResultRequest(p.id, null, it)) }
                     else ResultEntry(m, t.result(p.id), t.previous[p.id], t.best[p.id], units, p.id) { onResult(it) }
                 }
             }
@@ -188,18 +195,19 @@ private fun TaskCard(t: TaskDay, units: UnitSystem, photo: suspend (String, Bool
     }
 }
 
-/** The coach's notes as text; links (such as a video) open in the browser. */
 /** The coach's pictures as thumbnails; a tap shows the full picture. */
 @Composable
 private fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap?) {
     var open by remember { mutableStateOf<String?>(null) }
+    val openLabel = stringResource(R.string.tasks_open_picture)
+    val ctx = LocalResources.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ids.forEachIndexed { i, m ->
             val bmp by produceState<Bitmap?>(null, m) { value = load(m, true) }
             Box(
                 Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(onClickLabel = "Open picture") { open = m }
-                    .semantics { contentDescription = "Picture ${i + 1} of ${ids.size}" },
+                    .clickable(onClickLabel = openLabel) { open = m }
+                    .semantics { contentDescription = ctx.getString(R.string.tasks_picture_n, i + 1, ids.size) },
                 contentAlignment = Alignment.Center,
             ) {
                 bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
@@ -212,9 +220,9 @@ private fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap?
             val full by produceState<Bitmap?>(null, m) { value = load(m, false) }
             Card {
                 Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    full?.let { Image(it.asImageBitmap(), "Picture from your coach", Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
+                    full?.let { Image(it.asImageBitmap(), stringResource(R.string.tasks_picture_from_coach), Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
                         ?: CircularProgressIndicator(Modifier.padding(32.dp))
-                    TextButton(onClick = { open = null }) { Text("Close") }
+                    TextButton(onClick = { open = null }) { Text(stringResource(R.string.common_close)) }
                 }
             }
         }
@@ -226,7 +234,7 @@ private fun Details(md: String) {
     val uri = LocalUriHandler.current
     for (line in md.replace("**", "").lines().filter { it.isNotBlank() }) {
         val url = Regex("^\\s*(https?://\\S+)\\s*$").find(line)?.groupValues?.get(1)
-        if (url != null) TextButton(onClick = { runCatching { uri.openUri(url) } }) { Text(if (Regex("youtu|vimeo|/videos/watch/|/w/").containsMatchIn(url)) "Watch the video" else "Open link") }
+        if (url != null) TextButton(onClick = { runCatching { uri.openUri(url) } }) { Text(stringResource(if (Regex("youtu|vimeo|/videos/watch/|/w/").containsMatchIn(url)) R.string.tasks_watch_video else R.string.tasks_open_link)) }
         else Text(line.replaceFirst(Regex("^\\s*[-*]\\s+"), "• "), style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -243,26 +251,27 @@ private fun Tick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 private fun ResultEntry(m: Measure, current: Double?, previous: Double?, best: Double?, units: UnitSystem, part: String, onSave: (ResultRequest) -> Unit) {
     var text by remember(current) { mutableStateOf(current?.let { TaskResults.input(m, it, units) } ?: "") }
     val parsed = TaskResults.parse(m, text, units)
-    val unit = TaskResults.inputUnit(m, units)
+    val ctx = LocalResources.current
+    val unit = ctx.inputUnit(m, units)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             text, { text = it.take(12) }, singleLine = true, modifier = Modifier.weight(1f),
-            label = { Text(if (current != null) "Your result" else "Record your result") },
+            label = { Text(stringResource(if (current != null) R.string.tasks_your_result else R.string.tasks_record_result)) },
             suffix = { Text(unit) },
             isError = text.isNotBlank() && parsed == null,
             keyboardOptions = KeyboardOptions(keyboardType = if (m.kind == "time") KeyboardType.Text else KeyboardType.Decimal),
         )
-        FilledTonalButton(enabled = parsed != null && parsed != current, onClick = { onSave(ResultRequest(part, parsed)) }) { Text("Save") }
+        FilledTonalButton(enabled = parsed != null && parsed != current, onClick = { onSave(ResultRequest(part, parsed)) }) { Text(stringResource(R.string.common_save)) }
     }
     Text(
         listOfNotNull(
-            current?.let { "Recorded ${TaskResults.format(m, it, units)}" },
-            previous?.let { "Last time ${TaskResults.format(m, it, units)}" },
-            best?.let { "Best ${TaskResults.format(m, it, units)}" },
-        ).joinToString(" · ").ifEmpty { if (m.kind == "time") "Type it as m:ss, e.g. 1:45" else "First time: no earlier results yet" },
+            current?.let { stringResource(R.string.tasks_recorded, ctx.resultText(m, it, units)) },
+            previous?.let { stringResource(R.string.tasks_last_time, ctx.resultText(m, it, units)) },
+            best?.let { stringResource(R.string.tasks_best, ctx.resultText(m, it, units)) },
+        ).joinToString(" · ").ifEmpty { stringResource(if (m.kind == "time") R.string.tasks_type_time else R.string.tasks_first_time) },
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (current != null) TextButton(onClick = { onSave(ResultRequest(part, null, done = false)) }) { Text("Clear") }
+    if (current != null) TextButton(onClick = { onSave(ResultRequest(part, null, done = false)) }) { Text(stringResource(R.string.tasks_clear)) }
     when {
         m.timerSeconds != null -> Countdown(m.timerSeconds!!)
         m.kind == "time" -> Stopwatch { secs -> text = TaskResults.format(m, secs.toDouble(), units) }
@@ -283,8 +292,8 @@ private fun Countdown(seconds: Int) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("%d:%02d".format(left / 60, left % 60), style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        OutlinedButton(onClick = { if (left == 0) left = seconds; running = !running }) { Text(if (running) "Pause" else if (left == 0) "Again" else if (left < seconds) "Resume" else "Start timer") }
-        if (!running && left in 1 until seconds) TextButton(onClick = { left = seconds }) { Text("Reset") }
+        OutlinedButton(onClick = { if (left == 0) left = seconds; running = !running }) { Text(stringResource(if (running) R.string.tasks_pause else if (left == 0) R.string.tasks_again else if (left < seconds) R.string.tasks_resume else R.string.tasks_start_timer)) }
+        if (!running && left in 1 until seconds) TextButton(onClick = { left = seconds }) { Text(stringResource(R.string.tasks_reset)) }
     }
 }
 
@@ -301,10 +310,10 @@ private fun Stopwatch(onUse: (Long) -> Unit) {
         Text("%d:%02d".format(elapsed / 60, elapsed % 60), style = MaterialTheme.typography.headlineSmall)
         OutlinedButton(onClick = {
             if (running) running = false else { startedAt = System.currentTimeMillis() - elapsed * 1000; running = true }
-        }) { Text(if (running) "Stop" else if (elapsed > 0) "Resume" else "Stopwatch") }
+        }) { Text(stringResource(if (running) R.string.tasks_stop else if (elapsed > 0) R.string.tasks_resume else R.string.tasks_stopwatch)) }
         if (!running && elapsed > 0) {
-            TextButton(onClick = { onUse(elapsed) }) { Text("Use this time") }
-            TextButton(onClick = { elapsed = 0 }) { Text("Reset") }
+            TextButton(onClick = { onUse(elapsed) }) { Text(stringResource(R.string.tasks_use_time)) }
+            TextButton(onClick = { elapsed = 0 }) { Text(stringResource(R.string.tasks_reset)) }
         }
     }
 }

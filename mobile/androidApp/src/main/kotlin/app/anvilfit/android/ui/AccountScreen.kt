@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import androidx.compose.ui.res.pluralStringResource
+import app.anvilfit.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +63,7 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var needCode by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val codeWrong = stringResource(R.string.code_wrong)
     val uri = LocalUriHandler.current
     val activity = LocalActivity.current
     // Android 13+ asks before an app may show notifications; turn on only once allowed.
@@ -68,7 +72,7 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text(a.label) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
+        TopAppBar(title = { Text(a.label) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -76,12 +80,12 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("${a.email}\n${a.serverUrl}", style = MaterialTheme.typography.bodyMedium)
-                Text("Sent ${a.sent} · received ${a.received} · waiting ${vm.pending(a.id)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { uri.openUri(a.serverUrl) }) { Text("Open the website") }
+                Text(stringResource(R.string.account_counts, a.sent, a.received, vm.pending(a.id)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { uri.openUri(a.serverUrl) }) { Text(stringResource(R.string.common_open_website)) }
 
-                if (a.lastError?.startsWith("Signed out") == true) {
-                    Text("This account's sign-in has ended. Enter your password to continue syncing.", color = MaterialTheme.colorScheme.error)
-                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD, modifier = Modifier.fillMaxWidth())
+                if (a.signedOut || a.lastError?.startsWith("Signed out") == true) {
+                    Text(stringResource(R.string.account_accounts_sign_has_ended), color = MaterialTheme.colorScheme.error)
+                    OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.common_password)) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD, modifier = Modifier.fillMaxWidth())
                     if (needCode) TwoStepCodeField(code) { code = it }
                     signInError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Button(onClick = {
@@ -90,26 +94,26 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                             when (result) {
                                 null -> { signInError = null; password = ""; code = ""; needCode = false }
                                 NEEDS_CODE -> {
-                                    signInError = if (needCode) "That code isn't right, or it was already used. Wait for the next one." else null
+                                    signInError = if (needCode) codeWrong else null
                                     needCode = true; code = ""
                                 }
                                 else -> signInError = result
                             }
                         }
-                    }, enabled = password.isNotEmpty() && (!needCode || code.isNotBlank())) { Text("Sign in") }
+                    }, enabled = password.isNotEmpty() && (!needCode || code.isNotBlank())) { Text(stringResource(R.string.add_account_sign)) }
                 }
 
                 HorizontalDivider()
-                Text("What this account gets from Health Connect", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.add_account_what_account_gets_from), style = MaterialTheme.typography.titleSmall)
                 ShareControls(a.share) { vm.setShare(a.id, it) }
-                Text("Changes apply to new data. To send older data of a newly ticked kind, send history again.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { resend = true }) { Text("Send history again…") }
+                Text(stringResource(R.string.account_changes_apply_new_data), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { resend = true }) { Text(stringResource(R.string.account_send_history_again)) }
 
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().toggleable(a.paused, role = Role.Switch) { vm.setPaused(a.id, it) }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Pause syncing")
-                        Text("Nothing is sent or received until you resume; new data waits on the phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.account_pause_syncing))
+                        Text(stringResource(R.string.account_nothing_sent_received_until), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(a.paused, null)
                 }
@@ -121,9 +125,9 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Notifications on this phone")
+                        Text(stringResource(R.string.account_notifications_phone))
                         Text(
-                            "Comments, messages, reactions and tasks from this account, through your UnifiedPush distributor (such as ntfy). No Google services involved. Choose which kinds on the website's Account page.",
+                            stringResource(R.string.account_comments_messages_reactions_tasks),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -131,23 +135,23 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 }
                 a.pushError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 HorizontalDivider()
-                TextButton(onClick = { confirmRemove = true }) { Text("Remove account from this phone", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.account_remove_account_from_phone), color = MaterialTheme.colorScheme.error) }
             }
         }
     }
 
     if (resend) AlertDialog(
         onDismissRequest = { resend = false },
-        title = { Text("Send history again") },
+        title = { Text(stringResource(R.string.account_send_history_again_2)) },
         text = {
-            Column { Text("How far back? Records already on the server aren't duplicated.") }
+            Column { Text(stringResource(R.string.account_how_far_back_records)) }
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                for ((days, label) in HISTORY_CHOICES.drop(1)) TextButton(onClick = { vm.resendHistory(a.id, days!!); resend = false }) { Text(label) }
+                for ((days, label) in HISTORY_CHOICES.drop(1)) TextButton(onClick = { vm.resendHistory(a.id, days!!); resend = false }) { Text(stringResource(label)) }
             }
         },
-        dismissButton = { TextButton(onClick = { resend = false }) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { resend = false }) { Text(stringResource(R.string.common_cancel)) } },
     )
     if (confirmRemove) {
         var alsoDelete by remember { mutableStateOf(false) }
@@ -156,32 +160,34 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         var busy by remember { mutableStateOf(false) }
         // Offer a copy before it's gone: the export zip, saved where the person chooses.
         var copyState by remember { mutableStateOf<String?>(null) }
+        val downloading = stringResource(R.string.account_downloading)
+        val saved = stringResource(R.string.account_copy_saved)
         val saveCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
             if (uri != null) scope.launch {
-                busy = true; copyState = "Downloading…"
-                copyState = vm.exportTo(a.id, uri) ?: "Saved. You can import it into any AnvilFit server."
+                busy = true; copyState = downloading
+                copyState = vm.exportTo(a.id, uri) ?: saved
                 busy = false
             }
         }
         val close = { confirmRemove = false; alsoDelete = false; delPassword = ""; delError = null; copyState = null }
         AlertDialog(
             onDismissRequest = { if (!busy) close() },
-            title = { Text("Remove ${a.label}?") },
+            title = { Text(stringResource(R.string.account_remove_title, a.label)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (alsoDelete) "Deletes your account on ${a.serverUrl} and everything in it: records, check-ins, photos, comments and messages. It can't be undone."
-                        else "The phone stops syncing with this account and signs out. Your data stays on the server.",
+                        if (alsoDelete) stringResource(R.string.account_delete_explain, a.serverUrl)
+                        else stringResource(R.string.account_remove_explain),
                     )
                     Row(Modifier.fillMaxWidth().toggleable(alsoDelete, role = Role.Checkbox) { alsoDelete = it }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(alsoDelete, null)
-                        Text("Also delete my account and its data on the server", Modifier.padding(start = 8.dp))
+                        Text(stringResource(R.string.account_also_delete_my_account), Modifier.padding(start = 8.dp))
                     }
                     if (alsoDelete) {
-                        OutlinedButton(enabled = !busy, onClick = { saveCopy.launch("anvilfit-export.zip") }, modifier = Modifier.fillMaxWidth()) { Text("Download a copy first") }
+                        OutlinedButton(enabled = !busy, onClick = { saveCopy.launch("anvilfit-export.zip") }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.account_download_copy_first)) }
                         copyState?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
-                    if (alsoDelete) OutlinedTextField(delPassword, { delPassword = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD, modifier = Modifier.fillMaxWidth())
+                    if (alsoDelete) OutlinedTextField(delPassword, { delPassword = it }, label = { Text(stringResource(R.string.common_password)) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD, modifier = Modifier.fillMaxWidth())
                     delError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
@@ -197,9 +203,9 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                             if (delError == null) { close(); onBack() }
                         }
                     },
-                ) { Text(if (alsoDelete) "Delete account" else "Remove", color = MaterialTheme.colorScheme.error) }
+                ) { Text(stringResource(if (alsoDelete) R.string.account_delete_account else R.string.common_remove), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(enabled = !busy, onClick = close) { Text("Cancel") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = close) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }

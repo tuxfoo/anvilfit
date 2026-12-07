@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import android.text.format.DateUtils
+import androidx.compose.ui.res.pluralStringResource
+import app.anvilfit.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,14 +57,14 @@ fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("AnvilFit") },
+                title = { Text(stringResource(R.string.app_name)) },
                 actions = {
                     if (syncing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
-                    else IconButton(onClick = { vm.syncNow() }, enabled = accounts.isNotEmpty()) { Icon(Icons.Default.Sync, "Sync now") }
+                    else IconButton(onClick = { vm.syncNow() }, enabled = accounts.isNotEmpty()) { Icon(Icons.Default.Sync, stringResource(R.string.accounts_sync_now)) }
                 },
             )
         },
-        floatingActionButton = { ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add account") }) },
+        floatingActionButton = { ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Default.Add, null) }, text = { Text(stringResource(R.string.accounts_add_account)) }) },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
@@ -71,7 +75,7 @@ fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit
                 item { HealthConnectCard(hc, onGrantHc) }
                 if (accounts.isEmpty()) item {
                     Text(
-                        "Add the AnvilFit server you use: your own, or your gym's. You can add several, and choose what each one receives.",
+                        stringResource(R.string.accounts_add_anvilfit_server_use),
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(4.dp),
                     )
                 }
@@ -85,20 +89,23 @@ fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit
 private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Health Connect", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.accounts_health_connect), style = MaterialTheme.typography.titleMedium)
             when {
-                !hc.available -> Text("Health Connect isn't available on this phone. You can still log water here; everything else works on the website.", style = MaterialTheme.typography.bodyMedium)
+                !hc.available -> Text(stringResource(R.string.accounts_health_connect_isnt_available), style = MaterialTheme.typography.bodyMedium)
                 hc.granted == 0 -> {
-                    Text("Let AnvilFit read your workouts, heart rate, steps, sleep, food and body measurements from other apps.", style = MaterialTheme.typography.bodyMedium)
-                    FilledTonalButton(onClick = onGrant) { Text("Choose what to read") }
+                    Text(stringResource(R.string.accounts_let_anvilfit_read_workouts), style = MaterialTheme.typography.bodyMedium)
+                    FilledTonalButton(onClick = onGrant) { Text(stringResource(R.string.accounts_choose_what_read)) }
                 }
                 else -> {
                     Text(
-                        "Reading ${hc.granted} of ${hc.wanted} kinds of data" +
-                            (if (hc.history) "" else " · last 30 days only") + (if (hc.background) "" else " · only while the app is open"),
+                        listOfNotNull(
+                            pluralStringResource(R.plurals.accounts_reading_kinds, hc.wanted, hc.granted, hc.wanted),
+                            if (hc.history) null else stringResource(R.string.accounts_last_30_days_only),
+                            if (hc.background) null else stringResource(R.string.accounts_only_while_open),
+                        ).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    OutlinedButton(onClick = onGrant) { Text("Change") }
+                    OutlinedButton(onClick = onGrant) { Text(stringResource(R.string.common_change)) }
                 }
             }
         }
@@ -116,36 +123,33 @@ private fun AccountCard(a: Account, vm: AppViewModel, onOpen: (String) -> Unit, 
             Text("${a.email} · ${a.serverUrl.removePrefix("https://")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(status(a, pending), style = MaterialTheme.typography.bodySmall, color = if (a.lastError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.size(4.dp))
-            Text("Today: ${"%,d".format(today.steps)} steps · ${today.waterMl} ml water · ${today.kcal} kcal eaten" + if (today.workouts > 0) " · ${today.workouts} workout${if (today.workouts > 1) "s" else ""}" else "", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.accounts_today, pluralStringResource(R.plurals.accounts_steps, today.steps.toInt(), today.steps), pluralStringResource(R.plurals.accounts_water_ml, today.waterMl.toInt(), today.waterMl), pluralStringResource(R.plurals.accounts_kcal_eaten, today.kcal.toInt(), today.kcal)) + if (today.workouts > 0) " · " + pluralStringResource(R.plurals.accounts_workouts, today.workouts.toInt(), today.workouts) else "", style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (ml in listOf(250, 500)) OutlinedButton(onClick = { vm.addWater(a.id, ml) }, enabled = !a.paused) {
-                    Icon(Icons.Outlined.WaterDrop, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text("$ml ml")
+                    Icon(Icons.Outlined.WaterDrop, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.unit_ml, ml))
                 }
-                OutlinedButton(onClick = { onFood(a.id) }, enabled = !a.paused) { Text("Add food") }
-                OutlinedButton(onClick = { onLog(a.id) }, enabled = !a.paused) { Text("Weight, mood, sleep") }
-                FilledTonalButton(onClick = { onDay(a.id) }) { Text("Day view") }
-                FilledTonalButton(onClick = { onTasks(a.id) }) { Text("Tasks") }
+                OutlinedButton(onClick = { onFood(a.id) }, enabled = !a.paused) { Text(stringResource(R.string.accounts_add_food)) }
+                OutlinedButton(onClick = { onLog(a.id) }, enabled = !a.paused) { Text(stringResource(R.string.accounts_weight_mood_sleep)) }
+                FilledTonalButton(onClick = { onDay(a.id) }) { Text(stringResource(R.string.accounts_day_view)) }
+                FilledTonalButton(onClick = { onTasks(a.id) }) { Text(stringResource(R.string.accounts_tasks)) }
             }
         }
     }
 }
 
-private fun status(a: Account, pending: Long): String = buildList {
+@Composable
+private fun status(a: Account, pending: Long): String = listOfNotNull(
     when {
-        a.paused -> add("Paused")
-        a.lastError != null -> add(a.lastError)
-        a.lastSyncAt != null -> add("Synced ${ago(Instant.ofEpochMilli(a.lastSyncAt.toEpochMilliseconds()))}")
-        else -> add("Not synced yet")
-    }
-    if (pending > 0) add("$pending waiting to send")
-}.joinToString(" · ")
+        a.paused -> stringResource(R.string.accounts_paused)
+        a.lastError != null -> a.lastError
+        a.lastSyncAt != null -> stringResource(R.string.accounts_synced, ago(Instant.ofEpochMilli(a.lastSyncAt.toEpochMilliseconds())))
+        else -> stringResource(R.string.accounts_not_synced_yet)
+    },
+    if (pending > 0) pluralStringResource(R.plurals.accounts_waiting_to_send, pending.toInt(), pending) else null,
+).joinToString(" · ")
 
-private fun ago(t: Instant): String {
-    val s = Duration.between(t, Instant.now()).seconds
-    return when {
-        s < 60 -> "just now"
-        s < 3600 -> "${s / 60} min ago"
-        s < 86_400 -> "${s / 3600} h ago"
-        else -> "${s / 86_400} days ago"
-    }
-}
+/** "just now", else Android's own (translated) "5 minutes ago", "2 hours ago"… */
+@Composable
+private fun ago(t: Instant): String =
+    if (Duration.between(t, Instant.now()).seconds < 60) stringResource(R.string.accounts_just_now)
+    else DateUtils.getRelativeTimeSpanString(t.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()

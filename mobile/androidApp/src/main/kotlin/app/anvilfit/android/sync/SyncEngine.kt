@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.sync
 
+import android.content.Context
 import android.os.Build
+import app.anvilfit.android.R
+import app.anvilfit.android.errorText
 import android.util.Log
 import androidx.health.connect.client.records.Record
 import app.anvilfit.android.data.Account
@@ -33,6 +36,7 @@ import kotlin.time.Clock
  * up the others.
  */
 class SyncEngine(
+    private val context: Context,
     private val accounts: AccountStore,
     private val db: LocalDb,
     private val hc: HcReader,
@@ -46,20 +50,20 @@ class SyncEngine(
         var hcRead = 0
         val errors = ArrayList<String>()
         if (readHealthConnect && hc.available) {
-            runCatching { hcRead = readHealthConnect() }.onFailure { Log.w(TAG, "health connect read failed", it); errors += "Health Connect: ${it.message}" }
+            runCatching { hcRead = readHealthConnect() }.onFailure { Log.w(TAG, "health connect read failed", it); errors += context.getString(R.string.sync_hc_failed, it.message ?: "") }
         }
         var sent = 0; var received = 0
         for (a in accounts.accounts.value.filter { !it.paused }) {
             runCatching { sync(a) }
                 .onSuccess { (s, r) -> sent += s; received += r }
                 .onFailure { e ->
+                    val out = e is ApiException && e.status == 401
                     val msg = when {
-                        e is ApiException && e.status == 401 -> "Signed out: sign in again"
-                        e is ApiException -> e.message ?: "sync failed"
-                        e is java.io.IOException -> "Can't reach the server: new entries wait on the phone"
-                        else -> e.message ?: "sync failed"
+                        out -> context.getString(R.string.sync_signed_out)
+                        e is java.io.IOException && e !is ApiException -> context.getString(R.string.sync_offline)
+                        else -> context.errorText(e, R.string.sync_failed)
                     }
-                    accounts.update(a.id) { it.copy(lastError = msg) }
+                    accounts.update(a.id) { it.copy(lastError = msg, signedOut = out) }
                     errors += "${a.label}: $msg"
                 }
         }
@@ -169,7 +173,7 @@ class SyncEngine(
         val zone = api.timeZone()
         if (res.rejected.isNotEmpty()) Log.w(TAG, "${a.label}: ${res.rejected.size} changes rejected, e.g. ${res.rejected.first().reason}")
         accounts.update(a.id) {
-            it.copy(cursor = res.cursor, lastSyncAt = Clock.System.now(), lastError = null, sent = it.sent + res.sent, received = it.received + res.received, timeZone = zone ?: it.timeZone)
+            it.copy(cursor = res.cursor, lastSyncAt = Clock.System.now(), lastError = null, signedOut = false, sent = it.sent + res.sent, received = it.received + res.received, timeZone = zone ?: it.timeZone)
         }
         return res.sent to res.received
     }

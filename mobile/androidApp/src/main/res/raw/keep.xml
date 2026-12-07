@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Workout names are looked up by type name (Format.kt exerciseName): keep them if resources are ever shrunk. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@string/exercise_*" />

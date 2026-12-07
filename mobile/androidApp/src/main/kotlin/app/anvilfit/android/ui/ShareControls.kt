@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import app.anvilfit.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +30,7 @@ fun ShareControls(share: SharePolicy, onChange: (SharePolicy) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(checked = on, onCheckedChange = null)
-                Text(label, Modifier.padding(start = 8.dp))
+                Text(shareLabel(key) ?: label, Modifier.padding(start = 8.dp))
             }
         }
         Row(
@@ -36,13 +38,27 @@ fun ShareControls(share: SharePolicy, onChange: (SharePolicy) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("GPS routes of workouts")
-                Text(if (share.routes) "On: this account sees maps of where you went." else "Off: this account gets distance, pace and heart rate, but not where you went.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.account_gps_routes_workouts))
+                Text(stringResource(if (share.routes) R.string.share_routes_on else R.string.share_routes_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = share.routes, onCheckedChange = null)
         }
     }
 }
+
+/** The phone's language for a share category (core's English for any the app doesn't know yet). */
+@Composable
+private fun shareLabel(key: String): String? = when (key) {
+    "workouts" -> R.string.share_workouts
+    "activity" -> R.string.share_activity
+    "heart" -> R.string.share_heart
+    "sleep" -> R.string.share_sleep
+    "body" -> R.string.share_body
+    "food" -> R.string.share_food
+    "vitals" -> R.string.share_vitals
+    "mindfulness" -> R.string.share_mindfulness
+    else -> null
+}?.let { stringResource(it) }
 
 /** No suggestions or learning for password fields. */
 val PASSWORD_KEYBOARD = androidx.compose.foundation.text.KeyboardOptions(

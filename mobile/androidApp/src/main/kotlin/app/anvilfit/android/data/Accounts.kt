@@ -28,6 +28,8 @@ data class Account(
     val cursor: Long = 0,
     val lastSyncAt: Instant? = null,
     val lastError: String? = null,
+    /** The server refused the token (401): the account screen asks for the password again. */
+    val signedOut: Boolean = false,
     val sent: Long = 0,
     val received: Long = 0,
     /** Notifications through UnifiedPush are on, and the endpoint the server has for this phone. */
