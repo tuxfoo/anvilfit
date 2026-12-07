@@ -13,7 +13,7 @@ project. You don't need the app to delete it.
    AnvilFit server later.
 4. Type `DELETE`, enter your password, and choose **Delete everything**.
 
-In the Android app: open the account, choose **Remove account from this phone**, tick the box to also delete it on the server, and enter your password.
+In the Android app: open the account, choose **Remove account from this phone**, tick the box to also delete it on the server, choose **Download a copy first** if you want one, and enter your password.
 
 ## What is deleted
 

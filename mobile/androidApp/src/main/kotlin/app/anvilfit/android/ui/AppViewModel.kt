@@ -105,6 +105,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Deletes the account on its server, then removes it here. Returns an error message, or null. */
+    /** Saves the account's export to [uri] (from the system's "save as"); null when done, else what went wrong. */
+    suspend fun exportTo(id: String, uri: android.net.Uri): String? = runCatching {
+        val acc = a.accounts.get(id) ?: return "No such account"
+        val token = acc.token ?: return "Sign in again first"
+        val out = getApplication<android.app.Application>().contentResolver.openOutputStream(uri) ?: return "Could not write the file"
+        out.use { PortalApi(acc.serverUrl, token).exportTo(it) }
+        null
+    }.getOrElse { it.message ?: "Could not download a copy" }
+
     suspend fun deleteOnServer(id: String, password: String): String? = runCatching {
         val acc = a.accounts.get(id) ?: return null
         val token = acc.token ?: return "Sign in again first"

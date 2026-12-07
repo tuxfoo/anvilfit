@@ -104,6 +104,26 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     suspend fun pull(since: Long, limit: Int = 500): ChangesResponse = call("GET", "/sync/changes?since=$since&limit=$limit", ChangesResponse.serializer())
 
+    /** Streams the account's export (a zip that any AnvilFit server can import) into [out]. */
+    suspend fun exportTo(out: java.io.OutputStream): Long = withContext(Dispatchers.IO) {
+        val conn = URI("$base/api/v1/account/export").toURL().openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 120_000
+            conn.instanceFollowRedirects = false
+            token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            val status = conn.responseCode
+            if (status !in 200..299) {
+                val text = conn.errorStream?.use { it.readBytes().decodeToString() }.orEmpty()
+                val msg = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
+                throw ApiException(status, msg ?: "HTTP $status", null)
+            }
+            conn.inputStream.use { it.copyTo(out) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private suspend fun <T> call(method: String, path: String, out: KSerializer<T>?, body: String? = null): T = withContext(Dispatchers.IO) {
         val conn = URI("$base/api/v1$path").toURL().openConnection() as HttpURLConnection
         try {

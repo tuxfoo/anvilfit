@@ -154,7 +154,16 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         var delPassword by remember { mutableStateOf("") }
         var delError by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
-        val close = { confirmRemove = false; alsoDelete = false; delPassword = ""; delError = null }
+        // Offer a copy before it's gone: the export zip, saved where the person chooses.
+        var copyState by remember { mutableStateOf<String?>(null) }
+        val saveCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+            if (uri != null) scope.launch {
+                busy = true; copyState = "Downloading…"
+                copyState = vm.exportTo(a.id, uri) ?: "Saved. You can import it into any AnvilFit server."
+                busy = false
+            }
+        }
+        val close = { confirmRemove = false; alsoDelete = false; delPassword = ""; delError = null; copyState = null }
         AlertDialog(
             onDismissRequest = { if (!busy) close() },
             title = { Text("Remove ${a.label}?") },
@@ -167,6 +176,10 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     Row(Modifier.fillMaxWidth().toggleable(alsoDelete, role = Role.Checkbox) { alsoDelete = it }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(alsoDelete, null)
                         Text("Also delete my account and its data on the server", Modifier.padding(start = 8.dp))
+                    }
+                    if (alsoDelete) {
+                        OutlinedButton(enabled = !busy, onClick = { saveCopy.launch("anvilfit-export.zip") }, modifier = Modifier.fillMaxWidth()) { Text("Download a copy first") }
+                        copyState?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
                     if (alsoDelete) OutlinedTextField(delPassword, { delPassword = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD, modifier = Modifier.fillMaxWidth())
                     delError?.let { Text(it, color = MaterialTheme.colorScheme.error) }

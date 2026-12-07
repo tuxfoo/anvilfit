@@ -60,7 +60,7 @@ without the app, and say so in the Data safety form.
 - [x] Offer a copy first: *Download a copy* in the delete step (web).
 - [x] The page for the Play listing: [delete-account.md](delete-account.md) (publish it on the project site and give that URL in Play Console).
 - [x] What's deleted, and that nothing is kept: everything, including reports about or by the person.
-- [ ] Android: offer *Download a copy* before deleting too (it can open the web export, or save the export file).
+- [x] Android: *Download a copy first* in the delete step saves the export zip wherever the person chooses (system save dialog, no storage permission).
 
 ## People writing to each other (Play User Generated Content policy)
 
