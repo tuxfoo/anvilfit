@@ -36,11 +36,12 @@
 </script>
 
 <script lang="ts">
-  import { DAY_NAMES, MEASURE_LABELS } from '../lib/tasks';
+  import { t } from '../lib/i18n.svelte';
+  import { dayNames, MEASURE_KINDS, measureLabel } from '../lib/tasks';
 
   let { form = $bindable(), allowParts = false }: { form: TaskFieldsForm; allowParts?: boolean } = $props();
 
-  const kinds = Object.entries(MEASURE_LABELS) as [MeasureKind, string][];
+  const kinds = $derived(MEASURE_KINDS.map((k) => [k, measureLabel(k)] as [MeasureKind, string]));
   function toggleDay(d: number) {
     form.weekdays = form.weekdays.includes(d) ? form.weekdays.filter((x) => x !== d) : [...form.weekdays, d].sort();
   }
@@ -56,58 +57,58 @@
 {#snippet measureFields(m: MeasureForm, label: string)}
   <label>{label}
     <select bind:value={m.kind} onchange={() => kindChanged(m)}>
-      <option value="">Nothing, just tick it off</option>
+      <option value="">{t('tasks.fields.justTick')}</option>
       {#each kinds as [k, l] (k)}<option value={k}>{l}</option>{/each}
     </select>
   </label>
   {#if m.kind}
-    {#if m.kind === 'number'}<label>Unit <input bind:value={m.unit} maxlength="20" required placeholder="e.g. laps, floors, cm" /></label>{/if}
-    <label>Better is
-      <select bind:value={m.better}><option value="higher">Higher (more, longer)</option><option value="lower">Lower (faster, fewer)</option></select>
+    {#if m.kind === 'number'}<label>{t('tasks.fields.unit')} <input bind:value={m.unit} maxlength="20" required placeholder={t('tasks.fields.unitPlaceholder')} /></label>{/if}
+    <label>{t('tasks.fields.betterIs')}
+      <select bind:value={m.better}><option value="higher">{t('tasks.fields.higher')}</option><option value="lower">{t('tasks.fields.lower')}</option></select>
     </label>
-    <label>Timer (optional, seconds)
-      <input type="number" min="5" max="3600" step="5" bind:value={m.timer} placeholder={m.kind === 'time' ? 'none: a stopwatch' : 'none'} />
+    <label>{t('tasks.fields.timer')}
+      <input type="number" min="5" max="3600" step="5" bind:value={m.timer} placeholder={m.kind === 'time' ? t('tasks.fields.timerNoneStopwatch') : t('tasks.fields.timerNone')} />
     </label>
   {/if}
 {/snippet}
 
 <div class="form-grid">
-  <label>Starts <input type="date" bind:value={form.date} required /></label>
-  <label>Repeat
+  <label>{t('tasks.fields.starts')} <input type="date" bind:value={form.date} required /></label>
+  <label>{t('tasks.fields.repeat')}
     <select bind:value={form.repeat}>
-      <option value="ONCE">Once</option><option value="DAILY">Every day</option><option value="WEEKDAYS">Weekdays</option>
-      <option value="WEEKLY">Once a week (any day that week)</option><option value="DAYS">On chosen days</option>
+      <option value="ONCE">{t('tasks.fields.once')}</option><option value="DAILY">{t('tasks.repeat.daily')}</option><option value="WEEKDAYS">{t('tasks.repeat.weekdays')}</option>
+      <option value="WEEKLY">{t('tasks.fields.weeklyAny')}</option><option value="DAYS">{t('tasks.fields.chosenDays')}</option>
     </select>
   </label>
-  {#if form.repeat !== 'ONCE'}<label>Until (optional) <input type="date" bind:value={form.until} min={form.date} /></label>{/if}
-  {#if !form.parts.length}{@render measureFields(form.measure, 'Member records')}{/if}
+  {#if form.repeat !== 'ONCE'}<label>{t('tasks.fields.until')} <input type="date" bind:value={form.until} min={form.date} /></label>{/if}
+  {#if !form.parts.length}{@render measureFields(form.measure, t('tasks.fields.memberRecords'))}{/if}
 </div>
 {#if form.repeat === 'DAYS'}
-  <fieldset class="days"><legend class="lbl">Days</legend>
-    {#each DAY_NAMES as d, i (d)}
+  <fieldset class="days"><legend class="lbl">{t('tasks.fields.days')}</legend>
+    {#each dayNames() as d, i (i)}
       <label class="day"><input type="checkbox" checked={form.weekdays.includes(i + 1)} onchange={() => toggleDay(i + 1)} /> {d}</label>
     {/each}
   </fieldset>
 {/if}
-{#if form.repeat === 'WEEKLY'}<p class="small muted hint">It shows all week, from the start date's day of the week, until it's done.</p>{/if}
+{#if form.repeat === 'WEEKLY'}<p class="small muted hint">{t('tasks.fields.weeklyHint')}</p>{/if}
 
 {#if allowParts}
   <div class="parts">
-    <span class="lbl">Parts {form.parts.length ? '' : '(optional: split it into steps, e.g. the exercises of a fitness test)'}</span>
+    <span class="lbl">{t('tasks.fields.parts')} {form.parts.length ? '' : t('tasks.fields.partsHint')}</span>
     {#each form.parts as p, i (i)}
       <div class="part">
         <div class="form-grid">
-          <label>Part {i + 1} <input bind:value={p.title} maxlength="120" required placeholder="e.g. 1 km run" /></label>
-          {@render measureFields(p.measure, 'Records')}
+          <label>{t('tasks.fields.part', { n: i + 1 })} <input bind:value={p.title} maxlength="120" required placeholder={t('tasks.fields.partPlaceholder')} /></label>
+          {@render measureFields(p.measure, t('tasks.fields.records'))}
         </div>
         <div class="row">
-          {#if i > 0}<button type="button" class="small-btn" onclick={() => move(i, -1)} aria-label={`Move part ${i + 1} up`}>↑</button>{/if}
-          {#if i < form.parts.length - 1}<button type="button" class="small-btn" onclick={() => move(i, 1)} aria-label={`Move part ${i + 1} down`}>↓</button>{/if}
-          <button type="button" class="small-btn danger" onclick={() => removePart(i)}>Remove part</button>
+          {#if i > 0}<button type="button" class="small-btn" onclick={() => move(i, -1)} aria-label={t('tasks.fields.moveUp', { n: i + 1 })}>↑</button>{/if}
+          {#if i < form.parts.length - 1}<button type="button" class="small-btn" onclick={() => move(i, 1)} aria-label={t('tasks.fields.moveDown', { n: i + 1 })}>↓</button>{/if}
+          <button type="button" class="small-btn danger" onclick={() => removePart(i)}>{t('tasks.fields.removePart')}</button>
         </div>
       </div>
     {/each}
-    <button type="button" class="small-btn add" onclick={addPart}>Add a part</button>
+    <button type="button" class="small-btn add" onclick={addPart}>{t('tasks.fields.addPart')}</button>
   </div>
 {/if}
 

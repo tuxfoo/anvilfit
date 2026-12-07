@@ -7,7 +7,12 @@
     "continue": "Continue",
     "close": "Close",
     "signOut": "Sign out",
-    "somethingWrong": "Something went wrong"
+    "somethingWrong": "Something went wrong",
+    "edit": "Edit",
+    "delete": "Delete",
+    "optional": "(optional)",
+    "couldNotSave": "Could not save",
+    "couldNotDelete": "Could not delete"
   },
   "nav": {
     "main": "Main",
@@ -58,7 +63,15 @@
     "hoursAgo": "{n} h ago",
     "yesterday": "yesterday",
     "hoursMinutes": "{h} h {m} min",
-    "minutes": "{m} min"
+    "minutes": "{m} min",
+    "hours": "{h} h",
+    "hoursShort": "{h}h",
+    "minutesShort": "{m}m",
+    "hoursMinutesShort": "{h}h {m}m",
+    "hoursCount": {
+      "one": "{count} hour",
+      "other": "{count} hours"
+    }
   },
   "units": {
     "kg": "{v} kg",
@@ -442,5 +455,295 @@
       "stress": " · stress {v}/5",
       "noneThisDay": "No check-in on this day."
     }
+  },
+  "fasting": {
+    "title": "Fasting",
+    "futureStart": "It can’t start in the future.",
+    "couldNotStart": "Could not start the fast",
+    "couldNotEnd": "Could not end the fast",
+    "endEarly": "End the fast at {time}, before your {goal} h goal?",
+    "week": "This week: {reached} of {count} fasts reached the goal",
+    "ringLabel": "{time} of a {goal} hour fast",
+    "ofGoal": "of {goal} h",
+    "goalReached": "Goal reached {time} ago.",
+    "toGo": "{time} to go.",
+    "started": "Started {start} · goal at {goal}",
+    "end": "End fast",
+    "change": "Change",
+    "open": "Open",
+    "goal": "Goal",
+    "startedAt": "Started at",
+    "start": "Start fast",
+    "startNow": "Start now",
+    "startedEarlier": "Started earlier…",
+    "lastMealHint": "Filled in with your last meal, if you logged one.",
+    "none": "No fasts recorded.",
+    "recent": "Recent",
+    "recentLine": "of {goal} h · ended {end}",
+    "dialog": {
+      "whenStart": "When did it start?",
+      "endAfterStart": "It must end after it started.",
+      "futureEnd": "It can’t end in the future.",
+      "overWeek": "That’s more than a week.",
+      "confirmDelete": "Delete this fast?",
+      "titleChange": "Change fast",
+      "titleDone": "Fast",
+      "titleOngoing": "Fast in progress",
+      "started": "Started",
+      "ended": "Ended",
+      "endedHint": "(empty while it’s still going)",
+      "note": "Note",
+      "stillGoing": "Still going",
+      "goalAt": "Goal at",
+      "lasted": "Lasted",
+      "soFar": "So far",
+      "reached": "✓ reached"
+    }
+  },
+  "comments": {
+    "title": "Comments",
+    "couldNotLoad": "Could not load comments",
+    "couldNotUpload": "Could not upload the photo",
+    "couldNotPost": "Could not post the comment",
+    "confirmDeleteOwn": "Delete your comment?",
+    "confirmDeleteOther": "Delete {name}'s comment from your entry?",
+    "someone": "this person",
+    "you": "You",
+    "deletedAccount": "Deleted account",
+    "edited": " · edited",
+    "report": "Report",
+    "reportLabel": "{name}'s comment",
+    "editLabel": "Edit comment",
+    "photoIn": "Photo in comment",
+    "emptyViewing": "No comments yet. {name} will see yours.",
+    "empty": "No comments yet. Your coaches can see and reply to comments here.",
+    "placeholderViewing": "Write a comment for your member…",
+    "placeholder": "Write a comment…",
+    "newLabel": "New comment",
+    "photoToAttach": "Photo to attach",
+    "removePhoto": "Remove photo",
+    "addPhoto": "+ Photo",
+    "post": "Post",
+    "titleCount": "{title} ({count})",
+    "badgeNew": {
+      "one": "{count} new comment",
+      "other": "{count} new comments"
+    },
+    "badge": {
+      "one": "{count} comment",
+      "other": "{count} comments"
+    },
+    "badgeSr": {
+      "one": " comment",
+      "other": " comments"
+    },
+    "badgeSrNew": ", {count} new"
+  },
+  "reactions": {
+    "add": "Add a reaction",
+    "group": "Reactions",
+    "react": "React {emoji}"
+  },
+  "tasks": {
+    "repeat": {
+      "daily": "Every day",
+      "weekdays": "Weekdays",
+      "weekly": "Weekly (from {day})",
+      "once": "On {date}"
+    },
+    "streakDays": {
+      "one": "{count} day in a row",
+      "other": "{count} days in a row"
+    },
+    "streakWeeks": {
+      "one": "{count} week in a row",
+      "other": "{count} weeks in a row"
+    },
+    "measure": {
+      "time": "A time",
+      "reps": "Reps",
+      "distance": "A distance",
+      "weight": "A weight",
+      "number": "A number"
+    },
+    "unit": {
+      "time": "m:ss",
+      "reps": "reps"
+    },
+    "repsValue": {
+      "one": "{count} rep",
+      "other": "{count} reps"
+    },
+    "autoSteps": "Ticks itself at {count} steps",
+    "autoWorkout": "Ticks itself when a workout is logged",
+    "audienceMore": "{names} and {count} more",
+    "fields": {
+      "justTick": "Nothing, just tick it off",
+      "unit": "Unit",
+      "unitPlaceholder": "e.g. laps, floors, cm",
+      "betterIs": "Better is",
+      "higher": "Higher (more, longer)",
+      "lower": "Lower (faster, fewer)",
+      "timer": "Timer (optional, seconds)",
+      "timerNoneStopwatch": "none: a stopwatch",
+      "timerNone": "none",
+      "starts": "Starts",
+      "repeat": "Repeat",
+      "once": "Once",
+      "weeklyAny": "Once a week (any day that week)",
+      "chosenDays": "On chosen days",
+      "until": "Until (optional)",
+      "memberRecords": "Member records",
+      "days": "Days",
+      "weeklyHint": "It shows all week, from the start date's day of the week, until it's done.",
+      "parts": "Parts",
+      "partsHint": "(optional: split it into steps, e.g. the exercises of a fitness test)",
+      "part": "Part {n}",
+      "partPlaceholder": "e.g. 1 km run",
+      "records": "Records",
+      "moveUp": "Move part {n} up",
+      "moveDown": "Move part {n} down",
+      "removePart": "Remove part",
+      "addPart": "Add a part"
+    },
+    "today": {
+      "couldNotLoad": "Could not load tasks",
+      "enterTime": "Enter a time like 1:45 (or seconds).",
+      "enterNumber": "Enter a number.",
+      "part": "Part",
+      "lastTime": "last time {value}",
+      "best": "best {value}",
+      "confirmDeleteOwn": "Delete your task \"{title}\" and its results?",
+      "change": "Change",
+      "clear": "Clear",
+      "resultLabel": "{name}: result in {unit}",
+      "notRecorded": "Not recorded yet",
+      "title": "Tasks",
+      "doneOf": "{done} of {count} done",
+      "yourOwn": "Your own tasks",
+      "nothing": "Nothing for today. Set yourself a task (a plank every Sunday, a weekly 1 km time) with <em>Your own tasks</em>.",
+      "ownHint": "Tasks you set yourself. Only you see them, not your coach.",
+      "task": "Task",
+      "taskPlaceholder": "e.g. Plank, 1 km run, Pull-ups",
+      "notes": "Notes (optional)",
+      "saveChanges": "Save changes",
+      "add": "Add task",
+      "until": " until {date}",
+      "done": "(done)",
+      "thisWeek": "This week · ",
+      "ownTask": "Your own task",
+      "from": "From {name}",
+      "aCoach": "a coach",
+      "doneAuto": "done automatically",
+      "soFar": " ({count} so far)",
+      "picture": "Picture for this task",
+      "history": "History",
+      "hideHistory": "Hide history",
+      "comments": "Comments",
+      "hideComments": "Hide comments",
+      "noResults": "No results yet.",
+      "day": "Day",
+      "result": "Result"
+    }
+  },
+  "notify": {
+    "someone": "Someone",
+    "entry": {
+      "exercise_session": "workout",
+      "nutrition": "food entry",
+      "sleep_session": "sleep",
+      "task": "task",
+      "day": "day",
+      "mood": "mood check-in",
+      "fast": "fast",
+      "other": "entry"
+    },
+    "thing": {
+      "exercise_session": {
+        "one": "a workout",
+        "other": "{count} workouts"
+      },
+      "nutrition": {
+        "one": "a food",
+        "other": "{count} foods"
+      },
+      "body_measurement": {
+        "one": "a measurement",
+        "other": "{count} measurements"
+      },
+      "mood": {
+        "one": "how they feel",
+        "other": "how they feel ({count} times)"
+      },
+      "progress_photo": {
+        "one": "a progress photo",
+        "other": "{count} progress photos"
+      },
+      "other": {
+        "one": "an entry",
+        "other": "{count} entries"
+      }
+    },
+    "message": "{actor} sent you a message",
+    "messages": "{count} new messages from {actor}",
+    "commentYours": "{actor} commented on your {entry}",
+    "commentTheirs": "{actor} commented on their {entry}",
+    "commentMembers": "{actor} commented on {member}'s {entry}",
+    "commentsYours": "{count} new comments on your {entry}",
+    "commentsTheirs": "{count} new comments on their {entry}",
+    "commentsMembers": "{count} new comments on {member}'s {entry}",
+    "coachCheckIn": "{actor} did a check-in for you ({what})",
+    "coachAdded": "{actor} added {what} for you",
+    "tasks": {
+      "one": "{actor} gave you a task",
+      "other": "{actor} gave you {count} tasks"
+    },
+    "reactionYours": "{actor} reacted to your {entry}",
+    "reactionCommentTheirs": "{actor} reacted to your comment on their {entry}",
+    "reactionCommentMembers": "{actor} reacted to your comment on {member}'s {entry}",
+    "announcement": "{actor} posted an announcement",
+    "taskDone": "{member} ticked off a task",
+    "chat": "{actor} wrote in a group chat",
+    "chatMany": "{count} new messages in a group chat",
+    "report": "Someone reported something: have a look",
+    "reports": "{count} new reports to look at",
+    "memberCheckIn": "{member} did a check-in ({what})",
+    "memberMood": "{member} shared how they feel",
+    "memberLogged": "{member} logged {what}"
+  },
+  "bell": {
+    "couldNotOpen": "Could not open it",
+    "labelUnread": "Notifications, {count} unread",
+    "title": "Notifications",
+    "markAll": "Mark all read",
+    "empty": "Nothing yet. Comments, and entries your coach adds for you, show up here."
+  },
+  "photos": {
+    "add": "Add a picture",
+    "couldNotUpload": "Could not upload the picture",
+    "toAttach": "Picture to attach",
+    "remove": "Remove picture",
+    "uploading": "Uploading…",
+    "addLabel": "+ {label}",
+    "picture": "Picture",
+    "open": "Open {name} {n} of {count}"
+  },
+  "revert": {
+    "confirm": "Undo your changes and go back to {app}'s version? Later changes made in {app} will come through again.",
+    "notKept": "{app}'s version wasn't kept for this entry (it was changed before AnvilFit kept them). Sending history again from the phone app brings it back.",
+    "couldNot": "Could not revert",
+    "title": "Undo your changes: use {app}'s version",
+    "button": "Revert to {app}"
+  },
+  "timer": {
+    "up": "Time's up",
+    "pause": "Pause",
+    "stop": "Stop",
+    "resumeCountdown": "Resume countdown",
+    "resumeStopwatch": "Resume stopwatch",
+    "startCountdown": "Start countdown",
+    "startStopwatch": "Start stopwatch",
+    "reset": "Reset",
+    "use": "Use this time"
   }
 }

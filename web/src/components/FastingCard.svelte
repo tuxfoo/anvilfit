@@ -2,6 +2,7 @@
 <!-- Today: fasting. A fast in progress shows how long it's been against the goal, and ends with a tap;
      otherwise start one now or from an earlier time (like your last meal). Recent fasts below. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api, newId } from '../lib/api';
   import { addDays, dateTime, isoToZoned, time, zonedToIso } from '../lib/format';
@@ -63,21 +64,21 @@
   async function start() {
     busy = true; error = '';
     const startTime = earlier && startAt ? new Date(zonedToIso(startAt, tz)).toISOString() : new Date().toISOString();
-    if (Date.parse(startTime) > Date.now() + 60_000) { error = 'It can’t start in the future.'; busy = false; return; }
+    if (Date.parse(startTime) > Date.now() + 60_000) { error = t('fasting.futureStart'); busy = false; return; }
     try {
       const payload: FastPayload = { goalHours: goal };
       await api.push([{ id: newId(), kind: KINDS.fast, provenance: { origin: ORIGIN_ANVILFIT }, startTime, endTime: null, payload: payload as unknown as Record<string, unknown> }]);
       earlier = false;
       await load();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not start the fast'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('fasting.couldNotStart'); }
     finally { busy = false; }
   }
   async function end(f: SyncRecord) {
     const h = hoursOf(f);
-    if (h < goalOf(f) && !confirm(`End the fast at ${hm(h)}, before your ${goalOf(f)} h goal?`)) return;
+    if (h < goalOf(f) && !confirm(t('fasting.endEarly', { time: hm(h), goal: goalOf(f) }))) return;
     busy = true; error = '';
     try { await api.push([{ ...f, endTime: new Date().toISOString(), baseVersion: f.version }]); await load(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not end the fast'; }
+    catch (err) { error = err instanceof Error ? err.message : t('fasting.couldNotEnd'); }
     finally { busy = false; }
   }
 
@@ -89,9 +90,9 @@
 
 <section class="card fasting" aria-labelledby="fast-h">
   <div class="spread">
-    <h2 id="fast-h">Fasting</h2>
+    <h2 id="fast-h">{t('fasting.title')}</h2>
     {#if week && week.count}
-      <span class="small muted">This week: {week.reachedCount} of {week.count} fasts reached the goal</span>
+      <span class="small muted">{t('fasting.week', { reached: week.reachedCount, count: week.count })}</span>
     {/if}
   </div>
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
@@ -99,21 +100,21 @@
   {#if ongoing}
     {@const h = hoursOf(ongoing, now)}
     <div class="now">
-      <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label={`${hm(h)} of a ${goalOf(ongoing)} hour fast`}>
+      <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label={t('fasting.ringLabel', { time: hm(h), goal: goalOf(ongoing) })}>
         <circle cx="66" cy="66" r={R} class="track" />
         <circle cx="66" cy="66" r={R} class="fill" class:done={progress >= 1} stroke-dasharray={C} stroke-dashoffset={C * (1 - progress)} transform="rotate(-90 66 66)" />
-        <text x="66" y="62" text-anchor="middle" class="big">{hm(h).replace(' min', 'm').replace(' h', 'h')}</text>
-        <text x="66" y="82" text-anchor="middle" class="sub">of {goalOf(ongoing)} h</text>
+        <text x="66" y="62" text-anchor="middle" class="big">{hm(h, true)}</text>
+        <text x="66" y="82" text-anchor="middle" class="sub">{t('fasting.ofGoal', { goal: goalOf(ongoing) })}</text>
       </svg>
       <div class="info">
-        <p>{progress >= 1 ? `Goal reached ${hm(h - goalOf(ongoing))} ago.` : `${hm(goalOf(ongoing) - h)} to go.`}</p>
-        <p class="small muted">Started {dateTime(ongoing.startTime, tz)} · goal at {time(goalAt(ongoing), tz)}</p>
+        <p>{progress >= 1 ? t('fasting.goalReached', { time: hm(h - goalOf(ongoing)) }) : t('fasting.toGo', { time: hm(goalOf(ongoing) - h) })}</p>
+        <p class="small muted">{t('fasting.started', { start: dateTime(ongoing.startTime, tz), goal: time(goalAt(ongoing), tz) })}</p>
         <div class="row">
           {#if !readOnly}
-            <button class="primary" disabled={busy} onclick={() => end(ongoing!)}>End fast</button>
-            <button onclick={() => dialog.open(ongoing!, true)}>Change</button>
+            <button class="primary" disabled={busy} onclick={() => end(ongoing!)}>{t('fasting.end')}</button>
+            <button onclick={() => dialog.open(ongoing!, true)}>{t('fasting.change')}</button>
           {:else}
-            <button onclick={() => dialog.open(ongoing!)}>Open</button>
+            <button onclick={() => dialog.open(ongoing!)}>{t('fasting.open')}</button>
           {/if}
           <CommentBadge count={counts[ongoing.id]} />
         </div>
@@ -121,30 +122,30 @@
     </div>
   {:else if isToday && !readOnly}
     <div class="start writes">
-      <label class="small">Goal
-        <select bind:value={goal}>{#each [...new Set([...PRESETS, defaultGoal])].sort((a, b) => a - b) as g (g)}<option value={g}>{g} hours</option>{/each}</select>
+      <label class="small">{t('fasting.goal')}
+        <select bind:value={goal}>{#each [...new Set([...PRESETS, defaultGoal])].sort((a, b) => a - b) as g (g)}<option value={g}>{t('time.hoursCount', { count: g })}</option>{/each}</select>
       </label>
       {#if earlier}
-        <label class="small">Started at <input type="datetime-local" bind:value={startAt} /></label>
-        <button class="primary" disabled={busy} onclick={start}>Start fast</button>
-        <button onclick={() => (earlier = false)}>Cancel</button>
+        <label class="small">{t('fasting.startedAt')} <input type="datetime-local" bind:value={startAt} /></label>
+        <button class="primary" disabled={busy} onclick={start}>{t('fasting.start')}</button>
+        <button onclick={() => (earlier = false)}>{t('common.cancel')}</button>
       {:else}
-        <button class="primary" disabled={busy} onclick={start}>Start now</button>
-        <button onclick={chooseEarlier}>Started earlier…</button>
+        <button class="primary" disabled={busy} onclick={start}>{t('fasting.startNow')}</button>
+        <button onclick={chooseEarlier}>{t('fasting.startedEarlier')}</button>
       {/if}
     </div>
-    {#if earlier}<p class="small muted">Filled in with your last meal, if you logged one.</p>{/if}
+    {#if earlier}<p class="small muted">{t('fasting.lastMealHint')}</p>{/if}
   {:else if !recent.length}
-    <p class="small muted">No fasts recorded.</p>
+    <p class="small muted">{t('fasting.none')}</p>
   {/if}
 
   {#if recent.length}
-    <h3>Recent</h3>
+    <h3>{t('fasting.recent')}</h3>
     <ul>
       {#each recent as f (f.id)}
         <li>
           <button class="entry" onclick={() => dialog.open(f)}>{hm(hoursOf(f))}</button><CommentBadge count={counts[f.id]} />
-          <span class="small muted">of {goalOf(f)} h · ended {dateTime(f.endTime!, tz)}</span>
+          <span class="small muted">{t('fasting.recentLine', { goal: goalOf(f), end: dateTime(f.endTime!, tz) })}</span>
           {#if reached(f)}<span class="ok small">✓</span>{/if}
         </li>
       {/each}

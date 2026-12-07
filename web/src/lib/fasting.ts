@@ -2,6 +2,7 @@
 // Fasting: a fast runs from its start until it's ended (the record's endTime), aiming for goalHours.
 
 import type { SyncRecord } from './types';
+import { t } from './i18n.svelte';
 
 export interface FastPayload { goalHours: number; note?: string | null }
 export const PRESETS = [12, 14, 16, 18, 20, 24, 36];
@@ -12,10 +13,12 @@ export const hoursOf = (r: SyncRecord, now = Date.now()) => ((r.endTime ? Date.p
 export const goalOf = (r: SyncRecord) => (r.payload as unknown as FastPayload).goalHours;
 export const reached = (r: SyncRecord) => !!r.endTime && hoursOf(r) >= goalOf(r) - 1 / 60;
 
-/** "15 h 42 min" (or "42 min"). */
-export function hm(hours: number): string {
+/** "15 h 42 min" (or "42 min", "16 h"); [short]: "15h 42m", for tight spaces. */
+export function hm(hours: number, short = false): string {
   const m = Math.max(0, Math.round(hours * 60));
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+  const h = Math.floor(m / 60), r = m % 60;
+  if (short) return h === 0 ? t('time.minutesShort', { m: r }) : r ? t('time.hoursMinutesShort', { h, m: r }) : t('time.hoursShort', { h });
+  return h === 0 ? t('time.minutes', { m: r }) : r ? t('time.hoursMinutes', { h, m: r }) : t('time.hours', { h });
 }
 
 export interface FastStats { count: number; reachedCount: number; avgHours: number; longest: number }

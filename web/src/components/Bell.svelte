@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Notifications: comments, entries a coach added for you, and (for coaches) what members logged. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
   import { relativeTime } from '../lib/format';
   import { bell, describe, markRead, openNotification, refreshBell, type Notification } from '../lib/notifications.svelte';
@@ -21,7 +22,7 @@
 
   async function choose(n: Notification) {
     open = false; error = '';
-    try { await openNotification(n); } catch (e) { error = e instanceof Error ? e.message : 'Could not open it'; }
+    try { await openNotification(n); } catch (e) { error = e instanceof Error ? e.message : t('bell.couldNotOpen'); }
   }
 </script>
 
@@ -29,15 +30,15 @@
 
 <div class="bell" bind:this={root}>
   <button class="icon" onclick={toggle} aria-expanded={open} aria-haspopup="true"
-    aria-label={bell.unread ? `Notifications, ${bell.unread} unread` : 'Notifications'}>
+    aria-label={bell.unread ? t('bell.labelUnread', { count: bell.unread }) : t('bell.title')}>
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z" /></svg>
     {#if bell.unread}<span class="count" aria-hidden="true">{bell.unread > 99 ? '99+' : bell.unread}</span>{/if}
   </button>
   {#if open}
-    <div class="panel" role="region" aria-label="Notifications">
+    <div class="panel" role="region" aria-label={t('bell.title')}>
       <div class="spread head">
-        <strong>Notifications</strong>
-        {#if bell.unread}<button class="link small" onclick={() => markRead('all')}>Mark all read</button>{/if}
+        <strong>{t('bell.title')}</strong>
+        {#if bell.unread}<button class="link small" onclick={() => markRead('all')}>{t('bell.markAll')}</button>{/if}
       </div>
       {#if bell.items.length}
         <ul>
@@ -49,7 +50,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="small muted empty">Nothing yet. Comments, and entries your coach adds for you, show up here.</p>
+        <p class="small muted empty">{t('bell.empty')}</p>
       {/if}
     </div>
   {/if}

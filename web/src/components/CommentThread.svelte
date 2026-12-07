@@ -2,6 +2,7 @@
 <!-- The comment thread on one entry (workout or food): the member and their coaches talk about it.
      Coaches viewing a member can comment too; comments are saved on the member's entry. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api, forMember } from '../lib/api';
   import { dateTime } from '../lib/format';
@@ -13,7 +14,7 @@
   import ReactionBar, { type ReactionCount } from './ReactionBar.svelte';
   import ReportDialog from './ReportDialog.svelte';
 
-  let { recordId, onchange, memberId, title = 'Comments', placeholder, empty, reactToThread = true }: {
+  let { recordId, onchange, memberId, title = t('comments.title'), placeholder, empty, reactToThread = true }: {
     recordId: string; onchange?: () => void;
     /** Whose account the thread is in, when it isn't the member being viewed (e.g. a coach's messages). */
     memberId?: string;
@@ -43,7 +44,7 @@
       reactions = await api.get<Record<string, ReactionCount[]>>(at(`/reactions?targets=${ids}`)).catch(() => ({}));
       onchange?.();
     }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not load comments'; }
+    catch (e) { error = e instanceof Error ? e.message : t('comments.couldNotLoad'); }
     finally { loading = false; }
   }
   // Reload only when the thread changes. A prop passed as an expression re-runs effects whenever the
@@ -57,7 +58,7 @@
     input.value = '';
     busy = true; error = '';
     try { for (const f of files) photos = [...photos, (await uploadPhoto(f, memberId ? { memberId } : { asMember: !!viewing })).id]; }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not upload the photo'; }
+    catch (err) { error = err instanceof Error ? err.message : t('comments.couldNotUpload'); }
     finally { busy = false; }
   }
 
@@ -69,77 +70,77 @@
       await api.post(at('/comments'), { recordId, body, photos });
       body = ''; photos = [];
       await load();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not post the comment'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('comments.couldNotPost'); }
     finally { busy = false; }
   }
 
   async function saveEdit(c: Comment) {
     busy = true; error = '';
     try { await api.put(at(`/comments/${c.id}`), { body: editBody, photos: c.photos }); editing = null; await load(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
   async function remove(c: Comment) {
-    if (!confirm(c.mine ? 'Delete your comment?' : `Delete ${c.author?.displayName ?? 'this'}'s comment from your entry?`)) return;
+    if (!confirm(c.mine ? t('comments.confirmDeleteOwn') : t('comments.confirmDeleteOther', { name: c.author?.displayName || c.author?.email || t('comments.someone') }))) return;
     busy = true; error = '';
     try { await api.del(at(`/comments/${c.id}`)); await load(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
 
-  const who = (c: Comment) => (c.mine ? 'You' : c.author ? c.author.displayName || c.author.email : 'Deleted account');
+  const who = (c: Comment) => (c.mine ? t('comments.you') : c.author ? c.author.displayName || c.author.email : t('comments.deletedAccount'));
   let reportDialog: ReportDialog;
 </script>
 
-<section class="thread" aria-label="Comments">
+<section class="thread" aria-label={t('comments.title')}>
   <div class="spread head">
-    <h3>{title}{comments.length ? ` (${comments.length})` : ''}</h3>
+    <h3>{comments.length ? t('comments.titleCount', { title, count: comments.length }) : title}</h3>
     {#if !loading && reactToThread}<ReactionBar targetId={recordId} reactions={reactions[recordId]} {memberId} />{/if}
   </div>
   {#if loading}
-    <p class="small muted">Loading…</p>
+    <p class="small muted">{t('common.loading')}</p>
   {:else}
     {#each comments as c (c.id)}
       <article class="comment" class:mine={c.mine}>
         <div class="meta small">
           <strong>{who(c)}</strong>
-          <span class="muted">{dateTime(c.createdAt, tz())}{c.editedAt ? ' · edited' : ''}</span>
+          <span class="muted">{dateTime(c.createdAt, tz())}{c.editedAt ? t('comments.edited') : ''}</span>
           <span class="acts">
-            {#if c.mine && editing !== c.id}<button type="button" class="link" onclick={() => { editing = c.id; editBody = c.body; }}>Edit</button>{/if}
-            {#if c.mine || ownEntry}<button type="button" class="link danger" onclick={() => remove(c)}>Delete</button>{/if}
-            {#if !c.mine && c.author}<button type="button" class="link" onclick={() => reportDialog.open({ kind: 'comment', id: c.id, label: `${who(c)}'s comment`, person: c.author })}>Report</button>{/if}
+            {#if c.mine && editing !== c.id}<button type="button" class="link" onclick={() => { editing = c.id; editBody = c.body; }}>{t('common.edit')}</button>{/if}
+            {#if c.mine || ownEntry}<button type="button" class="link danger" onclick={() => remove(c)}>{t('common.delete')}</button>{/if}
+            {#if !c.mine && c.author}<button type="button" class="link" onclick={() => reportDialog.open({ kind: 'comment', id: c.id, label: t('comments.reportLabel', { name: who(c) }), person: c.author })}>{t('comments.report')}</button>{/if}
           </span>
         </div>
         {#if editing === c.id}
-          <textarea bind:value={editBody} rows="3" maxlength="4000" aria-label="Edit comment"></textarea>
-          <div class="row"><button type="button" onclick={() => (editing = null)}>Cancel</button><button type="button" class="primary" disabled={busy} onclick={() => saveEdit(c)}>Save</button></div>
+          <textarea bind:value={editBody} rows="3" maxlength="4000" aria-label={t('comments.editLabel')}></textarea>
+          <div class="row"><button type="button" onclick={() => (editing = null)}>{t('common.cancel')}</button><button type="button" class="primary" disabled={busy} onclick={() => saveEdit(c)}>{t('common.save')}</button></div>
         {:else}
           {#if c.body}<Markdown source={c.body} />{/if}
         {/if}
         {#if c.photos.length}
-          <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt="Photo in comment" size={96} />{/each}</div>
+          <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt={t('comments.photoIn')} size={96} />{/each}</div>
         {/if}
         <ReactionBar targetId={c.id} reactions={reactions[c.id]} small {memberId} />
       </article>
     {:else}
-      <p class="small muted">{empty ?? (viewing ? `No comments yet. ${viewing.displayName || viewing.email} will see yours.` : 'No comments yet. Your coaches can see and reply to comments here.')}</p>
+      <p class="small muted">{empty ?? (viewing ? t('comments.emptyViewing', { name: viewing.displayName || viewing.email }) : t('comments.empty'))}</p>
     {/each}
     <form class="new" onsubmit={send}>
-      <textarea bind:value={body} rows="2" maxlength="4000" placeholder={placeholder ?? (viewing ? 'Write a comment for your member…' : 'Write a comment…')} aria-label="New comment"></textarea>
+      <textarea bind:value={body} rows="2" maxlength="4000" placeholder={placeholder ?? (viewing ? t('comments.placeholderViewing') : t('comments.placeholder'))} aria-label={t('comments.newLabel')}></textarea>
       {#if photos.length}
         <div class="photos">
           {#each photos as p (p)}
-            <span class="pending"><Photo id={p} thumb alt="Photo to attach" size={64} /><button type="button" class="x" aria-label="Remove photo" onclick={() => (photos = photos.filter((x) => x !== p))}>✕</button></span>
+            <span class="pending"><Photo id={p} thumb alt={t('comments.photoToAttach')} size={64} /><button type="button" class="x" aria-label={t('comments.removePhoto')} onclick={() => (photos = photos.filter((x) => x !== p))}>✕</button></span>
           {/each}
         </div>
       {/if}
       <div class="spread">
         <label class="attach small" class:disabled={busy || photos.length >= MAX_COMMENT_PHOTOS}>
-          + Photo
+          {t('comments.addPhoto')}
           <input type="file" accept="image/*" multiple onchange={addPhotos} disabled={busy || photos.length >= MAX_COMMENT_PHOTOS} />
         </label>
-        <button class="primary" disabled={busy || (!body.trim() && !photos.length)}>Post</button>
+        <button class="primary" disabled={busy || (!body.trim() && !photos.length)}>{t('comments.post')}</button>
       </div>
     </form>
   {/if}

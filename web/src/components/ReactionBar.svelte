@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Quick reactions on an entry or comment: existing ones as toggles, plus a picker. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api, forMember } from '../lib/api';
   import type { PersonRef } from '../lib/session.svelte';
 
@@ -31,10 +32,10 @@
       aria-label={`${r.emoji} ${r.count}: ${names(r)}${r.mine ? ' (including you; click to remove yours)' : ''}`}>{r.emoji} {r.count}</button>
   {/each}
   <span class="pick">
-    <button type="button" class="chip add" aria-label="Add a reaction" aria-expanded={picking} onclick={() => (picking = !picking)}>+ 🙂</button>
+    <button type="button" class="chip add" aria-label={t('reactions.add')} aria-expanded={picking} onclick={() => (picking = !picking)}>+ 🙂</button>
     {#if picking}
-      <span class="menu" role="group" aria-label="Reactions">
-        {#each ALLOWED as e}<button type="button" onclick={() => toggle(e)} aria-label={`React ${e}`}>{e}</button>{/each}
+      <span class="menu" role="group" aria-label={t('reactions.group')}>
+        {#each ALLOWED as e}<button type="button" onclick={() => toggle(e)} aria-label={t('reactions.react', { emoji: e })}>{e}</button>{/each}
       </span>
     {/if}
   </span>

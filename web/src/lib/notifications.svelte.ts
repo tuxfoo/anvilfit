@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The bell: unread count (polled) and what each notification says and opens.
 import { api } from './api';
+import { t, type MessageKey } from './i18n.svelte';
 import { isoToZoned } from './format';
 import { go } from './router.svelte';
 import { session, stopViewing, tz, viewMember, type PersonRef } from './session.svelte';
@@ -23,53 +24,49 @@ export async function markRead(ids: string[] | 'all') {
   await refreshBell();
 }
 
-const name = (p: PersonRef | null) => (p ? p.displayName || p.email : 'Someone');
-const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? `a ${one}` : `${n} ${many}`);
+const name = (p: PersonRef | null) => (p ? p.displayName || p.email : t('notify.someone'));
 
-function thing(kind: string | null | undefined, n: number): string {
-  switch (kind) {
-    case 'exercise_session': return plural(n, 'workout');
-    case 'nutrition': return n === 1 ? 'a food' : `${n} foods`;
-    case 'body_measurement': return n === 1 ? 'a measurement' : `${n} measurements`;
-    case 'mood': return n === 1 ? 'how they feel' : `how they feel (${n} times)`;
-    case 'progress_photo': return plural(n, 'progress photo');
-    default: return plural(n, 'entry', 'entries');
-  }
+/** "a workout", "3 foods". */
+function thing(kind: string | null | undefined, count: number): string {
+  const k = ['exercise_session', 'nutrition', 'body_measurement', 'mood', 'progress_photo'].includes(kind ?? '') ? kind! : 'other';
+  return t(`notify.thing.${k}` as MessageKey, { count });
 }
 
 /** One line, from the reader's point of view. */
 export function describe(n: Notification): string {
   const me = session.me?.userId;
   const mine = n.member.id === me;
-  const entry = n.recordKind === 'exercise_session' ? 'workout' : n.recordKind === 'nutrition' ? 'food entry' : n.recordKind === 'sleep_session' ? 'sleep' : n.recordKind === 'task' ? 'task' : n.recordKind === 'day' ? 'day' : n.recordKind === 'mood' ? 'mood check-in' : n.recordKind === 'fast' ? 'fast' : 'entry';
+  const kinds = ['exercise_session', 'nutrition', 'sleep_session', 'task', 'day', 'mood', 'fast'];
+  const entry = t(`notify.entry.${kinds.includes(n.recordKind ?? '') ? n.recordKind : 'other'}` as MessageKey);
+  const actor = name(n.actor), member = name(n.member), count = n.count;
+  // Whose entry it is: yours, the actor's own ("their"), or someone else's.
+  const whose = mine ? 'Yours' : n.actor?.id === n.member.id ? 'Theirs' : 'Members';
   switch (n.type) {
-    case 'comment': {
-      if (n.recordKind === 'message') return n.count > 1 ? `${n.count} new messages from ${name(n.actor)}` : `${name(n.actor)} sent you a message`;
-      const whose = mine ? 'your' : n.actor?.id === n.member.id ? 'their' : `${name(n.member)}'s`;
-      return n.count > 1 ? `${n.count} new comments on ${whose} ${entry}` : `${name(n.actor)} commented on ${whose} ${entry}`;
-    }
+    case 'comment':
+      if (n.recordKind === 'message') return count > 1 ? t('notify.messages', { count, actor }) : t('notify.message', { actor });
+      return count > 1 ? t(`notify.comments${whose}`, { count, entry, member }) : t(`notify.comment${whose}`, { actor, entry, member });
     case 'coach_entry':
       return n.recordKind === 'body_measurement'
-        ? `${name(n.actor)} did a check-in for you (${thing(n.recordKind, n.count)})`
-        : `${name(n.actor)} added ${thing(n.recordKind, n.count)} for you`;
+        ? t('notify.coachCheckIn', { actor, what: thing(n.recordKind, count) })
+        : t('notify.coachAdded', { actor, what: thing(n.recordKind, count) });
     case 'task':
-      return n.count > 1 ? `${name(n.actor)} gave you ${n.count} tasks` : `${name(n.actor)} gave you a task`;
+      return t('notify.tasks', { actor, count });
     case 'reaction':
       // Members get reactions on their entries (or their comments); coaches only on their own comments.
-      return mine ? `${name(n.actor)} reacted to your ${entry}` : `${name(n.actor)} reacted to your comment on ${n.actor?.id === n.member.id ? 'their' : `${name(n.member)}'s`} ${entry}`;
+      return mine ? t('notify.reactionYours', { actor, entry })
+        : t(n.actor?.id === n.member.id ? 'notify.reactionCommentTheirs' : 'notify.reactionCommentMembers', { actor, entry, member });
     case 'announcement':
-      return `${name(n.actor)} posted an announcement`;
+      return t('notify.announcement', { actor });
     case 'task_done':
-      return `${name(n.member)} ticked off a task`;
+      return t('notify.taskDone', { member });
     case 'group_chat':
-      return n.count > 1 ? `${n.count} new messages in a group chat` : `${name(n.actor)} wrote in a group chat`;
+      return count > 1 ? t('notify.chatMany', { count }) : t('notify.chat', { actor });
     case 'report':
-      return n.count > 1 ? `${n.count} new reports to look at` : 'Someone reported something: have a look';
+      return count > 1 ? t('notify.reports', { count }) : t('notify.report');
     case 'member_entry':
-      return n.recordKind === 'body_measurement'
-        ? `${name(n.member)} did a check-in (${thing(n.recordKind, n.count)})`
-        : n.recordKind === 'mood' ? `${name(n.member)} shared how they feel`
-        : `${name(n.member)} logged ${thing(n.recordKind, n.count)}`;
+      return n.recordKind === 'body_measurement' ? t('notify.memberCheckIn', { member, what: thing(n.recordKind, count) })
+        : n.recordKind === 'mood' ? t('notify.memberMood', { member })
+        : t('notify.memberLogged', { member, what: thing(n.recordKind, count) });
   }
 }
 

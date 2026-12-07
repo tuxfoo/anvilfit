@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Pictures on a post, task or announcement: thumbnails that open full size. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import Photo from './Photo.svelte';
 
-  let { photos, alt = 'Picture', size = 96 }: { photos: string[]; alt?: string; size?: number } = $props();
+  let { photos, alt = t('photos.picture'), size = 96 }: { photos: string[]; alt?: string; size?: number } = $props();
   let dialog: HTMLDialogElement;
   let open = $state<string | null>(null);
   function show(p: string) { open = p; dialog.showModal(); }
@@ -12,7 +13,7 @@
 {#if photos.length}
   <div class="gallery">
     {#each photos as p, i (p)}
-      <button type="button" class="thumb" onclick={() => show(p)} aria-label={`Open ${alt.toLowerCase()} ${i + 1} of ${photos.length}`}>
+      <button type="button" class="thumb" onclick={() => show(p)} aria-label={t('photos.open', { name: alt, n: i + 1, count: photos.length })}>
         <Photo id={p} thumb {alt} {size} />
       </button>
     {/each}
@@ -20,7 +21,7 @@
 {/if}
 <dialog bind:this={dialog} onclose={() => (open = null)} aria-label={alt}>
   {#if open}<Photo id={open} {alt} />{/if}
-  <button type="button" class="close" onclick={() => dialog.close()}>Close</button>
+  <button type="button" class="close" onclick={() => dialog.close()}>{t('common.close')}</button>
 </dialog>
 
 <style>

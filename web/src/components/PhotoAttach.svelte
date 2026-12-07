@@ -2,10 +2,11 @@
 <!-- Pictures to attach to a post, task or announcement: uploads to the writer's own photos (the server
      shrinks them and strips their metadata, including location), with a preview and a remove button. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { uploadPhoto } from '../lib/media';
   import Photo from './Photo.svelte';
 
-  let { photos = $bindable([]), max = 4, disabled = false, label = 'Add a picture' }: {
+  let { photos = $bindable([]), max = 4, disabled = false, label = t('photos.add') }: {
     photos?: string[]; max?: number; disabled?: boolean; label?: string;
   } = $props();
   let busy = $state(false);
@@ -17,18 +18,18 @@
     input.value = '';
     busy = true; error = '';
     try { for (const f of files) photos = [...photos, (await uploadPhoto(f)).id]; }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not upload the picture'; }
+    catch (err) { error = err instanceof Error ? err.message : t('photos.couldNotUpload'); }
     finally { busy = false; }
   }
 </script>
 
 <div class="attach-row">
   {#each photos as p (p)}
-    <span class="pending"><Photo id={p} thumb alt="Picture to attach" size={64} /><button type="button" class="x" aria-label="Remove picture" onclick={() => (photos = photos.filter((x) => x !== p))}>✕</button></span>
+    <span class="pending"><Photo id={p} thumb alt={t('photos.toAttach')} size={64} /><button type="button" class="x" aria-label={t('photos.remove')} onclick={() => (photos = photos.filter((x) => x !== p))}>✕</button></span>
   {/each}
   {#if photos.length < max}
     <label class="pick small" class:disabled={disabled || busy}>
-      {busy ? 'Uploading…' : `+ ${label}`}
+      {busy ? t('photos.uploading') : t('photos.addLabel', { label })}
       <input type="file" accept="image/*" multiple onchange={add} disabled={disabled || busy} />
     </label>
   {/if}

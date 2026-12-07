@@ -3,6 +3,7 @@
      stopwatch for timed results (a plank, a 1 km run) whose time can be used as the result. Nothing is saved
      until the member saves a result; it's only there for convenience. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
 
   let { seconds = null, onuse }: { seconds?: number | null; onuse?: (s: number) => void } = $props();
@@ -51,12 +52,12 @@
 </script>
 
 <div class="timer" class:finished>
-  <span class="clock" role="timer" aria-live={finished ? 'assertive' : 'off'}>{finished ? "Time's up" : fmt(shownS)}</span>
-  {#if running}<button type="button" class="small-btn" onclick={stop}>{countdown ? 'Pause' : 'Stop'}</button>
-  {:else}<button type="button" class="small-btn" onclick={start}>{elapsedMs && !finished ? 'Resume' : 'Start'} {countdown ? 'countdown' : 'stopwatch'}</button>{/if}
-  {#if elapsedMs && !running}<button type="button" class="small-btn" onclick={reset}>Reset</button>{/if}
+  <span class="clock" role="timer" aria-live={finished ? 'assertive' : 'off'}>{finished ? t('timer.up') : fmt(shownS)}</span>
+  {#if running}<button type="button" class="small-btn" onclick={stop}>{countdown ? t('timer.pause') : t('timer.stop')}</button>
+  {:else}<button type="button" class="small-btn" onclick={start}>{elapsedMs && !finished ? (countdown ? t('timer.resumeCountdown') : t('timer.resumeStopwatch')) : (countdown ? t('timer.startCountdown') : t('timer.startStopwatch'))}</button>{/if}
+  {#if elapsedMs && !running}<button type="button" class="small-btn" onclick={reset}>{t('timer.reset')}</button>{/if}
   {#if !countdown && onuse && elapsedMs >= 1000 && !running}
-    <button type="button" class="small-btn" onclick={() => onuse(Math.round(elapsedMs / 1000))}>Use this time</button>
+    <button type="button" class="small-btn" onclick={() => onuse(Math.round(elapsedMs / 1000))}>{t('timer.use')}</button>
   {/if}
 </div>
 

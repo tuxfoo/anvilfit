@@ -3,7 +3,8 @@
      in two minutes) with an optional timer, see how earlier attempts went, and talk about them. Coaches
      viewing a member see the coaches' tasks read-only (and can comment); a member's own tasks are theirs alone. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import Trans from './Trans.svelte';
+  import { t as tr } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import Markdown from './Markdown.svelte';
@@ -33,7 +34,7 @@
       items = await api.get<TaskDay[]>(`/tasks/day?date=${date}`);
       loaded = true;
       loadCounts();
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not load tasks'; }
+    } catch (e) { error = e instanceof Error ? e.message : tr('tasks.today.couldNotLoad'); }
   }
   async function loadCounts() {
     counts = items.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${items.map((i) => i.id).join(',')}`).catch(() => ({})) : {};
@@ -43,7 +44,7 @@
   async function toggle(t: TaskDay) {
     error = '';
     try { await api.post(`/tasks/${t.id}/done`, { done: !t.done }); await load(); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    catch (e) { error = e instanceof Error ? e.message : tr('common.couldNotSave'); }
   }
   const doneCount = $derived(items.filter((i) => i.done).length);
 
@@ -59,14 +60,14 @@
     let value: number | null = null;
     if (done && measure) {
       value = parseResult(measure, typed[key(t, part)] ?? '', units());
-      if (value == null) { error = measure.kind === 'time' ? 'Enter a time like 1:45 (or seconds).' : 'Enter a number.'; return; }
+      if (value == null) { error = measure.kind === 'time' ? tr('tasks.today.enterTime') : tr('tasks.today.enterNumber'); return; }
     }
     try {
       await api.post(`/tasks/${t.id}/result`, { part, value, done });
       typed[key(t, part)] = ''; editingResult[key(t, part)] = false;
       await load();
       if (history[t.id]) loadHistory(t);
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    } catch (e) { error = e instanceof Error ? e.message : tr('common.couldNotSave'); }
   }
   function change(t: TaskDay, part: string, m: Measure, v: number) {
     typed[key(t, part)] = resultInput(m, v, units()); editingResult[key(t, part)] = true;
@@ -80,15 +81,15 @@
   function toggleHistory(t: TaskDay) {
     if (history[t.id]) history[t.id] = undefined; else loadHistory(t);
   }
-  const partName = (task: Task, part: string) => (part ? task.parts?.find((p) => p.id === part)?.title ?? 'Part' : '');
+  const partName = (task: Task, part: string) => (part ? task.parts?.find((p) => p.id === part)?.title ?? tr('tasks.today.part') : '');
   const measureOf = (task: Task, part: string) => (part ? task.parts?.find((p) => p.id === part)?.measure : task.measure);
   const measured = (task: Task) => !!task.measure || !!task.parts?.some((p) => p.measure);
   /** "Last time 1:32 · best 1:45" */
   function compare(t: TaskDay, part: string, m: Measure): string {
     const prev = t.previous?.[part], best = t.best?.[part];
     const out: string[] = [];
-    if (prev != null) out.push(`last time ${formatResult(m, prev, units())}`);
-    if (best != null && best !== prev) out.push(`best ${formatResult(m, best, units())}`);
+    if (prev != null) out.push(tr('tasks.today.lastTime', { value: formatResult(m, prev, units()) }));
+    if (best != null && best !== prev) out.push(tr('tasks.today.best', { value: formatResult(m, best, units()) }));
     return out.join(' · ');
   }
 
@@ -115,15 +116,15 @@
       resetOwn();
       own = await api.get<Task[]>('/tasks/mine').catch(() => own);
       await load();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    } catch (err) { error = err instanceof Error ? err.message : tr('common.couldNotSave'); }
     finally { ownBusy = false; }
   }
   function editOwn(t: Task) { ownEditing = t; ownTitle = t.title; ownDetails = t.details ?? ''; ownFields = fieldsFrom(t); ownMsg = ''; }
   function resetOwn() { ownEditing = null; ownTitle = ''; ownDetails = ''; ownFields = blankFields(date); }
   async function removeOwn(t: Task) {
-    if (!confirm(`Delete your task "${t.title}" and its results?`)) return;
+    if (!confirm(tr('tasks.today.confirmDeleteOwn', { title: t.title }))) return;
     try { await api.del(`/tasks/mine/${t.id}`); own = own.filter((x) => x.id !== t.id); await load(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    catch (err) { error = err instanceof Error ? err.message : tr('common.couldNotDelete'); }
   }
 </script>
 
@@ -134,20 +135,20 @@
     {#if r?.value != null && !editingResult[k]}
       <span class="value">{formatResult(m, r.value, units())}</span>
       {#if !viewing}
-        <button class="link small" onclick={() => change(t, part, m, r.value!)}>Change</button>
-        <button class="link small" onclick={() => record(t, part, m, false)}>Clear</button>
+        <button class="link small" onclick={() => change(t, part, m, r.value!)}>{tr('tasks.today.change')}</button>
+        <button class="link small" onclick={() => record(t, part, m, false)}>{tr('tasks.today.clear')}</button>
       {/if}
     {:else if !viewing}
       <form class="entry" onsubmit={(e) => { e.preventDefault(); record(t, part, m); }}>
-        <input aria-label={`${partName(t.task, part) || t.task.title}: result in ${inputUnit(m, units())}`} bind:value={typed[k]}
+        <input aria-label={tr('tasks.today.resultLabel', { name: partName(t.task, part) || t.task.title, unit: inputUnit(m, units()) })} bind:value={typed[k]}
           inputmode={m.kind === 'time' ? 'text' : 'decimal'} placeholder={inputUnit(m, units())} size="8" />
-        <button class="small-btn">Save</button>
+        <button class="small-btn">{tr('common.save')}</button>
       </form>
       {#if m.timerSeconds || m.kind === 'time'}
         <TaskTimer seconds={m.timerSeconds ?? null} onuse={(s) => { typed[k] = formatResult({ ...m, kind: 'time' }, s, units()); }} />
       {/if}
     {:else}
-      <span class="muted small">Not recorded yet</span>
+      <span class="muted small">{tr('tasks.today.notRecorded')}</span>
     {/if}
     {#if compare(t, part, m)}<span class="small muted">{compare(t, part, m)}</span>{/if}
   </div>
@@ -156,36 +157,36 @@
 {#if items.length || (loaded && !viewing)}
   <section class="card tasks" aria-labelledby="tasks-h">
     <div class="spread">
-      <h2 id="tasks-h">Tasks</h2>
+      <h2 id="tasks-h">{tr('tasks.today.title')}</h2>
       <span class="row">
-        {#if items.length}<span class="small muted">{doneCount} of {items.length} done</span>{/if}
-        {#if !viewing}<button class="small-btn" aria-expanded={ownOpen} onclick={openOwn}>{ownOpen ? 'Close' : 'Your own tasks'}</button>{/if}
+        {#if items.length}<span class="small muted">{tr('tasks.today.doneOf', { done: doneCount, count: items.length })}</span>{/if}
+        {#if !viewing}<button class="small-btn" aria-expanded={ownOpen} onclick={openOwn}>{ownOpen ? tr('common.close') : tr('tasks.today.yourOwn')}</button>{/if}
       </span>
     </div>
-    {#if !items.length && !ownOpen}<p class="small muted">Nothing for today. Set yourself a task (a plank every Sunday, a weekly 1 km time) with <em>Your own tasks</em>.</p>{/if}
+    {#if !items.length && !ownOpen}<p class="small muted"><Trans key="tasks.today.nothing">{#snippet em(s: string)}<em>{s}</em>{/snippet}</Trans></p>{/if}
 
     {#if ownOpen}
       <form class="own" onsubmit={saveOwn}>
-        <p class="small muted">Tasks you set yourself. Only you see them, not your coach.</p>
+        <p class="small muted">{tr('tasks.today.ownHint')}</p>
         <div class="form-grid">
-          <label>Task <input bind:value={ownTitle} maxlength="120" required placeholder="e.g. Plank, 1 km run, Pull-ups" /></label>
-          <label>Notes (optional) <input bind:value={ownDetails} maxlength="2000" /></label>
+          <label>{tr('tasks.today.task')} <input bind:value={ownTitle} maxlength="120" required placeholder={tr('tasks.today.taskPlaceholder')} /></label>
+          <label>{tr('tasks.today.notes')} <input bind:value={ownDetails} maxlength="2000" /></label>
         </div>
         <TaskFields bind:form={ownFields} />
         <PhotoAttach bind:photos={ownFields.photos} />
         <div class="row">
-          <button class="primary" disabled={ownBusy}>{ownEditing ? 'Save changes' : 'Add task'}</button>
-          {#if ownEditing}<button type="button" onclick={resetOwn}>Cancel</button>{/if}
+          <button class="primary" disabled={ownBusy}>{ownEditing ? tr('tasks.today.saveChanges') : tr('tasks.today.add')}</button>
+          {#if ownEditing}<button type="button" onclick={resetOwn}>{tr('common.cancel')}</button>{/if}
           {#if ownMsg}<span class="small" role="status">{ownMsg}</span>{/if}
         </div>
         {#if own.length}
           <ul class="own-list">
             {#each own as t (t.id)}
               <li class="spread">
-                <span><strong>{t.title}</strong> <span class="small muted">· {repeatLabel(t)}{t.until ? ` until ${t.until}` : ''}</span></span>
+                <span><strong>{t.title}</strong> <span class="small muted">· {repeatLabel(t)}{t.until ? tr('tasks.today.until', { date: t.until }) : ''}</span></span>
                 <span class="row">
-                  <button type="button" class="small-btn" onclick={() => editOwn(t)}>Edit</button>
-                  <button type="button" class="small-btn danger" onclick={() => removeOwn(t)}>Delete</button>
+                  <button type="button" class="small-btn" onclick={() => editOwn(t)}>{tr('common.edit')}</button>
+                  <button type="button" class="small-btn danger" onclick={() => removeOwn(t)}>{tr('common.delete')}</button>
                 </span>
               </li>
             {/each}
@@ -206,16 +207,16 @@
             </label>
           {:else}
             <div class="check"><span class="state" aria-hidden="true">{t.done ? '✓' : ''}</span><span class="title">{t.task.title}</span>
-              {#if t.done}<span class="sr-only">(done)</span>{/if}</div>
+              {#if t.done}<span class="sr-only">{tr('tasks.today.done')}</span>{/if}</div>
           {/if}
           <div class="meta small muted">
             {#if (t.streak ?? 0) > 1}<span class="streak">{streakLabel(t.task, t.streak!)}</span>{' · '}{/if}
-            {#if t.task.repeat === 'WEEKLY'}This week · {/if}
-            {t.task.personal ? 'Your own task' : `From ${t.task.createdBy?.displayName || t.task.createdBy?.email || 'a coach'}`}{t.task.group ? ` · ${t.task.group.name}` : ''}
-            {#if t.task.auto}· {t.auto ? 'done automatically' : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{` (${t.progress.toLocaleString(intlLocale())} so far)`}{/if}{/if}
+            {#if t.task.repeat === 'WEEKLY'}{tr('tasks.today.thisWeek')}{/if}
+            {t.task.personal ? tr('tasks.today.ownTask') : tr('tasks.today.from', { name: t.task.createdBy?.displayName || t.task.createdBy?.email || tr('tasks.today.aCoach') })}{t.task.group ? ` · ${t.task.group.name}` : ''}
+            {#if t.task.auto}· {t.auto ? tr('tasks.today.doneAuto') : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{tr('tasks.today.soFar', { count: t.progress })}{/if}{/if}
           </div>
           {#if t.task.details}<div class="md small"><Markdown source={t.task.details} /></div>{/if}
-          <PhotoGallery photos={t.task.photos ?? []} alt="Picture for this task" size={88} />
+          <PhotoGallery photos={t.task.photos ?? []} alt={tr('tasks.today.picture')} size={88} />
 
           {#if t.task.measure && !parts.length}
             <div class="body">{@render resultEntry(t, '', t.task.measure)}</div>
@@ -238,20 +239,20 @@
 
           <div class="links">
             {#if measured(t.task)}
-              <button class="link small" aria-expanded={!!history[t.id]} onclick={() => toggleHistory(t)}>{history[t.id] ? 'Hide history' : 'History'}</button>
+              <button class="link small" aria-expanded={!!history[t.id]} onclick={() => toggleHistory(t)}>{history[t.id] ? tr('tasks.today.hideHistory') : tr('tasks.today.history')}</button>
             {/if}
             {#if !t.task.personal}
               <button class="link small" aria-expanded={open === t.id} onclick={() => (open = open === t.id ? null : t.id)}>
-                {open === t.id ? 'Hide comments' : 'Comments'}<CommentBadge count={counts[t.id]} />
+                {open === t.id ? tr('tasks.today.hideComments') : tr('tasks.today.comments')}<CommentBadge count={counts[t.id]} />
               </button>
             {/if}
           </div>
           {#if history[t.id]}
             {@const h = history[t.id]!}
-            {#if !h.length}<p class="small muted body">No results yet.</p>
+            {#if !h.length}<p class="small muted body">{tr('tasks.today.noResults')}</p>
             {:else}
               <table class="history small body">
-                <thead><tr><th scope="col">Day</th>{#if parts.length}<th scope="col">Part</th>{/if}<th scope="col" class="num">Result</th></tr></thead>
+                <thead><tr><th scope="col">{tr('tasks.today.day')}</th>{#if parts.length}<th scope="col">{tr('tasks.today.part')}</th>{/if}<th scope="col" class="num">{tr('tasks.today.result')}</th></tr></thead>
                 <tbody>
                   {#each [...h].reverse().slice(0, 20) as r (r.day + r.part)}
                     {@const m = measureOf(t.task, r.part)}
