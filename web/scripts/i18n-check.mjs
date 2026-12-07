@@ -63,7 +63,7 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json') && f !== '
   console.log(`i18n: ${file.replace('.json', '')}: ${done} of ${en.size} translated (${Math.round((100 * done) / en.size)}%)`);
 }
 
-// English keys nothing refers to: a quoted key anywhere in the code, or a `prefix.${…}` template.
+// English keys nothing refers to: a quoted key anywhere in the code, or a `prefix.${…}` / `prefix.start${…}` template.
 function walk(d, out = []) {
   for (const f of readdirSync(d)) {
     const p = join(d, f);
@@ -74,7 +74,7 @@ function walk(d, out = []) {
 }
 const code = walk(root).join('\n');
 const quoted = new Set([...code.matchAll(/['"`]([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)['"`]/g)].map((m) => m[1]));
-const prefixes = [...code.matchAll(/`([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*\.)\$\{/g)].map((m) => m[1]);
+const prefixes = [...code.matchAll(/`([a-zA-Z0-9_]+\.[a-zA-Z0-9_.]*)\$\{/g)].map((m) => m[1]);
 const unused = [...en.keys()].filter((k) => !quoted.has(k) && !prefixes.some((p) => k.startsWith(p)));
 if (unused.length) warn(`English keys nothing uses (${unused.length}): ${unused.join(', ')}`);
 

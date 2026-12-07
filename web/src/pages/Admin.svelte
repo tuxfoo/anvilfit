@@ -4,7 +4,8 @@
   Admins only: sign-ups and account roles. The server enforces all of this too.
 -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import Trans from '../components/Trans.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import CoachAssignments from '../components/CoachAssignments.svelte';
   import AdminReports from '../components/AdminReports.svelte';
   import AdminRules from '../components/AdminRules.svelte';
@@ -23,9 +24,7 @@
   interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; foodLookup: boolean }
   interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean; twoFactor?: boolean }
 
-  const ROLES: { role: Role; label: string }[] = [
-    { role: 'MEMBER', label: 'Member' }, { role: 'COACH', label: 'Coach' }, { role: 'ADMIN', label: 'Admin' },
-  ];
+  const ROLES: Role[] = ['MEMBER', 'COACH', 'ADMIN'];
   const DEFAULT_ACCENT = '#257de0';
 
   let settings = $state<InstanceSettings | null>(null);
@@ -45,7 +44,7 @@
     try {
       const r = await api.get<{ total: number; users: UserSummary[] }>(`/admin/users/search?${p}`);
       if (seq === tseq) tpage = r;
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not load accounts'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotLoadAccounts'); }
   }
   let tTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
@@ -90,7 +89,7 @@
       mapForm = { ...settings!.map };
       quota = settings!.photoQuotaMb;
       storage = await api.get<Record<string, number>>('/admin/storage').catch(() => ({}));
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not load'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotLoad'); }
   }
   if (session.me?.isAdmin) load();
 
@@ -102,8 +101,8 @@
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, map: mapForm });
       mapForm = { ...settings.map };
       resetMapSettings();
-      mapMessage = 'Saved. Maps opened from now on use it.';
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+      mapMessage = t('admin.mapSaved');
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
@@ -113,8 +112,8 @@
     busy = true; error = ''; quotaMessage = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota });
-      quotaMessage = quota ? `Saved: ${quota.toLocaleString(intlLocale())} MB per account.` : 'Saved: no limit.';
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+      quotaMessage = quota ? t('admin.quotaSaved', { count: quota }) : t('admin.quotaNone');
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
@@ -123,8 +122,8 @@
     busy = true; error = ''; message = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, registrationOpen: open });
-      message = open ? 'Sign-ups are open.' : 'Sign-ups are closed.';
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+      message = open ? t('admin.signupsOpen') : t('admin.signupsClosed');
+    } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
@@ -133,8 +132,8 @@
     busy = true; error = ''; message = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, foodLookup: on });
-      message = on ? 'Barcode lookups are on.' : 'Barcode lookups are off.';
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+      message = on ? t('admin.barcodeOn') : t('admin.barcodeOff');
+    } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
@@ -144,9 +143,9 @@
       users = await api.put<UserSummary[]>(`/admin/users/${u.id}/role`, { role });
       refreshTable();
       if (role === 'MEMBER') assignments = await api.get<Assignment[]>('/admin/assignments');
-      message = `${u.email} is now ${ROLES.find((r) => r.role === role)!.label.toLowerCase()}.`;
+      message = t(`admin.roleNow.${role}`, { email: u.email });
     } catch (e) {
-      error = e instanceof Error ? e.message : 'Could not change the role';
+      error = e instanceof Error ? e.message : t('admin.couldNotChangeRole');
       users = [...users]; // put the select back
       refreshTable();
     } finally { busy = false; }
@@ -158,17 +157,17 @@
       users = await api.put<UserSummary[]>(`/admin/users/${u.id}/disabled`, { disabled });
       refreshTable();
       message = disabled ? `${u.email} is disabled and signed out everywhere. Their data is kept.` : `${u.email} can sign in again.`;
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not change it'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotChange'); }
     finally { busy = false; }
   }
   async function turnOffTwoFactor(u: UserSummary) {
-    if (!confirm(`Turn off two-step sign-in for ${u.email}? Only do this once you're sure it's really them (they lost their phone and recovery codes). They can sign in with just their password until they turn it on again.`)) return;
+    if (!confirm(t('admin.confirm2StepOff', { email: u.email }))) return;
     busy = true; error = ''; message = '';
     try {
       await api.del(`/admin/users/${u.id}/two-factor`);
       refreshTable();
-      message = `Two-step sign-in is off for ${u.email}.`;
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not turn it off'; }
+      message = t('admin.twoStepOff', { email: u.email });
+    } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotTurnOff'); }
     finally { busy = false; }
   }
   // The latest reset link, shown once to pass on (by chat, in person…). Only its hash is stored.
@@ -179,7 +178,7 @@
     try {
       const r = await api.post<{ token: string; expiresAt: string }>(`/admin/users/${u.id}/reset`);
       resetFor = { email: u.email, url: `${location.origin}${location.pathname}#/reset?token=${r.token}`, expiresAt: r.expiresAt };
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not make a link'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotLink'); }
     finally { busy = false; }
   }
   async function copyLink() {
@@ -188,14 +187,14 @@
   }
 
   async function removeUser(u: UserSummary) {
-    if (!confirm(`Delete ${u.email} and all of their data? This can't be undone.`)) return;
+    if (!confirm(t('admin.confirmDelete', { email: u.email }))) return;
     busy = true; error = ''; message = '';
     try {
       users = await api.del<UserSummary[]>(`/admin/users/${u.id}`);
       refreshTable();
       assignments = await api.get<Assignment[]>('/admin/assignments');
       message = `${u.email} was deleted.`;
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not delete'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
 
@@ -209,7 +208,7 @@
   async function brandingCall(fn: () => Promise<Branding>, done: string) {
     bBusy = true; bError = ''; bMessage = '';
     try { setBranding(await fn()); bMessage = done; }
-    catch (e) { bError = e instanceof Error ? e.message : 'Could not save'; }
+    catch (e) { bError = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { bBusy = false; }
   }
 
@@ -217,55 +216,55 @@
     e.preventDefault();
     return brandingCall(() => api.put<Branding>('/branding', {
       name: bName, welcome: bWelcome, accentColor: useAccent ? bAccent : null,
-    }), 'Saved. The sign-in page and menu show it now.');
+    }), t('admin.brandingSaved'));
   };
 
   function uploadLogo(e: Event) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
     if (!file) return;
-    if (file.size > 15 * 1024 * 1024) { bError = 'That image is over 15 MB.'; return; }
-    brandingCall(() => api.putFile<Branding>('/branding/logo', file), 'Logo uploaded.').finally(() => { if (fileInput) fileInput.value = ''; });
+    if (file.size > 15 * 1024 * 1024) { bError = t('admin.imageTooBig'); return; }
+    brandingCall(() => api.putFile<Branding>('/branding/logo', file), t('admin.logoUploaded')).finally(() => { if (fileInput) fileInput.value = ''; });
   }
-  const removeLogo = () => brandingCall(() => api.del<Branding>('/branding/logo'), 'Logo removed.');
+  const removeLogo = () => brandingCall(() => api.del<Branding>('/branding/logo'), t('admin.logoRemoved'));
 </script>
 
-<h1>{session.me?.isAdmin ? 'Server admin' : 'Portal'}</h1>
+<h1>{session.me?.isAdmin ? t('admin.titleAdmin') : t('admin.titlePortal')}</h1>
 {#if !session.me?.isStaff}
-  <p class="muted">Only this server's admins and coaches can see this page.</p>
+  <p class="muted">{t('admin.onlyServersAdminsCoaches')}</p>
 {:else}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if session.me.isAdmin}<AdminReports />{/if}
   <div class="two-col">
     <section class="card">
-      <h2>Look of the portal</h2>
-      <p class="small muted">Your gym's name, logo and colour on the sign-in page and in the menu. "Powered by AnvilFit" is shown under it.</p>
+      <h2>{t('admin.lookPortal')}</h2>
+      <p class="small muted">{t('admin.gymsNameLogoColour')}</p>
       <form onsubmit={saveBranding}>
         <fieldset disabled={bBusy}>
           <div class="logo-row">
-            <div class="preview" aria-label="Preview">
+            <div class="preview" aria-label={t('admin.preview')}>
               <BrandMark size="login" preview={{ name: bName.trim() || null, logoUrl: branding.logoUrl }} />
             </div>
             <div class="logo-actions">
               <label class="filebtn">
-                {branding.logoUrl ? 'Replace logo' : 'Upload logo'}
+                {branding.logoUrl ? t('admin.replaceLogo') : t('admin.uploadLogo')}
                 <input bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/gif" onchange={uploadLogo} />
               </label>
-              {#if branding.logoUrl}<button type="button" onclick={removeLogo}>Remove logo</button>{/if}
-              <p class="small muted">PNG, JPEG or GIF. A transparent PNG looks best. Scaled to at most 512 px.</p>
+              {#if branding.logoUrl}<button type="button" onclick={removeLogo}>{t('admin.removeLogo')}</button>{/if}
+              <p class="small muted">{t('admin.pngJpegGifTransparent')}</p>
             </div>
           </div>
-          <label>Name <input bind:value={bName} maxlength="60" placeholder="AnvilFit" /></label>
-          <label>Sign-in page text
-            <textarea bind:value={bWelcome} maxlength="500" rows="3" placeholder="e.g. Members: sign in with the email you gave at the front desk."></textarea>
+          <label>{t('admin.name')} <input bind:value={bName} maxlength="60" placeholder={t('admin.anvilfit')} /></label>
+          <label>{t('admin.signPageText')}
+            <textarea bind:value={bWelcome} maxlength="500" rows="3" placeholder={t('admin.eGMembersSign')}></textarea>
           </label>
           <div class="accent">
-            <label class="check"><input type="checkbox" bind:checked={useAccent} /> Own colour</label>
-            <input type="color" bind:value={bAccent} disabled={!useAccent} aria-label="Colour" />
-            <code class="small">{useAccent ? bAccent : 'AnvilFit blue'}</code>
-            <button type="button" class="primary sample" tabindex="-1">Sample button</button>
+            <label class="check"><input type="checkbox" bind:checked={useAccent} /> {t('admin.ownColour')}</label>
+            <input type="color" bind:value={bAccent} disabled={!useAccent} aria-label={t('admin.colour')} />
+            <code class="small">{useAccent ? bAccent : t('admin.defaultAccent')}</code>
+            <button type="button" class="primary sample" tabindex="-1">{t('admin.sampleButton')}</button>
           </div>
-          {#if lowContrast}<p class="small warn">This colour is light: links in it may be hard to read on a white background.</p>{/if}
-          <div class="row"><button class="primary">Save</button></div>
+          {#if lowContrast}<p class="small warn">{t('admin.colourLightLinksMay')}</p>{/if}
+          <div class="row"><button class="primary">{t('common.save')}</button></div>
         </fieldset>
       </form>
       {#if bError}<p class="error small" role="alert">{bError}</p>{/if}
@@ -275,42 +274,39 @@
     {#if session.me.isAdmin}
       <div class="stack">
         <section class="card">
-          <h2>Sign-ups</h2>
+          <h2>{t('admin.signUps')}</h2>
           {#if settings}
             <label class="check">
               <input type="checkbox" checked={settings.registrationOpen} disabled={busy}
                 onchange={(e) => setRegistration(e.currentTarget.checked)} />
-              Allow anyone to create an account
+              {t('admin.allowAnyoneCreateAccount')}
             </label>
             <p class="small muted">
-              When this is off, the sign-in page hides "Create an account" and the server refuses new sign-ups.
-              Existing accounts are not affected. Takes effect immediately.
+              {t('admin.whenOffSignPage')}
             </p>
-          {:else}<p class="muted small">Loading…</p>{/if}
+          {:else}<p class="muted small">{t('common.loading')}</p>{/if}
         </section>
 
         <section class="card">
-          <h2>Barcode lookups</h2>
+          <h2>{t('admin.barcodeLookups')}</h2>
           {#if settings}
             <label class="check">
               <input type="checkbox" checked={settings.foodLookup} disabled={busy}
                 onchange={(e) => setFoodLookup(e.currentTarget.checked)} />
-              Look up scanned barcodes in Open Food Facts
+              {t('admin.lookUpScannedBarcodes')}
             </label>
             <p class="small muted">
-              This server asks Open Food Facts for the product's name and nutrition (only the barcode is sent;
-              members' devices never contact it) and keeps the answers for everyone here. When this is off,
-              scanning still fills in a member's own earlier entries for the same barcode.
+              {t('admin.serverAsksOpenFood')}
             </p>
-          {:else}<p class="muted small">Loading…</p>{/if}
+          {:else}<p class="muted small">{t('common.loading')}</p>{/if}
         </section>
 
         <section class="card">
-          <h2>Photo storage</h2>
+          <h2>{t('admin.photoStorage')}</h2>
           {#if settings}
             <form class="row quota" onsubmit={saveQuota}>
-              <label>Per account (MB, 0 = no limit) <input type="number" min="0" max="10000000" bind:value={quota} required /></label>
-              <button class="primary" disabled={busy}>Save</button>
+              <label>{t('admin.perAccountMb0')} <input type="number" min="0" max="10000000" bind:value={quota} required /></label>
+              <button class="primary" disabled={busy}>{t('common.save')}</button>
             </form>
             <p class="small muted">Food, comment and progress photos count. When an account is full, new photos are refused until some are deleted. Total stored: {mb(Object.values(storage).reduce((a, b) => a + b, 0)) }.</p>
             {#if quotaMessage}<p class="small" role="status">{quotaMessage}</p>{/if}
@@ -318,22 +314,19 @@
         </section>
 
         <section class="card">
-          <h2>Maps</h2>
+          <h2>{t('admin.maps')}</h2>
           {#if mapForm}
             <form class="mapform" onsubmit={saveMap}>
-              <label class="check"><input type="checkbox" bind:checked={mapForm.enabled} /> Show map tiles under routes</label>
-              <label>Tile URL <input bind:value={mapForm.tileUrl} required disabled={!mapForm.enabled} /></label>
-              <label>Attribution <input bind:value={mapForm.attribution} required maxlength="200" disabled={!mapForm.enabled} /></label>
-              <label>Max zoom <input type="number" min="1" max="22" bind:value={mapForm.maxZoom} disabled={!mapForm.enabled} /></label>
+              <label class="check"><input type="checkbox" bind:checked={mapForm.enabled} /> {t('admin.showMapTilesUnder')}</label>
+              <label>{t('admin.tileUrl')} <input bind:value={mapForm.tileUrl} required disabled={!mapForm.enabled} /></label>
+              <label>{t('admin.attribution')} <input bind:value={mapForm.attribution} required maxlength="200" disabled={!mapForm.enabled} /></label>
+              <label>{t('admin.maxZoom')} <input type="number" min="1" max="22" bind:value={mapForm.maxZoom} disabled={!mapForm.enabled} /></label>
               <p class="small muted">
-                Members' browsers load tiles from this address, so its operator sees which areas they look at.
-                OpenStreetMap's own server is fine for light use under its tile usage policy; for a busy or private server,
-                use your own tile server or a provider's URL with <code>{'{z}'}</code>, <code>{'{x}'}</code> and <code>{'{y}'}</code>.
-                With tiles off, routes are drawn without a map.
+                <Trans key="admin.tileHint">{#snippet code(s: string)}<code>{s}</code>{/snippet}</Trans>
               </p>
               <div class="row">
-                <button class="primary" disabled={busy}>Save</button>
-                <button type="button" disabled={busy} onclick={() => (mapForm = { ...mapForm!, ...OSM })}>Use OpenStreetMap</button>
+                <button class="primary" disabled={busy}>{t('common.save')}</button>
+                <button type="button" disabled={busy} onclick={() => (mapForm = { ...mapForm!, ...OSM })}>{t('admin.useOpenstreetmap')}</button>
               </div>
               {#if mapMessage}<p class="small" role="status">{mapMessage}</p>{/if}
             </form>
@@ -347,40 +340,40 @@
     <div class="full">
     <AdminRules />
     <section class="card">
-      <h2>Accounts <span class="muted small">({tpage?.total ?? users.length})</span></h2>
+      <h2>{t('admin.accounts')} <span class="muted small">({tpage?.total ?? users.length})</span></h2>
       <div class="filters">
-        <label class="grow">Search <input type="search" placeholder="Name or email" bind:value={tq} oninput={() => (toffset = 0)} /></label>
-        <label>Role
+        <label class="grow">{t('admin.search')} <input type="search" placeholder={t('admin.nameEmail')} bind:value={tq} oninput={() => (toffset = 0)} /></label>
+        <label>{t('admin.role')}
           <select bind:value={trole} onchange={() => (toffset = 0)}>
-            <option value="">All</option><option value="member">Members</option><option value="coach">Coaches</option><option value="admin">Admins</option>
+            <option value="">{t('admin.all')}</option><option value="member">{t('admin.members')}</option><option value="coach">{t('admin.coaches')}</option><option value="admin">{t('admin.admins')}</option>
           </select>
         </label>
-        <label>Status
+        <label>{t('admin.status')}
           <select bind:value={tstatus} onchange={() => (toffset = 0)}>
-            <option value="all">All</option><option value="active">Active</option><option value="disabled">Disabled</option>
+            <option value="all">{t('admin.all')}</option><option value="active">{t('admin.active')}</option><option value="disabled">{t('admin.disabled')}</option>
           </select>
         </label>
       </div>
       <div class="scroll">
         <table>
-          <thead><tr><th>Email</th><th>Name</th><th>Role</th><th class="num">Photos</th><th>Created</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th>{t('admin.email')}</th><th>{t('admin.name')}</th><th>{t('admin.role')}</th><th class="num">{t('admin.photos')}</th><th>{t('admin.created')}</th><th><span class="sr-only">{t('admin.actions')}</span></th></tr></thead>
           <tbody>
             {#each tpage?.users ?? [] as u (u.id + u.role + u.disabled)}
               <tr>
-                <td>{u.email}{#if u.disabled} <span class="badge">Disabled</span>{/if}</td><td>{u.displayName}</td>
+                <td>{u.email}{#if u.disabled} <span class="badge">{t('admin.disabled')}</span>{/if}</td><td>{u.displayName}</td>
                 <td>
-                  <select value={u.role} disabled={busy} aria-label={`Role of ${u.email}`}
+                  <select value={u.role} disabled={busy} aria-label={t('admin.roleOf', { email: u.email })}
                     onchange={(e) => setRole(u, e.currentTarget.value as Role)}>
-                    {#each ROLES as r}<option value={r.role}>{r.label}</option>{/each}
+                    {#each ROLES as r}<option value={r}>{t(`admin.roleName.${r}`)}</option>{/each}
                   </select>
                 </td>
                 <td class="small num">{mb(storage[u.id])}</td>
                 <td class="small">{new Date(u.createdAt).toLocaleDateString(intlLocale())}</td>
                 <td>{#if u.id !== session.me?.userId}<div class="actions">
-                  {#if u.twoFactor}<button class="small-btn" disabled={busy} onclick={() => turnOffTwoFactor(u)} aria-label={`Turn off two-step sign-in for ${u.email}`}>Turn off 2-step</button>{/if}
-                  {#if !u.disabled}<button class="small-btn" disabled={busy} onclick={() => resetLink(u)} aria-label={`Password reset link for ${u.email}`}>Reset password</button>{/if}
-                  <button class="small-btn" disabled={busy} onclick={() => setDisabled(u, !u.disabled)} aria-label={`${u.disabled ? 'Enable' : 'Disable'} ${u.email}`}>{u.disabled ? 'Enable' : 'Disable'}</button>
-                  <button class="small-btn danger" disabled={busy} onclick={() => removeUser(u)} aria-label={`Delete ${u.email}`}>Delete</button>
+                  {#if u.twoFactor}<button class="small-btn" disabled={busy} onclick={() => turnOffTwoFactor(u)} aria-label={t('admin.turnOff2StepFor', { email: u.email })}>{t('admin.turnOff2Step')}</button>{/if}
+                  {#if !u.disabled}<button class="small-btn" disabled={busy} onclick={() => resetLink(u)} aria-label={t('admin.resetFor', { email: u.email })}>{t('admin.resetPassword')}</button>{/if}
+                  <button class="small-btn" disabled={busy} onclick={() => setDisabled(u, !u.disabled)} aria-label={t(u.disabled ? 'admin.enableUser' : 'admin.disableUser', { email: u.email })}>{u.disabled ? t('admin.enable') : t('admin.disable')}</button>
+                  <button class="small-btn danger" disabled={busy} onclick={() => removeUser(u)} aria-label={t('admin.deleteUser', { email: u.email })}>{t('common.delete')}</button>
                 </div>{/if}</td>
               </tr>
             {/each}
@@ -388,23 +381,22 @@
         </table>
       </div>
       {#if tpage}
-        {#if !tpage.users.length}<p class="small muted">No accounts match.</p>
+        {#if !tpage.users.length}<p class="small muted">{t('admin.noAccountsMatch')}</p>
         {:else}
           <div class="pager small">
             <span>{toffset + 1}–{toffset + tpage.users.length} of {tpage.total.toLocaleString(intlLocale())}</span>
-            <button class="small-btn" disabled={toffset === 0} onclick={() => (toffset = Math.max(0, toffset - PAGE_SIZE))}>Previous</button>
-            <button class="small-btn" disabled={toffset + PAGE_SIZE >= tpage.total} onclick={() => (toffset += PAGE_SIZE)}>Next</button>
+            <button class="small-btn" disabled={toffset === 0} onclick={() => (toffset = Math.max(0, toffset - PAGE_SIZE))}>{t('admin.previous')}</button>
+            <button class="small-btn" disabled={toffset + PAGE_SIZE >= tpage.total} onclick={() => (toffset += PAGE_SIZE)}>{t('admin.next')}</button>
           </div>
         {/if}
       {/if}
       <p class="small muted">
-        Admins run the server. Coaches change the portal's look and work with the members assigned to them (below).
-        There is always at least one admin. Disabling an account signs it out and stops sign-ins, but keeps its data.
+        {t('admin.adminsRunServerCoaches')}
       </p>
       {#if resetFor}
         <div class="reset" role="status">
           <p class="small"><strong>Password reset link for {resetFor.email}</strong>. Pass it on privately; it works once, until {new Date(resetFor.expiresAt).toLocaleString(intlLocale())}. Making a new link cancels this one.</p>
-          <div class="row"><input readonly value={resetFor.url} aria-label="Reset link" onfocus={(e) => e.currentTarget.select()} /><button class="small-btn" onclick={copyLink}>{copied ? 'Copied' : 'Copy'}</button><button class="small-btn" onclick={() => (resetFor = null)}>Done</button></div>
+          <div class="row"><input readonly value={resetFor.url} aria-label={t('admin.resetLink')} onfocus={(e) => e.currentTarget.select()} /><button class="small-btn" onclick={copyLink}>{copied ? t('admin.copied') : t('admin.copy')}</button><button class="small-btn" onclick={() => (resetFor = null)}>{t('admin.done')}</button></div>
         </div>
       {/if}
     </section>

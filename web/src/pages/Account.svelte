@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import Trans from '../components/Trans.svelte';
+  import { intlLocale, t, tx } from '../lib/i18n.svelte';
   import { route } from '../lib/router.svelte';
   import { api } from '../lib/api';
   import TwoFactorCard from '../components/TwoFactorCard.svelte';
@@ -20,22 +21,22 @@
     if (!session.settings) return;
     sharingBusy = true; error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, [key]: on }); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { sharingBusy = false; }
   }
-  const MEMBER_KINDS = [['exercise_session', 'Workouts'], ['nutrition', 'Food'], ['body_measurement', 'Check-ins'], ['progress_photo', 'Progress photos (when shared)'], ['mood', 'Mood check-ins']] as const;
+  const MEMBER_KINDS = $derived((['exercise_session', 'nutrition', 'body_measurement', 'progress_photo', 'mood'] as const).map((k) => [k, t(`account.memberKind.${k}`)] as const));
   async function setMuted(kind: string, notify: boolean) {
     if (!session.settings) return;
     const muted = new Set(session.settings.mutedMemberKinds ?? []);
     if (notify) muted.delete(kind); else muted.add(kind);
     error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, mutedMemberKinds: [...muted] }); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
   }
   // Which bell items are pushed to devices (staff also get their members' entries).
   const PUSH_KINDS = $derived([
-    ['messages', 'Messages'], ['group_chat', 'Group chats'], ['comments', 'Comments'], ['reactions', 'Reactions'], ['tasks', 'Tasks'],
-    ...(session.me?.isStaff ? [['member_entries', 'What your members log']] : [['announcements', 'Group announcements'], ['coach_entries', 'Check-ins and photos your coach adds']]),
+    ...(['messages', 'group_chat', 'comments', 'reactions', 'tasks'] as const).map((k) => [k, t(`account.pushKind.${k}`)]),
+    ...(session.me?.isStaff ? (['member_entries'] as const) : (['announcements', 'coach_entries'] as const)).map((k) => [k, t(`account.pushKind.${k}`)]),
   ]);
   async function setPushed(kind: string, on: boolean) {
     if (!session.settings) return;
@@ -43,7 +44,7 @@
     if (on) off.delete(kind); else off.add(kind);
     error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, pushOff: [...off] }); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
   }
   async function setShared(category: string, shared: boolean) {
     if (!session.settings) return;
@@ -51,14 +52,14 @@
     if (shared) hidden.delete(category); else hidden.add(category);
     sharingBusy = true; error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, hiddenFromCoaches: [...hidden] }); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { sharingBusy = false; }
   }
   async function setPrivacy(m: number) {
     if (!session.settings) return;
     sharingBusy = true; error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, routePrivacyM: m }); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not save'; }
+    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { sharingBusy = false; }
   }
   let pushNow = $state<PushState | null>(null);
@@ -70,14 +71,14 @@
   loadDevices();
   async function togglePush(on: boolean) {
     pushBusy = true; pushMsg = '';
-    try { pushNow = on ? await enablePush() : await disablePush(); if (pushNow === 'denied') pushMsg = 'Notifications are blocked for this site in your browser settings.'; }
-    catch (e) { pushMsg = e instanceof Error ? e.message : 'Could not change notifications'; }
+    try { pushNow = on ? await enablePush() : await disablePush(); if (pushNow === 'denied') pushMsg = t('account.pushBlocked'); }
+    catch (e) { pushMsg = e instanceof Error ? e.message : t('account.pushCouldNotChange'); }
     finally { pushBusy = false; loadDevices(); }
   }
   async function testPush() {
     pushMsg = '';
-    try { const r = await api.post<{ delivered: number }>('/push/test'); pushMsg = r.delivered ? `Sent to ${r.delivered} device${r.delivered > 1 ? 's' : ''}.` : 'No device accepted it.'; }
-    catch (e) { pushMsg = e instanceof Error ? e.message : 'Could not send'; }
+    try { const r = await api.post<{ delivered: number }>('/push/test'); pushMsg = r.delivered ? t('account.pushSent', { count: r.delivered }) : t('account.pushNone'); }
+    catch (e) { pushMsg = e instanceof Error ? e.message : t('account.couldNotSend'); }
   }
   async function forget(endpoint: string) {
     await api.del(`/push/subscriptions?endpoint=${encodeURIComponent(endpoint)}`).catch(() => {});
@@ -104,19 +105,19 @@
   const loadSessions = () => api.get<Session[]>('/account/sessions').then((s) => (sessions = s)).catch(() => {});
   loadSessions();
   async function signOutDevice(s: Session) {
-    if (!confirm(`Sign out ${deviceLabel(s.label)}? It will need the password to sign in again.`)) return;
+    if (!confirm(t('account.confirmSignOut', { device: deviceLabel(s.label) }))) return;
     sessMsg = ''; sessError = '';
     try { await api.del(`/account/sessions/${s.id}`); sessMsg = `${deviceLabel(s.label)} is signed out.`; await loadSessions(); }
-    catch (err) { sessError = err instanceof Error ? err.message : 'Could not sign it out'; }
+    catch (err) { sessError = err instanceof Error ? err.message : t('account.couldNotSignOut'); }
   }
   async function signOutOthers() {
-    if (!confirm('Sign out everywhere except this browser? Your phone app will need the password again.')) return;
+    if (!confirm(t('account.confirmSignOutOthers'))) return;
     sessMsg = ''; sessError = '';
     try {
       const r = await api.post<{ signedOut: number }>('/account/sessions/sign-out-others');
       sessMsg = r.signedOut === 1 ? '1 other device is signed out.' : `${r.signedOut} other devices are signed out.`;
       await loadSessions();
-    } catch (err) { sessError = err instanceof Error ? err.message : 'Could not sign them out'; }
+    } catch (err) { sessError = err instanceof Error ? err.message : t('account.couldNotSignOutOthers'); }
   }
 
   // Password and account deletion.
@@ -125,13 +126,13 @@
   async function changePassword(e: SubmitEvent) {
     e.preventDefault();
     pwMsg = ''; pwError = '';
-    if (pw.next !== pw.repeat) { pwError = "The new passwords don't match."; return; }
+    if (pw.next !== pw.repeat) { pwError = t('account.passwordsDiffer'); return; }
     pwBusy = true;
     try {
       await api.post('/account/password', { current: pw.current, new: pw.next });
       pw = { current: '', next: '', repeat: '' };
-      pwMsg = 'Password changed. Your other devices are signed out.';
-    } catch (err) { pwError = err instanceof Error ? err.message : 'Could not change it'; }
+      pwMsg = t('account.passwordChanged');
+    } catch (err) { pwError = err instanceof Error ? err.message : t('account.couldNotChange'); }
     finally { pwBusy = false; }
   }
   // #/account?delete=1 (linked from the app stores' "delete your account" page) opens this step.
@@ -145,7 +146,7 @@
     try {
       await api.post('/account/delete', { password: delPassword });
       await signOut();
-    } catch (err) { delError = err instanceof Error ? err.message : 'Could not delete it'; }
+    } catch (err) { delError = err instanceof Error ? err.message : t('account.couldNotDeleteIt'); }
     finally { delBusy = false; }
   }
 
@@ -153,7 +154,7 @@
   async function doExport(): Promise<boolean> {
     exporting = true; error = '';
     try { await api.download('/account/export', 'anvilfit-export.zip'); exported = true; return true; }
-    catch (e) { error = e instanceof Error ? e.message : 'Export failed'; return false; }
+    catch (e) { error = e instanceof Error ? e.message : t('account.exportFailed'); return false; }
     finally { exporting = false; }
   }
   let exported = $state(false);
@@ -162,7 +163,7 @@
   let blocked = $state<{ id: string; email: string; displayName: string }[]>([]);
   api.get<typeof blocked>('/blocks').then((b) => (blocked = b)).catch(() => {});
   async function unblock(id: string) {
-    try { blocked = await api.del<typeof blocked>(`/blocks/${id}`); } catch (e) { error = e instanceof Error ? e.message : 'Could not unblock'; }
+    try { blocked = await api.del<typeof blocked>(`/blocks/${id}`); } catch (e) { error = e instanceof Error ? e.message : t('account.couldNotUnblock'); }
   }
 
   async function pick(e: Event) {
@@ -174,7 +175,7 @@
       preview = await api.upload<ImportPreview>('/account/import/preview', file);
       chosen = Object.fromEntries(preview.categories.map((c) => [c.kind, true]));
       includeSettings = false;
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not read that file'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('account.couldNotRead'); }
     finally { busy = false; }
   }
 
@@ -191,7 +192,7 @@
     try {
       result = await api.upload<ImportResult>(`/account/import?${q}`, file);
       if (result.settingsImported) await loadSession();
-    } catch (err) { error = err instanceof Error ? err.message : 'Import failed'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('account.importFailed'); }
     finally { busy = false; }
   }
 
@@ -200,58 +201,58 @@
   loadRules().then((r) => (rules = r)).catch(() => {});
 </script>
 
-<h1>Account</h1>
+<h1>{t('account.account')}</h1>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <section class="card section">
-  <h2>Community rules</h2>
+  <h2>{t('account.communityRules')}</h2>
   {#if session.me?.mustAcceptRules}
     <p class="small">You haven't agreed to this server's community rules{rules?.changedAt ? ' since they changed' : ''}, so you can't write comments, messages or announcements yet.</p>
-    <div><button class="primary" onclick={() => (rulesPrompt.open = true)}>Read and agree</button></div>
+    <div><button class="primary" onclick={() => (rulesPrompt.open = true)}>{t('account.readAgree')}</button></div>
   {:else}
-    <p class="small muted">You've agreed to this server's community rules. If something breaks them, use <strong>Report</strong> on it.</p>
-    {#if rules}<details class="small"><summary>Read them</summary><div class="md">{@html renderMarkdown(rules.text)}</div></details>{/if}
+    <p class="small muted"><Trans key="account.rulesAgreed">{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
+    {#if rules}<details class="small"><summary>{t('account.readThem')}</summary><div class="md">{@html renderMarkdown(rules.text)}</div></details>{/if}
   {/if}
 </section>
 
 {#if blocked.length}
   <section class="card section">
-    <h2>People you've blocked</h2>
-    <p class="small muted">You don't see their comments, messages or announcements, and you can't message each other. Blocking doesn't change what a coach can see: your gym's admin assigns coaches, and above you choose what they see.</p>
+    <h2>{t('account.peopleYouveBlocked')}</h2>
+    <p class="small muted">{t('account.dontSeeTheirComments')}</p>
     <ul class="sessions">
-      {#each blocked as b (b.id)}<li><span><strong>{b.displayName || b.email}</strong></span><button class="link-btn" onclick={() => unblock(b.id)}>Unblock</button></li>{/each}
+      {#each blocked as b (b.id)}<li><span><strong>{b.displayName || b.email}</strong></span><button class="link-btn" onclick={() => unblock(b.id)}>{t('account.unblock')}</button></li>{/each}
     </ul>
   </section>
 {/if}
 
 <section class="card section">
-  <h2>Who can see your data</h2>
-  {#if coaches == null}<p class="muted small">Loading…</p>
-  {:else if !coaches.length}<p class="small">Only you. No coach is assigned to you.</p>
+  <h2>{t('account.whoCanSeeData')}</h2>
+  {#if coaches == null}<p class="muted small">{t('common.loading')}</p>
+  {:else if !coaches.length}<p class="small">{t('account.onlyNoCoachAssigned')}</p>
   {:else}
-    <p class="small">These coaches can view your data. They can comment and react, give you tasks, and add check-ins and progress photos for you (marked as theirs, and you can delete them). They can't change your own entries. Your gym's admin assigns coaches; ask them to remove one.</p>
+    <p class="small">{t('account.theseCoachesCanView')}</p>
     <ul class="coaches">{#each coaches as c (c.id)}<li><strong>{c.displayName || c.email}</strong>{#if c.displayName}<span class="muted small email">{c.email}</span>{/if}</li>{/each}</ul>
     {#if session.settings}
       <fieldset class="share">
-        <legend class="small">What my coaches can see</legend>
+        <legend class="small">{t('account.whatMyCoachesCan')}</legend>
         {#each SHARE_CATEGORIES as category}
           <label class="check"><input type="checkbox" checked={!(session.settings.hiddenFromCoaches ?? []).includes(category)} disabled={sharingBusy} onchange={(e) => setShared(category, e.currentTarget.checked)} /> {shareLabel(category)}</label>
         {/each}
-        <p class="small muted">Unticked: coaches don't see those entries or the charts and totals made from them, and aren't notified about them. Anything a coach entered for you stays visible to that coach.</p>
+        <p class="small muted">{t('account.untickedCoachesDontSee')}</p>
       </fieldset>
       <label class="check">
         <input type="checkbox" checked={session.settings.shareProgressPhotos} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget.checked)} />
-        Let my coaches see all my progress photos
+        {t('account.letMyCoachesSee')}
       </label>
-      <p class="small muted">Off: coaches see only the progress photos they took for you.</p>
+      <p class="small muted">{t('account.offCoachesSeeOnly')}</p>
       <label class="check">
         <input type="checkbox" checked={!!session.settings.shareRoutes} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget.checked, 'shareRoutes')} />
-        Let my coaches see my GPS routes
+        {t('account.letMyCoachesSee2')}
       </label>
-      <p class="small muted">Off: coaches see a workout's distance, pace, elevation and heart rate, but not where you went. You can still share one workout's route from the workout itself.</p>
-      <label class="privacy small">Hide the start and end of shared routes:
+      <p class="small muted">{t('account.offCoachesSeeWorkouts')}</p>
+      <label class="privacy small">{t('account.hideStartEndShared')}
         <select value={String(session.settings.routePrivacyM ?? 200)} disabled={sharingBusy} onchange={(e) => setPrivacy(+e.currentTarget.value)}>
-          <option value="0">Don't hide</option><option value="200">200 m</option><option value="500">500 m</option><option value="1000">1 km</option>
+          <option value="0">{t('account.dontHide')}</option><option value="200">200 m</option><option value="500">500 m</option><option value="1000">{t('account.n1Km')}</option>
         </select>
       </label>
     {/if}
@@ -259,36 +260,36 @@
 </section>
 
 <section class="card section">
-  <h2>Notifications on your devices</h2>
+  <h2>{t('account.notificationsDevices')}</h2>
   <p class="small muted">Get the bell's news (comments, reactions, tasks, messages{session.me?.isStaff ? ', what your members log' : ''}) as notifications, even when AnvilFit isn't open. They're encrypted for each device: the browser's push service passes them on but can't read them. Comment and message text isn't sent, only who did what.</p>
-  {#if pushNow === 'unsupported'}<p class="small">This browser doesn't support push notifications.</p>
-  {:else if pushNow === 'insecure'}<p class="small">Push notifications need a secure (HTTPS) connection to this server.</p>
+  {#if pushNow === 'unsupported'}<p class="small">{t('account.browserDoesntSupportPush')}</p>
+  {:else if pushNow === 'insecure'}<p class="small">{t('account.pushNotificationsNeedSecure')}</p>
   {:else if pushNow}
     <div class="row">
       {#if pushNow === 'on'}
-        <span class="small"><strong>On</strong> for this device.</span>
-        <button disabled={pushBusy} onclick={() => togglePush(false)}>Turn off</button>
-        <button disabled={pushBusy} onclick={testPush}>Send a test</button>
+        <span class="small"><Trans key="account.pushOn">{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></span>
+        <button disabled={pushBusy} onclick={() => togglePush(false)}>{t('account.turnOff')}</button>
+        <button disabled={pushBusy} onclick={testPush}>{t('account.sendTest')}</button>
       {:else}
-        <button class="primary" disabled={pushBusy || pushNow === 'denied'} onclick={() => togglePush(true)}>Turn on for this device</button>
+        <button class="primary" disabled={pushBusy || pushNow === 'denied'} onclick={() => togglePush(true)}>{t('account.turnDevice')}</button>
       {/if}
     </div>
   {/if}
   {#if pushMsg}<p class="small" role="status">{pushMsg}</p>{/if}
   {#if devices.length && session.settings}
     <fieldset class="share">
-      <legend class="small">Send to my devices</legend>
+      <legend class="small">{t('account.sendMyDevices')}</legend>
       {#each PUSH_KINDS as [k, label]}
         <label class="check"><input type="checkbox" checked={!(session.settings.pushOff ?? []).includes(k)} onchange={(e) => setPushed(k, e.currentTarget.checked)} /> {label}</label>
       {/each}
-      <span class="small muted">Turned-off kinds still show in the bell.</span>
+      <span class="small muted">{t('account.turnedOffKindsStill')}</span>
     </fieldset>
   {/if}
   {#if devices.length}
     <ul class="devices small">
       {#each devices as d (d.endpoint)}
-        <li class="spread"><span>{d.label ?? 'Device'} <span class="muted">· since {new Date(d.createdAt).toLocaleDateString(intlLocale())}</span></span>
-          <button class="link danger" onclick={() => forget(d.endpoint)}>Remove</button></li>
+        <li class="spread"><span>{d.label ?? t('account.device')} <span class="muted">{t('account.since', { date: new Date(d.createdAt).toLocaleDateString(intlLocale()) })}</span></span>
+          <button class="link danger" onclick={() => forget(d.endpoint)}>{t('account.remove')}</button></li>
       {/each}
     </ul>
   {/if}
@@ -296,8 +297,8 @@
 
 {#if session.me?.isStaff && session.settings}
   <section class="card section">
-    <h2>Notifications from your members</h2>
-    <p class="small muted">The bell tells you when members you coach log something. Comments, reactions and finished tasks always notify you.</p>
+    <h2>{t('account.notificationsFromMembers')}</h2>
+    <p class="small muted">{t('account.bellTellsWhenMembers')}</p>
     {#each MEMBER_KINDS as [kind, label]}
       <label class="check"><input type="checkbox" checked={!(session.settings.mutedMemberKinds ?? []).includes(kind)} onchange={(e) => setMuted(kind, e.currentTarget.checked)} /> {label}</label>
     {/each}
@@ -306,49 +307,49 @@
 
 <div class="two-col section">
   <section class="card">
-    <h2>Export</h2>
+    <h2>{t('account.export')}</h2>
     {#if storageUse}
       <p class="small">Photo storage: {(storageUse.usedBytes / 1_048_576).toFixed(1)} MB{storageUse.quotaBytes ? ` of ${Math.round(storageUse.quotaBytes / 1_048_576).toLocaleString(intlLocale())} MB` : ''}</p>
       {#if storageUse.quotaBytes}<div class="usage" aria-hidden="true"><span style:width={`${Math.min(100, (storageUse.usedBytes / storageUse.quotaBytes) * 100)}%`}></span></div>{/if}
     {/if}
-    <p class="muted small">Download everything in this account (records, check-ins and settings) as one file. You can import it into any AnvilFit server.</p>
-    <button class="primary" onclick={doExport} disabled={exporting}>{exporting ? 'Preparing…' : 'Download export'}</button>
+    <p class="muted small">{t('account.downloadEverythingAccountRecords')}</p>
+    <button class="primary" onclick={doExport} disabled={exporting}>{exporting ? t('account.preparing') : t('account.downloadExport')}</button>
   </section>
 
   <section class="card">
-    <h2>Import</h2>
-    <p class="muted small">Import an AnvilFit export. You'll choose what to bring in and how far back before anything is imported. Importing the same file twice won't create duplicates.</p>
-    <input type="file" accept=".zip,application/zip" onchange={pick} aria-label="Export file" />
+    <h2>{t('account.import')}</h2>
+    <p class="muted small">{t('account.importAnvilfitExportYoull')}</p>
+    <input type="file" accept=".zip,application/zip" onchange={pick} aria-label={t('account.exportFile')} />
 
     {#if preview}
       <div class="grid preview">
         <p class="small muted">Exported {fmt(preview.exportedAt)}.</p>
         <fieldset>
-          <legend>What to import</legend>
+          <legend>{t('account.whatImport')}</legend>
           <div class="row small">
-            <button type="button" class="small-btn" onclick={() => (chosen = Object.fromEntries(preview!.categories.map((c) => [c.kind, true])))}>All</button>
-            <button type="button" class="small-btn" onclick={() => (chosen = Object.fromEntries(preview!.categories.map((c) => [c.kind, false])))}>None</button>
+            <button type="button" class="small-btn" onclick={() => (chosen = Object.fromEntries(preview!.categories.map((c) => [c.kind, true])))}>{t('account.all')}</button>
+            <button type="button" class="small-btn" onclick={() => (chosen = Object.fromEntries(preview!.categories.map((c) => [c.kind, false])))}>{t('account.none')}</button>
           </div>
           {#each preview.categories as c}
             <label class="check">
               <input type="checkbox" bind:checked={chosen[c.kind]} />
-              <span><strong>{c.label}</strong> <span class="muted">{num(c.count)} records, {fmt(c.from)} – {fmt(c.to)}</span></span>
+              <span><strong>{tx(`kind.${c.kind}`, c.label)}</strong> <span class="muted">{t('account.importCategory', { count: c.count, from: fmt(c.from), to: fmt(c.to) })}</span></span>
             </label>
           {/each}
           {#if preview.hasSettings}
-            <label class="check"><input type="checkbox" bind:checked={includeSettings} /> <span><strong>Settings</strong> <span class="muted">(replaces this account's profile, goals and preferences)</span></span></label>
+            <label class="check"><input type="checkbox" bind:checked={includeSettings} /> <span><strong>{t('account.settings')}</strong> <span class="muted">{t('account.replacesAccountsProfileGoals')}</span></span></label>
           {/if}
         </fieldset>
         <fieldset>
-          <legend>How far back</legend>
+          <legend>{t('account.howFarBack')}</legend>
           <div class="row">
-            {#each [['all', 'All history'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['custom', 'From a date']] as [v, l]}
+            {#each (['all', '30', '90', '365', 'custom'] as const).map((v) => [v, t(`account.range.${v}`)]) as [v, l]}
               <label class="check"><input type="radio" name="since" value={v} bind:group={since} /> {l}</label>
             {/each}
           </div>
-          {#if since === 'custom'}<label class="date">From <input type="date" bind:value={customSince} /></label>{/if}
+          {#if since === 'custom'}<label class="date">{t('account.from')} <input type="date" bind:value={customSince} /></label>{/if}
         </fieldset>
-        <div><button class="primary" onclick={doImport} disabled={busy || (!kinds.length && !includeSettings)}>{busy ? 'Importing…' : 'Import'}</button></div>
+        <div><button class="primary" onclick={doImport} disabled={busy || (!kinds.length && !includeSettings)}>{busy ? t('account.importing') : t('account.import')}</button></div>
       </div>
     {/if}
 
@@ -366,65 +367,64 @@
 
 <section class="card section" aria-labelledby="sessions-h">
   <div class="spread">
-    <h2 id="sessions-h">Where you're signed in</h2>
-    {#if sessions.length > 1}<button onclick={signOutOthers}>Sign out everywhere else</button>{/if}
+    <h2 id="sessions-h">{t('account.whereYoureSigned')}</h2>
+    {#if sessions.length > 1}<button onclick={signOutOthers}>{t('account.signOutEverywhereElse')}</button>{/if}
   </div>
-  <p class="muted small">Browsers and phones signed in to this account. If you lose a phone or used a shared computer, sign it out here.</p>
+  <p class="muted small">{t('account.browsersPhonesSignedAccount')}</p>
   {#if sessError}<p class="error small" role="alert">{sessError}</p>{/if}
   {#if sessMsg}<p class="small" role="status">{sessMsg}</p>{/if}
   <ul class="sessions">
     {#each allSessions ? sessions : sessions.slice(0, 8) as s (s.id)}
       <li>
         <div>
-          <strong>{deviceLabel(s.label)}</strong>{#if s.current} <span class="badge">This browser</span>{/if}
+          <strong>{deviceLabel(s.label)}</strong>{#if s.current} <span class="badge">{t('account.browser')}</span>{/if}
           <div class="small muted">Signed in {new Date(s.createdAt).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' })} · last used {s.lastUsed ? relativeTime(s.lastUsed) : 'never'}</div>
         </div>
-        {#if !s.current}<button onclick={() => signOutDevice(s)}>Sign out</button>{/if}
+        {#if !s.current}<button onclick={() => signOutDevice(s)}>{t('common.signOut')}</button>{/if}
       </li>
     {/each}
   </ul>
   {#if sessions.length > 8}
-    <button class="link-btn small" onclick={() => (allSessions = !allSessions)}>{allSessions ? 'Show fewer' : `Show all ${sessions.length}`}</button>
+    <button class="link-btn small" onclick={() => (allSessions = !allSessions)}>{allSessions ? t('account.showFewer') : t('account.showAll', { count: sessions.length })}</button>
   {/if}
 </section>
 
 <div class="two-col section">
   <section class="card">
-    <h2>Password</h2>
+    <h2>{t('account.password')}</h2>
     <form class="grid" onsubmit={changePassword}>
-      <label>Current password <input type="password" autocomplete="current-password" bind:value={pw.current} required /></label>
-      <label>New password <input type="password" autocomplete="new-password" minlength="10" bind:value={pw.next} required /></label>
-      <label>New password again <input type="password" autocomplete="new-password" minlength="10" bind:value={pw.repeat} required /></label>
-      <p class="muted small">At least 10 characters. Changing it signs out your other devices, including the app.</p>
+      <label>{t('account.currentPassword')} <input type="password" autocomplete="current-password" bind:value={pw.current} required /></label>
+      <label>{t('account.newPassword')} <input type="password" autocomplete="new-password" minlength="10" bind:value={pw.next} required /></label>
+      <label>{t('account.newPasswordAgain')} <input type="password" autocomplete="new-password" minlength="10" bind:value={pw.repeat} required /></label>
+      <p class="muted small">{t('account.least10CharactersChanging')}</p>
       {#if pwError}<p class="error small" role="alert">{pwError}</p>{/if}
       {#if pwMsg}<p class="small" role="status">{pwMsg}</p>{/if}
-      <div><button class="primary" disabled={pwBusy}>{pwBusy ? 'Changing…' : 'Change password'}</button></div>
+      <div><button class="primary" disabled={pwBusy}>{pwBusy ? t('account.changing') : t('account.changePassword')}</button></div>
     </form>
   </section>
 
   <section class="card" bind:this={deleteCard}>
-    <h2>Delete account</h2>
+    <h2>{t('account.deleteAccount')}</h2>
     <p class="muted small">
-      Deletes this account on this server and everything in it: records, check-ins, photos, settings, tasks,
-      and the comments and messages you wrote. It can't be undone. Download an export first if you might want your data later.
+      {t('account.deletesAccountServerEverything')}
     </p>
     {#if !deleting}
-      <button class="danger" onclick={() => (deleting = true)}>Delete my account…</button>
+      <button class="danger" onclick={() => (deleting = true)}>{t('account.deleteMyAccount')}</button>
     {:else}
       <form class="grid" onsubmit={deleteAccount}>
         <div class="backup">
-          {#if exported}<p class="small" role="status">Your copy is downloaded. Keep it somewhere safe: it can be imported into any AnvilFit server.</p>
+          {#if exported}<p class="small" role="status">{t('account.copyDownloadedKeepSomewhere')}</p>
           {:else}
-            <p class="small"><strong>Keep a copy first?</strong> Download everything (records, check-ins, settings) as one file you can import into any AnvilFit server later.</p>
-            <button type="button" onclick={doExport} disabled={exporting}>{exporting ? 'Preparing…' : 'Download a copy'}</button>
+            <p class="small"><Trans key="account.keepCopy">{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
+            <button type="button" onclick={doExport} disabled={exporting}>{exporting ? t('account.preparing') : t('account.downloadCopy')}</button>
           {/if}
         </div>
-        <label>Type DELETE to confirm <input bind:value={delConfirm} autocomplete="off" /></label>
-        <label>Password <input type="password" autocomplete="current-password" bind:value={delPassword} required /></label>
+        <label>{t('account.typeDeleteConfirm')} <input bind:value={delConfirm} autocomplete="off" /></label>
+        <label>{t('account.password')} <input type="password" autocomplete="current-password" bind:value={delPassword} required /></label>
         {#if delError}<p class="error small" role="alert">{delError}</p>{/if}
         <div class="row">
-          <button class="danger" disabled={delBusy || delConfirm.trim() !== 'DELETE' || !delPassword}>{delBusy ? 'Deleting…' : 'Delete everything'}</button>
-          <button type="button" onclick={() => { deleting = false; delPassword = ''; delConfirm = ''; delError = ''; }}>Cancel</button>
+          <button class="danger" disabled={delBusy || delConfirm.trim() !== 'DELETE' || !delPassword}>{delBusy ? t('account.deleting') : t('account.deleteEverything')}</button>
+          <button type="button" onclick={() => { deleting = false; delPassword = ''; delConfirm = ''; delError = ''; }}>{t('common.cancel')}</button>
         </div>
       </form>
     {/if}
