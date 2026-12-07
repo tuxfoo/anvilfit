@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { UserSettings } from './types';
+import type { BreakdownStep, UserSettings } from './types';
 import { tzOffsetMs } from './chart';
-import { intlLocale, t } from './i18n.svelte';
+import { intlLocale, t, tx } from './i18n.svelte';
 
 export type Units = UserSettings['units'];
 
@@ -83,4 +83,14 @@ export function relativeTime(iso: string): string {
   if (s < 86_400) return t('time.hoursAgo', { n: Math.floor(s / 3600) });
   if (s < 2 * 86_400) return t('time.yesterday');
   return new Date(iso).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' });
+}
+
+/** A calorie-target step in the reader's language (the server's English when it has no id). */
+export function stepLabel(s: BreakdownStep): string {
+  const p = s.params ?? {};
+  const values: Record<string, string> = { ...p };
+  if (s.key === 'goal') values.change = new Intl.NumberFormat(intlLocale(), { signDisplay: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(p.kg));
+  if (s.key === 'floor') values.floor = tx(`energy.floorKind.${p.floor}`, p.floor ?? '');
+  if (s.key === 'sedentary') values.factor = new Intl.NumberFormat(intlLocale()).format(Number(p.factor));
+  return s.key ? tx(`energy.step.${s.key}`, s.label, values) : s.label;
 }

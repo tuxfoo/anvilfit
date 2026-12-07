@@ -2124,6 +2124,19 @@
       "label": "Weight trend in {unit}",
       "weighInValue": "Weigh-in {value}",
       "trendValue": "Trend {value}"
+    },
+    "step": {
+      "adaptive_tdee": "Adaptive TDEE",
+      "sedentary": "BMR × {factor} (sedentary)",
+      "active_today": "Active calories today",
+      "earn_back": "{percent}% of active calories",
+      "goal": "Goal: {change} kg/week",
+      "floor": "Raised to safety floor ({floor})"
+    },
+    "floorKind": {
+      "estimated_bmr": "estimated BMR",
+      "clinical_minimum": "clinical minimum",
+      "custom_minimum": "custom minimum"
     }
   },
   "reports": {

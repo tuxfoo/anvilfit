@@ -53,8 +53,13 @@ data class GoalSettings(
     val kcalPerKg: Double = 7700.0,
 )
 
+/**
+ * One line of the target's explanation. [label] is the English; [key] and [params] let a client word it
+ * in the reader's language ("sedentary" with factor 1.2, "goal" with kg per week, "floor" with which
+ * floor: estimated_bmr, clinical_minimum or custom_minimum).
+ */
 @Serializable
-data class BreakdownStep(val label: String, val kcal: Double)
+data class BreakdownStep(val label: String, val kcal: Double, val key: String = "", val params: Map<String, String> = emptyMap())
 
 @Serializable
 data class CalorieTarget(
@@ -64,6 +69,8 @@ data class CalorieTarget(
     /** Set when the safety floor raised the target. Describes which limit applied. */
     val floorApplied: String? = null,
 )
+
+private data class FloorKind(val label: String, val id: String)
 
 object CalorieGoal {
     const val SEDENTARY_FACTOR = 1.2
@@ -86,20 +93,20 @@ object CalorieGoal {
         val steps = ArrayList<BreakdownStep>()
         val base = when (val mode = settings.activityMode) {
             ActivityMode.Adaptive -> {
-                steps += BreakdownStep("Adaptive TDEE", tdee)
+                steps += BreakdownStep("Adaptive TDEE", tdee, "adaptive_tdee")
                 tdee
             }
             ActivityMode.Dynamic -> {
                 val sedentary = bmr * SEDENTARY_FACTOR
-                steps += BreakdownStep("BMR × $SEDENTARY_FACTOR (sedentary)", sedentary)
-                steps += BreakdownStep("Active calories today", activeKcalToday)
+                steps += BreakdownStep("BMR × $SEDENTARY_FACTOR (sedentary)", sedentary, "sedentary", mapOf("factor" to "$SEDENTARY_FACTOR"))
+                steps += BreakdownStep("Active calories today", activeKcalToday, "active_today")
                 sedentary + activeKcalToday
             }
             is ActivityMode.EarnBack -> {
                 val sedentary = bmr * SEDENTARY_FACTOR
                 val earned = activeKcalToday * mode.percent / 100.0
-                steps += BreakdownStep("BMR × $SEDENTARY_FACTOR (sedentary)", sedentary)
-                steps += BreakdownStep("${mode.percent}% of active calories", earned)
+                steps += BreakdownStep("BMR × $SEDENTARY_FACTOR (sedentary)", sedentary, "sedentary", mapOf("factor" to "$SEDENTARY_FACTOR"))
+                steps += BreakdownStep("${mode.percent}% of active calories", earned, "earn_back", mapOf("percent" to "${mode.percent}"))
                 sedentary + earned
             }
         }
@@ -109,6 +116,8 @@ object CalorieGoal {
             steps += BreakdownStep(
                 "Goal: ${"%+.2f".format(settings.weeklyChangeKg)} kg/week",
                 dailyAdjustment,
+                "goal",
+                mapOf("kg" to settings.weeklyChangeKg.toString()),
             )
         }
         var target = base + dailyAdjustment
@@ -117,15 +126,15 @@ object CalorieGoal {
         val floor = when (val f = settings.floor) {
             SafetyFloor.Standard -> {
                 val min = clinicalMinimum(sex)
-                if (bmr >= min) "estimated BMR" to bmr else "clinical minimum" to min
+                if (bmr >= min) FloorKind("estimated BMR", "estimated_bmr") to bmr else FloorKind("clinical minimum", "clinical_minimum") to min
             }
-            is SafetyFloor.Custom -> "custom minimum" to f.kcal
+            is SafetyFloor.Custom -> FloorKind("custom minimum", "custom_minimum") to f.kcal
             SafetyFloor.Disabled -> null
         }
         if (floor != null && target < floor.second) {
-            steps += BreakdownStep("Raised to safety floor (${floor.first})", floor.second - target)
+            steps += BreakdownStep("Raised to safety floor (${floor.first.label})", floor.second - target, "floor", mapOf("floor" to floor.first.id))
             target = floor.second
-            floorApplied = floor.first
+            floorApplied = floor.first.label
         }
         return CalorieTarget(target.roundToInt(), steps, floorApplied)
     }

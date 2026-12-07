@@ -63,7 +63,7 @@ export interface MacroTargets {
 export type NutrientGroup = 'MACROS' | 'FATS' | 'MINERALS' | 'VITAMINS' | 'OTHER';
 export interface Nutrient { key: string; label: string; unit: string; group: NutrientGroup; hcField: string | null }
 
-export interface BreakdownStep { label: string; kcal: number }
+export interface BreakdownStep { label: string; kcal: number; key?: string; params?: Record<string, string> }
 export interface CalorieTarget { targetKcal: number; steps: BreakdownStep[]; floorApplied: string | null }
 export interface TdeeEstimate { date: string; kcal: number; rawKcal: number | null; source: 'ADAPTIVE' | 'FALLBACK'; completeDaysInWindow: number }
 

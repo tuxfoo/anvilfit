@@ -4,7 +4,7 @@
   import { t, tx } from '../lib/i18n.svelte';
   import { mealForTime } from '../lib/nutrition';
   import { api, newId } from '../lib/api';
-  import { addDays, distance, duration, exerciseLabel, longDate, num, originLabel, time, todayIn, weight, zonedToIso, isoToZoned } from '../lib/format';
+  import { addDays, distance, duration, exerciseLabel, longDate, num, originLabel, stepLabel, time, todayIn, weight, zonedToIso, isoToZoned } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
   import { session, tz, units } from '../lib/session.svelte';
   import StatTile from '../components/StatTile.svelte';
@@ -141,7 +141,7 @@
           <table>
             <tbody>
               {#each day.energy.target.steps as s}
-                <tr><td>{s.label}</td><td class="num">{s.kcal >= 0 && s !== day.energy.target.steps[0] ? '+' : ''}{num(s.kcal)}</td></tr>
+                <tr><td>{stepLabel(s)}</td><td class="num">{s.kcal >= 0 && s !== day.energy.target.steps[0] ? '+' : ''}{num(s.kcal)}</td></tr>
               {/each}
               <tr><th>{t('today.target')}</th><th class="num">{num(day.energy.target.targetKcal)}</th></tr>
             </tbody>
