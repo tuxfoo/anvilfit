@@ -804,7 +804,8 @@
     "reports": "{count} new reports to look at",
     "memberCheckIn": "{member} did a check-in ({what})",
     "memberMood": "{member} shared how they feel",
-    "memberLogged": "{member} logged {what}"
+    "memberLogged": "{member} logged {what}",
+    "pushTest": "Notifications work on this device."
   },
   "bell": {
     "couldNotOpen": "Could not open it",

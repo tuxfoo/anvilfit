@@ -42,7 +42,9 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class NewSubscription(val endpoint: String, val keys: SubscriptionKeys, val label: String? = null)
 @Serializable data class PushKey(val publicKey: String)
 /** What the server pushes (decrypted). */
-@Serializable data class PushPayload(val title: String, val body: String, val url: String = "#/", val tag: String? = null)
+@Serializable data class PushPayload(val title: String, val body: String, val url: String = "#/", val tag: String? = null, val n: PushFacts? = null)
+/** What a push is about (the server's PushFacts), so it can be worded in the phone's language. */
+@Serializable data class PushFacts(val type: String, val kind: String? = null, val actor: String? = null, val member: String? = null, val mine: Boolean = false, val own: Boolean = false)
 
 /**
  * The portal's REST API (the same one the web app uses). Plain HttpURLConnection: no extra

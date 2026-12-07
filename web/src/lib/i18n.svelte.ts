@@ -68,6 +68,7 @@ export async function setLanguage(tag: string | null): Promise<void> {
   i18n.locale = locale; i18n.messages = messages; i18n.chosen = tag;
   try { if (tag) localStorage.setItem(STORE, tag); else localStorage.removeItem(STORE); } catch { /* private mode */ }
   document.documentElement.lang = intlLocale();
+  dispatchEvent(new Event('anvilfit:language'));
 }
 
 /** Starts in the language chosen on this browser before, or the browser's own. */

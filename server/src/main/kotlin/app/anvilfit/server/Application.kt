@@ -26,6 +26,7 @@ import app.anvilfit.server.push.HttpPushTransport
 import app.anvilfit.server.push.NewSubscription
 import app.anvilfit.server.push.Push
 import app.anvilfit.server.push.PushException
+import app.anvilfit.server.push.PushFacts
 import app.anvilfit.server.push.PushMessage
 import app.anvilfit.server.push.PushTransport
 import app.anvilfit.server.push.Vapid
@@ -274,7 +275,8 @@ fun Application.anvilfit(
         val wanted = to.filter { category == null || category !in settingsRepo.get(it).pushOff }
         // The member reads "your workout"; their coaches read "Sam's workout".
         val (self, others) = wanted.partition { it == member }
-        for ((recipients, whose) in listOf(self to "your", others to "${notifications.nameOf(member) ?: "a member"}'s")) {
+        val memberName = notifications.nameOf(member)
+        for ((recipients, whose) in listOf(self to "your", others to "${memberName ?: "a member"}'s")) {
             if (recipients.isEmpty()) continue
             val body = when (type) {
                 NotificationType.COMMENT -> if (kind == "message") "$who sent you a message" else "$who commented on $whose $what"
@@ -288,7 +290,8 @@ fun Application.anvilfit(
                 NotificationType.REPORT -> "Someone reported something: have a look"
                 else -> "$who: something new"
             }
-            push.send(recipients, PushMessage(title, body, url, groupKey.take(64)))
+            val facts = PushFacts(type, kind, notifications.nameOf(actor), memberName, mine = recipients === self, own = actor == member)
+            push.send(recipients, PushMessage(title, body, url, groupKey.take(64), facts))
         }
     }
     val tasks = Tasks(dataSource)

@@ -92,12 +92,43 @@ class AppPushService : PushService() {
             val n = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(push.title)
-                .setContentText(push.body)
+                .setContentText(push.n?.let { pushText(context, it) } ?: push.body)
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build()
             // Same tag = same bell item: replace rather than stack.
             runCatching { nm.notify(tag, 0, n) }
         }
+    }
+}
+
+/** A push in the phone's language, like the website's bell; null for a type the app doesn't know (the server's English is used). */
+internal fun pushText(context: Context, n: app.anvilfit.android.net.PushFacts): String? {
+    val r = context.resources
+    fun word(prefix: String, kinds: Set<String>): String {
+        val k = n.kind?.takeIf { it in kinds } ?: "other"
+        return r.getString(r.getIdentifier("${prefix}_$k", "string", context.packageName).takeIf { it != 0 } ?: return "")
+    }
+    val actor = n.actor ?: r.getString(R.string.notify_someone)
+    val member = n.member ?: r.getString(R.string.notify_someone)
+    val entry = word("notify_entry", setOf("exercise_session", "nutrition", "sleep_session", "task", "day", "mood", "fast"))
+    val what = word("notify_thing", setOf("exercise_session", "nutrition", "body_measurement", "mood", "progress_photo"))
+    return when (n.type) {
+        "comment" -> if (n.kind == "message") r.getString(R.string.notify_message, actor)
+            else r.getString(if (n.mine) R.string.notify_comment_yours else if (n.own) R.string.notify_comment_theirs else R.string.notify_comment_members, actor, entry, member)
+        "reaction" -> r.getString(if (n.mine) R.string.notify_reaction_yours else if (n.own) R.string.notify_reaction_comment_theirs else R.string.notify_reaction_comment_members, actor, entry, member)
+        "coach_entry" -> r.getString(if (n.kind == "body_measurement") R.string.notify_coach_check_in else R.string.notify_coach_added, actor, what)
+        "member_entry" -> when (n.kind) {
+            "body_measurement" -> r.getString(R.string.notify_member_check_in, member, what)
+            "mood" -> r.getString(R.string.notify_member_mood, member)
+            else -> r.getString(R.string.notify_member_logged, member, what)
+        }
+        "task" -> r.getString(R.string.notify_task, actor)
+        "task_done" -> r.getString(R.string.notify_task_done, member)
+        "announcement" -> r.getString(R.string.notify_announcement, actor)
+        "group_chat" -> r.getString(R.string.notify_chat, actor)
+        "report" -> r.getString(R.string.notify_report)
+        "test" -> r.getString(R.string.notify_push_test)
+        else -> null
     }
 }

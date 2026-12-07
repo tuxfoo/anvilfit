@@ -25,7 +25,16 @@ data class SubscriptionView(val endpoint: String, val label: String?, val create
 
 /** What the service worker / app shows. [url] is the page to open (a hash route). */
 @Serializable
-data class PushMessage(val title: String, val body: String, val url: String = "#/", val tag: String? = null)
+data class PushMessage(val title: String, val body: String, val url: String = "#/", val tag: String? = null, val n: PushFacts? = null)
+
+/**
+ * What a push is about, so the app and the website can word it in the reader's language ([PushMessage.body]
+ * is the English, for clients that don't). The same facts as a bell item, for one item: [type] is a
+ * NotificationType, [kind] the record kind ("message" for a direct message), [mine] whether the entry is
+ * the reader's own and [own] whether the actor acted on their own entry.
+ */
+@Serializable
+data class PushFacts(val type: String, val kind: String? = null, val actor: String? = null, val member: String? = null, val mine: Boolean = false, val own: Boolean = false)
 
 class PushException(message: String) : Exception(message)
 
@@ -101,7 +110,7 @@ class Push(
 
     /** Sends synchronously and reports per device (the "send a test" button). */
     fun test(user: UUID): Int {
-        val payload = json.encodeToString(PushMessage.serializer(), PushMessage("AnvilFit", "Notifications work on this device.", "#/account", "test")).toByteArray()
+        val payload = json.encodeToString(PushMessage.serializer(), PushMessage("AnvilFit", "Notifications work on this device.", "#/account", "test", PushFacts("test"))).toByteArray()
         return subscriptionsOf(listOf(user)).count { deliver(it, payload, "test") }
     }
 

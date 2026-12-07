@@ -918,6 +918,8 @@ class ServerTest {
         assertTrue(push.headers.getValue("Authorization").startsWith("vapid t="))
         val message = kotlinx.serialization.json.Json.decodeFromString<app.anvilfit.server.push.PushMessage>(String(app.anvilfit.server.push.TestReceiver.decrypt(push.body, device, auth)))
         assertEquals("Fake User commented on your workout", message.body)
+        // The facts behind it, so the app and the website can word it in the reader's language.
+        assertEquals(app.anvilfit.server.push.PushFacts("comment", "exercise_session", "Fake User", "Fake User", mine = true, own = false), message.n)
         assertFalse("Nice pacing" in message.body, "comment text stays on the server")
 
         // More comments on the same thread within the quiet period don't buzz again.

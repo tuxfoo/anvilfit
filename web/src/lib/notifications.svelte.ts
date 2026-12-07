@@ -70,6 +70,30 @@ export function describe(n: Notification): string {
   }
 }
 
+/**
+ * The push wording in the current language, for the service worker (sw.js), which can't read the
+ * message files: the same sentences as [describe] for one item, with {actor}, {member}, {entry} and
+ * {what} left for it to fill in from the push's facts.
+ */
+export function pushText(): Record<string, string | Record<string, string>> {
+  const v = { actor: '{actor}', member: '{member}', entry: '{entry}', what: '{what}' };
+  const entry = ['exercise_session', 'nutrition', 'sleep_session', 'task', 'day', 'mood', 'fast', 'other'];
+  const things = ['exercise_session', 'nutrition', 'body_measurement', 'mood', 'progress_photo', 'other'];
+  return {
+    entry: Object.fromEntries(entry.map((k) => [k, t(`notify.entry.${k}` as MessageKey)])),
+    thing: Object.fromEntries(things.map((k) => [k, t(`notify.thing.${k}` as MessageKey, { count: 1 })])),
+    someone: t('notify.someone'),
+    message: t('notify.message', v),
+    commentYours: t('notify.commentYours', v), commentTheirs: t('notify.commentTheirs', v), commentMembers: t('notify.commentMembers', v),
+    coachCheckIn: t('notify.coachCheckIn', v), coachAdded: t('notify.coachAdded', v),
+    task: t('notify.tasks', { ...v, count: 1 }),
+    reactionYours: t('notify.reactionYours', v), reactionCommentTheirs: t('notify.reactionCommentTheirs', v), reactionCommentMembers: t('notify.reactionCommentMembers', v),
+    announcement: t('notify.announcement', v), taskDone: t('notify.taskDone', v), chat: t('notify.chat', v), report: t('notify.report'),
+    memberCheckIn: t('notify.memberCheckIn', v), memberMood: t('notify.memberMood', v), memberLogged: t('notify.memberLogged', v),
+    test: t('notify.pushTest'),
+  };
+}
+
 /** Opens what a notification is about: as the member's coach if it's a member's entry. */
 export async function openNotification(n: Notification) {
   if (!n.read) markRead([n.id]).catch(() => {});

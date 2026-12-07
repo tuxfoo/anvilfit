@@ -2,6 +2,7 @@
 // Push notifications on this device (Web Push): a service worker plus a subscription the server sends to.
 import { api } from './api';
 import { browserName } from './device';
+import { pushText } from './notifications.svelte';
 
 export type PushState = 'unsupported' | 'insecure' | 'denied' | 'off' | 'on';
 
@@ -39,6 +40,7 @@ export async function enablePush(): Promise<PushState> {
     const want = b64ToBytes(publicKey);
     if (old.length !== want.length || old.some((b, i) => b !== want[i])) { await sub.unsubscribe(); sub = null; }
   }
+  await sharePushText();
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
   const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
   await api.post('/push/subscriptions', { endpoint: json.endpoint, keys: json.keys, label: label() });
@@ -55,4 +57,11 @@ export async function disablePush(): Promise<PushState> {
     await api.del(`/push/subscriptions?endpoint=${encodeURIComponent(endpoint)}`).catch(() => {});
   }
   return 'off';
+}
+
+/** Gives the service worker this language's push wording (on start, on a language change, on turning push on). */
+export async function sharePushText(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  const reg = await navigator.serviceWorker.getRegistration('/').catch(() => undefined);
+  reg?.active?.postMessage({ pushText: pushText() });
 }

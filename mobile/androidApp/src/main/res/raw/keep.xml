@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Workout names are looked up by type name (Format.kt exerciseName): keep them if resources are ever shrunk. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@string/exercise_*" />
+<!-- Workout names and notification words are looked up by name (Format.kt exerciseName, AppPushService pushText): keep them if resources are ever shrunk. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@string/exercise_*,@string/notify_entry_*,@string/notify_thing_*" />
