@@ -99,12 +99,15 @@
 
   {#if ongoing}
     {@const h = hoursOf(ongoing, now)}
+    {@const big = hm(h, true)}
+    {@const sub = t('fasting.ofGoal', { goal: goalOf(ongoing) })}
     <div class="now">
       <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label={t('fasting.ringLabel', { time: hm(h), goal: goalOf(ongoing) })}>
         <circle cx="66" cy="66" r={R} class="track" />
         <circle cx="66" cy="66" r={R} class="fill" class:done={progress >= 1} stroke-dasharray={C} stroke-dashoffset={C * (1 - progress)} transform="rotate(-90 66 66)" />
-        <text x="66" y="62" text-anchor="middle" class="big">{hm(h, true)}</text>
-        <text x="66" y="82" text-anchor="middle" class="sub">{t('fasting.ofGoal', { goal: goalOf(ongoing) })}</text>
+        <!-- Smaller type for longer text, so a translation stays inside the ring. -->
+        <text x="66" y="62" text-anchor="middle" class="big" style:font-size={`${Math.min(20, 150 / big.length)}px`}>{big}</text>
+        <text x="66" y="82" text-anchor="middle" class="sub" style:font-size={`${Math.min(12, 120 / sub.length)}px`}>{sub}</text>
       </svg>
       <div class="info">
         <p>{progress >= 1 ? t('fasting.goalReached', { time: hm(h - goalOf(ongoing)) }) : t('fasting.toGo', { time: hm(goalOf(ongoing) - h) })}</p>
