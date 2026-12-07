@@ -10,12 +10,15 @@
   import AudiencePicker from './AudiencePicker.svelte';
   import Markdown from './Markdown.svelte';
   import RichEditor from './RichEditor.svelte';
+  import PhotoAttach from './PhotoAttach.svelte';
+  import PhotoGallery from './PhotoGallery.svelte';
 
   let { members, groups, preset }: { members: PersonRef[]; groups: Group[]; preset?: { memberIds: string[]; groupIds: string[] } } = $props();
 
   const MAX = 10000;
   let list = $state<Announcement[] | null>(null);
   let body = $state('');
+  let photos = $state<string[]>([]);
   let memberIds = $state<string[]>(untrack(() => preset?.memberIds ?? []));
   let groupIds = $state<string[]>(untrack(() => preset?.groupIds ?? []));
   let editing = $state<Announcement | null>(null);
@@ -34,7 +37,7 @@
     if (!ready) { error = !body.trim() ? 'Write something first.' : !(memberIds.length + groupIds.length) ? 'Choose who it’s for.' : 'That’s too long.'; return; }
     busy = true; error = ''; saved = '';
     try {
-      const payload = { body, memberIds, groupIds };
+      const payload = { body, memberIds, groupIds, photos };
       if (editing) await api.put(`/coach/announcements/${editing.id}`, payload); else await api.post('/coach/announcements', payload);
       saved = editing ? 'Announcement updated.' : 'Announcement posted. It shows on their Today page for two weeks.';
       reset();
@@ -42,9 +45,9 @@
     } catch (err) { error = err instanceof Error ? err.message : 'Could not post'; }
     finally { busy = false; }
   }
-  function reset() { editing = null; body = ''; memberIds = []; groupIds = []; }
+  function reset() { editing = null; body = ''; photos = []; memberIds = []; groupIds = []; }
   function edit(a: Announcement) {
-    editing = a; body = a.body; memberIds = a.members.map((m) => m.id); groupIds = a.groups.map((g) => g.id); saved = ''; error = '';
+    editing = a; body = a.body; photos = a.photos ?? []; memberIds = a.members.map((m) => m.id); groupIds = a.groups.map((g) => g.id); saved = ''; error = '';
     formEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   async function remove(a: Announcement) {
@@ -56,10 +59,11 @@
 
 <section class="card" aria-labelledby="ann-compose">
   <h2 id="ann-compose">{editing ? 'Edit announcement' : 'New announcement'}</h2>
-  <p class="small muted">Shows on their Today page as “From your coach”. Add a video from YouTube, Vimeo or PeerTube; members reply to you privately.</p>
+  <p class="small muted">Shows on their Today page as “From your coach”. Add pictures, or a video from YouTube, Vimeo or PeerTube; members reply to you privately.</p>
   <form class="form" onsubmit={send} bind:this={formEl}>
     <AudiencePicker {members} {groups} bind:memberIds bind:groupIds label="To" />
     <RichEditor bind:value={body} label="Announcement" placeholder="e.g. Check-ins this Saturday, 8:00–11:00. Here's the warm-up we'll do…" maxlength={MAX} />
+    <PhotoAttach bind:photos label="Add a picture" />
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">
@@ -85,6 +89,7 @@
             </span>
           </div>
           <Markdown source={a.body} />
+          <PhotoGallery photos={a.photos ?? []} alt="Picture in announcement" size={72} />
         </li>
       {/each}
     </ul>

@@ -44,6 +44,8 @@ data class TaskInfo(
     val measure: Measure? = null,
     val parts: List<TaskPart> = emptyList(),
     val personal: Boolean = false,
+    /** Pictures the coach attached (media ids, readable by everyone the task reaches). */
+    val photos: List<String> = emptyList(),
 )
 
 /** One task on one day. [id] identifies this day's instance (results and ticks go to it). */

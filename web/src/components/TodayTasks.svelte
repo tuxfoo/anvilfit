@@ -15,6 +15,8 @@
   import CommentThread from './CommentThread.svelte';
   import CommentBadge from './CommentBadge.svelte';
   import TaskTimer from './TaskTimer.svelte';
+  import PhotoAttach from './PhotoAttach.svelte';
+  import PhotoGallery from './PhotoGallery.svelte';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
 
   let { date }: { date: string } = $props();
@@ -169,6 +171,7 @@
           <label>Notes (optional) <input bind:value={ownDetails} maxlength="2000" /></label>
         </div>
         <TaskFields bind:form={ownFields} />
+        <PhotoAttach bind:photos={ownFields.photos} />
         <div class="row">
           <button class="primary" disabled={ownBusy}>{ownEditing ? 'Save changes' : 'Add task'}</button>
           {#if ownEditing}<button type="button" onclick={resetOwn}>Cancel</button>{/if}
@@ -211,6 +214,7 @@
             {#if t.task.auto}· {t.auto ? 'done automatically' : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{` (${t.progress.toLocaleString()} so far)`}{/if}{/if}
           </div>
           {#if t.task.details}<div class="md small"><Markdown source={t.task.details} /></div>{/if}
+          <PhotoGallery photos={t.task.photos ?? []} alt="Picture for this task" size={88} />
 
           {#if t.task.measure && !parts.length}
             <div class="body">{@render resultEntry(t, '', t.task.measure)}</div>

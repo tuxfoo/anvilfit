@@ -29,7 +29,7 @@
     harassment: 'Harassment or bullying', inappropriate: 'Inappropriate or offensive', spam: 'Spam or advertising',
     'self-harm': 'Someone may be at risk of harm', other: 'Something else',
   };
-  const KIND: Record<string, string> = { comment: 'A comment or message', announcement: 'An announcement', user: 'A person' };
+  const KIND: Record<string, string> = { comment: 'A comment or message', announcement: 'An announcement', chat: 'A group chat post or comment', user: 'A person' };
   const STATUS: Record<string, string> = { dismissed: 'Dismissed', removed: 'Removed', disabled: 'Removed and account disabled' };
   const who = (p: PersonRef | null | undefined) => (p ? p.displayName || p.email : 'a deleted account');
 

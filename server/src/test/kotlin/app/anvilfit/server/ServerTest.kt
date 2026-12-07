@@ -1316,6 +1316,13 @@ class ServerTest {
 
         // Only authors (and the coach) delete; members can report and block each other.
         val comment = withAll.comments.single().id
+        suspend fun edit(t: String, msg: String, body: String) = client.put("/api/v1/chats/${group.id}/messages/$msg") {
+            bearerAuth(t); contentType(ContentType.Application.Json); setBody(ChatInput(body))
+        }.status
+        assertEquals(HttpStatusCode.BadRequest, edit(bob, comment, ""))
+        assertEquals(HttpStatusCode.Forbidden, edit(ann, comment, "not mine"))
+        assertEquals(HttpStatusCode.NoContent, edit(ann, postId, ""))
+        assertEquals("", page(bob).body<ChatPage>().posts.single().body)
         assertEquals(HttpStatusCode.Forbidden, client.delete("/api/v1/chats/${group.id}/messages/$postId") { bearerAuth(bob) }.status)
         assertEquals(HttpStatusCode.Created, client.post("/api/v1/reports") {
             bearerAuth(ann); contentType(ContentType.Application.Json); setBody(ReportInput("chat", comment, "spam"))

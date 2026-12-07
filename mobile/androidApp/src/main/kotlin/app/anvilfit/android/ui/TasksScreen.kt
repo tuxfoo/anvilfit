@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import android.graphics.Bitmap
 import android.media.AudioManager
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.window.Dialog
 import android.media.ToneGenerator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,7 +134,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 when {
                     list == null -> CircularProgressIndicator(Modifier.size(32.dp))
                     list.isEmpty() && error == null -> Text("No tasks on this day.", style = MaterialTheme.typography.bodyMedium)
-                    else -> for (t in list) TaskCard(t, units,
+                    else -> for (t in list) TaskCard(t, units, photo = { m, thumb -> vm.photo(id, m, thumb) },
                         onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
                         onResult = { req -> save { vm.recordTask(id, t.id, req) } })
                 }
@@ -135,7 +146,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun TaskCard(t: TaskDay, units: UnitSystem, onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit) {
+private fun TaskCard(t: TaskDay, units: UnitSystem, photo: suspend (String, Boolean) -> Bitmap?, onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit) {
     val task = t.task
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -152,6 +163,7 @@ private fun TaskCard(t: TaskDay, units: UnitSystem, onDone: (Boolean) -> Unit, o
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             task.details?.takeIf { it.isNotBlank() }?.let { Details(it) }
+            if (task.photos.isNotEmpty()) Photos(task.photos, photo)
 
             when {
                 task.auto != null -> Text(
@@ -177,6 +189,38 @@ private fun TaskCard(t: TaskDay, units: UnitSystem, onDone: (Boolean) -> Unit, o
 }
 
 /** The coach's notes as text; links (such as a video) open in the browser. */
+/** The coach's pictures as thumbnails; a tap shows the full picture. */
+@Composable
+private fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap?) {
+    var open by remember { mutableStateOf<String?>(null) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ids.forEachIndexed { i, m ->
+            val bmp by produceState<Bitmap?>(null, m) { value = load(m, true) }
+            Box(
+                Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable(onClickLabel = "Open picture") { open = m }
+                    .semantics { contentDescription = "Picture ${i + 1} of ${ids.size}" },
+                contentAlignment = Alignment.Center,
+            ) {
+                bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                    ?: CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+        }
+    }
+    open?.let { m ->
+        Dialog(onDismissRequest = { open = null }) {
+            val full by produceState<Bitmap?>(null, m) { value = load(m, false) }
+            Card {
+                Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    full?.let { Image(it.asImageBitmap(), "Picture from your coach", Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
+                        ?: CircularProgressIndicator(Modifier.padding(32.dp))
+                    TextButton(onClick = { open = null }) { Text("Close") }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Details(md: String) {
     val uri = LocalUriHandler.current

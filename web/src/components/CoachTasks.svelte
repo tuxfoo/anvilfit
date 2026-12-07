@@ -7,6 +7,7 @@
   import { tz, units, type PersonRef } from '../lib/session.svelte';
   import { audienceLabel, autoLabel, formatResult, repeatLabel, streakLabel, type Group, type Task, type TaskProgress } from '../lib/tasks';
   import AudiencePicker from './AudiencePicker.svelte';
+  import PhotoAttach from './PhotoAttach.svelte';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
   import RichEditor from './RichEditor.svelte';
 
@@ -93,6 +94,7 @@
     <TaskFields bind:form={fields} allowParts />
     <div class="details"><span class="lbl">Details (optional)</span>
       <RichEditor bind:value={form.details} label="Task details" rows={3} maxlength={10000} placeholder="e.g. hip openers, couch stretch, 90/90. Add a video to show how." /></div>
+    <PhotoAttach bind:photos={fields.photos} label="Add a picture (e.g. how it should look)" />
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">

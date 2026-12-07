@@ -1,0 +1,224 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Group chats: for each group whose coach turned it on, the coach and members post (with pictures),
+     comment on posts and react. Members see each other's names only. -->
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { api } from '../lib/api';
+  import { relativeTime } from '../lib/format';
+  import { go, route } from '../lib/router.svelte';
+  import { refreshBell } from '../lib/notifications.svelte';
+  import { session } from '../lib/session.svelte';
+  import { MAX_CHAT_BODY, REACTIONS, type ChatMessage, type ChatPage, type ChatSummary } from '../lib/chat';
+  import Markdown from '../components/Markdown.svelte';
+  import PhotoAttach from '../components/PhotoAttach.svelte';
+  import PhotoGallery from '../components/PhotoGallery.svelte';
+  import ReportDialog from '../components/ReportDialog.svelte';
+
+  let chats = $state<ChatSummary[] | null>(null);
+  let page = $state<ChatPage | null>(null);
+  let error = $state('');
+  let busy = $state(false);
+  let draft = $state(''); let draftPhotos = $state<string[]>([]);
+  let replies = $state<Record<string, string>>({});
+  let editing = $state<{ id: string; body: string } | null>(null);
+  let picking = $state<string | null>(null);
+  let reportDialog: ReportDialog;
+
+  const selectedId = $derived(route.params.get('g'));
+  const base = (g: string) => `/chats/${encodeURIComponent(g)}`;
+
+  async function loadChats() {
+    try {
+      chats = await api.get<ChatSummary[]>('/chats');
+      // One chat: open it straight away.
+      if (!selectedId && chats.length === 1 && window.matchMedia('(min-width: 761px)').matches) go('groups', { g: chats[0].groupId });
+    } catch (e) { error = e instanceof Error ? e.message : 'Could not load group chats'; }
+  }
+  async function loadPage(keepOlder = false) {
+    if (!selectedId) { page = null; return; }
+    try {
+      const fresh = await api.get<ChatPage>(base(selectedId));
+      // Keep posts already loaded with "Show older" (refreshing the newest page only).
+      if (keepOlder && page && page.chat.groupId === fresh.chat.groupId) {
+        const ids = new Set(fresh.posts.map((p) => p.id));
+        fresh.posts = [...fresh.posts, ...page.posts.filter((p) => !ids.has(p.id) && p.createdAt < (fresh.posts.at(-1)?.createdAt ?? ''))];
+        fresh.more = page.more;
+      }
+      page = fresh;
+      if (chats) chats = chats.map((c) => (c.groupId === selectedId ? { ...c, unread: 0 } : c));
+      refreshBell();
+    } catch (e) { error = e instanceof Error ? e.message : 'Could not load the chat'; page = null; }
+  }
+  async function older() {
+    if (!page || !selectedId) return;
+    const last = page.posts.at(-1);
+    if (!last) return;
+    const more = await api.get<ChatPage>(`${base(selectedId)}?before=${encodeURIComponent(last.createdAt)}`).catch(() => null);
+    if (more) page = { ...page, posts: [...page.posts, ...more.posts], more: more.more };
+  }
+  loadChats();
+  $effect(() => { void selectedId; error = ''; editing = null; loadPage(); });
+  // New posts from others show up while the page is open.
+  const timer = setInterval(() => { if (document.visibilityState === 'visible') { loadPage(true); loadChats(); } }, 30_000);
+  onDestroy(() => clearInterval(timer));
+
+  async function act(fn: () => Promise<unknown>, after = true) {
+    busy = true; error = '';
+    try { await fn(); if (after) await loadPage(true); return true; }
+    catch (e) { error = e instanceof Error ? e.message : 'Something went wrong'; return false; }
+    finally { busy = false; }
+  }
+  async function post(e: SubmitEvent) {
+    e.preventDefault();
+    if (!selectedId || (!draft.trim() && !draftPhotos.length)) return;
+    if (await act(() => api.post(`${base(selectedId)}/posts`, { body: draft, photos: draftPhotos }))) { draft = ''; draftPhotos = []; }
+  }
+  async function reply(p: ChatMessage) {
+    const body = replies[p.id]?.trim();
+    if (!selectedId || !body) return;
+    if (await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body }))) replies[p.id] = '';
+  }
+  async function saveEdit() {
+    if (!selectedId || !editing) return;
+    const e = editing;
+    if (await act(() => api.put(`${base(selectedId)}/messages/${e.id}`, { body: e.body }))) editing = null;
+  }
+  async function remove(m: ChatMessage, isPost: boolean) {
+    if (!selectedId) return;
+    const whose = m.mine ? 'your' : `${m.author.name}'s`;
+    if (!confirm(isPost ? `Delete ${whose} post and its comments?` : `Delete ${whose} comment?`)) return;
+    await act(() => api.del(`${base(selectedId)}/messages/${m.id}`));
+  }
+  async function react(m: ChatMessage, emoji: string) {
+    picking = null;
+    if (!selectedId) return;
+    const on = !m.reactions.find((r) => r.emoji === emoji)?.mine;
+    await act(() => api.put(`${base(selectedId)}/messages/${m.id}/reactions`, { emoji, on }));
+  }
+  const report = (m: ChatMessage, isPost: boolean) => reportDialog.open({
+    kind: 'chat', id: m.id, label: `${m.author.name}'s ${isPost ? 'post' : 'comment'}`,
+    person: { id: m.author.id, email: '', displayName: m.author.name },
+  });
+  const preview = (c: ChatSummary) => `${c.members} member${c.members === 1 ? '' : 's'}${c.coach ? ` · ${c.isCoach ? 'you run it' : `coach ${c.coach.name}`}` : ''}`;
+</script>
+
+{#snippet message(m: ChatMessage, isPost: boolean)}
+  <div class="head small">
+    <strong>{m.author.name}</strong>{#if m.author.coach}<span class="badge">Coach</span>{/if}
+    <span class="muted">· {relativeTime(m.createdAt)}{m.editedAt ? ' · edited' : ''}</span>
+  </div>
+  {#if editing?.id === m.id}
+    <div class="edit">
+      <textarea bind:value={editing.body} rows="3" maxlength={MAX_CHAT_BODY} aria-label="Edit message"></textarea>
+      <div class="row"><button class="primary small-btn" disabled={busy} onclick={saveEdit}>Save</button><button class="small-btn" onclick={() => (editing = null)}>Cancel</button></div>
+    </div>
+  {:else}
+    {#if m.body}<Markdown source={m.body} />{/if}
+  {/if}
+  <PhotoGallery photos={m.photos} alt={`Picture from ${m.author.name}`} size={isPost ? 140 : 80} />
+  <div class="tools small">
+    {#each m.reactions as r (r.emoji)}
+      <button type="button" class="chip" class:mine={r.mine} aria-pressed={r.mine} title={r.names.join(', ')} onclick={() => react(m, r.emoji)}
+        aria-label={`${r.emoji} ${r.count}: ${r.names.join(', ')}${r.mine ? ' (including you; press to remove yours)' : ''}`}>{r.emoji} {r.count}</button>
+    {/each}
+    <span class="pick">
+      <button type="button" class="chip" aria-label="Add a reaction" aria-expanded={picking === m.id} onclick={() => (picking = picking === m.id ? null : m.id)}>+ 🙂</button>
+      {#if picking === m.id}
+        <span class="menu" role="group" aria-label="Reactions">{#each REACTIONS as e}<button type="button" aria-label={`React ${e}`} onclick={() => react(m, e)}>{e}</button>{/each}</span>
+      {/if}
+    </span>
+    {#if m.mine}<button class="link" onclick={() => (editing = { id: m.id, body: m.body })}>Edit</button>{/if}
+    {#if m.mine || page?.chat.isCoach}<button class="link danger" onclick={() => remove(m, isPost)}>Delete</button>{/if}
+    {#if !m.mine}<button class="link" onclick={() => report(m, isPost)}>Report</button>{/if}
+  </div>
+{/snippet}
+
+<h1>Groups</h1>
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#if chats && !chats.length}
+  <p class="muted">{session.me?.isStaff
+    ? 'No group chats yet. Turn one on for any of your groups on the Coaching page (Groups → Turn on chat).'
+    : "No group chats yet. When your coach turns on a chat for a group you're in, it shows up here."}</p>
+{:else if chats}
+  <div class="layout" class:open={!!selectedId}>
+    <ul class="list card" aria-label="Group chats">
+      {#each chats as c (c.groupId)}
+        <li><button class:active={selectedId === c.groupId} onclick={() => go('groups', { g: c.groupId })}>
+          <span class="spread"><strong>{c.name}</strong>{#if c.lastAt}<span class="small muted">{relativeTime(c.lastAt)}</span>{/if}</span>
+          <span class="small muted">{preview(c)}</span>
+          {#if c.unread}<span class="unread" aria-label={`${c.unread} new`}>{c.unread}</span>{/if}
+        </button></li>
+      {/each}
+    </ul>
+    <section class="feed">
+      {#if page}
+        <div class="card top">
+          <div class="spread"><h2>{page.chat.name}</h2><button class="back" onclick={() => go('groups')}>‹ All groups</button></div>
+          <p class="small muted">Everyone in the group and their coach can read this. Be kind: the community rules apply.</p>
+          <form class="compose" onsubmit={post}>
+            <textarea bind:value={draft} rows="3" maxlength={MAX_CHAT_BODY} placeholder="Share something with the group…" aria-label="New post"></textarea>
+            <div class="spread">
+              <PhotoAttach bind:photos={draftPhotos} disabled={busy} />
+              <button class="primary" disabled={busy || (!draft.trim() && !draftPhotos.length)}>Post</button>
+            </div>
+          </form>
+        </div>
+        {#if !page.posts.length}<p class="muted empty">No posts yet. Say hello!</p>{/if}
+        {#each page.posts as p (p.id)}
+          <article class="card post">
+            {@render message(p, true)}
+            {#if p.comments.length}
+              <ul class="comments">{#each p.comments as c (c.id)}<li>{@render message(c, false)}</li>{/each}</ul>
+            {/if}
+            <form class="reply" onsubmit={(e) => { e.preventDefault(); reply(p); }}>
+              <input bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder="Write a comment…" aria-label={`Comment on ${p.author.name}'s post`} />
+              <button disabled={busy || !replies[p.id]?.trim()}>Reply</button>
+            </form>
+          </article>
+        {/each}
+        {#if page.more}<button class="older" onclick={older}>Show older posts</button>{/if}
+      {:else if !selectedId}
+        <p class="muted pick-one">Choose a group.</p>
+      {/if}
+    </section>
+  </div>
+{/if}
+<ReportDialog bind:this={reportDialog} onblocked={() => loadPage()} />
+
+<style>
+  .layout { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; align-items: start; }
+  .list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; }
+  .list button { position: relative; display: grid; gap: 2px; width: 100%; text-align: left; border: 0; background: none; padding: 10px; border-radius: 8px; color: var(--text-primary); font: inherit; cursor: pointer; }
+  .list button:hover, .list button.active { background: var(--surface-2); }
+  .unread { position: absolute; right: 10px; bottom: 10px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 0.7rem; font-weight: 700; display: grid; place-items: center; padding: 0 5px; }
+  .feed { display: grid; gap: 12px; min-width: 0; }
+  .top h2 { margin: 0; }
+  .compose { display: grid; gap: 8px; margin-top: 8px; }
+  .compose .spread { align-items: flex-end; gap: 8px; }
+  .post { display: grid; gap: 6px; }
+  .head { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .badge { font-size: 0.7rem; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-secondary); }
+  .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 2px 8px; font-size: 0.8rem; cursor: pointer; }
+  .chip.mine { border-color: var(--accent); background: var(--surface-2); }
+  .pick { position: relative; }
+  .menu { position: absolute; z-index: 5; top: 110%; left: 0; display: flex; gap: 2px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 999px; padding: 2px 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); }
+  .menu button { border: 0; background: none; font-size: 1.1rem; padding: 2px 4px; cursor: pointer; }
+  .link { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; font: inherit; }
+  .link.danger { color: var(--danger, #b3261e); }
+  .comments { list-style: none; margin: 4px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--border); display: grid; gap: 10px; }
+  .reply { display: flex; gap: 8px; margin-top: 4px; }
+  .reply input { flex: 1; min-width: 0; }
+  .edit { display: grid; gap: 6px; }
+  .row { display: flex; gap: 8px; }
+  .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .older { justify-self: center; }
+  .back { display: none; }
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; }
+    .layout.open .list { display: none; }
+    .layout:not(.open) .feed { display: none; }
+    .back { display: inline-block; }
+  }
+</style>

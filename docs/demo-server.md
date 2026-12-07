@@ -17,7 +17,8 @@ it**, and never turn demo mode on for a real server: `seed-demo` empties the who
 All use the password `anvilfit demo`, and the sign-in page lists them. Each member has 90 days of
 fake data from the generator (steps from a watch and a phone, split nights, runs with routes, food,
 weigh-ins four days a week). There's a group with tasks and past results, a fitness test in parts,
-a member's own task, an announcement, messages and a coach's comment on a workout.
+a member's own task, an announcement, a group chat with posts, comments and reactions, messages
+and a coach's comment on a workout.
 
 In demo mode the shared accounts can't be deleted or disabled, and nobody can change their password
 or add a second step or passkey, so one visitor can't lock the others out. Everything else works,

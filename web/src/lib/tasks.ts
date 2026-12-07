@@ -18,12 +18,14 @@ export interface Task {
   /** Everyone it's for: named members and groups. */
   members?: PersonRef[]; groups?: GroupRef[];
   weekdays?: number[]; measure?: Measure | null; parts?: TaskPart[]; personal?: boolean;
+  /** Picture media ids. */
+  photos?: string[];
 }
 export interface TaskDay {
   id: string; task: Task; day: string; done: boolean; auto: boolean; doneAt?: string | null; progress?: number | null; streak?: number | null;
   results?: TaskResult[]; previous?: Record<string, number>; best?: Record<string, number>;
 }
-export interface Group { id: string; name: string; members: PersonRef[] }
+export interface Group { id: string; name: string; members: PersonRef[]; chatEnabled?: boolean }
 export interface TaskProgress { task: Task; day: string; done: PersonRef[]; notDone: PersonRef[]; streaks?: Record<string, number>; results?: Record<string, number> }
 
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -97,6 +99,7 @@ export const autoLabel = (a: AutoCheck | null) =>
 export interface Announcement {
   id: string; author: PersonRef | null; body: string; createdAt: string; editedAt?: string | null;
   group: GroupRef | null; members: PersonRef[]; groups: GroupRef[];
+  photos?: string[];
 }
 
 /** "12-week program, Sam and 2 others" for a list of who something is for. */

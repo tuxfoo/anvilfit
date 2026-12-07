@@ -7,8 +7,9 @@
   import { session, type PersonRef } from '../lib/session.svelte';
   import { go } from '../lib/router.svelte';
   import ReportDialog from './ReportDialog.svelte';
+  import PhotoGallery from './PhotoGallery.svelte';
 
-  interface Post { id: string; group: { id: string; name: string } | null; author: PersonRef | null; body: string; createdAt: string }
+  interface Post { id: string; group: { id: string; name: string } | null; author: PersonRef | null; body: string; createdAt: string; photos?: string[] }
   let posts = $state<Post[]>([]);
   const DAYS = 14;
   const load = () => api.get<Post[]>('/announcements').then((p) => (posts = p.filter((x) => Date.now() - Date.parse(x.createdAt) < DAYS * 86_400_000).slice(0, 3))).catch(() => {});
@@ -23,6 +24,7 @@
       <article>
         <div class="small muted">{p.author?.displayName || p.author?.email || 'Coach'} · {p.group?.name ?? 'to you'} · {relativeTime(p.createdAt)}</div>
         <Markdown source={p.body} />
+        <PhotoGallery photos={p.photos ?? []} alt="Picture from your coach" size={120} />
         {#if !session.viewing && p.author}
           <div class="acts">
             <button class="link small" onclick={() => go('messages', { to: p.author!.id })}>Reply privately</button>

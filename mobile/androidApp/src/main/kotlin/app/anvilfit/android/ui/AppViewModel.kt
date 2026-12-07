@@ -176,6 +176,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         api.tasksDay(date.toString()) to api.units()
     }
 
+    /** A task's picture, decoded (null if it can't be loaded). */
+    suspend fun photo(id: String, mediaId: String, thumb: Boolean): android.graphics.Bitmap? = runCatching {
+        val bytes = apiFor(id).photo(mediaId, thumb)
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }.getOrNull()
+
     suspend fun setTaskDone(id: String, dayId: String, done: Boolean): String? =
         runCatching { apiFor(id).taskDone(dayId, done) }.exceptionOrNull()?.let { it.message ?: "Could not save it" }
 

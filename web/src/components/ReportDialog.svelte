@@ -5,7 +5,7 @@
   import { api } from '../lib/api';
   import type { PersonRef } from '../lib/session.svelte';
 
-  type Kind = 'comment' | 'announcement' | 'user';
+  type Kind = 'comment' | 'announcement' | 'chat' | 'user';
   let { onblocked }: { onblocked?: () => void } = $props();
 
   let dialog: HTMLDialogElement;

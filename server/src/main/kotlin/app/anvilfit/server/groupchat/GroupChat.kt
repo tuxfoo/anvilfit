@@ -196,9 +196,13 @@ class GroupChat(private val ds: DataSource) {
 
     /** Edits the author's own message (text only; photos stay). */
     fun edit(id: UUID, by: UUID, input: ChatInput): Boolean = ds.connection.use { c ->
-        val body = checkBody(input.copy(photos = listOf("x")))
-        c.prepareStatement("UPDATE group_chat SET body = ?, edited_at = now() WHERE id = ? AND author_id = ? AND NOT deleted").use { st ->
-            st.setString(1, body); st.setObject(2, id); st.setObject(3, by); st.executeUpdate() > 0
+        // Text may be emptied only on a message that keeps a picture.
+        val body = checkBody(input.copy(photos = listOf("kept")))
+        c.prepareStatement("UPDATE group_chat SET body = ?, edited_at = now() WHERE id = ? AND author_id = ? AND NOT deleted AND (? <> '' OR photos <> '[]'::jsonb)").use { st ->
+            st.setString(1, body); st.setObject(2, id); st.setObject(3, by); st.setString(4, body)
+            if (st.executeUpdate() > 0) return@use true
+            if (body.isEmpty() && ref(id)?.author == by) throw ChatException("write something, or delete the message instead")
+            false
         }
     }
 

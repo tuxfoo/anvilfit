@@ -6,7 +6,7 @@ import { go } from './router.svelte';
 import { session, stopViewing, tz, viewMember, type PersonRef } from './session.svelte';
 
 export interface Notification {
-  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction' | 'announcement' | 'report'; member: PersonRef; actor: PersonRef | null;
+  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction' | 'announcement' | 'report' | 'group_chat'; member: PersonRef; actor: PersonRef | null;
   recordKind?: string | null; recordId?: string | null; startTime?: string | null;
   count: number; createdAt: string; updatedAt: string; read: boolean;
 }
@@ -61,6 +61,8 @@ export function describe(n: Notification): string {
       return `${name(n.actor)} posted an announcement`;
     case 'task_done':
       return `${name(n.member)} ticked off a task`;
+    case 'group_chat':
+      return n.count > 1 ? `${n.count} new messages in a group chat` : `${name(n.actor)} wrote in a group chat`;
     case 'report':
       return n.count > 1 ? `${n.count} new reports to look at` : 'Someone reported something: have a look';
     case 'member_entry':
@@ -78,6 +80,11 @@ export async function openNotification(n: Notification) {
   if (n.recordKind === 'report') {
     if (session.viewing) stopViewing();
     go('admin', { tab: 'reports' });
+    return;
+  }
+  if (n.recordKind === 'group_chat') {
+    if (session.viewing) stopViewing();
+    go('groups', n.recordId ? { g: n.recordId } : {});
     return;
   }
   if (n.recordKind === 'message') {

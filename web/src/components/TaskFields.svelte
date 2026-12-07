@@ -6,10 +6,10 @@
 
   export interface MeasureForm { kind: '' | MeasureKind; unit: string; better: 'higher' | 'lower'; timer: number | null }
   export interface PartForm { id: string; title: string; measure: MeasureForm }
-  export interface TaskFieldsForm { repeat: Repeat; weekdays: number[]; date: string; until: string; measure: MeasureForm; parts: PartForm[] }
+  export interface TaskFieldsForm { repeat: Repeat; weekdays: number[]; date: string; until: string; measure: MeasureForm; parts: PartForm[]; photos: string[] }
 
   export const blankMeasure = (): MeasureForm => ({ kind: '', unit: '', better: 'higher', timer: null });
-  export const blankFields = (date: string): TaskFieldsForm => ({ repeat: 'ONCE', weekdays: [], date, until: '', measure: blankMeasure(), parts: [] });
+  export const blankFields = (date: string): TaskFieldsForm => ({ repeat: 'ONCE', weekdays: [], date, until: '', measure: blankMeasure(), parts: [], photos: [] });
 
   const toForm = (m?: Measure | null): MeasureForm =>
     m ? { kind: m.kind, unit: m.unit ?? '', better: m.better, timer: m.timerSeconds ?? null } : blankMeasure();
@@ -20,6 +20,7 @@
     return {
       repeat: t.repeat, weekdays: t.weekdays ?? [], date: t.date, until: t.until ?? '', measure: toForm(t.measure),
       parts: (t.parts ?? []).map((p) => ({ id: p.id, title: p.title, measure: toForm(p.measure) })),
+      photos: t.photos ?? [],
     };
   }
   /** The fields as the API takes them. */
@@ -29,6 +30,7 @@
       weekdays: f.repeat === 'DAYS' ? f.weekdays : [],
       measure: f.parts.length ? null : toMeasure(f.measure),
       parts: f.parts.map((p): TaskPart => ({ id: p.id, title: p.title, measure: toMeasure(p.measure) })),
+      photos: f.photos,
     };
   }
 </script>

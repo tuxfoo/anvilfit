@@ -162,6 +162,17 @@ object DemoSeed {
             "Welcome to the **12-week program**! Each week has a plank test, and there's a fitness test today. Message me any time.",
             groupIds = inGroup,
         )) { true }
+        // The group's chat, with a little going on.
+        val chat = app.anvilfit.server.groupchat.GroupChat(ds)
+        chat.setEnabled(coach, UUID.fromString(group.id), true)
+        chat.access(coach, UUID.fromString(group.id))?.let { a ->
+            val hello = chat.add(a, coach, app.anvilfit.server.groupchat.ChatInput("Welcome to the group chat! Share wins, questions and plans for training together."))
+            chat.react(hello, jordan, "👏", true); chat.react(hello, riley, "💪", true)
+            val run = chat.add(a, jordan, app.anvilfit.server.groupchat.ChatInput("Anyone keen for an easy 5 km on Saturday morning? Meeting at the park gates, 8:00."))
+            chat.add(a, riley, app.anvilfit.server.groupchat.ChatInput("I'm in! Slow pace please 😅"), parent = run)
+            chat.add(a, casey, app.anvilfit.server.groupchat.ChatInput("Maybe, if my knee's OK."), parent = run)
+            chat.react(run, riley, "🔥", true)
+        }
         val comments = Comments(ds)
         val conversations = Conversations(ds, comments)
         conversations.getOrCreate(coach, riley).let { c ->

@@ -4,6 +4,7 @@
   import { api } from '../lib/api';
   import type { PersonRef } from '../lib/session.svelte';
   import type { Group } from '../lib/tasks';
+  import { go } from '../lib/router.svelte';
 
   let { members, groups = $bindable([]), onannounce, ontask }: {
     members: PersonRef[]; groups?: Group[]; onannounce?: (g: Group) => void; ontask?: (g: Group) => void;
@@ -28,6 +29,10 @@
   async function remove(g: Group) {
     if (!confirm(`Delete the group "${g.name}"? Its tasks are deleted too.`)) return;
     try { await api.del(`/coach/groups/${g.id}`); await load(); } catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+  }
+  async function setChat(g: Group, enabled: boolean) {
+    if (!enabled && !confirm(`Turn off the chat for "${g.name}"? Members won't see it any more; posts are kept if you turn it back on.`)) return;
+    try { groups = await api.put<Group[]>(`/coach/groups/${g.id}/chat`, { enabled }); } catch (err) { error = err instanceof Error ? err.message : 'Could not change the chat'; }
   }
   const toggle = (id: string) => {
     if (!editing) return;
@@ -60,6 +65,12 @@
           <span class="row">
             {#if onannounce}<button class="small-btn" onclick={() => onannounce(g)}>Announce</button>{/if}
             {#if ontask}<button class="small-btn" onclick={() => ontask(g)}>Give a task</button>{/if}
+            {#if g.chatEnabled}
+              <button class="small-btn" onclick={() => go('groups', { g: g.id })}>Open chat</button>
+              <button class="small-btn" onclick={() => setChat(g, false)}>Turn off chat</button>
+            {:else}
+              <button class="small-btn" onclick={() => setChat(g, true)} title="Members of the group can post, comment and react; you can delete anything">Turn on chat</button>
+            {/if}
             <button class="small-btn" onclick={() => (editing = { id: g.id, name: g.name, memberIds: g.members.map((m) => m.id) })}>Edit</button>
             <button class="small-btn danger" onclick={() => remove(g)}>Delete</button>
           </span>
@@ -67,7 +78,7 @@
       {/each}
     </ul>
   {:else if !editing}
-    <p class="small muted">Group members to give them tasks and announcements together.</p>
+    <p class="small muted">Group members to give them tasks and announcements together, or to give them a group chat.</p>
   {/if}
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
 </section>
