@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Mood check-ins: how someone feels, 1 (awful) to 5 (great), with energy, stress and symptoms.
 
+import { t } from './i18n.svelte';
+
 export interface MoodPayload { mood: number; energy?: number | null; stress?: number | null; symptoms?: string[]; note?: string | null }
 
-export const MOODS = [
-  { v: 1, face: '😣', label: 'Awful' }, { v: 2, face: '🙁', label: 'Bad' }, { v: 3, face: '😐', label: 'Okay' },
-  { v: 4, face: '🙂', label: 'Good' }, { v: 5, face: '😄', label: 'Great' },
-] as const;
+const mood = (v: 1 | 2 | 3 | 4 | 5, face: string) => ({ v, face, get label() { return t(`mood.level.${v}`); } });
+export const MOODS = [mood(1, '😣'), mood(2, '🙁'), mood(3, '😐'), mood(4, '🙂'), mood(5, '😄')] as const;
 export const moodOf = (v: number) => MOODS.find((m) => m.v === v) ?? MOODS[2];
 
-export const LEVELS = ['Very low', 'Low', 'Medium', 'High', 'Very high'];
+/** Energy and stress, 1–5, in words. */
+export const levels = () => [t('mood.scale.1'), t('mood.scale.2'), t('mood.scale.3'), t('mood.scale.4'), t('mood.scale.5')];
 
 /** Common ones to tap; people can add their own words too. */
-export const SYMPTOMS = ['Tired', 'Headache', 'Sore muscles', 'Stiff joints', 'Bloated', 'Cramps', 'Nauseous', 'Poor sleep', 'Anxious', 'Low motivation', 'Cold or flu', 'Injury pain'];
+export const symptoms = () => (['tired', 'headache', 'sore', 'stiff', 'bloated', 'cramps', 'nauseous', 'poorSleep', 'anxious', 'lowMotivation', 'cold', 'injury'] as const)
+  .map((k) => t(`mood.symptom.${k}`));
 
 export interface MoodDay { date: string; avg: number; count: number; records: { id: string; startTime: string; payload: MoodPayload }[] }
 
@@ -78,6 +80,6 @@ export function compare(days: MoodDay[], groupOf: (date: string) => string | nul
 /** Hours asleep the night before (the night you woke from), as a group label. */
 export function sleepGroup(asleepMin: number): string {
   const h = asleepMin / 60;
-  return h < 6 ? 'Under 6 h' : h < 7 ? '6–7 h' : h < 8 ? '7–8 h' : '8 h or more';
+  return h < 6 ? t('mood.sleep.lt6') : h < 7 ? t('mood.sleep.6to7') : h < 8 ? t('mood.sleep.7to8') : t('mood.sleep.ge8');
 }
-export const SLEEP_GROUPS = ['Under 6 h', '6–7 h', '7–8 h', '8 h or more'];
+export const sleepGroups = () => [t('mood.sleep.lt6'), t('mood.sleep.6to7'), t('mood.sleep.7to8'), t('mood.sleep.ge8')];

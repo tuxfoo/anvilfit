@@ -2,7 +2,7 @@
 <!-- Today: how you're feeling. Tap a face to check in (then add energy, stress, symptoms); the day's
      check-ins and the last week at a glance. Coaches viewing a member see it and can comment. -->
 <script lang="ts">
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { addDays, time, zonedToIso } from '../lib/format';
@@ -47,22 +47,22 @@
 
 <section class="card mood" aria-labelledby="mood-h">
   <div class="spread">
-    <h2 id="mood-h">{session.viewing ? 'How they feel' : 'How are you feeling?'}</h2>
-    <ol class="week" aria-label="Mood over the last 7 days">
+    <h2 id="mood-h">{session.viewing ? t('mood.card.theirs') : t('mood.card.mine')}</h2>
+    <ol class="week" aria-label={t('mood.card.week')}>
       {#each week as w (w.d)}
-        <li title={`${fmtDay(w.d)}: ${w.avg ? moodOf(w.avg).label : 'no check-in'}`}>
+        <li title={t('mood.card.day', { day: fmtDay(w.d), mood: w.avg ? moodOf(w.avg).label : t('mood.card.none') })}>
           <span class="dot" aria-hidden="true">{w.avg ? moodOf(w.avg).face : '·'}</span>
           <span class="tiny muted">{fmtDay(w.d).slice(0, 2)}</span>
-          <span class="sr-only">{fmtDay(w.d)}: {w.avg ? moodOf(w.avg).label : 'no check-in'}</span>
+          <span class="sr-only">{t('mood.card.day', { day: fmtDay(w.d), mood: w.avg ? moodOf(w.avg).label : t('mood.card.none') })}</span>
         </li>
       {/each}
     </ol>
   </div>
-  <button class="link small trends" onclick={() => go('mood')}>Mood trends →</button>
+  <button class="link small trends" onclick={() => go('mood')}>{t('mood.card.trends')}</button>
   {#if !session.viewing}
-    <div class="faces writes" role="group" aria-label="Check in: how are you feeling?">
+    <div class="faces writes" role="group" aria-label={t('mood.card.checkIn')}>
       {#each MOODS as m (m.v)}
-        <button class="face" onclick={() => dialog.add(m.v, entryTime())} aria-label={`${m.label}: check in`}>
+        <button class="face" onclick={() => dialog.add(m.v, entryTime())} aria-label={t('mood.card.checkInAs', { mood: m.label })}>
           <span class="emoji" aria-hidden="true">{m.face}</span><span class="small">{m.label}</span>
         </button>
       {/each}
@@ -76,12 +76,12 @@
           <button class="entry" onclick={() => dialog.open(r)}>
             <span aria-hidden="true">{moodOf(p.mood).face}</span> {moodOf(p.mood).label}
           </button><CommentBadge count={counts[r.id]} />
-          <span class="small muted">{time(r.startTime, tz)}{p.energy ? ` · energy ${p.energy}/5` : ''}{p.stress ? ` · stress ${p.stress}/5` : ''}{p.symptoms?.length ? ` · ${p.symptoms.join(', ')}` : ''}</span>
+          <span class="small muted">{time(r.startTime, tz)}{p.energy ? t('mood.card.energy', { v: p.energy }) : ''}{p.stress ? t('mood.card.stress', { v: p.stress }) : ''}{p.symptoms?.length ? ` · ${p.symptoms.join(', ')}` : ''}</span>
         </li>
       {/each}
     </ul>
   {:else if session.viewing}
-    <p class="small muted">No check-in on this day.</p>
+    <p class="small muted">{t('mood.card.noneThisDay')}</p>
   {/if}
 </section>
 

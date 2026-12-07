@@ -2,6 +2,7 @@
 <!-- Asks a signed-in person to agree to the community rules (new to them, or changed since). It opens
      when the session says so, and again when the server refuses a comment for want of it. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { renderMarkdown } from '../lib/markdown';
   import { acceptRules, loadRules, type CommunityRules } from '../lib/rules';
   import { rulesPrompt, session } from '../lib/session.svelte';
@@ -23,22 +24,22 @@
       await acceptRules();
       if (session.me) session.me.mustAcceptRules = false;
       rulesPrompt.open = false;
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not save that'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('rules.couldNotSave'); }
     finally { busy = false; }
   }
   const later = () => (rulesPrompt.open = false);
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="rules-title" onclose={later}>
-  <h2 id="rules-title">{rules?.changedAt && !rules.isDefault ? 'The community rules have changed' : 'Community rules'}</h2>
-  <p class="small muted">Before you write comments, messages or announcements here, please read and agree to these rules.</p>
+  <h2 id="rules-title">{rules?.changedAt && !rules.isDefault ? t('rules.changed') : t('rules.title')}</h2>
+  <p class="small muted">{t('rules.before')}</p>
   {#if rules}<div class="md rules">{@html renderMarkdown(rules.text)}</div>{/if}
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
   <div class="row">
-    <button type="button" onclick={() => dialog.close()}>Not now</button>
-    <button type="button" class="primary" disabled={busy || !rules} onclick={agree}>I agree</button>
+    <button type="button" onclick={() => dialog.close()}>{t('rules.notNow')}</button>
+    <button type="button" class="primary" disabled={busy || !rules} onclick={agree}>{t('rules.agree')}</button>
   </div>
-  <p class="small muted">Not now: you can still see everything, but can't write to other people until you agree (Account page).</p>
+  <p class="small muted">{t('rules.notNowHelp')}</p>
 </dialog>
 
 <style>

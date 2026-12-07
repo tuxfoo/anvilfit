@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Drinking water for one day against the goal, with add and take-back buttons. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { addDays, num, zonedToIso } from '../lib/format';
   import { KINDS, ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
@@ -24,7 +25,7 @@
   async function run(fn: () => Promise<unknown>) {
     busy = true; error = '';
     try { await fn(); onchange(); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not update water'; }
+    catch (e) { error = e instanceof Error ? e.message : t('water.updateFailed'); }
     finally { busy = false; }
   }
 
@@ -46,22 +47,22 @@
 </script>
 
 <div class="card water">
-  <h2>Water</h2>
+  <h2>{t('water.title')}</h2>
   <div class="big">{num(totalMl)}{#if goalMl}<span class="unit">{' / '}{num(goalMl)}</span>{/if} <span class="unit">ml</span></div>
   {#if goalMl}
-    <div class="meter" role="img" aria-label={`Water: ${num(totalMl)} of ${num(goalMl)} ml (${pct}%)`}>
+    <div class="meter" role="img" aria-label={t('water.meter', { total: num(totalMl), goal: num(goalMl), pct: pct ?? 0 })}>
       <div style:width={`${Math.min(100, pct ?? 0)}%`}></div>
     </div>
-    <div class="small muted">{pct}% of goal{left ? ` · ${num(left)} ml to go` : ' · goal reached'}</div>
+    <div class="small muted">{left ? t('water.ofGoal', { pct: pct ?? 0, left: num(left) }) : t('water.reached', { pct: pct ?? 0 })}</div>
   {:else}
-    <div class="small muted">No water goal set (Settings).</div>
+    <div class="small muted">{t('water.noGoal')}</div>
   {/if}
   <div class="row controls writes">
-    <button onclick={takeBack} disabled={busy || totalMl <= 0} aria-label={`Remove ${amount} ml`}>−</button>
-    <select bind:value={amount} aria-label="Amount per tap">
-      {#each AMOUNTS as a}<option value={a}>{a} ml</option>{/each}
+    <button onclick={takeBack} disabled={busy || totalMl <= 0} aria-label={t('water.remove', { ml: amount })}>−</button>
+    <select bind:value={amount} aria-label={t('water.perTap')}>
+      {#each AMOUNTS as a}<option value={a}>{t('water.ml', { ml: a })}</option>{/each}
     </select>
-    <button class="primary" onclick={add} disabled={busy} aria-label={`Add ${amount} ml`}>+</button>
+    <button class="primary" onclick={add} disabled={busy} aria-label={t('water.add', { ml: amount })}>+</button>
   </div>
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
 </div>

@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import Trans from '../components/Trans.svelte';
+  import { t, tx } from '../lib/i18n.svelte';
   import { mealForTime } from '../lib/nutrition';
   import { api, newId } from '../lib/api';
   import { addDays, distance, duration, exerciseLabel, longDate, num, originLabel, time, todayIn, weight, zonedToIso, isoToZoned } from '../lib/format';
@@ -35,12 +37,12 @@
       sleepDialog.open(tl.sleeps.find((x) => x.start === s.start) ?? s, sleepScore);
     } catch { sleepDialog.open(s, sleepScore); }
   }
-  const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : 'Could not open the workout'));
+  const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : t('today.openWorkoutFailed')));
 
   async function load() {
     error = '';
     try { day = await api.get<DaySummary>(`/dashboard/day?date=${date}`); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not load the day'; }
+    catch (e) { error = e instanceof Error ? e.message : t('today.loadFailed'); }
   }
   $effect(() => { void date; load(); });
 
@@ -87,29 +89,29 @@
   /** "P 114/170 g · C 261/217 g · F 73/72 g" when targets are set, otherwise just the grams. */
   function macroNote(d: DaySummary): string {
     const mt = d.energy?.macroTargets;
-    const part = (l: string, v: number, goal?: number) => `${l} ${num(v)}${goal != null ? `/${num(goal)}` : ''} g`;
-    return [part('P', d.macros.proteinG, mt?.proteinG), part('C', d.macros.carbsG, mt?.carbsG), part('F', d.macros.fatG, mt?.fatG)].join(' · ');
+    const part = (l: string, v: number, goal?: number) => goal != null ? t('today.macro.partGoal', { l, v: num(v), goal: num(goal) }) : t('today.macro.part', { l, v: num(v) });
+    return [part(t('today.macro.p'), d.macros.proteinG, mt?.proteinG), part(t('today.macro.c'), d.macros.carbsG, mt?.carbsG), part(t('today.macro.f'), d.macros.fatG, mt?.fatG)].join(' · ');
   }
   /** Which workouts the day's distance came from, and any ride (not counted on foot). */
   function distanceNote(d: DaySummary): string {
     const parts: string[] = [];
-    if (d.runM) parts.push(`${distance(d.runM, units())} run`);
-    if (d.walkM) parts.push(`${distance(d.walkM, units())} walk`);
-    const note = parts.length ? `Workouts: ${parts.join(' + ')}` : '';
-    return [note, d.rideM ? `plus ${distance(d.rideM, units())} cycling` : ''].filter(Boolean).join(' · ');
+    if (d.runM) parts.push(t('today.run', { d: distance(d.runM, units()) }));
+    if (d.walkM) parts.push(t('today.walk', { d: distance(d.walkM, units()) }));
+    const note = parts.length ? t('today.workoutsFrom', { list: parts.join(' + ') }) : '';
+    return [note, d.rideM ? t('today.plusCycling', { d: distance(d.rideM, units()) }) : ''].filter(Boolean).join(' · ');
   }
 </script>
 
 <div class="spread head">
   <div>
-    <h1>{isToday ? 'Today' : longDate(date)}</h1>
+    <h1>{isToday ? t('today.title') : longDate(date)}</h1>
     {#if isToday}<p class="muted">{longDate(date)}</p>{/if}
   </div>
   <div class="row">
-    <button onclick={() => go('today', { date: addDays(date, -1) })} aria-label="Previous day">‹</button>
-    <input type="date" value={date} max={todayIn(tz())} onchange={(e) => go('today', { date: e.currentTarget.value })} aria-label="Choose day" />
-    <button onclick={() => go('today', { date: addDays(date, 1) })} disabled={isToday} aria-label="Next day">›</button>
-    {#if !isToday}<button onclick={() => go('today')}>Today</button>{/if}
+    <button onclick={() => go('today', { date: addDays(date, -1) })} aria-label={t('today.prevDay')}>‹</button>
+    <input type="date" value={date} max={todayIn(tz())} onchange={(e) => go('today', { date: e.currentTarget.value })} aria-label={t('today.chooseDay')} />
+    <button onclick={() => go('today', { date: addDays(date, 1) })} disabled={isToday} aria-label={t('today.nextDay')}>›</button>
+    {#if !isToday}<button onclick={() => go('today')}>{t('today.title')}</button>{/if}
   </div>
 </div>
 
@@ -117,38 +119,36 @@
 
 {#if day}
   {#if !day.profileComplete}
-    <div class="banner">Add your sex, birth date and height in <a href="#/settings">Settings</a> to get a calorie target.</div>
+    <div class="banner"><Trans key="today.noProfile">{#snippet link(text: string)}<a href="#/settings">{text}</a>{/snippet}</Trans></div>
   {/if}
 
   <section class="grid">
     {#if day.energy}
       <div class="card hero">
         {#if day.energy.remainingKcal >= 0}
-          <div class="small muted">Calories left {isToday ? 'today' : 'that day'}</div>
+          <div class="small muted">{isToday ? t('today.leftToday') : t('today.leftThatDay')}</div>
           <div class="big">{num(day.energy.remainingKcal)}</div>
         {:else}
-          <div class="small muted">Over target by</div>
+          <div class="small muted">{t('today.over')}</div>
           <div class="big over">{num(-day.energy.remainingKcal)}</div>
         {/if}
-        <div class="muted">{num(day.intakeKcal)} eaten of a {num(day.energy.target.targetKcal)} kcal target</div>
-        <div class="meter" role="meter" aria-valuemin="0" aria-valuemax={day.energy.target.targetKcal} aria-valuenow={day.intakeKcal} aria-label="Calories eaten">
+        <div class="muted">{t('today.eatenOf', { eaten: num(day.intakeKcal), target: num(day.energy.target.targetKcal) })}</div>
+        <div class="meter" role="meter" aria-valuemin="0" aria-valuemax={day.energy.target.targetKcal} aria-valuenow={day.intakeKcal} aria-label={t('today.eatenLabel')}>
           <div style:width={`${Math.min(100, (day.intakeKcal / day.energy.target.targetKcal) * 100)}%`} class:over={day.intakeKcal > day.energy.target.targetKcal}></div>
         </div>
         <details>
-          <summary class="small">How this target was worked out</summary>
+          <summary class="small">{t('today.how')}</summary>
           <table>
             <tbody>
               {#each day.energy.target.steps as s}
                 <tr><td>{s.label}</td><td class="num">{s.kcal >= 0 && s !== day.energy.target.steps[0] ? '+' : ''}{num(s.kcal)}</td></tr>
               {/each}
-              <tr><th>Target</th><th class="num">{num(day.energy.target.targetKcal)}</th></tr>
+              <tr><th>{t('today.target')}</th><th class="num">{num(day.energy.target.targetKcal)}</th></tr>
             </tbody>
           </table>
           <p class="small muted">
-            BMR {num(day.energy.bmr)} kcal ({day.energy.bmrMethod.replaceAll('_', ' ').toLowerCase()}).
-            TDEE {day.energy.tdee.source === 'ADAPTIVE'
-              ? `learned from ${day.energy.tdee.completeDaysInWindow} logged days and your weight trend`
-              : 'is an estimate (BMR × activity level) until there are enough logged days'}.
+            {t('today.bmr', { kcal: num(day.energy.bmr), method: tx(`bmrMethod.${day.energy.bmrMethod}`, day.energy.bmrMethod.replaceAll('_', ' ').toLowerCase()) })}
+            {day.energy.tdee.source === 'ADAPTIVE' ? t('today.tdeeAdaptive', { days: day.energy.tdee.completeDaysInWindow }) : t('today.tdeeEstimate')}
           </p>
         </details>
       </div>
@@ -162,38 +162,38 @@
     {/if}
 
     <div class="tiles">
-      <StatTile label="Eaten" value={`${num(day.intakeKcal)} kcal`} note={macroNote(day)} />
-      <StatTile label="Active calories" value={`${num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0))} kcal`} note={`${day.sessions.length} workout${day.sessions.length === 1 ? '' : 's'}`} />
-      <StatTile label="Steps" value={num(day.steps)} />
-      <StatTile label="Walked & ran" value={day.distanceOnFootM ? distance(day.distanceOnFootM, units()) : '—'} note={distanceNote(day)} />
-      <StatTile label="Resting HR" value={day.restingHr ? `${day.restingHr} bpm` : '—'} />
-      <StatTile label="Sleep" value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}${sleepScore ? ` · score ${sleepScore.score} (${scoreLabel(sleepScore.score).toLowerCase()})` : ''}` : 'Not recorded: add it'}
+      <StatTile label={t('today.tiles.eaten')} value={t('today.kcal', { v: num(day.intakeKcal) })} note={macroNote(day)} />
+      <StatTile label={t('today.tiles.active')} value={t('today.kcal', { v: num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0)) })} note={t('today.workouts', { count: day.sessions.length })} />
+      <StatTile label={t('today.tiles.steps')} value={num(day.steps)} />
+      <StatTile label={t('today.tiles.onFoot')} value={day.distanceOnFootM ? distance(day.distanceOnFootM, units()) : '—'} note={distanceNote(day)} />
+      <StatTile label={t('today.tiles.restingHr')} value={day.restingHr ? t('today.bpm', { v: day.restingHr }) : '—'} />
+      <StatTile label={t('today.tiles.sleep')} value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}${sleepScore ? t('today.sleepScore', { score: sleepScore.score, label: scoreLabel(sleepScore.score).toLocaleLowerCase() }) : ''}` : t('today.sleepNone')}
         onclick={day.sleep ? () => openSleep(day!.sleep!) : () => go('log', { date })} />
-      <StatTile label="Weight" value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? `trend ${weight(day.weightTrendKg, units())}` : ''} />
-      <StatTile label="Body fat" value={day.latestBodyFatPct ? `${num(day.latestBodyFatPct, 1)} %` : '—'} />
-      {#if day.floors}<StatTile label="Floors climbed" value={num(day.floors)} />{/if}
-      {#if day.wheelchairPushes}<StatTile label="Wheelchair pushes" value={num(day.wheelchairPushes)} />{/if}
-      {#if day.mindfulSessions}<StatTile label="Mindfulness" value={`${day.mindfulMinutes} min`} note={`${day.mindfulSessions} session${day.mindfulSessions === 1 ? '' : 's'}`} />{/if}
+      <StatTile label={t('today.tiles.weight')} value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? t('today.trend', { w: weight(day.weightTrendKg, units()) }) : ''} />
+      <StatTile label={t('today.tiles.bodyFat')} value={day.latestBodyFatPct ? t('today.pct', { v: num(day.latestBodyFatPct, 1) }) : '—'} />
+      {#if day.floors}<StatTile label={t('today.tiles.floors')} value={num(day.floors)} />{/if}
+      {#if day.wheelchairPushes}<StatTile label={t('today.tiles.pushes')} value={num(day.wheelchairPushes)} />{/if}
+      {#if day.mindfulSessions}<StatTile label={t('today.tiles.mindfulness')} value={t('today.min', { v: day.mindfulMinutes ?? 0 })} note={t('today.sessions', { count: day.mindfulSessions })} />{/if}
     </div>
 
     <div class="three-col">
       <WaterCard {date} tz={tz()} totalMl={day.hydrationMl} goalMl={day.waterGoalMl} {entryTime} onchange={load} />
       <div class="card writes">
-        <h2>Quick add food</h2>
+        <h2>{t('today.quickAdd')}</h2>
         <div class="grid">
           <form class="row" onsubmit={addFood}>
-            <input placeholder="Food (optional)" bind:value={quickName} aria-label="Food name" />
-            <input type="number" min="1" max="10000" placeholder="kcal" bind:value={quickKcal} aria-label="Calories" style="width: 90px" />
-            <button class="primary">Add food</button>
+            <input placeholder={t('today.foodPlaceholder')} bind:value={quickName} aria-label={t('today.foodName')} />
+            <input type="number" min="1" max="10000" placeholder="kcal" bind:value={quickKcal} aria-label={t('today.calories')} style="width: 90px" />
+            <button class="primary">{t('today.addFood')}</button>
           </form>
-          <p class="small muted">More options (macros, workouts, other days) on the <a href="#/log">Log</a> page. Check-ins and measurements are on <a href="#/checkins">Check-ins</a>.</p>
+          <p class="small muted"><Trans key="today.more">{#snippet log(text: string)}<a href="#/log">{text}</a>{/snippet}{#snippet checkins(text: string)}<a href="#/checkins">{text}</a>{/snippet}</Trans></p>
         </div>
       </div>
 
       <div class="card">
-        <h2>Workouts</h2>
+        <h2>{t('today.workoutsTitle')}</h2>
         {#if !day.sessions.length}
-          <p class="muted small">No workouts{isToday ? ' yet today' : ''}.</p>
+          <p class="muted small">{isToday ? t('today.noWorkoutsToday') : t('today.noWorkouts')}</p>
         {:else}
           <ul class="sessions">
             {#each day.sessions as s}
@@ -203,29 +203,29 @@
                   <span class="small muted">{time(s.start, tz())} · {duration(s.durationMin)}</span>
                 </div>
                 <div class="small row stats">
-                  {#if s.activeKcal}<span>{num(s.activeKcal)} kcal active</span>{/if}
-                  {#if s.avgHr}<span>HR avg {s.avgHr} / max {s.maxHr}</span>{/if}
+                  {#if s.activeKcal}<span>{t('today.activeKcal', { v: num(s.activeKcal) })}</span>{/if}
+                  {#if s.avgHr}<span>{t('today.hr', { avg: s.avgHr, max: s.maxHr ?? '—' })}</span>{/if}
                   {#if s.distanceM}<span>{distance(s.distanceM, units())}</span>{/if}
-                  {#if s.elevationGainM}<span>↑ {num(s.elevationGainM)} m</span>{/if}
-                  {#if s.steps}<span>{num(s.steps)} steps</span>{/if}
+                  {#if s.elevationGainM}<span>{t('today.climb', { v: num(s.elevationGainM) })}</span>{/if}
+                  {#if s.steps}<span>{t('today.stepsN', { v: num(s.steps) })}</span>{/if}
                 </div>
-                <div class="small muted">From {originLabel(s.origin)}{s.hasRoute ? ' · has route' : ''}</div>
+                <div class="small muted">{t(s.hasRoute ? 'today.fromRoute' : 'today.from', { origin: originLabel(s.origin) })}</div>
               </li>
             {/each}
           </ul>
         {/if}
-        <a class="small" href={`#/heart`}>See heart rate</a>
+        <a class="small" href={`#/heart`}>{t('today.seeHeart')}</a>
       </div>
     </div>
   </section>
 {:else if !error}
-  <p class="muted">Loading…</p>
+  <p class="muted">{t('common.loading')}</p>
 {/if}
 
 {#if day && dayThread}
   <section class="card day-thread" bind:this={dayCard}>
-    <CommentThread recordId={dayThread} title={isToday ? 'Comments on today' : 'Comments on this day'}
-      empty={session.viewing ? `Comment on ${session.viewing.displayName || session.viewing.email}'s day as a whole: their food, activity, how it went. They'll see it here.` : 'Your coaches can comment on your day as a whole here, and you can reply.'} />
+    <CommentThread recordId={dayThread} title={isToday ? t('today.commentsToday') : t('today.commentsDay')}
+      empty={session.viewing ? t('today.threadCoach', { name: session.viewing.displayName || session.viewing.email }) : t('today.threadMember')} />
   </section>
 {/if}
 

@@ -5,7 +5,7 @@
   import { intlLocale } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { time } from '../lib/format';
-  import { LEVELS, MOODS, moodOf, SYMPTOMS, type MoodPayload } from '../lib/mood';
+  import { levels, MOODS, moodOf, symptoms, type MoodPayload } from '../lib/mood';
   import { session } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
   import CommentThread from './CommentThread.svelte';
@@ -103,7 +103,7 @@
       {#each [['energy', 'Energy'], ['stress', 'Stress']] as [key, label] (key)}
         <fieldset class="levels">
           <legend class="small">{label} <span class="muted">(optional)</span></legend>
-          {#each LEVELS as l, i (l)}
+          {#each levels() as l, i (l)}
             <button type="button" class="lvl" aria-pressed={form[key as 'energy' | 'stress'] === i + 1}
               onclick={() => (form[key as 'energy' | 'stress'] = form[key as 'energy' | 'stress'] === i + 1 ? null : i + 1)}>{l}</button>
           {/each}
@@ -111,7 +111,7 @@
       {/each}
       <fieldset class="levels">
         <legend class="small">Symptoms <span class="muted">(optional)</span></legend>
-        {#each [...SYMPTOMS, ...form.symptoms.filter((s) => !SYMPTOMS.includes(s))] as s (s)}
+        {#each [...symptoms(), ...form.symptoms.filter((s) => !symptoms().includes(s))] as s (s)}
           <button type="button" class="chip" aria-pressed={form.symptoms.includes(s)} onclick={() => toggle(s)}>{s}</button>
         {/each}
         <span class="addsym">
@@ -132,8 +132,8 @@
     <p class="small muted">{new Date(record.startTime).toLocaleDateString(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })}, {time(record.startTime, tz)}</p>
     <div class="big"><span class="emoji" aria-hidden="true">{m.face}</span> <strong>{m.label}</strong></div>
     <dl class="stats">
-      {#if p.energy}<div><dt>Energy</dt><dd>{LEVELS[p.energy - 1]}</dd></div>{/if}
-      {#if p.stress}<div><dt>Stress</dt><dd>{LEVELS[p.stress - 1]}</dd></div>{/if}
+      {#if p.energy}<div><dt>Energy</dt><dd>{levels()[p.energy - 1]}</dd></div>{/if}
+      {#if p.stress}<div><dt>Stress</dt><dd>{levels()[p.stress - 1]}</dd></div>{/if}
     </dl>
     {#if p.symptoms?.length}<div class="syms">{#each p.symptoms as s (s)}<span class="chip static">{s}</span>{/each}</div>{/if}
     {#if p.note}<Markdown source={p.note} />{/if}

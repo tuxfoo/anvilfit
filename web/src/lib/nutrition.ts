@@ -4,15 +4,16 @@
 import { isoToZoned, num } from './format';
 import { session } from './session.svelte';
 import type { MacroTargets, Nutrient, NutrientGroup, SyncRecord } from './types';
+import { t, tx } from './i18n.svelte';
 
 export type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK' | 'UNKNOWN';
 export type Meal = Exclude<MealType, 'UNKNOWN'>;
 
-export const MEALS: { meal: Meal; label: string }[] = [
-  { meal: 'BREAKFAST', label: 'Breakfast' },
-  { meal: 'LUNCH', label: 'Lunch' },
-  { meal: 'DINNER', label: 'Dinner' },
-  { meal: 'SNACK', label: 'Snacks' },
+export const MEALS: { meal: Meal; readonly label: string }[] = [
+  { meal: 'BREAKFAST', get label() { return t('meal.BREAKFAST'); } },
+  { meal: 'LUNCH', get label() { return t('meal.LUNCH'); } },
+  { meal: 'DINNER', get label() { return t('meal.DINNER'); } },
+  { meal: 'SNACK', get label() { return t('meal.SNACK'); } },
 ];
 
 export interface NutritionPayload {
@@ -38,24 +39,26 @@ export interface NutritionPayload {
 /** Typical time of each meal: for entries added to another day, and entries without a clock time. */
 export const MEAL_TIMES: Record<Meal, string> = { BREAKFAST: '08:00', LUNCH: '12:30', DINNER: '19:00', SNACK: '15:30' };
 
-export const GROUP_LABELS: Record<NutrientGroup, string> = {
-  MACROS: 'Macros', FATS: 'Fats', MINERALS: 'Minerals', VITAMINS: 'Vitamins', OTHER: 'Other',
-};
+/** A nutrient group's name ("Vitamins") in the reader's language. */
+export const groupLabel = (g: NutrientGroup) => t(`nutrientGroup.${g}`);
 
 /** Shown on every food row and in the day totals, with shorter labels for table headers. */
 export const MAIN_KEYS = ['proteinG', 'carbsG', 'fatG', 'fiberG', 'sugarG'];
-const SHORT: Record<string, string> = { proteinG: 'Protein', carbsG: 'Carbs', fatG: 'Fat', fiberG: 'Fibre', sugarG: 'Sugar' };
+const SHORT = ['proteinG', 'carbsG', 'fatG', 'fiberG', 'sugarG'];
 
 export const allNutrients = (): Nutrient[] => session.nutrients;
 export const nutrient = (key: string) => session.nutrients.find((n) => n.key === key);
-export const shortLabel = (n: Nutrient) => SHORT[n.key] ?? n.label;
+/** A nutrient's name in the reader's language (the server's English name if there's no translation). */
+export const nutrientName = (n: Pick<Nutrient, 'key' | 'label'>) => tx(`nutrient.${n.key}`, n.label);
+/** Shorter names for table headers ("Carbs"). */
+export const shortLabel = (n: Nutrient) => SHORT.includes(n.key) ? tx(`nutrientShort.${n.key}`, n.label) : nutrientName(n);
 export const mainNutrients = (): Nutrient[] => MAIN_KEYS.map(nutrient).filter((n): n is Nutrient => !!n);
 
 /** Everything except the main five, grouped for forms and detail lists. */
 export function moreByGroup(): { group: NutrientGroup; label: string; items: Nutrient[] }[] {
   const groups: NutrientGroup[] = ['MACROS', 'FATS', 'MINERALS', 'VITAMINS', 'OTHER'];
   return groups
-    .map((g) => ({ group: g, label: GROUP_LABELS[g], items: session.nutrients.filter((n) => n.group === g && !MAIN_KEYS.includes(n.key)) }))
+    .map((g) => ({ group: g, label: groupLabel(g), items: session.nutrients.filter((n) => n.group === g && !MAIN_KEYS.includes(n.key)) }))
     .filter((g) => g.items.length);
 }
 

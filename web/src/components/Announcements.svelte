@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Recent announcements from coaches to the member's groups. Replies go to the coach privately. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import Markdown from './Markdown.svelte';
   import { relativeTime } from '../lib/format';
@@ -19,16 +20,16 @@
 
 {#if posts.length}
   <section class="card ann" aria-labelledby="ann-h">
-    <h2 id="ann-h">From your coach</h2>
+    <h2 id="ann-h">{t('announcements.title')}</h2>
     {#each posts as p (p.id)}
       <article>
-        <div class="small muted">{p.author?.displayName || p.author?.email || 'Coach'} · {p.group?.name ?? 'to you'} · {relativeTime(p.createdAt)}</div>
+        <div class="small muted">{p.author?.displayName || p.author?.email || t('announcements.coach')} · {p.group?.name ?? t('announcements.toYou')} · {relativeTime(p.createdAt)}</div>
         <Markdown source={p.body} />
-        <PhotoGallery photos={p.photos ?? []} alt="Picture from your coach" size={120} />
+        <PhotoGallery photos={p.photos ?? []} alt={t('announcements.picture')} size={120} />
         {#if !session.viewing && p.author}
           <div class="acts">
-            <button class="link small" onclick={() => go('messages', { to: p.author!.id })}>Reply privately</button>
-            <button class="link small" onclick={() => reportDialog.open({ kind: 'announcement', id: p.id, label: 'this announcement', person: p.author })}>Report</button>
+            <button class="link small" onclick={() => go('messages', { to: p.author!.id })}>{t('announcements.reply')}</button>
+            <button class="link small" onclick={() => reportDialog.open({ kind: 'announcement', id: p.id, label: t('announcements.this'), person: p.author })}>{t('announcements.report')}</button>
           </div>
         {/if}
       </article>

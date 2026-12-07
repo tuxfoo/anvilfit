@@ -11,8 +11,11 @@
 import en from '../i18n/en.json';
 
 type Plural = { other: string; zero?: string; one?: string; two?: string; few?: string; many?: string };
+type PluralForm = keyof Plural;
+/** A plural is an object whose keys are all plural forms (so a section may still have a key called "other"). */
+type IsPlural<V> = V extends Plural ? (Exclude<keyof V, PluralForm> extends never ? true : false) : false;
 type Leaves<T, P extends string = ''> = {
-  [K in keyof T & string]: T[K] extends string ? `${P}${K}` : T[K] extends Plural ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
+  [K in keyof T & string]: T[K] extends string ? `${P}${K}` : IsPlural<T[K]> extends true ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
 }[keyof T & string];
 
 /** Every message key in the English file. */
@@ -74,6 +77,10 @@ export function initLanguage(): Promise<void> {
   return setLanguage(saved);
 }
 
+const FORMS = ['zero', 'one', 'two', 'few', 'many', 'other'];
+const isPlural = (v: unknown): v is Plural =>
+  !!v && typeof v === 'object' && typeof (v as Plural).other === 'string' && Object.keys(v).every((k) => FORMS.includes(k));
+
 const lookup = (m: Messages, key: string): string | Plural | undefined => {
   let at: string | Plural | Messages | undefined = m;
   for (const part of key.split('.')) {
@@ -114,6 +121,16 @@ export function t(key: MessageKey, values?: Values): string {
 }
 
 /**
+ * For keys made at run time from data (a nutrient's key, an exercise type): the message if there is one,
+ * otherwise [fallback] (usually the server's English name).
+ */
+export function tx(key: string, fallback: string, values?: Values): string {
+  const found = lookup(i18n.messages, key) ?? lookup(en as Messages, key);
+  if (found == null || (typeof found !== 'string' && !isPlural(found))) return fallback;
+  return fill(typeof found === 'string' ? found : pick(found, Number(values?.count ?? 0)), values);
+}
+
+/**
  * A message with tags, split for rendering: "Read the <link>rules</link>." → text, then a "link" part.
  * Used by <Trans> so translators can move links and emphasis around within a sentence.
  */
@@ -149,7 +166,7 @@ function pseudo(m: Messages): Messages {
   const out: Messages = {};
   for (const [k, v] of Object.entries(m)) {
     out[k] = typeof v === 'string' ? pseudoText(v)
-      : 'other' in v && typeof v.other === 'string' ? Object.fromEntries(Object.entries(v).map(([f, x]) => [f, pseudoText(x as string)])) as Plural
+      : isPlural(v) ? Object.fromEntries(Object.entries(v).map(([f, x]) => [f, pseudoText(x as string)])) as Plural
       : pseudo(v as Messages);
   }
   return out;

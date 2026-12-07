@@ -7,7 +7,7 @@
   import { addDays, time, todayIn, zonedToIso } from '../lib/format';
   import { go } from '../lib/router.svelte';
   import { session, tz } from '../lib/session.svelte';
-  import { compare, LEVELS, moodDays, moodOf, moodStats, sleepGroup, SLEEP_GROUPS, type Comparison, type MoodDay } from '../lib/mood';
+  import { compare, levels, moodDays, moodOf, moodStats, sleepGroup, sleepGroups, type Comparison, type MoodDay } from '../lib/mood';
   import { nights } from '../lib/sleep';
   import { KINDS, type SyncRecord } from '../lib/types';
   import { commentable, type ThreadCount } from '../lib/comments';
@@ -43,7 +43,7 @@
       const ds = moodDays(records, zone);
       const slept = new Map(nights(recs.filter((r) => r.kind === KINDS.sleep), zone).map((n) => [n.date, n.asleepMin]));
       const trained = new Set(recs.filter((r) => r.kind === KINDS.session).map((r) => dayOf(r.startTime)));
-      bySleep = compare(ds, (d) => (slept.has(d) ? sleepGroup(slept.get(d)!) : null), SLEEP_GROUPS);
+      bySleep = compare(ds, (d) => (slept.has(d) ? sleepGroup(slept.get(d)!) : null), sleepGroups());
       byWorkout = compare(ds, (d) => (trained.has(d) ? 'Workout days' : 'Rest days'), ['Workout days', 'Rest days'], 3);
       days = ds;
       if (!selected || !ds.some((d) => d.date === selected)) selected = ds.at(-1)?.date ?? null;
@@ -55,7 +55,7 @@
 
   const stats = $derived(days ? moodStats(days) : null);
   const day = $derived(days?.find((d) => d.date === selected) ?? null);
-  const level = (v: number | null) => (v == null ? '—' : LEVELS[Math.round(v) - 1]);
+  const level = (v: number | null) => (v == null ? '—' : levels()[Math.round(v) - 1]);
   const fmtLong = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const pct = (avg: number) => `${((avg - 1) / 4) * 100}%`;
   const open = (id: string) => { const r = records.find((x) => x.id === id); if (r) dialog.open(r); };
@@ -103,7 +103,7 @@
             {@const p = x.payload}
             <li>
               <button class="entry" onclick={() => open(x.id)}><span aria-hidden="true">{moodOf(p.mood).face}</span> {moodOf(p.mood).label}</button><CommentBadge count={counts[x.id]} />
-              <span class="small muted">{time(x.startTime, tz())}{p.energy ? ` · energy ${LEVELS[p.energy - 1].toLowerCase()}` : ''}{p.stress ? ` · stress ${LEVELS[p.stress - 1].toLowerCase()}` : ''}{p.symptoms?.length ? ` · ${p.symptoms.join(', ')}` : ''}{p.note ? ' · has a note' : ''}</span>
+              <span class="small muted">{time(x.startTime, tz())}{p.energy ? ` · energy ${levels()[p.energy - 1].toLocaleLowerCase()}` : ''}{p.stress ? ` · stress ${levels()[p.stress - 1].toLocaleLowerCase()}` : ''}{p.symptoms?.length ? ` · ${p.symptoms.join(', ')}` : ''}{p.note ? ' · has a note' : ''}</span>
             </li>
           {/each}
         </ul>
