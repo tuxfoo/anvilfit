@@ -2,6 +2,7 @@
 // Passkeys (WebAuthn) in the browser: the server sends options as JSON with base64url binary
 // fields; the answer goes back as PublicKeyCredential.toJSON() (built by hand where it's missing).
 import { api } from './api';
+import { t } from './i18n.svelte';
 
 export interface PasskeyOptions { challengeId: string; publicKey: Record<string, unknown> }
 export interface Passkey { id: string; label: string; createdAt: string; lastUsed?: string | null }
@@ -57,18 +58,18 @@ function credentialJson(c: PublicKeyCredential): Json {
 /** Words for what went wrong, for the common browser refusals. */
 export function passkeyError(e: unknown): string {
   if (e instanceof DOMException) {
-    if (e.name === 'NotAllowedError') return 'Cancelled, or no passkey was chosen.';
-    if (e.name === 'InvalidStateError') return 'This device already has a passkey for this account.';
-    if (e.name === 'SecurityError') return 'Passkeys need this site on HTTPS (with a domain name, not an IP address).';
+    if (e.name === 'NotAllowedError') return t('passkeys.err.cancelled');
+    if (e.name === 'InvalidStateError') return t('passkeys.err.exists');
+    if (e.name === 'SecurityError') return t('passkeys.err.https');
   }
-  return e instanceof Error ? e.message : 'Something went wrong';
+  return e instanceof Error ? e.message : t('common.somethingWrong');
 }
 
 /** Signs in with a passkey the browser offers; returns the new token. */
 export async function signInWithPasskey(deviceLabel: string): Promise<{ token: string }> {
   const o = await api.post<PasskeyOptions>('/auth/passkey/options', {});
   const cred = await navigator.credentials.get(requestOptions(o.publicKey)) as PublicKeyCredential | null;
-  if (!cred) throw new Error('No passkey was chosen.');
+  if (!cred) throw new Error(t('passkeys.err.noneChosen'));
   return api.post<{ token: string }>('/auth/passkey', { challengeId: o.challengeId, credential: credentialJson(cred), deviceLabel });
 }
 
@@ -76,6 +77,6 @@ export async function signInWithPasskey(deviceLabel: string): Promise<{ token: s
 export async function addPasskey(password: string, label: string): Promise<Passkey> {
   const o = await api.post<PasskeyOptions>('/account/passkeys/options', { password });
   const cred = await navigator.credentials.create(creationOptions(o.publicKey)) as PublicKeyCredential | null;
-  if (!cred) throw new Error('No passkey was made.');
+  if (!cred) throw new Error(t('passkeys.err.noneMade'));
   return api.post<Passkey>('/account/passkeys', { challengeId: o.challengeId, credential: credentialJson(cred), label });
 }

@@ -31,7 +31,7 @@
 
   async function run(fn: () => Promise<void>) {
     busy = true; error = ''; message = '';
-    try { await fn(); } catch (e) { error = e instanceof Error ? e.message : 'Something went wrong'; }
+    try { await fn(); } catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
     finally { busy = false; }
   }
 
@@ -51,7 +51,7 @@
       reset(); step = 'codes';
     } else {
       await api.post('/account/two-factor/disable', { password, code });
-      reset(); step = 'idle'; message = 'Two-step sign-in is off.';
+      reset(); step = 'idle'; message = t('twoFactor.off');
     }
     await load();
   }); };
@@ -61,7 +61,7 @@
   }
 
   function downloadCodes() {
-    const blob = new Blob([`Recovery codes (each works once):\n\n${codes.join('\n')}\n`], { type: 'text/plain' });
+    const blob = new Blob([`${t('twoFactor.codesFile')}\n\n${codes.join('\n')}\n`], { type: 'text/plain' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'recovery-codes.txt'; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -79,7 +79,7 @@
     <p>{t('twoFactor.saveTheseRecoveryCodes')}</p>
     <ol class="codes">{#each codes as c}<li><code>{c}</code></li>{/each}</ol>
     <div class="row">
-      <button type="button" onclick={copyCodes}>{copied ? 'Copied' : 'Copy'}</button>
+      <button type="button" onclick={copyCodes}>{copied ? t('twoFactor.copied') : t('twoFactor.copy')}</button>
       <button type="button" onclick={downloadCodes}>{t('twoFactor.download')}</button>
       <button type="button" class="primary" onclick={() => { codes = []; copied = false; step = 'idle'; }}>{t('twoFactor.iveSavedThem')}</button>
     </div>
@@ -88,11 +88,11 @@
     {#if status.recoveryCodesLeft <= 3}<p class="small warn">{t('twoFactor.youreRunningOutRecovery')}</p>{/if}
     {#if step === 'manage'}
       <form class="stack" onsubmit={manage}>
-        <p class="small">{action === 'recovery' ? 'New recovery codes replace the old ones.' : 'Turn off two-step sign-in?'} Confirm with your password and a current code.</p>
+        <p class="small">{action === 'recovery' ? t('twoFactor.confirmRecovery') : t('twoFactor.confirmDisable')}</p>
         <label>{t('twoFactor.password')} <input type="password" bind:value={password} required autocomplete="current-password" /></label>
         <label>{t('twoFactor.code')} <input bind:value={code} required autocomplete="one-time-code" maxlength="20" spellcheck="false" /></label>
         <div class="row">
-          <button class={action === 'disable' ? 'danger' : 'primary'} disabled={busy}>{action === 'recovery' ? 'Make new codes' : 'Turn off'}</button>
+          <button class={action === 'disable' ? 'danger' : 'primary'} disabled={busy}>{action === 'recovery' ? t('twoFactor.makeCodes') : t('twoFactor.turnOff')}</button>
           <button type="button" onclick={() => { reset(); step = 'idle'; }}>{t('common.cancel')}</button>
         </div>
       </form>

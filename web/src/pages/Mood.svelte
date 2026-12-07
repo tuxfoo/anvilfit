@@ -4,7 +4,7 @@
 <script lang="ts">
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { addDays, time, todayIn, zonedToIso } from '../lib/format';
+  import { addDays, num, time, todayIn, zonedToIso } from '../lib/format';
   import { go } from '../lib/router.svelte';
   import { session, tz } from '../lib/session.svelte';
   import { compare, levels, moodDays, moodOf, moodStats, sleepGroup, sleepGroups, type Comparison, type MoodDay } from '../lib/mood';
@@ -44,12 +44,12 @@
       const slept = new Map(nights(recs.filter((r) => r.kind === KINDS.sleep), zone).map((n) => [n.date, n.asleepMin]));
       const trained = new Set(recs.filter((r) => r.kind === KINDS.session).map((r) => dayOf(r.startTime)));
       bySleep = compare(ds, (d) => (slept.has(d) ? sleepGroup(slept.get(d)!) : null), sleepGroups());
-      byWorkout = compare(ds, (d) => (trained.has(d) ? 'Workout days' : 'Rest days'), ['Workout days', 'Rest days'], 3);
+      byWorkout = compare(ds, (d) => (trained.has(d) ? t('mood.page.workoutDays') : t('mood.page.restDays')), [t('mood.page.workoutDays'), t('mood.page.restDays')], 3);
       days = ds;
       if (!selected || !ds.some((d) => d.date === selected)) selected = ds.at(-1)?.date ?? null;
       const ids = records.filter(commentable).map((r) => r.id);
       counts = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.slice(-300).join(',')}`).catch(() => ({})) : {};
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not load mood'; }
+    } catch (e) { error = e instanceof Error ? e.message : t('mood.page.couldNotLoad'); }
   }
   $effect(() => { void range; load(); });
 
@@ -65,7 +65,7 @@
 <div class="spread head">
   <div>
     <h1>{t('mood.mood')}</h1>
-    <p class="muted">{session.viewing ? 'How they have been feeling' : 'How you have been feeling'}, from the check-ins on the Today page.</p>
+    <p class="muted">{session.viewing ? t('mood.page.introThey') : t('mood.page.introYou')}</p>
   </div>
   <div class="segmented" role="group" aria-label={t('mood.period')}>
     {#each RANGES as r (r)}<button aria-pressed={range === r} onclick={() => (range = r)}>{r} days</button>{/each}
@@ -86,11 +86,11 @@
   </section>
 {:else}
   <div class="tiles">
-    <StatTile label="Average mood" value={`${moodOf(Math.round(stats.avgMood!)).face} ${moodOf(Math.round(stats.avgMood!)).label}`}
-      note={`${stats.avgMood!.toFixed(1)} of 5 · ${stats.days} of ${range} days checked in`} />
-    <StatTile label="Energy" value={level(stats.avgEnergy)} note={stats.avgEnergy != null ? `${stats.avgEnergy.toFixed(1)} of 5 on average` : 'Not recorded'} />
-    <StatTile label="Stress" value={level(stats.avgStress)} note={stats.avgStress != null ? `${stats.avgStress.toFixed(1)} of 5 on average` : 'Not recorded'} />
-    <StatTile label="Check-ins" value={String(stats.checkIns)} note={`${(stats.checkIns / stats.days).toFixed(1)} a day on days with one`} />
+    <StatTile label={t('mood.page.avgMood')} value={t('mood.page.moodValue', { face: moodOf(Math.round(stats.avgMood!)).face, label: moodOf(Math.round(stats.avgMood!)).label })}
+      note={t('mood.page.moodNote', { avg: num(stats.avgMood!, 1), count: stats.days, range })} />
+    <StatTile label={t('mood.page.energy')} value={level(stats.avgEnergy)} note={stats.avgEnergy != null ? t('mood.page.ofFive', { avg: num(stats.avgEnergy, 1) }) : t('mood.page.notRecorded')} />
+    <StatTile label={t('mood.page.stress')} value={level(stats.avgStress)} note={stats.avgStress != null ? t('mood.page.ofFive', { avg: num(stats.avgStress, 1) }) : t('mood.page.notRecorded')} />
+    <StatTile label={t('mood.page.checkIns')} value={num(stats.checkIns)} note={t('mood.page.perDay', { avg: num(stats.checkIns / stats.days, 1) })} />
   </div>
 
   <section class="card block">

@@ -8,7 +8,7 @@
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import SleepDialog from '../components/SleepDialog.svelte';
   import HrInsights from '../components/HrInsights.svelte';
-  import { duration } from '../lib/format';
+  import { duration, num } from '../lib/format';
   import { exerciseLabel, dateTime } from '../lib/format';
   import type { HrTimelineResponse } from '../lib/types';
 
@@ -23,7 +23,7 @@
   let error = $state('');
   let workoutDialog: WorkoutDialog;
   let sleepDialog: SleepDialog;
-  const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : 'Could not open the workout'));
+  const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : t('heart.page.couldNotOpenWorkout')));
 
   async function load() {
     error = '';
@@ -33,7 +33,7 @@
     try {
       data = await api.get<HrTimelineResponse>(`/hr/timeline?from=${from.toISOString()}&to=${to.toISOString()}`);
     } catch (e) {
-      error = e instanceof Error ? e.message : 'Could not load heart rate';
+      error = e instanceof Error ? e.message : t('heart.page.couldNotLoad');
     }
   }
   $effect(() => { void range; load(); });
@@ -55,10 +55,10 @@
 
 {#if data}
   <div class="tiles">
-    <StatTile label="Resting HR" value={data.stats.restingAvg ? `${data.stats.restingAvg} bpm` : '—'} note="Period average" />
-    <StatTile label="Peak HR" value={data.stats.peak ? `${data.stats.peak} bpm` : '—'} note="Highest reading" />
-    <StatTile label="Average HR" value={data.stats.average ? `${data.stats.average} bpm` : '—'} note="Across the period" />
-    <StatTile label="Recorded workouts" value={`${data.stats.workoutsWithHr}`} note="With heart rate" />
+    <StatTile label={t('heart.page.resting')} value={data.stats.restingAvg ? t('heart.page.bpm', { value: data.stats.restingAvg }) : '—'} note={t('heart.page.restingNote')} />
+    <StatTile label={t('heart.page.peak')} value={data.stats.peak ? t('heart.page.bpm', { value: data.stats.peak }) : '—'} note={t('heart.page.peakNote')} />
+    <StatTile label={t('heart.page.average')} value={data.stats.average ? t('heart.page.bpm', { value: data.stats.average }) : '—'} note={t('heart.page.averageNote')} />
+    <StatTile label={t('heart.page.workouts')} value={num(data.stats.workoutsWithHr)} note={t('heart.page.workoutsNote')} />
   </div>
   <HrInsights />
   <div class="card chart-card">

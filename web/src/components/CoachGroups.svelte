@@ -25,8 +25,8 @@
     if (!staff.length) staff = await api.get<PersonRef[]>('/coach/coaches').catch(() => []);
   }
   async function leave(g: Group) {
-    if (!confirm(`Stop coaching "${g.name}"? You won't see it or its chat any more; your members stay assigned to you.`)) return;
-    try { groups = await api.post<Group[]>(`/coach/groups/${g.id}/leave`, {}); } catch (err) { error = err instanceof Error ? err.message : 'Could not leave'; }
+    if (!confirm(t('coachGroups.confirmLeave', { name: g.name }))) return;
+    try { groups = await api.post<Group[]>(`/coach/groups/${g.id}/leave`, {}); } catch (err) { error = err instanceof Error ? err.message : t('coachGroups.couldNotLeave'); }
   }
   let error = $state('');
   let busy = $state(false);
@@ -41,16 +41,16 @@
       const body = { name: editing.name, memberIds: editing.memberIds, coachIds: editing.coachIds };
       if (editing.id) await api.put(`/coach/groups/${editing.id}`, body); else await api.post('/coach/groups', body);
       editing = null; await load();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
   async function remove(g: Group) {
-    if (!confirm(`Delete the group "${g.name}"? Its tasks are deleted too.`)) return;
-    try { await api.del(`/coach/groups/${g.id}`); await load(); } catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    if (!confirm(t('coachGroups.confirmDelete', { name: g.name }))) return;
+    try { await api.del(`/coach/groups/${g.id}`); await load(); } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
   }
   async function setChat(g: Group, enabled: boolean) {
-    if (!enabled && !confirm(`Turn off the chat for "${g.name}"? Members won't see it any more; posts are kept if you turn it back on.`)) return;
-    try { groups = await api.put<Group[]>(`/coach/groups/${g.id}/chat`, { enabled }); } catch (err) { error = err instanceof Error ? err.message : 'Could not change the chat'; }
+    if (!enabled && !confirm(t('coachGroups.confirmChatOff', { name: g.name }))) return;
+    try { groups = await api.put<Group[]>(`/coach/groups/${g.id}/chat`, { enabled }); } catch (err) { error = err instanceof Error ? err.message : t('coachGroups.couldNotChangeChat'); }
   }
   const toggle = (id: string) => {
     if (!editing) return;

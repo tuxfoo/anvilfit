@@ -14,9 +14,9 @@
   let reportDialog: ReportDialog;
   /** Blocking hides the conversation (and their comments); unblock from the Account page. */
   async function block(p: PersonRef) {
-    if (!confirm(`Block ${name(p)}? You won't see their messages, comments or announcements, and you can't message each other. You can unblock them on your Account page.`)) return;
+    if (!confirm(t('messages.confirmBlock', { name: name(p) }))) return;
     try { await api.post('/blocks', { userId: p.id }); go('messages'); await load(); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not block'; }
+    catch (e) { error = e instanceof Error ? e.message : t('messages.couldNotBlock'); }
   }
 
   interface Conversation { id: string; with: PersonRef; memberId: string; unread: number; last?: Comment | null }
@@ -32,13 +32,13 @@
       const c = to && list.find((x) => x.with.id === to);
       if (c) go('messages', { c: c.id });
     }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not load messages'; }
+    catch (e) { error = e instanceof Error ? e.message : t('messages.couldNotLoad'); }
   }
   load();
 
   const name = (p: PersonRef) => p.displayName || p.email;
   const plain = (md: string) => md.replace(/[*_`#>]+/g, '').replace(/^\s*[-+]\s+/gm, '').replace(/\s+/g, ' ').trim();
-  const preview = (c: Conversation) => c.last ? `${c.last.mine ? 'You: ' : ''}${plain(c.last.body) || 'Photo'}` : 'No messages yet';
+  const preview = (c: Conversation) => c.last ? ((s: string) => c.last!.mine ? t('messages.you', { text: s }) : s)(plain(c.last.body) || t('messages.photo')) : t('messages.none');
 </script>
 
 <h1>{t('messages.messages')}</h1>
@@ -69,7 +69,7 @@
         </div>
         {#key selected.id}
           <CommentThread recordId={selected.id} memberId={selected.memberId} title={t('messages.messages')} reactToThread={false}
-            placeholder={`Message ${name(selected.with)}…`} empty="No messages yet. Only the two of you can see this conversation."
+            placeholder={t('messages.placeholder', { name: name(selected.with) })} empty={t('messages.empty')}
             onchange={() => { load(); refreshBell(); }} />
         {/key}
       {:else}

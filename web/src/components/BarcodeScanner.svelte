@@ -24,7 +24,7 @@
     error = ''; status = ''; typed = ''; live = false;
     dialog.showModal();
     if (!cameraAvailable()) {
-      status = window.isSecureContext ? '' : 'The live camera needs this site on HTTPS. You can take a photo of the barcode instead.';
+      status = window.isSecureContext ? '' : t('barcode.needsHttps');
       return;
     }
     try {
@@ -34,7 +34,7 @@
       // The video element appears once `live` is set.
       await tick();
       if (video) { video.srcObject = stream; await video.play().catch(() => {}); }
-      status = 'Point the camera at the barcode.';
+      status = t('barcode.point');
       const read = await barcodeReader();
       const scan = async () => {
         if (!stream) return;
@@ -47,8 +47,8 @@
     } catch (e) {
       live = false;
       error = e instanceof DOMException && e.name === 'NotAllowedError'
-        ? 'Camera access was refused. Allow it in the browser, or take a photo of the barcode instead.'
-        : 'No camera could be used. Take a photo of the barcode, or type the number.';
+        ? t('barcode.refused')
+        : t('barcode.noCamera');
     }
   }
 
@@ -75,8 +75,8 @@
     try {
       const code = await (await barcodeReader())(file);
       if (code && looksLikeBarcode(code)) done(code);
-      else error = 'No barcode found in that photo. Try again closer, straight on and in good light, or type the number.';
-    } catch { error = 'That photo could not be read.'; }
+      else error = t('barcode.notFound');
+    } catch { error = t('barcode.unreadable'); }
     finally { busy = false; }
   }
 
@@ -103,7 +103,7 @@
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
   <div class="ways">
     <label class="button-like">
-      {busy ? 'Reading…' : 'Take or choose a photo of the barcode'}
+      {busy ? t('barcode.reading') : t('barcode.takePhoto')}
       <input type="file" accept="image/*" capture="environment" onchange={fromPhoto} disabled={busy} />
     </label>
     <form class="typed" onsubmit={submitTyped}>

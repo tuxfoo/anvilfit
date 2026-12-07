@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Push notifications on this device (Web Push): a service worker plus a subscription the server sends to.
 import { api } from './api';
+import { browserName } from './device';
 
 export type PushState = 'unsupported' | 'insecure' | 'denied' | 'off' | 'on';
 
@@ -9,12 +10,8 @@ const b64ToBytes = (s: string) => {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 };
 
-function label(): string {
-  const ua = navigator.userAgent;
-  const browser = /Firefox\//.test(ua) ? 'Firefox' : /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
-  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
-  return os ? `${browser} on ${os}` : browser;
-}
+/** This device's name for the list of devices with notifications on ("Firefox on Android"). */
+const label = () => browserName(navigator.userAgent);
 
 async function registration() {
   return navigator.serviceWorker.register('/sw.js');

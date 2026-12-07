@@ -484,7 +484,32 @@
     "average": "Average",
     "moods": "Moods",
     "clickSeeThem": "Click to see them",
-    "noCheck": "No check-in"
+    "noCheck": "No check-in",
+    "page": {
+      "workoutDays": "Workout days",
+      "restDays": "Rest days",
+      "couldNotLoad": "Could not load mood",
+      "introThey": "How they have been feeling, from the check-ins on the Today page.",
+      "introYou": "How you have been feeling, from the check-ins on the Today page.",
+      "avgMood": "Average mood",
+      "moodValue": "{face} {label}",
+      "moodNote": "{avg} of 5 · {count} of {range} days checked in",
+      "energy": "Energy",
+      "stress": "Stress",
+      "ofFive": "{avg} of 5 on average",
+      "notRecorded": "Not recorded",
+      "checkIns": "Check-ins",
+      "perDay": "{avg} a day on days with one"
+    },
+    "dialog": {
+      "confirmDelete": "Delete this check-in?",
+      "change": "Change check-in",
+      "howNow": "How are you feeling?",
+      "theyFelt": "How they felt",
+      "youFelt": "How you felt",
+      "energy": "Energy",
+      "stress": "Stress"
+    }
   },
   "fasting": {
     "title": "Fasting",
@@ -1087,7 +1112,21 @@
     "photoOfFood": "Photo of {name}",
     "showMore": "Show fats, minerals, vitamins and more",
     "hideMore": "Hide fats, minerals, vitamins and more",
-    "saveChanges": "Save changes"
+    "saveChanges": "Save changes",
+    "diary": {
+      "overLimit": "Over limit of {value}",
+      "limit": "Limit {value}",
+      "goal": "Goal {value}",
+      "showAll": "Show all nutrients",
+      "hideAll": "Hide all nutrients",
+      "addTo": "Add food to {meal}",
+      "food": "Food",
+      "edited": " (edited)",
+      "photos": {
+        "one": " · {count} photo",
+        "other": " · {count} photos"
+      }
+    }
   },
   "log": {
     "previousDay": "Previous day",
@@ -1378,7 +1417,14 @@
     "cantScanTypeKey": "Can't scan? Type this key into the app (time-based):",
     "codeFromApp": "Code from the app",
     "turn": "Turn on",
-    "offSigningAlsoNeeds": "Off. With it on, signing in also needs a code from an app on your phone, so a stolen password alone isn't enough."
+    "offSigningAlsoNeeds": "Off. With it on, signing in also needs a code from an app on your phone, so a stolen password alone isn't enough.",
+    "off": "Two-step sign-in is off.",
+    "codesFile": "Recovery codes (each works once):",
+    "copied": "Copied",
+    "copy": "Copy",
+    "confirmRecovery": "New recovery codes replace the old ones. Confirm with your password and a current code.",
+    "confirmDisable": "Turn off two-step sign-in? Confirm with your password and a current code.",
+    "makeCodes": "Make new codes"
   },
   "passkeys": {
     "eGMyPhone": "e.g. My phone",
@@ -1388,7 +1434,14 @@
     "browserCantMakePasskeys": "This browser can't make passkeys here. They need the site on HTTPS (or localhost) and a recent browser.",
     "password": "Your password",
     "name": "Name for it",
-    "addPasskeyDevice": "Add a passkey on this device"
+    "addPasskeyDevice": "Add a passkey on this device",
+    "err": {
+      "cancelled": "Cancelled, or no passkey was chosen.",
+      "exists": "This device already has a passkey for this account.",
+      "https": "Passkeys need this site on HTTPS (with a domain name, not an IP address).",
+      "noneChosen": "No passkey was chosen.",
+      "noneMade": "No passkey was made."
+    }
   },
   "coachGroups": {
     "eG12Week": "e.g. 12-week program, January",
@@ -1408,7 +1461,12 @@
     "turnOffChat": "Turn off chat",
     "turnChat": "Turn on chat",
     "leave": "Leave",
-    "groupMembersGiveThem": "Group members to give them tasks and announcements together, or to give them a group chat."
+    "groupMembersGiveThem": "Group members to give them tasks and announcements together, or to give them a group chat.",
+    "confirmLeave": "Stop coaching \"{name}\"? You won't see it or its chat any more; your members stay assigned to you.",
+    "couldNotLeave": "Could not leave",
+    "confirmDelete": "Delete the group \"{name}\"? Its tasks are deleted too.",
+    "confirmChatOff": "Turn off the chat for \"{name}\"? Members won't see it any more; posts are kept if you turn it back on.",
+    "couldNotChangeChat": "Could not change the chat"
   },
   "members": {
     "nameEmail": "Name or email",
@@ -1625,7 +1683,20 @@
     "night": "Night",
     "duration": "Duration",
     "avgHr": "Avg HR",
-    "generalWellnessGuidanceFrom": "General wellness guidance from your recent data, based on common reference ranges. It isn't medical advice and can't diagnose anything."
+    "generalWellnessGuidanceFrom": "General wellness guidance from your recent data, based on common reference ranges. It isn't medical advice and can't diagnose anything.",
+    "page": {
+      "couldNotOpenWorkout": "Could not open the workout",
+      "couldNotLoad": "Could not load heart rate",
+      "bpm": "{value} bpm",
+      "resting": "Resting HR",
+      "restingNote": "Period average",
+      "peak": "Peak HR",
+      "peakNote": "Highest reading",
+      "average": "Average HR",
+      "averageNote": "Across the period",
+      "workouts": "Recorded workouts",
+      "workoutsNote": "With heart rate"
+    }
   },
   "vitals": {
     "period": "Period",
@@ -1678,6 +1749,14 @@
       "COOPER_TEST": "Cooper test",
       "MULTISTAGE_FITNESS_TEST": "beep test",
       "ROCKPORT_FITNESS_TEST": "Rockport walk test"
+    },
+    "page": {
+      "couldNotLoad": "Could not load vitals",
+      "fromApp": "They come from the AnvilFit app on your phone. In the app, open this account and tick <strong>Vitals</strong> under \"What this account gets from Health Connect\" (it's off unless you choose it), then \"Send history again\" for older readings.",
+      "systolic": "Systolic",
+      "diastolic": "Diastolic",
+      "showReadings": "Show readings",
+      "hideReadings": "Hide readings"
     }
   },
   "energy": {
@@ -1762,12 +1841,28 @@
     "report": "Report",
     "block": "Block",
     "allMessages": "‹ All messages",
-    "chooseConversation": "Choose a conversation."
+    "chooseConversation": "Choose a conversation.",
+    "confirmBlock": "Block {name}? You won't see their messages, comments or announcements, and you can't message each other. You can unblock them on your Account page.",
+    "couldNotBlock": "Could not block",
+    "couldNotLoad": "Could not load messages",
+    "you": "You: {text}",
+    "photo": "Photo",
+    "none": "No messages yet",
+    "placeholder": "Message {name}…",
+    "empty": "No messages yet. Only the two of you can see this conversation."
   },
   "barcode": {
     "scanBarcode": "Scan a barcode",
     "typeNumber": "Or type the number",
-    "lookUp": "Look up"
+    "lookUp": "Look up",
+    "needsHttps": "The live camera needs this site on HTTPS. You can take a photo of the barcode instead.",
+    "point": "Point the camera at the barcode.",
+    "refused": "Camera access was refused. Allow it in the browser, or take a photo of the barcode instead.",
+    "noCamera": "No camera could be used. Take a photo of the barcode, or type the number.",
+    "notFound": "No barcode found in that photo. Try again closer, straight on and in good light, or type the number.",
+    "unreadable": "That photo could not be read.",
+    "reading": "Reading…",
+    "takePhoto": "Take or choose a photo of the barcode"
   },
   "resetPassword": {
     "passwordChangedYouveBeen": "Your password is changed. You've been signed out everywhere; sign in with the new one.",
@@ -1790,5 +1885,9 @@
     "playVideo": "Play video",
     "loadsFrom": "Loads from {host} when you press play",
     "openOn": "Open on {host}"
+  },
+  "device": {
+    "aBrowser": "A browser",
+    "on": "{browser} on {os}"
   }
 }

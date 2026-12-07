@@ -64,21 +64,21 @@
       }
       editing = false;
       onchanged?.();
-    } catch (err) { error = err instanceof Error ? err.message : 'Could not save'; }
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
   async function remove() {
-    if (!record || !confirm('Delete this check-in?')) return;
+    if (!record || !confirm(t('mood.dialog.confirmDelete'))) return;
     busy = true;
     try { await api.remove(record); dialog.close(); onchanged?.(); }
-    catch (err) { error = err instanceof Error ? err.message : 'Could not delete'; }
+    catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="mood-title">
   <div class="spread">
-    <h2 id="mood-title">{editing ? (record ? 'Change check-in' : 'How are you feeling?') : readOnly ? 'How they felt' : 'How you felt'}</h2>
+    <h2 id="mood-title">{editing ? (record ? t('mood.dialog.change') : t('mood.dialog.howNow')) : readOnly ? t('mood.dialog.theyFelt') : t('mood.dialog.youFelt')}</h2>
     <div class="row">
       {#if record && !editing && !readOnly}
         <button class="small-btn" onclick={startEdit}>{t('common.edit')}</button>
@@ -100,7 +100,7 @@
           </label>
         {/each}
       </fieldset>
-      {#each [['energy', 'Energy'], ['stress', 'Stress']] as [key, label] (key)}
+      {#each [['energy', t('mood.dialog.energy')], ['stress', t('mood.dialog.stress')]] as [key, label] (key)}
         <fieldset class="levels">
           <legend class="small">{label} <span class="muted">{t('common.optional')}</span></legend>
           {#each levels() as l, i (l)}

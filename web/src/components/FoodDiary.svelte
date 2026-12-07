@@ -61,7 +61,7 @@
       {/if}
       {#if goal}
         <div class="small" class:muted={!(goal.limit && (day[n.key] ?? 0) > goal.value)} class:over={goal.limit && (day[n.key] ?? 0) > goal.value}>
-          {goal.limit ? ((day[n.key] ?? 0) > goal.value ? `Over limit of ${num(goal.value)}` : `Limit ${num(goal.value)}`) : `Goal ${num(goal.value)}`}
+          {goal.limit ? ((day[n.key] ?? 0) > goal.value ? t('food.diary.overLimit', { value: num(goal.value) }) : t('food.diary.limit', { value: num(goal.value) })) : t('food.diary.goal', { value: num(goal.value) })}
         </div>
       {/if}
       {#if pct != null}<div class="small muted">{num(pct)}% of energy</div>{/if}
@@ -69,7 +69,7 @@
   {/each}
   <div class="all">
     <button class="link small" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
-      {showAll ? 'Hide' : 'Show'} all nutrients
+      {showAll ? t('food.diary.hideAll') : t('food.diary.showAll')}
     </button>
     {#if showAll}
       {#each groupsMore as gr}
@@ -98,7 +98,7 @@
   <section class="card meal" aria-labelledby={`meal-${m.meal}`}>
     <div class="spread">
       <h2 id={`meal-${m.meal}`}>{m.label} <span class="muted kcal-sum">{num(m.total.kcal)} kcal</span></h2>
-      <button class="writes" onclick={() => onadd(m.meal)} aria-label={`Add food to ${m.label}`}>{t('food.add')}</button>
+      <button class="writes" onclick={() => onadd(m.meal)} aria-label={t('food.diary.addTo', { meal: m.label })}>{t('food.add')}</button>
     </div>
     {#if m.items.length}
       <div class="table-wrap">
@@ -120,9 +120,9 @@
                       <button class="pic" onclick={() => onopen(r)} tabindex="-1" aria-hidden="true"><Photo id={p.photos[0]} thumb alt="" size={40} /></button>
                     {/if}
                     <div>
-                      <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button><CommentBadge count={counts[r.id]} />
+                      <button class="entry" onclick={() => onopen(r)}>{p.name ?? t('food.diary.food')}</button><CommentBadge count={counts[r.id]} />
                       <div class="small muted">
-                        {when(r)} · {r.provenance.origin === ORIGIN_ANVILFIT ? 'AnvilFit' : originLabel(r.provenance.origin)}{r.userEdited ? ' (edited)' : ''}{p.photos?.length ? ` · ${p.photos.length} photo${p.photos.length > 1 ? 's' : ''}` : ''}
+                        {when(r)} · {r.provenance.origin === ORIGIN_ANVILFIT ? 'AnvilFit' : originLabel(r.provenance.origin)}{r.userEdited ? t('food.diary.edited') : ''}{p.photos?.length ? t('food.diary.photos', { count: p.photos.length }) : ''}
                       </div>
                       {#if p.note}<div class="small note">{@html renderMarkdown(p.note)}</div>{/if}
                     </div>
@@ -152,7 +152,7 @@
             <div class="spread nowrap">
               <span class="food">
                 {#if p.photos?.length}<Photo id={p.photos[0]} thumb alt="" size={32} />{/if}
-                <button class="entry" onclick={() => onopen(r)}>{p.name ?? 'Food'}</button><CommentBadge count={counts[r.id]} />
+                <button class="entry" onclick={() => onopen(r)}>{p.name ?? t('food.diary.food')}</button><CommentBadge count={counts[r.id]} />
               </span>
               <span class="strong num">{num(p.kcal)} kcal</span>
             </div>

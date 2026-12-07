@@ -3,6 +3,7 @@
      oxygen, breathing rate and temperatures. Each has its latest reading, the period's average and
      range, a chart, and the readings. Numbers only: no judgements of what's healthy. -->
 <script lang="ts">
+  import Trans from '../components/Trans.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, dateTime, originLabel, todayIn, zonedToIso } from '../lib/format';
@@ -23,7 +24,7 @@
   async function load() {
     error = '';
     try { records = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.vital}&from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}`); }
-    catch (e) { error = e instanceof Error ? e.message : 'Could not load vitals'; }
+    catch (e) { error = e instanceof Error ? e.message : t('vitals.page.couldNotLoad'); }
   }
   $effect(() => { void range; load(); });
 
@@ -71,7 +72,7 @@
   <section class="card">
     <p>No vitals in the last {range} days.</p>
     {#if !session.viewing}
-      <p class="small muted">They come from the AnvilFit app on your phone. In the app, open this account and tick <strong>Vitals</strong> under "What this account gets from Health Connect" (it's off unless you choose it), then "Send history again" for older readings.</p>
+      <p class="small muted"><Trans key="vitals.page.fromApp">{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
     {/if}
   </section>
 {:else}
@@ -94,10 +95,10 @@
           <p class="small muted">
             Average {s.main.avg}{s.second ? `/${s.second.avg}` : ''} · range {s.main.lo}–{s.main.hi}{s.second ? ` over ${s.second.lo}–${s.second.hi}` : ''}
           </p>
-          <VitalChart points={pts(list)} {from} {to} tz={tz()} names={v.type === 'BLOOD_PRESSURE' ? ['Systolic', 'Diastolic'] : null} />
+          <VitalChart points={pts(list)} {from} {to} tz={tz()} names={v.type === 'BLOOD_PRESSURE' ? [t('vitals.page.systolic'), t('vitals.page.diastolic')] : null} />
         {/if}
         {#if v.about}<p class="small muted about">{v.about}</p>{/if}
-        <button class="link small" aria-expanded={!!open[v.type]} onclick={() => (open[v.type] = !open[v.type])}>{open[v.type] ? 'Hide' : 'Show'} readings</button>
+        <button class="link small" aria-expanded={!!open[v.type]} onclick={() => (open[v.type] = !open[v.type])}>{open[v.type] ? t('vitals.page.hideReadings') : t('vitals.page.showReadings')}</button>
         {#if open[v.type]}
           <ul class="readings">
             {#each [...list].reverse().slice(0, 100) as r (r.id)}
