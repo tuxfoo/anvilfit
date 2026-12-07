@@ -46,7 +46,8 @@ Each permission and the feature it feeds (every one must show up somewhere, or b
 
 To do before submitting:
 - [ ] Decide on basal body temperature (above).
-- [ ] Privacy policy page for the app (what the app reads, that it sends it only to the server the person enters, that each server's operator is responsible for it there). The rationale screen should link to it.
+- [x] Privacy policy for the app: [privacy-policy.md](privacy-policy.md).
+- [ ] Publish it (with delete-account.md) on the project site, give its URL in Play Console, and link it from the rationale screen. Check the *under 13* line suits you.
 - [ ] Health apps declaration and Data safety form in Play Console (data is collected and sent to a server the person chooses; encrypted in transit; deletable, see below).
 - [ ] A short screen recording of the permission flow (Play often asks for one for health permissions).
 
