@@ -2174,5 +2174,22 @@
   "device": {
     "aBrowser": "A browser",
     "on": "{browser} on {os}"
+  },
+  "server": {
+    "invalid_credentials": "Wrong email or password.",
+    "two_factor_required": "Enter the code from your authenticator app.",
+    "account_disabled": "This account is disabled: ask your server's admin.",
+    "too_many_attempts": "Too many attempts: try again in {minutes} min.",
+    "server_error": "Something went wrong on the server.",
+    "storage_full": "Photo storage is full ({quota} MB). Delete some photos, or ask your server's admin for more space.",
+    "invite_invalid": "This invite has expired or been used up: ask for a new one.",
+    "reset_link_invalid": "This reset link has expired or was already used: ask your admin for a new one.",
+    "invalid_email": "That isn't a valid email address.",
+    "registration_closed": "Sign-ups are closed on this server: ask for an invite.",
+    "email_taken": "There's already an account with that email.",
+    "current_password_wrong": "The current password is wrong.",
+    "password_too_short": "The password needs at least {min} characters.",
+    "code_wrong": "That code isn't right: check the app's clock and try the newest code.",
+    "rules_not_accepted": "Agree to the community rules first: they're on your Account page."
   }
 }

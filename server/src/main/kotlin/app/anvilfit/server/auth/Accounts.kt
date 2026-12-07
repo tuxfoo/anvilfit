@@ -53,10 +53,11 @@ data class SessionView(val id: String, val label: String, val createdAt: Instant
 /** The password was right; the account also needs a code from an authenticator app (or a recovery code). */
 class TwoFactorRequiredException : Exception("enter the code from your authenticator app")
 
-open class AccountException(message: String) : Exception(message)
+/** [code] and [params]: a stable reason clients can translate (see ErrorResponse); the message is the English for it. */
+open class AccountException(message: String, val code: String? = null, val params: Map<String, String>? = null) : Exception(message)
 
 /** A reset link that doesn't work (counted toward the per-address limit). */
-class InvalidResetLinkException : AccountException("this reset link has expired or was already used: ask your admin for a new one")
+class InvalidResetLinkException : AccountException("this reset link has expired or was already used: ask your admin for a new one", "reset_link_invalid")
 
 /** The password was right, but an admin has disabled the account. */
 class AccountDisabledException : Exception("this account is disabled: ask your server's admin")
@@ -83,7 +84,7 @@ class Accounts(
 
     fun register(email: String, password: String, displayName: String, invite: InviteHook? = null, acceptRules: Boolean = false): UUID = ds.transaction { c ->
         val normalized = email.trim()
-        if (!normalized.contains('@')) throw AccountException("invalid email")
+        if (!normalized.contains('@')) throw AccountException("invalid email", "invalid_email")
         checkNewPassword(password)
         // Serialise registrations so "first user becomes admin" can't race.
         c.createStatement().use { it.execute("LOCK TABLE users IN EXCLUSIVE MODE") }
@@ -91,12 +92,12 @@ class Accounts(
             st.executeQuery("SELECT NOT EXISTS (SELECT 1 FROM users)").use { it.next(); it.getBoolean(1) }
         }
         val invitedAs = if (!isFirst) invite?.claim(c, normalized) else null
-        if (!isFirst && invitedAs == null && !registrationOpen()) throw AccountException("registration is closed")
+        if (!isFirst && invitedAs == null && !registrationOpen()) throw AccountException("registration is closed", "registration_closed")
         val exists = c.prepareStatement("SELECT 1 FROM users WHERE lower(email) = lower(?)").use { st ->
             st.setString(1, normalized)
             st.executeQuery().use { it.next() }
         }
-        if (exists) throw AccountException("email already registered")
+        if (exists) throw AccountException("email already registered", "email_taken")
         val id = UUID.randomUUID()
         c.prepareStatement(
             "INSERT INTO users (id, email, display_name, password_hash, role, rules_accepted_at) VALUES (?, ?, ?, ?, ?, CASE WHEN ? THEN now() END)",
@@ -355,7 +356,7 @@ class Accounts(
 
     /** Changes the password and signs out every other device (all tokens but [keepToken]). */
     fun changePassword(userId: UUID, current: String, new: String, keepToken: String?) {
-        if (!checkPassword(userId, current)) throw AccountException("current password is wrong")
+        if (!checkPassword(userId, current)) throw AccountException("current password is wrong", "current_password_wrong")
         checkNewPassword(new)
         ds.transaction { c ->
             c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ?").use { st ->
@@ -474,7 +475,7 @@ class Accounts(
         }
 
     private fun checkNewPassword(p: String) {
-        if (p.length < MIN_PASSWORD) throw AccountException("password must be at least $MIN_PASSWORD characters")
+        if (p.length < MIN_PASSWORD) throw AccountException("password must be at least $MIN_PASSWORD characters", "password_too_short", mapOf("min" to "$MIN_PASSWORD"))
         if (p.toByteArray().size > MAX_PASSWORD_BYTES) throw AccountException("password is too long (at most $MAX_PASSWORD_BYTES bytes, about $MAX_PASSWORD_BYTES letters)")
     }
 

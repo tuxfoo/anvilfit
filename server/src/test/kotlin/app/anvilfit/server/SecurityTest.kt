@@ -110,10 +110,19 @@ class SecurityTest {
         val client = setup()
         assertEquals(HttpStatusCode.Created, client.register("fake.target@example.com").status)
         assertEquals(HttpStatusCode.Created, client.register("fake.other@example.com").status)
-        repeat(10) { assertEquals(HttpStatusCode.Unauthorized, client.login("fake.target@example.com", "wrong guess $it").status) }
+        val taken = client.register("fake.target@example.com")
+        assertEquals("email_taken", taken.body<ErrorResponse>().code)
+        repeat(10) {
+            val r = client.login("fake.target@example.com", "wrong guess $it")
+            assertEquals(HttpStatusCode.Unauthorized, r.status)
+            assertEquals("invalid_credentials", r.body<ErrorResponse>().code, "a code the apps can translate")
+        }
         val blocked = client.login("fake.target@example.com", "correct horse battery")
         assertEquals(HttpStatusCode.TooManyRequests, blocked.status, "even the right password waits")
         assertTrue((blocked.headers[HttpHeaders.RetryAfter]?.toLongOrNull() ?: 0) > 0)
+        val err = blocked.body<ErrorResponse>()
+        assertEquals("too_many_attempts", err.code)
+        assertTrue((err.params?.get("minutes")?.toIntOrNull() ?: 0) > 0, "the wait, for the translated message")
         assertEquals(HttpStatusCode.OK, client.login("fake.other@example.com", "correct horse battery").status)
         // A password longer than bcrypt reads can't match, and doesn't error.
         assertEquals(HttpStatusCode.Unauthorized, client.login("fake.other@example.com", "x".repeat(200)).status)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { PushResponse, SyncChange, SyncRecord } from './types';
+import { tx } from './i18n.svelte';
 
 const TOKEN_KEY = 'anvilfit.token';
 
@@ -61,8 +62,11 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bo
   if (!res.ok) {
     let msg = res.statusText;
     let code: string | undefined;
-    try { const body = await res.json(); msg = body.error ?? msg; code = body.code ?? undefined; } catch { /* not JSON */ }
+    let params: Record<string, string> | undefined;
+    try { const body = await res.json(); msg = body.error ?? msg; code = body.code ?? undefined; params = body.params ?? undefined; } catch { /* not JSON */ }
     if (code === 'rules_not_accepted') onRulesNeeded();
+    // Messages with a code are shown in the reader's language (src/i18n "server"); others as the server wrote them.
+    if (code) msg = tx(`server.${code}`, msg, params);
     throw new ApiError(res.status, msg, code);
   }
   if (res.status === 204) return undefined as T;

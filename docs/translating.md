@@ -52,5 +52,11 @@ language.
 
 ## Messages from the server
 
-Some messages come from the server (mostly errors). They are in English, with a `code` that the apps
-can translate; that part is still to come.
+Most errors are caught in the website before anything is sent, so they are in the message files like the
+rest. Errors that only the server can know about (a wrong password, an expired invite, a full photo
+store, too many attempts) come with a stable `code`, and the website shows them from the `server`
+section of the message files, e.g. `server.invite_invalid`. Values such as `{minutes}` come from the
+server. Other server messages are shown in English as the server wrote them.
+
+Some text is written by the people running a server, not by AnvilFit: the community rules, the sign-in
+page tagline and the gym's name. Those stay as they wrote them.

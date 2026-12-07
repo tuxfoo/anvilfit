@@ -126,7 +126,7 @@ class Invites(private val ds: DataSource, private val clock: Clock = Clock.Syste
                     if (!rs.next()) null
                     else Claimed(rs.getObject(1, UUID::class.java), Role.fromDb(rs.getString(2)), rs.getObject(3, UUID::class.java), rs.getObject(4, UUID::class.java), rs.getString(5))
                 }
-            } ?: throw AccountException("this invite has expired or been used up: ask for a new one")
+            } ?: throw AccountException("this invite has expired or been used up: ask for a new one", "invite_invalid")
             if (r.email != null && !r.email.equals(email, ignoreCase = true)) throw AccountException("this invite is for another email address")
             c.prepareStatement("UPDATE invites SET uses = uses + 1 WHERE id = ?").use { st -> st.setObject(1, r.id); st.executeUpdate() }
             row = r

@@ -114,7 +114,7 @@ class TwoFactor(
         pending ?: throw AccountException("start setting up first")
         val secret = open(userId, "totp-pending", pending, encrypted)
         val step = Totp.matchingStep(secret, clean(code), clock.now().epochSeconds)
-            ?: throw AccountException("that code isn't right: check the app's clock and try the newest code")
+            ?: throw AccountException("that code isn't right: check the app's clock and try the newest code", "code_wrong")
         c.prepareStatement("UPDATE users SET totp_secret = ?, totp_pending = NULL, totp_last_step = ? WHERE id = ?").use { st ->
             st.setBytes(1, seal(userId, "totp", secret)); st.setLong(2, step); st.setObject(3, userId); st.executeUpdate()
         }

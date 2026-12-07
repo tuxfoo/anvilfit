@@ -214,7 +214,7 @@ data class BrandingUpdate(val name: String? = null, val welcome: String? = null,
 
 @Serializable
 /** [code] is a stable value for clients to act on, e.g. "two_factor_required". */
-data class ErrorResponse(val error: String, val code: String? = null)
+data class ErrorResponse(val error: String, val code: String? = null, val params: Map<String, String>? = null)
 
 typealias BarcodeResult = app.anvilfit.core.food.BarcodeResult
 typealias FoodPhoto = app.anvilfit.core.food.FoodPhoto
@@ -429,8 +429,8 @@ fun Application.anvilfit(
         exception<app.anvilfit.server.groupchat.ChatException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<app.anvilfit.server.moderation.ModerationException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
-        exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
-        exception<AccountDisabledException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "disabled")) }
+        exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", e.code, e.params)) }
+        exception<AccountDisabledException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "disabled", "account_disabled")) }
         // A body cut off for being too large surfaces wrapped in a read or parse error.
         fun tooLarge(e: Throwable) = generateSequence(e) { it.cause }.take(8).filterIsInstance<PayloadTooLargeException>().firstOrNull()
         suspend fun malformed(call: ApplicationCall, e: Throwable) = tooLarge(e)
@@ -443,21 +443,21 @@ fun Application.anvilfit(
         exception<PushException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad subscription")) }
         exception<RouteImportConflict> { call, e -> call.respond(HttpStatusCode.Conflict, ErrorResponse(e.message ?: "already imported")) }
         exception<MediaException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad image")) }
-        exception<MissingException> { call, e -> call.respond(HttpStatusCode.NotFound, ErrorResponse(e.message ?: "not found")) }
+        exception<MissingException> { call, e -> call.respond(HttpStatusCode.NotFound, ErrorResponse(e.message ?: "not found", e.code)) }
         exception<ForbiddenException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "forbidden")) }
         exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "invalid request")) }
         exception<app.anvilfit.server.food.FoodLookupUnavailable> { call, e -> call.application.log.info("food database unavailable: {}", e.message); call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(e.message ?: "food database unavailable")) }
         exception<PayloadTooLargeException> { call, e -> call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(e.message ?: "too large")) }
         exception<TooManyAttemptsException> { call, e ->
             call.response.header(HttpHeaders.RetryAfter, e.retryAfterSeconds.toString())
-            call.respond(HttpStatusCode.TooManyRequests, ErrorResponse(e.message ?: "too many attempts"))
+            call.respond(HttpStatusCode.TooManyRequests, ErrorResponse(e.message ?: "too many attempts", "too_many_attempts", mapOf("minutes" to ((e.retryAfterSeconds + 59) / 60).toString())))
         }
         exception<Throwable> { call, e ->
             val big = tooLarge(e)
             if (big != null) call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(big.message ?: "too large"))
             else {
                 call.application.log.error("unhandled error on ${call.request.local.uri}", e)
-                call.respond(HttpStatusCode.InternalServerError, ErrorResponse("something went wrong on the server"))
+                call.respond(HttpStatusCode.InternalServerError, ErrorResponse("something went wrong on the server", "server_error"))
             }
         }
     }
@@ -500,7 +500,7 @@ fun Application.anvilfit(
                 val addr = call.clientAddress(config.trustProxy)
                 guard(tokenMissesByAddress.retryAfter(addr))
                 val preview = invites.preview(call.requireParam("token"))
-                    ?: run { tokenMissesByAddress.hit(addr); throw MissingException("this invite has expired or been used up: ask for a new one") }
+                    ?: run { tokenMissesByAddress.hit(addr); throw MissingException("this invite has expired or been used up: ask for a new one", "invite_invalid") }
                 call.respond(preview)
             }
             // The nutrient list clients use for forms and totals (one source: core's NutrientCatalog).
@@ -543,7 +543,7 @@ fun Application.anvilfit(
                 }
                 if (token == null) {
                     loginFailuresByAddress.hit(addr); loginFailuresByAccount.hit("$email|$addr"); loginFailuresByEmail.hit(email)
-                    call.respond(HttpStatusCode.Unauthorized, ErrorResponse("invalid email or password"))
+                    call.respond(HttpStatusCode.Unauthorized, ErrorResponse("invalid email or password", "invalid_credentials"))
                 } else {
                     loginFailuresByAccount.clear("$email|$addr")
                     call.respond(token)
@@ -768,7 +768,7 @@ fun Application.anvilfit(
                     // The account the photo is stored in (a coach's photo for a member goes in the member's).
                     val quota = instance.get().photoQuotaMb
                     if (quota > 0 && media.usage(call.subjectId()) >= quota * 1_048_576L) {
-                        call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("photo storage is full ($quota MB). Delete some photos, or ask your server's admin for more space."))
+                        call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("photo storage is full ($quota MB). Delete some photos, or ask your server's admin for more space.", "storage_full", mapOf("quota" to quota.toString())))
                         return@post
                     }
                     val stored = withContext(Dispatchers.IO) {
@@ -1141,7 +1141,7 @@ fun Application.anvilfit(
                         ?: throw IllegalArgumentException("that isn't a valid barcode (EAN or UPC)")
                     val quota = instance.get().photoQuotaMb
                     if (quota > 0 && media.usage(me) >= quota * 1_048_576L) {
-                        call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("photo storage is full ($quota MB)"))
+                        call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("photo storage is full ($quota MB). Delete some photos, or ask your server's admin for more space.", "storage_full", mapOf("quota" to quota.toString())))
                         return@post
                     }
                     guard(foodLookupsByUser.retryAfter(me.toString())); foodLookupsByUser.hit(me.toString())
@@ -1602,7 +1602,7 @@ fun Application.anvilfit(
 private val COACH_WRITABLE = setOf(RecordKinds.BODY_MEASUREMENT, RecordKinds.PROGRESS_PHOTO)
 
 class ForbiddenException(message: String) : Exception(message)
-class MissingException(message: String) : Exception(message)
+class MissingException(message: String, val code: String? = null) : Exception(message)
 
 @Serializable
 data class RegistrationStatus(val open: Boolean, val firstUser: Boolean, val demo: app.anvilfit.server.tools.DemoInfo? = null)
