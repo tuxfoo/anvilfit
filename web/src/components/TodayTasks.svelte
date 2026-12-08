@@ -17,7 +17,9 @@
   import CommentThread from './CommentThread.svelte';
   import CommentBadge from './CommentBadge.svelte';
   import TaskTimer from './TaskTimer.svelte';
-  import { targetText } from '../lib/workouts';
+  import { clock, closestWeight, targetText } from '../lib/workouts';
+  import { fromKg } from '../lib/format';
+  import { equipmentLabel, type ExerciseView } from '../lib/exercises';
   import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
@@ -41,6 +43,37 @@
     counts = items.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${items.map((i) => i.id).join(',')}`).catch(() => ({})) : {};
   }
   $effect(() => { void date; load(); });
+
+  // ---- for workouts: what each weighted exercise needs, for "closest you have" ----
+  let needs = $state<Record<string, string[]>>({});
+  const owned = $derived(session.settings?.equipment ?? []);
+  $effect(() => {
+    if (viewing || !owned.length) return;
+    const ids = new Set(items.flatMap((i) => i.task.parts ?? []).filter((p) => p.exerciseId && p.target?.weightKg).map((p) => p.exerciseId!));
+    for (const id of ids) {
+      if (untrack(() => id in needs)) continue;
+      needs[id] = [];
+      api.get<ExerciseView>(`/exercises/${id}`).then((e) => (needs[id] = e.exercise.equipment)).catch(() => {});
+    }
+  });
+  /** The target weight in the box ("12 kg"), else the unit. */
+  function targetHint(t: TaskDay, part: string, m: Measure): string {
+    const kg = m.kind === 'weight' ? t.task.parts?.find((p) => p.id === part)?.target?.weightKg : null;
+    return kg ? `${Math.round(fromKg(kg, units()) * 100) / 100} ${inputUnit(m, units())}` : inputUnit(m, units());
+  }
+  /** "Closest you have: 10 kg (kettlebells)", when it differs from the target. */
+  function closestText(p: TaskPart): string {
+    const kg = p.target?.weightKg;
+    if (!kg || !p.exerciseId || viewing) return '';
+    for (const k of needs[p.exerciseId] ?? []) {
+      const c = closestWeight(owned, k, kg);
+      if (c != null && Math.abs(c - kg) > 0.01) {
+        const u = units();
+        return tr('workouts.closestYouHave', { v: Math.round(fromKg(c, u) * 100) / 100, unit: u === 'IMPERIAL' ? 'lb' : 'kg', what: equipmentLabel(k).toLocaleLowerCase() });
+      }
+    }
+    return '';
+  }
 
   async function toggle(t: TaskDay) {
     error = '';
@@ -135,6 +168,13 @@
     <span class="part-info small muted">
       {[what, p.details ?? ''].filter(Boolean).join(' · ')}{#if p.exerciseId}{what || p.details ? ' · ' : ''}<a href={`#/exercises?id=${p.exerciseId}`}>{tr('workouts.howTo')}</a>{/if}
     </span>
+    {#if closestText(p)}<span class="part-info small muted">{closestText(p)}</span>{/if}
+  {/if}
+{/snippet}
+
+{#snippet restTimer(p: TaskPart)}
+  {#if p.target?.restSeconds && p.target.restSeconds >= 5 && !viewing}
+    <TaskTimer seconds={p.target.restSeconds} label={tr('workouts.restTimer', { time: clock(p.target.restSeconds) })} />
   {/if}
 {/snippet}
 
@@ -151,7 +191,7 @@
     {:else if !viewing}
       <form class="entry" onsubmit={(e) => { e.preventDefault(); record(t, part, m); }}>
         <input aria-label={tr('tasks.today.resultLabel', { name: partName(t.task, part) || t.task.title, unit: inputUnit(m, units()) })} bind:value={typed[k]}
-          inputmode={m.kind === 'time' ? 'text' : 'decimal'} placeholder={inputUnit(m, units())} size="8" />
+          inputmode={m.kind === 'time' ? 'text' : 'decimal'} placeholder={targetHint(t, part, m)} size="8" />
         <button class="small-btn">{tr('common.save')}</button>
       </form>
       {#if m.timerSeconds || m.kind === 'time'}
@@ -240,9 +280,11 @@
                     <span class="part-title">{p.title}</span>
                     {@render partInfo(p)}
                     {@render resultEntry(t, p.id, p.measure)}
+                    {@render restTimer(p)}
                   {:else}
                     <label class="check"><input type="checkbox" checked={!!r} disabled={!!viewing} onchange={() => record(t, p.id, null, !r)} /> <span>{p.title}</span></label>
                     {@render partInfo(p)}
+                    {@render restTimer(p)}
                   {/if}
                 </li>
               {/each}

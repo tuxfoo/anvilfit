@@ -6,7 +6,7 @@
   import { t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
 
-  let { seconds = null, onuse }: { seconds?: number | null; onuse?: (s: number) => void } = $props();
+  let { seconds = null, onuse, label = null }: { seconds?: number | null; onuse?: (s: number) => void; /** Start button text (a rest timer: "Rest 1:30"). */ label?: string | null } = $props();
 
   let running = $state(false);
   let elapsedMs = $state(0);
@@ -20,13 +20,22 @@
     elapsedMs = Date.now() - startedAt;
     if (countdown && elapsedMs >= seconds! * 1000) { stop(); elapsedMs = seconds! * 1000; finished = true; alarm(); }
   }
+  /** Keeps the screen on while it runs, where the browser allows it (mid-set, the phone shouldn't lock). */
+  let lock: { release: () => Promise<void> } | null = null;
+  async function awake(on: boolean) {
+    try {
+      if (on && !lock) lock = await (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen') ?? null;
+      else if (!on && lock) { await lock.release(); lock = null; }
+    } catch { lock = null; }
+  }
   function start() {
     finished = false;
     startedAt = Date.now() - elapsedMs;
     running = true;
     timer = setInterval(tick, 100);
+    awake(true);
   }
-  function stop() { running = false; if (timer) clearInterval(timer); timer = null; }
+  function stop() { running = false; if (timer) clearInterval(timer); timer = null; awake(false); }
   function reset() { stop(); elapsedMs = 0; finished = false; }
   onDestroy(stop);
 
@@ -52,9 +61,9 @@
 </script>
 
 <div class="timer" class:finished>
-  <span class="clock" role="timer" aria-live={finished ? 'assertive' : 'off'}>{finished ? t('timer.up') : fmt(shownS)}</span>
+  {#if !label || running || elapsedMs || finished}<span class="clock" role="timer" aria-live={finished ? 'assertive' : 'off'}>{finished ? t('timer.up') : fmt(shownS)}</span>{/if}
   {#if running}<button type="button" class="small-btn" onclick={stop}>{countdown ? t('timer.pause') : t('timer.stop')}</button>
-  {:else}<button type="button" class="small-btn" onclick={start}>{elapsedMs && !finished ? (countdown ? t('timer.resumeCountdown') : t('timer.resumeStopwatch')) : (countdown ? t('timer.startCountdown') : t('timer.startStopwatch'))}</button>{/if}
+  {:else}<button type="button" class="small-btn" onclick={start}>{elapsedMs && !finished ? (countdown ? t('timer.resumeCountdown') : t('timer.resumeStopwatch')) : (label ?? (countdown ? t('timer.startCountdown') : t('timer.startStopwatch')))}</button>{/if}
   {#if elapsedMs && !running}<button type="button" class="small-btn" onclick={reset}>{t('timer.reset')}</button>{/if}
   {#if !countdown && onuse && elapsedMs >= 1000 && !running}
     <button type="button" class="small-btn" onclick={() => onuse(Math.round(elapsedMs / 1000))}>{t('timer.use')}</button>

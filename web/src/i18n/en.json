@@ -2975,7 +2975,8 @@
     "give": "Give",
     "given": "{name} has a copy now.",
     "giveProgramHint": "They get copies of its workouts too.",
-    "progressionFirst": "Week 1 is as written; later weeks add weight. Mark lighter weeks as deload weeks: they don't add weight."
+    "progressionFirst": "Week 1 is as written; later weeks add weight. Mark lighter weeks as deload weeks: they don't add weight.",
+    "restTimer": "Rest {time}"
   },
   "schedule": {
     "title": "Schedule",
