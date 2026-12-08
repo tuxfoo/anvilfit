@@ -390,6 +390,74 @@ class ServerTest {
     }
 
     @Test
+    fun `members search the published library, coaches copy, adapt and choose what they see`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val ann = client.newUser("ann@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        client.put("/api/v1/admin/users/${ids.getValue("coach@example.com")}/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        suspend fun search(t: String, q: String) = client.get("/api/v1/exercises?$q") { bearerAuth(t) }.body<app.anvilfit.server.exercises.ExercisePage>()
+        suspend fun one(t: String, id: String) = client.get("/api/v1/exercises/$id") { bearerAuth(t) }
+
+        // A bundled CC BY-SA exercise, found by a member.
+        val found = search(ann, "q=crunch&limit=200").items
+        assertTrue(found.isNotEmpty())
+        val byId = found.associateWith { one(ann, it.id).body<app.anvilfit.server.exercises.ExerciseView>() }
+        val (pick, original) = byId.entries.first { it.value.exercise.source?.license?.startsWith("CC-BY-SA") == true }.toPair()
+        assertEquals(HttpStatusCode.BadRequest, client.get("/api/v1/exercises?muscle=spleen") { bearerAuth(ann) }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/exercises?hidden=only") { bearerAuth(ann) }.status)
+
+        // Members can't change the library.
+        val mine = app.anvilfit.core.exercises.Exercise("Doorframe stretch", category = "stretching", primaryMuscles = listOf("chest"))
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/exercises") { bearerAuth(ann); contentType(ContentType.Application.Json); setBody(mine) }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/exercises/${pick.id}/copy") { bearerAuth(ann) }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/exercises/${pick.id}/published") { bearerAuth(ann); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.exercises.PublishRequest(false)) }.status)
+
+        // A coach's copy: hidden until published, and it keeps the source and licence even if the edit drops them.
+        val copy = client.post("/api/v1/exercises/${pick.id}/copy") { bearerAuth(coach) }.body<app.anvilfit.server.exercises.ExerciseView>()
+        assertTrue(copy.custom); assertFalse(copy.published); assertEquals(pick.id, copy.basedOn)
+        assertEquals(original.exercise.source, copy.exercise.source)
+        assertEquals(HttpStatusCode.NotFound, one(ann, copy.id).status)
+        val edited = client.put("/api/v1/exercises/${copy.id}") {
+            bearerAuth(coach); contentType(ContentType.Application.Json)
+            setBody(copy.exercise.copy(name = "Slow crunch", instructions = "1. Three seconds down.", video = "https://example.com/v/1", source = null))
+        }.body<app.anvilfit.server.exercises.ExerciseView>()
+        assertEquals("Slow crunch", edited.exercise.name)
+        assertEquals(original.exercise.source, edited.exercise.source, "the credit stays")
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/exercises/${copy.id}") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(edited.exercise.copy(video = "javascript:alert(1)"))
+        }.status)
+        // Bundled ones are copied, not changed.
+        assertEquals(HttpStatusCode.NotFound, client.put("/api/v1/exercises/${pick.id}") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(original.exercise.copy(name = "Mine now"))
+        }.status)
+        assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/exercises/${pick.id}") { bearerAuth(coach) }.status)
+
+        // Publish the copy, hide the original: members see the coach's version instead.
+        client.put("/api/v1/exercises/${copy.id}/published") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.exercises.PublishRequest(true)) }
+        client.put("/api/v1/exercises/${pick.id}/published") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.exercises.PublishRequest(false)) }
+        val now = search(ann, "q=crunch&limit=200").items.map { it.id }
+        assertTrue(copy.id in now); assertTrue(pick.id !in now)
+        assertEquals(HttpStatusCode.NotFound, one(ann, pick.id).status)
+        assertEquals(listOf(pick.id), search(coach, "q=crunch&hidden=only&limit=200").items.map { it.id })
+        assertEquals(listOf(copy.id), search(coach, "custom=true").items.map { it.id })
+
+        // A coach's own exercise, written from scratch: no source.
+        val made = client.post("/api/v1/exercises") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(mine.copy(source = app.anvilfit.core.exercises.ExerciseSource("Made up", license = "CC0-1.0"))) }
+        assertEquals(HttpStatusCode.Created, made.status)
+        val madeView = made.body<app.anvilfit.server.exercises.ExerciseView>()
+        assertEquals(null, madeView.exercise.source, "a new one claims no outside source")
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/exercises") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(mine.copy(primaryMuscles = listOf("spleen"))) }.status)
+
+        // Deleting takes it out of the library.
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/exercises/${copy.id}") { bearerAuth(coach) }.status)
+        assertTrue(copy.id !in search(coach, "q=crunch&limit=200").items.map { it.id })
+        assertEquals(HttpStatusCode.NotFound, one(ann, copy.id).status)
+        client.put("/api/v1/exercises/${pick.id}/published") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.exercises.PublishRequest(true)) }
+    }
+
+    @Test
     fun `coaches publish sessions and slots, members book them, calendars follow`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("admin@example.com")

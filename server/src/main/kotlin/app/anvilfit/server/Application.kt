@@ -246,6 +246,10 @@ fun Application.anvilfit(
     val personalRecords = app.anvilfit.server.records.PersonalRecords(dataSource, queries)
     val mealPlans = app.anvilfit.server.food.MealPlanStore(dataSource)
     val bookings = app.anvilfit.server.bookings.Bookings(dataSource)
+    val exercises = app.anvilfit.server.exercises.ExerciseLibrary(dataSource)
+    runCatching { exercises.seed() }
+        .onSuccess { if (it > 0) log.info("loaded $it exercises into the library") }
+        .onFailure { log.error("loading the exercise library failed", it) }
     val mediaCrypto = config.mediaKeyFile?.let(MediaCrypto::fromKeyFile)
     val media = MediaStore(dataSource, mediaCrypto)
     val twoFactor = app.anvilfit.server.auth.TwoFactor(dataSource, mediaCrypto)
@@ -460,6 +464,7 @@ fun Application.anvilfit(
         exception<app.anvilfit.server.moderation.ModerationException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<app.anvilfit.server.bookings.BookingException> { call, e -> call.respond(if (e.full) HttpStatusCode.Conflict else HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", if (e.full) "session_full" else null)) }
+        exception<app.anvilfit.server.exercises.ExerciseException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<app.anvilfit.server.food.MealPlanException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", e.code, e.params)) }
         exception<AccountDisabledException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "disabled", "account_disabled")) }
@@ -963,6 +968,62 @@ fun Application.anvilfit(
                         if (!bookings.removeBooking(p.userId, id, member)) throw MissingException("no such booking")
                         bookings.one(p.userId, id)?.let { tellBooking(member, member, p.userId, "booking_removed", it) }
                         call.respond(HttpStatusCode.NoContent)
+                    }
+                }
+
+                // The exercise library: everyone searches what's published; coaches add, copy, adapt
+                // and choose what members see.
+                route("/exercises") {
+                    fun ApplicationCall.exerciseId() = runCatching { UUID.fromString(parameters["id"]) }.getOrNull() ?: throw MissingException("no such exercise")
+                    get {
+                        val p = call.principal<UserPrincipal>()!!
+                        val qp = call.request.queryParameters
+                        fun opt(name: String) = qp[name]?.trim()?.takeIf { it.isNotEmpty() }
+                        val hidden = opt("hidden")
+                        if (hidden != null && !p.isStaff) throw ForbiddenException("admins and coaches only")
+                        call.respond(
+                            exercises.search(
+                                app.anvilfit.server.exercises.ExerciseQuery(
+                                    text = opt("q")?.take(100),
+                                    muscle = opt("muscle"),
+                                    equipment = opt("equipment"),
+                                    category = opt("category"),
+                                    level = opt("level"),
+                                    customOnly = opt("custom") == "true",
+                                    includeHidden = p.isStaff && hidden != "false",
+                                    hiddenOnly = hidden == "only",
+                                    limit = opt("limit")?.toIntOrNull() ?: 50,
+                                    offset = opt("offset")?.toIntOrNull() ?: 0,
+                                ),
+                            ),
+                        )
+                    }
+                    post {
+                        val p = call.requireStaff()
+                        call.respond(HttpStatusCode.Created, exercises.create(p.userId, call.receive<app.anvilfit.core.exercises.Exercise>()))
+                    }
+                    get("/{id}") {
+                        val p = call.principal<UserPrincipal>()!!
+                        call.respond(exercises.get(call.exerciseId(), includeHidden = p.isStaff) ?: throw MissingException("no such exercise"))
+                    }
+                    put("/{id}") {
+                        call.requireStaff()
+                        val ex = call.receive<app.anvilfit.core.exercises.Exercise>()
+                        call.respond(exercises.update(call.exerciseId(), ex) ?: throw MissingException("no such exercise of your own (copy a bundled one to change it)"))
+                    }
+                    delete("/{id}") {
+                        call.requireStaff()
+                        if (!exercises.delete(call.exerciseId())) throw MissingException("no such exercise of your own")
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    post("/{id}/copy") {
+                        val p = call.requireStaff()
+                        call.respond(HttpStatusCode.Created, exercises.copy(p.userId, call.exerciseId()) ?: throw MissingException("no such exercise"))
+                    }
+                    put("/{id}/published") {
+                        call.requireStaff()
+                        val req = call.receive<app.anvilfit.server.exercises.PublishRequest>()
+                        call.respond(exercises.setPublished(call.exerciseId(), req.published) ?: throw MissingException("no such exercise"))
                     }
                 }
 

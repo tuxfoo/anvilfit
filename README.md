@@ -88,6 +88,20 @@ the secret in the address is the only key: the server keeps only its hash, a new
 the old one, and wrong guesses are rate-limited. If your reverse proxy restricts `/api/`, let that
 path through. Admins can turn scheduling off on the Server admin page.
 
+### Exercise library
+
+The server comes with about 1,800 exercises, loaded into the database at startup (again when a new
+version ships), from two open datasets:
+
+- [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), in the public domain (Unlicense).
+- [wger](https://wger.de) exercise data, under CC BY-SA 3.0/4.0 or CC0, by the wger contributors
+  named on each exercise.
+
+Every exercise shows where it came from, its licence and its authors. Coaches can hide any of them
+from members, and change a copy rather than the original: copies keep the credit and, for CC BY-SA
+ones, are shared under the same licence. Images are left out. `tools/exercise-library/build.py`
+rebuilds the bundled file from the two sources.
+
 ### Barcode lookups
 
 Scanning a food's barcode looks it up in [Open Food Facts](https://world.openfoodfacts.org) (data

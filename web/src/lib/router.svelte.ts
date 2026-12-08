@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Minimal hash router: #/page?key=value
 
-export type Page = 'today' | 'records' | 'heart' | 'energy' | 'log' | 'checkins' | 'settings' | 'account' | 'admin' | 'members' | 'messages' | 'groups' | 'coaching' | 'sleep' | 'mood' | 'vitals' | 'goals' | 'meal-plans' | 'schedule' | 'join' | 'reset' | 'verify-email';
-const PAGES: Page[] = ['today', 'records', 'heart', 'energy', 'log', 'checkins', 'settings', 'account', 'admin', 'members', 'messages', 'groups', 'coaching', 'sleep', 'mood', 'vitals', 'goals', 'meal-plans', 'schedule', 'join', 'reset', 'verify-email'];
+export type Page = 'today' | 'records' | 'heart' | 'energy' | 'log' | 'checkins' | 'settings' | 'account' | 'admin' | 'members' | 'messages' | 'groups' | 'coaching' | 'sleep' | 'mood' | 'vitals' | 'goals' | 'meal-plans' | 'exercises' | 'schedule' | 'join' | 'reset' | 'verify-email';
+const PAGES: Page[] = ['today', 'records', 'heart', 'energy', 'log', 'checkins', 'settings', 'account', 'admin', 'members', 'messages', 'groups', 'coaching', 'sleep', 'mood', 'vitals', 'goals', 'meal-plans', 'exercises', 'schedule', 'join', 'reset', 'verify-email'];
 
 function parse() {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
