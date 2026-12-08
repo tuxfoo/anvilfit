@@ -36,7 +36,7 @@
   }
   // Which bell items are pushed to devices (staff also get their members' entries).
   const PUSH_KINDS = $derived([
-    ...(['messages', 'group_chat', 'comments', 'reactions', 'tasks', 'records'] as const).map((k) => [k, t(`account.pushKind.${k}`)]),
+    ...(['messages', 'group_chat', 'comments', 'reactions', 'tasks', 'records', 'bookings'] as const).map((k) => [k, t(`account.pushKind.${k}`)]),
     ...(session.me?.isStaff ? (['member_entries'] as const) : (['announcements', 'coach_entries'] as const)).map((k) => [k, t(`account.pushKind.${k}`)]),
   ]);
   async function setPushed(kind: string, on: boolean) {

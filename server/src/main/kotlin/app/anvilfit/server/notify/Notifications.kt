@@ -34,6 +34,12 @@ object NotificationType {
     const val REPORT = "report"
     /** A new personal record (fastest 5 km…): to the member and their coaches. Not for a first effort. */
     const val RECORD = "record"
+    /**
+     * Scheduling: to a coach, a member booked ("booked") or cancelled ("unbooked"); to a member, their
+     * coach cancelled ("session_cancelled") or moved ("session_moved") a session they booked, or took
+     * them off it ("booking_removed"). The kind is in recordKind, the session in recordId.
+     */
+    const val BOOKING = "booking"
 }
 
 @Serializable
@@ -250,6 +256,7 @@ fun notificationCategory(type: String, kind: String?): String? = when (type) {
     NotificationType.COACH_ENTRY -> "coach_entries"
     NotificationType.MEMBER_ENTRY -> "member_entries"
     NotificationType.RECORD -> "records"
+    NotificationType.BOOKING -> "bookings"
     else -> null
 }
 
@@ -272,6 +279,14 @@ fun notificationText(type: String, kind: String?, actor: String?, member: String
         NotificationType.GROUP_CHAT -> "$who wrote in a group chat"
         NotificationType.REPORT -> "Someone reported something: have a look"
         NotificationType.RECORD -> if (mine) "You set a new personal record" else "${member ?: who} set a new personal record"
+        NotificationType.BOOKING -> when (kind) {
+            "booked" -> "$who booked a session"
+            "unbooked" -> "$who cancelled a booking"
+            "session_cancelled" -> "$who cancelled a session you booked"
+            "session_moved" -> "$who changed the time of a session you booked"
+            "booking_removed" -> "$who took you off a session"
+            else -> "$who: a change to your bookings"
+        }
         else -> "$who: something new"
     }
 }
@@ -280,6 +295,7 @@ fun notificationText(type: String, kind: String?, actor: String?, member: String
 fun notificationUrl(type: String, kind: String?, mine: Boolean): String = when {
     kind == "message" -> "#/messages"
     kind == "meal_plan" -> "#/meal-plans"
+    type == NotificationType.BOOKING -> "#/schedule"
     type == NotificationType.GROUP_CHAT -> "#/groups"
     type == NotificationType.MEMBER_ENTRY -> "#/members"
     type == NotificationType.RECORD && mine -> "#/records"

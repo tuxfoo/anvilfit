@@ -79,6 +79,15 @@ unencrypted (except to a relay on the same machine). The SMTP password is encryp
 key and is never shown again once saved. Notification emails, like pushes, say who did what and
 never include comment or message text.
 
+### Scheduling and calendars
+
+Coaches publish sessions and open slots on **Schedule**; their members book and cancel there. Each
+booking can be downloaded as an `.ics` file, and everyone can make a private calendar address
+(`/api/v1/calendar/<secret>.ics`) that calendar apps subscribe to. Calendar apps can't sign in, so
+the secret in the address is the only key: the server keeps only its hash, a new address retires
+the old one, and wrong guesses are rate-limited. If your reverse proxy restricts `/api/`, let that
+path through. Admins can turn scheduling off on the Server admin page.
+
 ### Barcode lookups
 
 Scanning a food's barcode looks it up in [Open Food Facts](https://world.openfoodfacts.org) (data

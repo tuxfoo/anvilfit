@@ -26,6 +26,8 @@ data class InstanceSettings(
     val rules: app.anvilfit.server.moderation.RulesSettings = app.anvilfit.server.moderation.RulesSettings(),
     /** Sending email (notifications, password resets). The password is kept apart, encrypted. Admins only. */
     val email: app.anvilfit.server.email.EmailSettings = app.anvilfit.server.email.EmailSettings(),
+    /** Coaches publish sessions and members book them (with calendar files and feeds). Admins only. */
+    val bookings: Boolean = true,
 )
 
 /**

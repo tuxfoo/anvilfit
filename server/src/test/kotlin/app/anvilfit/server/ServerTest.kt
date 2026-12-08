@@ -90,6 +90,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertContains
 import app.anvilfit.core.model.MealType
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
@@ -386,6 +387,102 @@ class ServerTest {
         // Deleted with its comment: the coach can't play it any more.
         client.delete("/api/v1/comments/${comment.id}") { bearerAuth(member) }
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${voice.id}?member=$memberId") { bearerAuth(coach) }.status)
+    }
+
+    @Test
+    fun `coaches publish sessions and slots, members book them, calendars follow`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val ann = client.newUser("ann@example.com")
+        val bob = client.newUser("bob@example.com")
+        val other = client.newUser("other@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        for (m in listOf("ann@example.com", "bob@example.com")) client.put("/api/v1/admin/assignments") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, ids.getValue(m)))
+        }
+        val tomorrow = kotlin.time.Clock.System.now() + 1.days
+        suspend fun publish(input: app.anvilfit.server.bookings.SessionInput) = client.post("/api/v1/coach/sessions") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(input)
+        }
+        // Three half-hour one-to-one slots, and a class for a group Ann isn't in.
+        val slots = publish(app.anvilfit.server.bookings.SessionInput("Check-in", location = "Front desk", startsAt = tomorrow, endsAt = tomorrow + 90.minutes, slotMinutes = 30))
+            .body<List<app.anvilfit.server.bookings.SessionView>>()
+        assertEquals(3, slots.size)
+        assertEquals(HttpStatusCode.BadRequest, publish(app.anvilfit.server.bookings.SessionInput("Past", startsAt = tomorrow - 3.days, endsAt = tomorrow - 3.days + 1.hours)).status)
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/coach/sessions") {
+            bearerAuth(ann); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.bookings.SessionInput("Mine", startsAt = tomorrow, endsAt = tomorrow + 1.hours))
+        }.status)
+        val group = client.post("/api/v1/coach/groups") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Evening crew", listOf(ids.getValue("bob@example.com"))))
+        }.body<GroupView>()
+        val cls = publish(app.anvilfit.server.bookings.SessionInput("Spin", startsAt = tomorrow + 2.hours, endsAt = tomorrow + 3.hours, capacity = 8, groupId = group.id, weeks = 2))
+            .body<List<app.anvilfit.server.bookings.SessionView>>()
+        assertEquals(2, cls.size, "weekly, twice")
+
+        suspend fun sessions(t: String) = client.get("/api/v1/bookings/sessions") { bearerAuth(t) }.body<List<app.anvilfit.server.bookings.SessionView>>()
+        assertEquals(3, sessions(ann).size, "the group's class isn't Ann's")
+        assertEquals(5, sessions(bob).size)
+        assertTrue(sessions(other).isEmpty(), "not their coach")
+
+        // Ann takes the first slot; it's then full for Bob. Ann can't book the group's class.
+        suspend fun book(t: String, id: String) = client.post("/api/v1/bookings/sessions/$id/book") { bearerAuth(t) }
+        val booked = book(ann, slots[0].id).body<app.anvilfit.server.bookings.SessionView>()
+        assertTrue(booked.mine); assertEquals(1, booked.booked)
+        assertEquals(HttpStatusCode.Conflict, book(bob, slots[0].id).status)
+        assertEquals(HttpStatusCode.BadRequest, book(ann, cls[0].id).status)
+        assertEquals(HttpStatusCode.BadRequest, book(other, slots[1].id).status)
+        val told = client.get("/api/v1/notifications") { bearerAuth(coach) }.body<NotificationList>().items.single { it.type == NotificationType.BOOKING }
+        assertEquals("booked", told.recordKind)
+        // The coach sees who booked.
+        val mine = client.get("/api/v1/coach/sessions") { bearerAuth(coach) }.body<List<app.anvilfit.server.bookings.SessionView>>()
+        assertEquals(listOf("ann@example.com"), mine.single { it.id == slots[0].id }.attendees?.map { it.email })
+        // The places can't go below the number booked.
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/coach/sessions/${cls[0].id}") {
+            bearerAuth(coach); contentType(ContentType.Application.Json)
+            setBody(app.anvilfit.server.bookings.SessionEdit("Spin", startsAt = cls[0].startsAt, endsAt = cls[0].endsAt, capacity = 0))
+        }.status)
+
+        // A calendar file for the booking, and a private feed calendar apps can read without signing in.
+        val ics = client.get("/api/v1/bookings/sessions/${slots[0].id}/ics") { bearerAuth(ann) }
+        assertEquals(HttpStatusCode.OK, ics.status)
+        assertContains(ics.bodyAsText(), "SUMMARY:Check-in")
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/bookings/sessions/${slots[1].id}/ics") { bearerAuth(ann) }.status, "not booked")
+        val feed = client.post("/api/v1/bookings/feed") { bearerAuth(ann) }.body<app.anvilfit.server.bookings.CalendarFeed>()
+        val cal = client.get("/api/v1/calendar/${feed.token}.ics")
+        assertEquals(HttpStatusCode.OK, cal.status)
+        assertContains(cal.bodyAsText(), "UID:${slots[0].id}@anvilfit")
+        assertContains(cal.bodyAsText(), "LOCATION:Front desk")
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/calendar/${feed.token.reversed()}.ics").status)
+        // A new address retires the old one.
+        client.post("/api/v1/bookings/feed") { bearerAuth(ann) }
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/calendar/${feed.token}.ics").status)
+
+        // Moving and cancelling tell Ann; the cancelled session stays on her list, marked.
+        client.put("/api/v1/coach/sessions/${slots[0].id}") {
+            bearerAuth(coach); contentType(ContentType.Application.Json)
+            setBody(app.anvilfit.server.bookings.SessionEdit("Check-in", location = "Room 3", startsAt = slots[0].startsAt + 1.hours, endsAt = slots[0].endsAt + 1.hours, capacity = 1))
+        }
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/coach/sessions/${slots[0].id}") { bearerAuth(coach) }.status)
+        val kinds = client.get("/api/v1/notifications") { bearerAuth(ann) }.body<NotificationList>().items.filter { it.type == NotificationType.BOOKING }.map { it.recordKind }
+        assertEquals(setOf("session_moved", "session_cancelled"), kinds.toSet())
+        assertTrue(sessions(ann).single { it.id == slots[0].id }.cancelled)
+        assertEquals(HttpStatusCode.BadRequest, book(bob, slots[0].id).status, "cancelled")
+
+        // Bob books and cancels his own booking; the coach takes Bob off another.
+        book(bob, slots[1].id)
+        assertEquals(HttpStatusCode.OK, client.delete("/api/v1/bookings/sessions/${slots[1].id}/book") { bearerAuth(bob) }.status)
+        book(bob, cls[0].id)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/coach/sessions/${cls[0].id}/bookings/${ids.getValue("bob@example.com")}") { bearerAuth(coach) }.status)
+        assertFalse(sessions(bob).single { it.id == cls[0].id }.mine)
+
+        // An admin can turn scheduling off for the server.
+        val settings = client.get("/api/v1/admin/settings") { bearerAuth(admin) }.body<InstanceSettings>()
+        client.put("/api/v1/admin/settings") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(settings.copy(bookings = false)) }
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/bookings/sessions") { bearerAuth(bob) }.status)
+        assertFalse(client.get("/api/v1/me") { bearerAuth(bob) }.body<MeResponse>().bookings)
     }
 
     @Test

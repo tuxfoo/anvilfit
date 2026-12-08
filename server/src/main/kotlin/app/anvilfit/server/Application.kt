@@ -171,7 +171,11 @@ data class PasskeyAdd(val challengeId: String, val credential: kotlinx.serializa
 data class PasswordOnly(val password: String)
 
 @Serializable
-data class MeResponse(val userId: String, val email: String, val role: Role, val isAdmin: Boolean, val isStaff: Boolean, val mustAcceptRules: Boolean = false)
+data class MeResponse(
+    val userId: String, val email: String, val role: Role, val isAdmin: Boolean, val isStaff: Boolean, val mustAcceptRules: Boolean = false,
+    /** Scheduling and bookings are on for this server. */
+    val bookings: Boolean = true,
+)
 
 @Serializable
 data class RoleRequest(val role: Role)
@@ -241,6 +245,7 @@ fun Application.anvilfit(
     val dashboard = DashboardService(queries, settingsRepo)
     val personalRecords = app.anvilfit.server.records.PersonalRecords(dataSource, queries)
     val mealPlans = app.anvilfit.server.food.MealPlanStore(dataSource)
+    val bookings = app.anvilfit.server.bookings.Bookings(dataSource)
     val mediaCrypto = config.mediaKeyFile?.let(MediaCrypto::fromKeyFile)
     val media = MediaStore(dataSource, mediaCrypto)
     val twoFactor = app.anvilfit.server.auth.TwoFactor(dataSource, mediaCrypto)
@@ -337,6 +342,20 @@ fun Application.anvilfit(
         return (listOfNotNull(creator) + cover).distinct()
     }
     /** Notifications never get in the way of saving: failures are logged. */
+    /** Sessions as a calendar: for a member, who runs each; for its coach, how many booked. */
+    fun icsOf(reader: UUID, sessions: List<app.anvilfit.server.bookings.SessionView>, name: String): String {
+        val now = Clock.System.now()
+        val events = sessions.map { s ->
+            val running = s.coach.id == reader.toString()
+            val who = if (running) "Booked: ${s.booked} of ${s.capacity}" else "With ${s.coach.displayName.ifBlank { s.coach.email }}"
+            app.anvilfit.server.bookings.IcsEvent(
+                uid = "${s.id}@anvilfit", start = s.startsAt, end = s.endsAt, summary = s.title,
+                description = listOf(s.description, who).filter { it.isNotBlank() }.joinToString("\n\n"),
+                location = s.location, cancelled = s.cancelled, updated = s.updatedAt ?: now,
+            )
+        }
+        return app.anvilfit.server.bookings.Ics.calendar(name, events, now)
+    }
     fun tell(what: String, block: () -> Unit) = runCatching(block).onFailure { log.warn("notification ($what) failed", it) }
     fun tellAnnouncement(coach: UUID, post: GroupPost, members: List<UUID>) = tell("announcement") {
         for (m in members) notifications.notify(listOf(m), NotificationType.ANNOUNCEMENT, m, coach, "announcement",
@@ -440,6 +459,7 @@ fun Application.anvilfit(
         exception<app.anvilfit.server.groupchat.ChatException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<app.anvilfit.server.moderation.ModerationException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
+        exception<app.anvilfit.server.bookings.BookingException> { call, e -> call.respond(if (e.full) HttpStatusCode.Conflict else HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", if (e.full) "session_full" else null)) }
         exception<app.anvilfit.server.food.MealPlanException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", e.code, e.params)) }
         exception<AccountDisabledException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "disabled", "account_disabled")) }
@@ -606,6 +626,18 @@ fun Application.anvilfit(
                 call.respond(HttpStatusCode.NoContent)
             }
 
+            // A person's private calendar feed (the secret in the address is the only key: calendar apps can't sign in).
+            get("/calendar/{file}") {
+                val file = call.parameters["file"].orEmpty()
+                val addr = call.clientAddress(config.trustProxy)
+                guard(tokenMissesByAddress.retryAfter(addr))
+                val user = if (file.endsWith(".ics") && instance.get().bookings) bookings.feedOwner(file.removeSuffix(".ics")) else null
+                if (user == null) { tokenMissesByAddress.hit(addr); call.respond(HttpStatusCode.NotFound, ErrorResponse("no such calendar")); return@get }
+                val name = instance.get().branding.name?.takeIf { it.isNotBlank() } ?: "AnvilFit"
+                call.response.header(HttpHeaders.CacheControl, "private, max-age=300")
+                call.respondText(icsOf(user, bookings.calendarFor(user), "$name bookings"), ContentType.parse("text/calendar; charset=utf-8"))
+            }
+
             authenticate("api") {
                 post("/auth/logout") {
                     call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")?.let(accounts::revoke)
@@ -636,7 +668,7 @@ fun Application.anvilfit(
                         val s = call.receive<InstanceSettings>()
                         s.map.validationError()?.let { throw IllegalArgumentException(it) }
                         require(s.photoQuotaMb in 0..10_000_000) { "photo storage must be 0 (no limit) to 10,000,000 MB" }
-                        call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen, map = s.map, photoQuotaMb = s.photoQuotaMb, foodLookup = s.foodLookup) })
+                        call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen, map = s.map, photoQuotaMb = s.photoQuotaMb, foodLookup = s.foodLookup, bookings = s.bookings) })
                     }
                     // Replace the community rules (null text: the default). askAgain makes everyone agree again
                     // before they next write; leave it off for small fixes.
@@ -852,6 +884,88 @@ fun Application.anvilfit(
                     call.response.header("X-Content-Type-Options", "nosniff")
                     call.respondBytes(img.bytes, ContentType.parse(img.contentType))
                 }
+                // ---- scheduling: coaches publish sessions, their members book them (an admin can turn it off) ----
+                fun bookingsOn() { if (!instance.get().bookings) throw MissingException("scheduling is turned off on this server") }
+                fun ApplicationCall.sessionId() = runCatching { UUID.fromString(parameters["id"]) }.getOrNull() ?: throw MissingException("no such session")
+                fun ApplicationCall.range(): Pair<kotlin.time.Instant, kotlin.time.Instant> {
+                    val now = Clock.System.now()
+                    val from = request.queryParameters["from"]?.let { runCatching { kotlin.time.Instant.parse(it) }.getOrNull() ?: throw IllegalArgumentException("bad from") } ?: now
+                    val to = request.queryParameters["to"]?.let { runCatching { kotlin.time.Instant.parse(it) }.getOrNull() ?: throw IllegalArgumentException("bad to") } ?: (now + 60.days)
+                    require(to > from && to - from <= 400.days) { "choose up to 400 days" }
+                    return from to to
+                }
+                fun tellBooking(to: UUID, member: UUID, actor: UUID, kind: String, s: app.anvilfit.server.bookings.SessionView) = tell("booking") {
+                    notifications.notify(listOf(to), NotificationType.BOOKING, member, actor, kind, UUID.fromString(s.id), s.startsAt, "booking:${s.id}:$kind:$to")
+                }
+                route("/bookings") {
+                    // Sessions I may book or have booked (default: the next 60 days).
+                    get("/sessions") {
+                        bookingsOn()
+                        val (from, to) = call.range()
+                        call.respond(bookings.forMember(call.principal<UserPrincipal>()!!.userId, from, to))
+                    }
+                    post("/sessions/{id}/book") {
+                        bookingsOn()
+                        val p = call.principal<UserPrincipal>()!!
+                        val s = bookings.book(p.userId, call.sessionId())
+                        tellBooking(UUID.fromString(s.coach.id), p.userId, p.userId, "booked", s)
+                        call.respond(s)
+                    }
+                    delete("/sessions/{id}/book") {
+                        bookingsOn()
+                        val p = call.principal<UserPrincipal>()!!
+                        val s = bookings.unbook(p.userId, call.sessionId()) ?: throw MissingException("no such booking of yours")
+                        tellBooking(UUID.fromString(s.coach.id), p.userId, p.userId, "unbooked", s)
+                        call.respond(s)
+                    }
+                    // One session as a calendar file, for someone who booked it or runs it.
+                    get("/sessions/{id}/ics") {
+                        bookingsOn()
+                        val p = call.principal<UserPrincipal>()!!
+                        val s = bookings.one(p.userId, call.sessionId())?.takeIf { it.mine || it.coach.id == p.userId.toString() } ?: throw MissingException("no such booking of yours")
+                        call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"session.ics\"")
+                        call.respondText(icsOf(p.userId, listOf(s), s.title), ContentType.parse("text/calendar; charset=utf-8"))
+                    }
+                    // The private calendar feed: whether there is one, a new address (the old one stops working), or none.
+                    get("/feed") { bookingsOn(); call.respond(mapOf("active" to bookings.hasFeed(call.principal<UserPrincipal>()!!.userId))) }
+                    post("/feed") { bookingsOn(); call.respond(bookings.newFeed(call.principal<UserPrincipal>()!!.userId)) }
+                    delete("/feed") { bookings.deleteFeed(call.principal<UserPrincipal>()!!.userId); call.respond(HttpStatusCode.NoContent) }
+                }
+                route("/coach/sessions") {
+                    get {
+                        val p = call.requireStaff(); bookingsOn()
+                        val (from, to) = call.range()
+                        call.respond(bookings.forCoach(p.userId, from, to))
+                    }
+                    post {
+                        val p = call.requireStaff(); bookingsOn()
+                        val made = bookings.create(p.userId, call.receive<app.anvilfit.server.bookings.SessionInput>()) { tasks.groupOf(p.userId, it) != null }
+                        call.respond(HttpStatusCode.Created, made)
+                    }
+                    put("/{id}") {
+                        val p = call.requireStaff(); bookingsOn()
+                        val (s, booked, moved) = bookings.update(p.userId, call.sessionId(), call.receive<app.anvilfit.server.bookings.SessionEdit>()) ?: throw MissingException("no such session of yours")
+                        if (moved) booked.forEach { tellBooking(it, it, p.userId, "session_moved", s) }
+                        call.respond(s)
+                    }
+                    // Cancels the session: it stays (marked cancelled) so it leaves people's calendars.
+                    delete("/{id}") {
+                        val p = call.requireStaff(); bookingsOn()
+                        val id = call.sessionId()
+                        val booked = bookings.cancel(p.userId, id) ?: throw MissingException("no such session of yours")
+                        bookings.one(p.userId, id)?.let { s -> booked.forEach { tellBooking(it, it, p.userId, "session_cancelled", s) } }
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    delete("/{id}/bookings/{member}") {
+                        val p = call.requireStaff(); bookingsOn()
+                        val id = call.sessionId()
+                        val member = runCatching { UUID.fromString(call.parameters["member"]) }.getOrNull() ?: throw MissingException("no such booking")
+                        if (!bookings.removeBooking(p.userId, id, member)) throw MissingException("no such booking")
+                        bookings.one(p.userId, id)?.let { tellBooking(member, member, p.userId, "booking_removed", it) }
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                }
+
                 // Meal plans in the member's account (or the viewed member's, for their coach), and the one they follow.
                 route("/meal-plans") {
                     fun ApplicationCall.planId() = runCatching { UUID.fromString(parameters["id"]) }.getOrNull() ?: throw MissingException("no such meal plan")
@@ -1511,7 +1625,7 @@ fun Application.anvilfit(
                 }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
-                    call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff, !rulesCurrent(p.userId)))
+                    call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff, !rulesCurrent(p.userId), instance.get().bookings))
                 }
                 // Email: whether the address is confirmed, and sending the confirmation link.
                 get("/account/email") { call.respond(mailer.status(call.principal<UserPrincipal>()!!.userId)) }

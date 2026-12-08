@@ -47,6 +47,7 @@
     "checkins": "Check-ins",
     "messages": "Messages",
     "groups": "Groups",
+    "schedule": "Schedule",
     "settings": "Settings",
     "account": "Account",
     "members": "Members",
@@ -826,6 +827,32 @@
     "recordMember": {
       "one": "{member} set a new personal record",
       "other": "{member} set {count} new personal records"
+    },
+    "booking": {
+      "booked": {
+        "one": "{actor} booked a session",
+        "other": "{count} new bookings"
+      },
+      "unbooked": {
+        "one": "{actor} cancelled a booking",
+        "other": "{count} bookings cancelled"
+      },
+      "session_cancelled": {
+        "one": "{actor} cancelled a session you booked",
+        "other": "{actor} cancelled {count} sessions you booked"
+      },
+      "session_moved": {
+        "one": "{actor} changed the time of a session you booked",
+        "other": "{actor} changed the time of {count} sessions you booked"
+      },
+      "booking_removed": {
+        "one": "{actor} took you off a session",
+        "other": "{actor} took you off {count} sessions"
+      },
+      "other": {
+        "one": "{actor} changed something in your bookings",
+        "other": "{count} changes to your bookings"
+      }
     }
   },
   "bell": {
@@ -937,7 +964,8 @@
       "member_entries": "What your members log",
       "announcements": "Group announcements",
       "coach_entries": "Check-ins and photos your coach adds",
-      "records": "Personal records"
+      "records": "Personal records",
+      "bookings": "Bookings (booked, cancelled or moved sessions)"
     },
     "pushBlocked": "Notifications are blocked for this site in your browser settings.",
     "pushCouldNotChange": "Could not change notifications",
@@ -1130,7 +1158,12 @@
     "disabledMsg": "{email} is disabled and signed out everywhere. Their data is kept.",
     "enabledMsg": "{email} can sign in again.",
     "storageHelp": "Food, comment and progress photos count. When an account is full, new photos are refused until some are deleted. Total stored: {total}.",
-    "resetFor2": "<strong>Password reset link for {email}</strong>. Pass it on privately; it works once, until {until}. Making a new link cancels this one."
+    "resetFor2": "<strong>Password reset link for {email}</strong>. Pass it on privately; it works once, until {until}. Making a new link cancels this one.",
+    "bookingsTitle": "Scheduling and bookings",
+    "bookingsLabel": "Coaches can publish sessions and members can book them",
+    "bookingsHint": "With this off, the Schedule page is hidden, nobody can book, and calendar feeds stop answering. Sessions and bookings are kept for when it comes back on.",
+    "bookingsOn": "Scheduling is on.",
+    "bookingsOff": "Scheduling is off for this server."
   },
   "food": {
     "recentFoods": "Recent foods",
@@ -2644,5 +2677,93 @@
     "logIt": "Log",
     "logItLabel": "Log {name}",
     "logged": "Logged"
+  },
+  "schedule": {
+    "title": "Schedule",
+    "tabBook": "Book",
+    "tabRun": "Your sessions",
+    "couldNotLoad": "Could not load the schedule",
+    "yourBookings": "Your bookings",
+    "noBookings": "Nothing booked yet.",
+    "with": "with {name}",
+    "forGroup": "for {name}",
+    "cancelledByCoach": "Cancelled by your coach",
+    "cancelled": "Cancelled",
+    "addToCalendar": "Add to calendar",
+    "cancelBooking": "Cancel booking",
+    "confirmUnbook": "Cancel your booking for \"{title}\"? Your coach is told.",
+    "available": "Sessions you can book",
+    "noneAvailable": "No sessions to book in the next 60 days. Your coach publishes them here.",
+    "free": "Free",
+    "placesLeft": {
+      "one": "{count} place left",
+      "other": "{count} places left"
+    },
+    "full": "Full",
+    "book": "Book",
+    "booked": "Booked: {title}. Your coach is told.",
+    "publishTitle": "Publish sessions",
+    "publishHint": "A class with several places, or open one-to-one slots members pick from. Your members can book them (only a group's members, if you choose a group).",
+    "sessionTitle": "Title",
+    "titlePlaceholder": "e.g. Spin class, Check-in",
+    "place": "Place",
+    "placePlaceholder": "e.g. Studio 2, online",
+    "date": "Date",
+    "from": "From",
+    "to": "To",
+    "places": "Places",
+    "whoCanBook": "Who can book",
+    "allMembers": "All your members",
+    "groupOnly": "Only {name}",
+    "repeat": "Repeat",
+    "once": "Just this day",
+    "weeks": {
+      "one": "Weekly, {count} week",
+      "other": "Weekly, {count} weeks"
+    },
+    "splitSlots": "Split the time into slots",
+    "slotLength": "Minutes per slot",
+    "description": "Description (optional)",
+    "descriptionPlaceholder": "What to bring, how to prepare",
+    "willMake": {
+      "one": "This makes {count} session.",
+      "other": "This makes {count} sessions."
+    },
+    "endAfterStart": "The end must be after the start.",
+    "publish": "Publish",
+    "published": {
+      "one": "Published {count} session.",
+      "other": "Published {count} sessions."
+    },
+    "yourSessions": "Your sessions",
+    "noSessions": "No sessions in the next four months.",
+    "bookedOf": "{booked} of {capacity} booked",
+    "removeLabel": "Take {name} off this session",
+    "confirmRemove": "Take {name} off this session? They're told.",
+    "cancelSession": "Cancel session",
+    "confirmCancel": "Cancel this session?",
+    "confirmCancelBooked": {
+      "one": "Cancel this session? The person who booked it is told.",
+      "other": "Cancel this session? The {count} people who booked it are told."
+    },
+    "movingTells": {
+      "one": "If you change the time, the person who booked it is told.",
+      "other": "If you change the time, the {count} people who booked it are told."
+    },
+    "saved": "Session saved.",
+    "calendarTitle": "Your calendar",
+    "calendarHint": "Add a booking to your calendar with \"Add to calendar\", or subscribe once to a private calendar address: your calendar app then adds new bookings and takes off cancelled ones by itself.",
+    "calendarHintCoach": "Subscribe to a private calendar address to see the sessions you run (those with bookings, and classes) and your own bookings in your calendar app.",
+    "feedAddress": "Your private calendar address",
+    "copy": "Copy",
+    "copied": "Copied",
+    "openInCalendar": "Open in calendar app",
+    "feedPrivate": "Anyone with this address can see your bookings: keep it to yourself. It's shown only now; make a new one any time (the old one stops working).",
+    "feedOn": "You have a calendar address. It's not shown again: make a new one if you need it (the old one stops working).",
+    "getFeed": "Get a calendar address",
+    "newFeed": "Make a new address",
+    "confirmNewFeed": "Make a new calendar address? The old one stops working, so calendars subscribed to it stop updating.",
+    "stopFeed": "Turn off",
+    "confirmStopFeed": "Turn off your calendar address? Calendars subscribed to it stop updating."
   }
 }

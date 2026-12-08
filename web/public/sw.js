@@ -40,6 +40,7 @@ function describe(n, T) {
     case 'group_chat': return fill(s(T.chat));
     case 'report': return fill(s(T.report));
     case 'record': return fill(s(n.mine ? T.recordYours : T.recordMember));
+    case 'booking': return fill(s(T.booking && (T.booking[n.kind] ?? T.booking.other)));
     case 'test': return fill(s(T.test));
     default: return null;
   }

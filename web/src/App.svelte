@@ -23,6 +23,7 @@
   import Sleep from './pages/Sleep.svelte';
   import Records from './pages/Records.svelte';
   import MealPlans from './pages/MealPlans.svelte';
+  import Schedule from './pages/Schedule.svelte';
   import Goals from './pages/Goals.svelte';
   import VerifyEmail from './pages/VerifyEmail.svelte';
   import Mood from './pages/Mood.svelte';
@@ -52,16 +53,19 @@
     { page: 'checkins', label: 'nav.checkins' },
     { page: 'messages', label: 'nav.messages' },
     { page: 'groups', label: 'nav.groups' },
+    { page: 'schedule', label: 'nav.schedule' },
     { page: 'settings', label: 'nav.settings' },
     { page: 'account', label: 'nav.account' },
   ];
   // While viewing a member: only their data pages. Staff also get Members and the admin/portal page.
+  // Scheduling only where the server has it on.
+  const own = $derived(baseNav.filter((n) => n.page !== 'schedule' || session.me?.bookings !== false));
   const nav = $derived(session.viewing
-    ? baseNav.filter((n) => n.page !== 'account' && n.page !== 'messages' && n.page !== 'groups')
+    ? own.filter((n) => n.page !== 'account' && n.page !== 'messages' && n.page !== 'groups' && n.page !== 'schedule')
     : session.me?.isStaff
-      ? [...baseNav, { page: 'members' as Page, label: 'nav.members' as MessageKey }, { page: 'coaching' as Page, label: 'nav.coaching' as MessageKey },
+      ? [...own, { page: 'members' as Page, label: 'nav.members' as MessageKey }, { page: 'coaching' as Page, label: 'nav.coaching' as MessageKey },
          { page: 'admin' as Page, label: (session.me.isAdmin ? 'nav.serverAdmin' : 'nav.portal') as MessageKey }]
-      : baseNav);
+      : own);
   const backToMine = () => { stopViewing(); go('members'); };
   /** From a member's data to writing them a task or announcement. */
   const coachFor = (tab: string) => { const id = session.viewing!.id; stopViewing(); go('coaching', { tab, to: `m:${id}` }); };
@@ -110,6 +114,7 @@
       {:else if route.page === 'records'}<Records />
       {:else if route.page === 'goals'}<Goals />
       {:else if route.page === 'meal-plans'}<MealPlans />
+      {:else if route.page === 'schedule'}<Schedule />
       {:else if route.page === 'mood'}<Mood />
       {:else if route.page === 'vitals'}<Vitals />
       {:else if route.page === 'energy'}<Energy />

@@ -7,7 +7,7 @@ import { go } from './router.svelte';
 import { session, stopViewing, tz, viewMember, type PersonRef } from './session.svelte';
 
 export interface Notification {
-  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction' | 'announcement' | 'report' | 'group_chat' | 'record'; member: PersonRef; actor: PersonRef | null;
+  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction' | 'announcement' | 'report' | 'group_chat' | 'record' | 'booking'; member: PersonRef; actor: PersonRef | null;
   recordKind?: string | null; recordId?: string | null; startTime?: string | null;
   count: number; createdAt: string; updatedAt: string; read: boolean;
 }
@@ -31,6 +31,8 @@ function thing(kind: string | null | undefined, count: number): string {
   const k = ['exercise_session', 'nutrition', 'body_measurement', 'mood', 'progress_photo', 'meal_plan'].includes(kind ?? '') ? kind! : 'other';
   return t(`notify.thing.${k}` as MessageKey, { count });
 }
+
+const BOOKING_KINDS = ['booked', 'unbooked', 'session_cancelled', 'session_moved', 'booking_removed'];
 
 /** One line, from the reader's point of view. */
 export function describe(n: Notification): string {
@@ -65,6 +67,8 @@ export function describe(n: Notification): string {
       return count > 1 ? t('notify.reports', { count }) : t('notify.report');
     case 'record':
       return mine ? t('notify.recordYours', { count }) : t('notify.recordMember', { member, count });
+    case 'booking':
+      return t(`notify.booking.${BOOKING_KINDS.includes(n.recordKind ?? '') ? n.recordKind : 'other'}` as MessageKey, { actor, count });
     case 'member_entry':
       return n.recordKind === 'body_measurement' ? t('notify.memberCheckIn', { member, what: thing(n.recordKind, count) })
         : n.recordKind === 'mood' ? t('notify.memberMood', { member })
@@ -92,6 +96,7 @@ export function pushText(): Record<string, string | Record<string, string>> {
     reactionYours: t('notify.reactionYours', v), reactionCommentTheirs: t('notify.reactionCommentTheirs', v), reactionCommentMembers: t('notify.reactionCommentMembers', v),
     announcement: t('notify.announcement', v), taskDone: t('notify.taskDone', v), chat: t('notify.chat', v), report: t('notify.report'),
     recordYours: t('notify.recordYours', { ...v, count: 1 }), recordMember: t('notify.recordMember', { ...v, count: 1 }),
+    booking: Object.fromEntries([...BOOKING_KINDS, 'other'].map((k) => [k, t(`notify.booking.${k}` as MessageKey, { ...v, count: 1 })])),
     memberCheckIn: t('notify.memberCheckIn', v), memberMood: t('notify.memberMood', v), memberLogged: t('notify.memberLogged', v),
     test: t('notify.pushTest'),
   };
@@ -114,6 +119,11 @@ export async function openNotification(n: Notification) {
   if (n.recordKind === 'message') {
     if (session.viewing) stopViewing();
     go('messages', n.recordId ? { c: n.recordId } : {});
+    return;
+  }
+  if (n.type === 'booking') {
+    if (session.viewing) stopViewing();
+    go('schedule', ['booked', 'unbooked'].includes(n.recordKind ?? '') ? { tab: 'run' } : {});
     return;
   }
   if (n.recordKind === 'meal_plan') {

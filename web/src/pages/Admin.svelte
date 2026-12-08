@@ -22,7 +22,7 @@
 
   let mapMessage = $state('');
 
-  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; foodLookup: boolean }
+  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; foodLookup: boolean; bookings: boolean }
   interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean; twoFactor?: boolean }
 
   const ROLES: Role[] = ['MEMBER', 'COACH', 'ADMIN'];
@@ -124,6 +124,17 @@
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, registrationOpen: open });
       message = open ? t('admin.signupsOpen') : t('admin.signupsClosed');
+    } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
+    finally { busy = false; }
+  }
+
+  async function setBookings(on: boolean) {
+    if (!settings) return;
+    busy = true; error = ''; message = '';
+    try {
+      settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, bookings: on });
+      if (session.me) session.me.bookings = on;
+      message = on ? t('admin.bookingsOn') : t('admin.bookingsOff');
     } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
@@ -285,6 +296,18 @@
             <p class="small muted">
               {t('admin.whenOffSignPage')}
             </p>
+          {:else}<p class="muted small">{t('common.loading')}</p>{/if}
+        </section>
+
+        <section class="card">
+          <h2>{t('admin.bookingsTitle')}</h2>
+          {#if settings}
+            <label class="check">
+              <input type="checkbox" checked={settings.bookings} disabled={busy}
+                onchange={(e) => setBookings(e.currentTarget.checked)} />
+              {t('admin.bookingsLabel')}
+            </label>
+            <p class="small muted">{t('admin.bookingsHint')}</p>
           {:else}<p class="muted small">{t('common.loading')}</p>{/if}
         </section>
 
