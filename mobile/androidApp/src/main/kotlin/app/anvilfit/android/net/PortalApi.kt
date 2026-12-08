@@ -35,6 +35,8 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
 @Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
 @Serializable data class Branding(val name: String? = null)
+@Serializable data class ProductPhoto(val id: String, val credit: String)
+
 @Serializable data class WaterGoalOnly(val waterGoalMl: Int? = null)
 
 /** The bits of the account's settings the phone uses offline. */
@@ -176,6 +178,12 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     private fun memberParam(c: ConversationRow, me: String?, sep: String) = if (c.memberId != me) "${sep}member=${java.net.URLEncoder.encode(c.memberId, "UTF-8")}" else ""
 
     /** The account's time zone (days are counted in it, as on the website). */
+    /** The product's front-of-pack photo, fetched by the server into the member's photos. */
+    suspend fun productPhoto(code: String): ProductPhoto {
+        require(code.all { it in '0'..'9' } && code.length in 8..14) { "not a barcode" }
+        return call("POST", "/food/barcode/$code/photo", ProductPhoto.serializer())
+    }
+
     /** The day's water target as the website shows it; null if it can't be asked. */
     suspend fun waterGoalOn(date: String): WaterGoalOnly? = runCatching { call("GET", "/dashboard/day?date=$date", WaterGoalOnly.serializer()) }.getOrNull()
 

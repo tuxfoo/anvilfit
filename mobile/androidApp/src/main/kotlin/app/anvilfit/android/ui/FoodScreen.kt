@@ -123,6 +123,9 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     // The favourite or recent food the form was filled from (its id), for adding or removing it.
     var chosen by remember { mutableStateOf<SyncRecord?>(null) }
     var faveBusy by remember { mutableStateOf(false) }
+    // The scanned product's package photo, once the server has fetched it into the account's photos.
+    var packagePhoto by remember { mutableStateOf<app.anvilfit.android.net.ProductPhoto?>(null) }
+    var fetchingPhoto by remember { mutableStateOf(false) }
     // The followed meal plan's day (needs a connection), and what's been eaten (the phone's copy).
     val accounts by vm.accounts.collectAsState()
     var plan by remember { mutableStateOf<app.anvilfit.android.net.PlanDayOnly?>(null) }
@@ -145,7 +148,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
 
     fun onCode(raw: String) {
         val code = Barcodes.normalize(raw) ?: run { status = res.getString(R.string.food_invalid_barcode); return }
-        scanning = false; looking = true; status = null; chosen = null
+        scanning = false; looking = true; status = null; chosen = null; packagePhoto = null
         scope.launch {
             val result = vm.lookupBarcode(accountId, code)
             looking = false
@@ -158,7 +161,15 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 val mine = r.mine
                 when {
                     mine != null -> {
-                        fill(Payloads.json.decodeFromJsonElement(Payloads.Nutrition.serializer(), mine.payload))
+                        val last = Payloads.json.decodeFromJsonElement(Payloads.Nutrition.serializer(), mine.payload)
+                        fill(last)
+                        // The amount box shows what that entry was: servings of the product's serving, else grams worked out from its calories.
+                        r.product?.let { p ->
+                            val sa = p.servingAmount
+                            val per = p.per100["kcal"]?.takeIf { it > 0 }
+                            if (sa != null && last.servingSize != null && last.servingSize == p.servingSize) { perServing = true; servings = fmt(last.servings ?: 1.0) }
+                            else if (per != null) { perServing = false; servings = fmt(Math.round(last.kcal / per * 100).toDouble()) }
+                        }
                         status = res.getString(R.string.food_filled_from_last)
                     }
                     r.product != null -> {
@@ -232,6 +243,18 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                             listOfNotNull(p.nutriScore?.let { "Nutri-Score ${it.uppercase()}" }, p.novaGroup?.let { "NOVA $it" })
                                 .takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall) }
                             if (p.allergens.isNotEmpty()) Text(stringResource(R.string.food_allergens, p.allergens.joinToString(", ")), style = MaterialTheme.typography.bodySmall)
+                            val code = barcode
+                            if (p.hasPhoto && code != null) {
+                                val ph = packagePhoto
+                                if (ph != null) Text(stringResource(R.string.food_photo_added, ph.credit), style = MaterialTheme.typography.bodySmall)
+                                else TextButton(enabled = !fetchingPhoto, onClick = {
+                                    fetchingPhoto = true
+                                    scope.launch {
+                                        vm.productPhoto(accountId, code).fold({ packagePhoto = it }, { status = res.errorText(it, R.string.food_photo_failed) })
+                                        fetchingPhoto = false
+                                    }
+                                }) { Text(stringResource(if (fetchingPhoto) R.string.food_photo_fetching else R.string.food_add_package_photo)) }
+                            }
                             Text(stringResource(R.string.food_from_open_food_facts),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -299,7 +322,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                         val entry = (base ?: Payloads.Nutrition(kcal = 0.0)).copy(
                             kcal = kcalValue ?: 0.0, proteinG = num(protein), carbsG = num(carbs), fatG = num(fat),
                             name = name.trim().ifEmpty { null }, brand = brand.trim().ifEmpty { null }, mealType = meal, barcode = barcode,
-                        )
+                        ).let { e -> packagePhoto?.takeIf { barcode != null }?.let { ph -> e.copy(photos = listOf(ph.id), photoCredits = mapOf(ph.id to ph.credit)) } ?: e }
                         vm.addFood(accountId, entry)
                         onDone()
                     },

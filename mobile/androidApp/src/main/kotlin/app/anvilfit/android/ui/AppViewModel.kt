@@ -309,6 +309,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         PortalApi(acc.serverUrl, acc.token ?: return emptyList()).recentFoods()
     }.getOrDefault(emptyList())
 
+    /** Adds the product's package photo (Open Food Facts) to the account's photos, for a food entry. */
+    suspend fun productPhoto(id: String, code: String): Result<app.anvilfit.android.net.ProductPhoto> = runCatching { apiFor(id).productPhoto(code) }
+
     /** The account's favourite foods (empty when offline). */
     suspend fun favouriteFoods(id: String): List<SyncRecord> = runCatching { apiFor(id).favouriteFoods() }.getOrDefault(emptyList())
 

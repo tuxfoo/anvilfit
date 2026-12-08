@@ -230,6 +230,10 @@
     <string name="food_type_barcode">Or type the barcode</string>
     <string name="food_look_up">Look up</string>
     <string name="food_weight">By weight</string>
+    <string name="food_add_package_photo">Add the package photo</string>
+    <string name="food_photo_fetching">Getting the photo…</string>
+    <string name="food_photo_added">✓ Package photo added (%1$s)</string>
+    <string name="food_photo_failed">Couldn\'t get the photo.</string>
     <string name="food_from_open_food_facts">From Open Food Facts (Open Database License). Check the values against the label.</string>
     <string name="food_recent">Recent</string>
     <string name="food_favourites">★ Favourites</string>
