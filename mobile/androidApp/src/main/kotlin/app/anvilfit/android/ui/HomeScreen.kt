@@ -69,6 +69,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -135,7 +137,8 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOp
                 val changes by vm.localChanges.collectAsState()
                 val today by produceState<Today?>(null, a.id, a.lastSyncAt, syncing, changes) { value = vm.todayAsync(a.id) }
                 TodayCard(today ?: Today(0, 0, 0, 0))
-                ActionGrid(a, vm, onOpen)
+                val badges by produceState(Badges(null, null), a.id, a.lastSyncAt) { value = vm.badges(a.id) }
+                ActionGrid(a, vm, badges, onOpen)
             }
         }
     }
@@ -207,7 +210,7 @@ private fun Stat(icon: ImageVector, value: String, label: String, modifier: Modi
 }
 
 @Composable
-private fun ActionGrid(a: Account, vm: AppViewModel, onOpen: (HomeTarget, String) -> Unit) {
+private fun ActionGrid(a: Account, vm: AppViewModel, badges: Badges, onOpen: (HomeTarget, String) -> Unit) {
     val writable = !a.paused
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -220,7 +223,7 @@ private fun ActionGrid(a: Account, vm: AppViewModel, onOpen: (HomeTarget, String
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(Icons.Outlined.CalendarToday, stringResource(R.string.accounts_day_view), true, Modifier.weight(1f)) { onOpen(HomeTarget.DAY, a.id) }
-            Action(Icons.AutoMirrored.Filled.ListAlt, stringResource(R.string.accounts_tasks), true, Modifier.weight(1f)) { onOpen(HomeTarget.TASKS, a.id) }
+            Action(Icons.AutoMirrored.Filled.ListAlt, stringResource(R.string.accounts_tasks), true, Modifier.weight(1f), badges.tasksLeft, R.plurals.home_tasks_left) { onOpen(HomeTarget.TASKS, a.id) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(Icons.Default.FitnessCenter, stringResource(R.string.workouts_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.WORKOUTS, a.id) }
@@ -228,16 +231,20 @@ private fun ActionGrid(a: Account, vm: AppViewModel, onOpen: (HomeTarget, String
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(Icons.Outlined.Event, stringResource(R.string.schedule_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.SCHEDULE, a.id) }
-            Action(Icons.AutoMirrored.Outlined.Chat, stringResource(R.string.messages_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.MESSAGES, a.id) }
+            Action(Icons.AutoMirrored.Outlined.Chat, stringResource(R.string.messages_title), true, Modifier.weight(1f), badges.unread, R.plurals.messages_unread) { onOpen(HomeTarget.MESSAGES, a.id) }
         }
     }
 }
 
 @Composable
-private fun Action(icon: ImageVector, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    FilledTonalButton(onClick, modifier.heightIn(min = 56.dp), enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+private fun Action(icon: ImageVector, label: String, enabled: Boolean, modifier: Modifier, count: Int? = null, countWords: Int = 0, onClick: () -> Unit) {
+    val n = count?.takeIf { it > 0 }
+    val described = n?.let { "$label, " + pluralStringResource(countWords, it, it) }
+    FilledTonalButton(onClick, modifier.heightIn(min = 56.dp).then(if (described != null) Modifier.semantics(mergeDescendants = true) { contentDescription = described } else Modifier),
+        enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
         Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.size(8.dp))
         Text(label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (n != null) androidx.compose.material3.Badge { Text(if (n > 99) "99+" else "$n") }
     }
 }
 

@@ -582,4 +582,8 @@
         <item quantity="one">%d unread</item>
         <item quantity="other">%d unread</item>
     </plurals>
+    <plurals name="home_tasks_left">
+        <item quantity="one">%d to do today</item>
+        <item quantity="other">%d to do today</item>
+    </plurals>
 </resources>

@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import androidx.core.content.edit
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import org.unifiedpush.android.connector.UnifiedPush
 import java.util.UUID
 import kotlin.time.Clock
@@ -265,6 +266,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (workout != null) api.workoutOn(workout, today) else api.startProgram(program!!, today)
     }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
+    /** Unread messages and tasks not done today, for Home's buttons (nulls when offline). */
+    suspend fun badges(id: String): Badges = kotlinx.coroutines.coroutineScope {
+        val api = runCatching { apiFor(id) }.getOrNull() ?: return@coroutineScope Badges(null, null)
+        val unread = async { runCatching { api.conversations().sumOf { it.unread } }.getOrNull() }
+        val left = async { runCatching { api.tasksDay(java.time.LocalDate.now(zoneOf(id)).toString()).count { !it.done } }.getOrNull() }
+        Badges(unread.await(), left.await())
+    }
+
     /** Who the account signs in as (cached: it doesn't change). */
     private val meCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private suspend fun meId(id: String): String = meCache[id] ?: apiFor(id).me().userId.also { meCache[id] = it }
@@ -373,6 +382,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size)
     }
 }
+
+data class Badges(val unread: Int?, val tasksLeft: Int?)
 
 data class Today(val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int)
 
