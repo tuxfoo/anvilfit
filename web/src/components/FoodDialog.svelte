@@ -78,6 +78,12 @@
       if (existing) await api.del(`/food/favourites/${existing.id}`);
       else if (entryId) await api.post('/food/favourites', { entryId });
       favourites = await api.get<SyncRecord[]>('/food/favourites');
+      // A chosen food stays chosen: as its new favourite, or (removed) as its recent entry.
+      if (recentFrom) {
+        const was = [...favourites, ...recent].find((r) => r.id === recentFrom) ?? existing;
+        const k = was ? foodKey(payloadOf(was)) : null;
+        recentFrom = (k && [...favourites, ...recent].find((r) => foodKey(payloadOf(r)) === k)?.id) || null;
+      }
     } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { faveBusy = false; }
   }

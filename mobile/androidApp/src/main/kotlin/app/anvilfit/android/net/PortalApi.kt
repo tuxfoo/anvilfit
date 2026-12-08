@@ -77,6 +77,8 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 /** What the server pushes (decrypted). */
 @Serializable data class PushPayload(val title: String, val body: String, val url: String = "#/", val tag: String? = null, val n: PushFacts? = null)
 /** What a push is about (the server's PushFacts), so it can be worded in the phone's language. */
+@Serializable data class FavouriteRequest(val entryId: String)
+
 @Serializable data class PushFacts(val type: String, val kind: String? = null, val actor: String? = null, val member: String? = null, val mine: Boolean = false, val own: Boolean = false)
 
 /**
@@ -112,6 +114,11 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     /** The member's latest distinct foods, to log again with one tap. */
     suspend fun recentFoods(): List<SyncRecord> = call("GET", "/food/recent", ListSerializer(SyncRecord.serializer()))
+
+    /** Favourite foods, shaped like food entries (id = the favourite's). */
+    suspend fun favouriteFoods(): List<SyncRecord> = call("GET", "/food/favourites", ListSerializer(SyncRecord.serializer()))
+    suspend fun addFavourite(entryId: String) = call<Unit>("POST", "/food/favourites", null, json.encodeToString(FavouriteRequest.serializer(), FavouriteRequest(entryId)))
+    suspend fun removeFavourite(id: String) = call<Unit>("DELETE", "/food/favourites/${java.net.URLEncoder.encode(id, "UTF-8")}", null)
 
     suspend fun me(): Me = call("GET", "/me", Me.serializer())
 

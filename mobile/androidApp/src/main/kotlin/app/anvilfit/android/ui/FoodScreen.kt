@@ -2,6 +2,7 @@
 package app.anvilfit.android.ui
 
 import app.anvilfit.android.R
+import app.anvilfit.android.errorText
 import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.pm.PackageManager
@@ -63,6 +64,7 @@ import androidx.core.content.ContextCompat
 import app.anvilfit.android.scan.CameraScanner
 import app.anvilfit.core.food.BarcodeResult
 import app.anvilfit.core.food.Barcodes
+import app.anvilfit.core.food.Favourites
 import app.anvilfit.core.food.FoodProduct
 import app.anvilfit.core.food.entryFor
 import app.anvilfit.core.model.MealType
@@ -115,6 +117,12 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     var looking by remember { mutableStateOf(false) }
     var recent by remember { mutableStateOf<List<SyncRecord>>(emptyList()) }
     LaunchedEffect(accountId) { recent = vm.recentFoods(accountId) }
+    // Favourites (kept on the server), listed before the recent foods that aren't favourites already.
+    var favourites by remember { mutableStateOf<List<SyncRecord>>(emptyList()) }
+    LaunchedEffect(accountId) { favourites = vm.favouriteFoods(accountId) }
+    // The favourite or recent food the form was filled from (its id), for adding or removing it.
+    var chosen by remember { mutableStateOf<SyncRecord?>(null) }
+    var faveBusy by remember { mutableStateOf(false) }
     // The followed meal plan's day (needs a connection), and what's been eaten (the phone's copy).
     val accounts by vm.accounts.collectAsState()
     var plan by remember { mutableStateOf<app.anvilfit.android.net.PlanDayOnly?>(null) }
@@ -137,7 +145,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
 
     fun onCode(raw: String) {
         val code = Barcodes.normalize(raw) ?: run { status = res.getString(R.string.food_invalid_barcode); return }
-        scanning = false; looking = true; status = null
+        scanning = false; looking = true; status = null; chosen = null
         scope.launch {
             val result = vm.lookupBarcode(accountId, code)
             looking = false
@@ -230,14 +238,40 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                     }
                 }
 
-                if (recent.isNotEmpty() && barcode == null) {
-                    Text(stringResource(R.string.food_recent), style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (r in recent.take(8)) {
-                            val n = runCatching { Payloads.json.decodeFromJsonElement(Payloads.Nutrition.serializer(), r.payload) }.getOrNull() ?: continue
-                            FilterChip(selected = base?.name == n.name && base?.kcal == n.kcal, onClick = { fill(n); barcode = n.barcode; product = null },
+                if (barcode == null && (favourites.isNotEmpty() || recent.isNotEmpty())) {
+                    fun nutrition(r: SyncRecord) = runCatching { Payloads.json.decodeFromJsonElement(Payloads.Nutrition.serializer(), r.payload) }.getOrNull()
+                    fun keyOf(r: SyncRecord) = nutrition(r)?.let { Favourites.key(it.barcode, it.name) }
+                    val faveKeys = favourites.mapNotNull(::keyOf).toSet()
+                    @Composable fun chips(list: List<SyncRecord>) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (r in list) {
+                            val n = nutrition(r) ?: continue
+                            FilterChip(selected = chosen?.id == r.id, onClick = { fill(n); barcode = n.barcode; product = null; chosen = r },
                                 label = { Text(listOfNotNull(n.name, n.brand?.let { "($it)" }).joinToString(" ")) })
                         }
+                    }
+                    if (favourites.isNotEmpty()) {
+                        Text(stringResource(R.string.food_favourites), style = MaterialTheme.typography.titleSmall)
+                        chips(favourites)
+                    }
+                    val recentOnly = recent.filter { keyOf(it) !in faveKeys }.take(8)
+                    if (recentOnly.isNotEmpty()) {
+                        Text(stringResource(R.string.food_recent), style = MaterialTheme.typography.titleSmall)
+                        chips(recentOnly)
+                    }
+                    chosen?.let { c ->
+                        val key = keyOf(c)
+                        val fave = favourites.firstOrNull { it.id == c.id } ?: favourites.firstOrNull { key != null && keyOf(it) == key }
+                        TextButton(enabled = !faveBusy, onClick = {
+                            faveBusy = true
+                            scope.launch {
+                                vm.setFavourite(accountId, c.id, fave).fold({ list ->
+                                    favourites = list; status = null
+                                    // Stay on the same food: its new favourite, or (removed) its recent entry, which can be added again.
+                                    chosen = (list + recent).firstOrNull { key != null && keyOf(it) == key }
+                                }, { status = res.errorText(it, R.string.error_save) })
+                                faveBusy = false
+                            }
+                        }) { Text(stringResource(if (fave != null) R.string.food_unfavourite else R.string.food_favourite)) }
                     }
                 }
 

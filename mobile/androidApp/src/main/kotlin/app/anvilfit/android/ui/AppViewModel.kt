@@ -308,6 +308,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         PortalApi(acc.serverUrl, acc.token ?: return emptyList()).recentFoods()
     }.getOrDefault(emptyList())
 
+    /** The account's favourite foods (empty when offline). */
+    suspend fun favouriteFoods(id: String): List<SyncRecord> = runCatching { apiFor(id).favouriteFoods() }.getOrDefault(emptyList())
+
+    /** Keeps the food of logged entry [entryId] as a favourite, or lets [existing] go; the new list, or an error. */
+    suspend fun setFavourite(id: String, entryId: String, existing: SyncRecord?): Result<List<SyncRecord>> = runCatching {
+        val api = apiFor(id)
+        if (existing != null) api.removeFavourite(existing.id) else api.addFavourite(entryId)
+        api.favouriteFoods()
+    }
+
     /** Logs food for an account now (kept on the phone until it's sent, like water). */
     fun addFood(id: String, food: Payloads.Nutrition) {
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(),

@@ -104,14 +104,12 @@ class FoodFavourites(private val ds: DataSource) {
     }
 
     companion object {
-        const val MAX = 50
+        const val MAX = app.anvilfit.core.food.Favourites.MAX
         /** Belong to the one entry, not the food. */
         private val DROPPED = setOf("photos", "note", "meal")
 
         /** One favourite per barcode, or per name (case and spaces ignored) without one. */
-        fun key(p: JsonObject): String? {
-            val s = { k: String -> (p[k] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } }
-            return s("barcode")?.let { "barcode:$it" } ?: s("name")?.lowercase()?.replace(Regex("\\s+"), " ")?.let { "name:$it" }
-        }
+        fun key(p: JsonObject): String? =
+            app.anvilfit.core.food.Favourites.key((p["barcode"] as? JsonPrimitive)?.contentOrNull, (p["name"] as? JsonPrimitive)?.contentOrNull)
     }
 }

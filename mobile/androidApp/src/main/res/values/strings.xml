@@ -232,6 +232,9 @@
     <string name="food_weight">By weight</string>
     <string name="food_from_open_food_facts">From Open Food Facts (Open Database License). Check the values against the label.</string>
     <string name="food_recent">Recent</string>
+    <string name="food_favourites">★ Favourites</string>
+    <string name="food_favourite">☆ Add to favourites</string>
+    <string name="food_unfavourite">Remove from favourites</string>
     <string name="food_name">Name</string>
     <string name="food_brand">Brand</string>
     <string name="meal_snack">Snack</string>
