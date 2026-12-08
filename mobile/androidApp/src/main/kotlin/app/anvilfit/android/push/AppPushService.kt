@@ -85,9 +85,10 @@ class AppPushService : PushService() {
         fun show(context: Context, accountId: String, serverUrl: String, push: PushPayload) {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.push_channel), NotificationManager.IMPORTANCE_DEFAULT))
-                        // Messages open in the app; anything else on the account's website.
-            val open = if (push.url.startsWith("#/messages")) Intent(context, app.anvilfit.android.MainActivity::class.java)
-                .putExtra(app.anvilfit.android.MainActivity.EXTRA_OPEN, "messages:$accountId").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            // What the app has a screen for opens there (on this account); anything else on the account's website.
+            val screen = appScreen(push.url, push.n?.type)
+            val open = if (screen != null) Intent(context, app.anvilfit.android.MainActivity::class.java)
+                .putExtra(app.anvilfit.android.MainActivity.EXTRA_OPEN, "$screen:$accountId").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 else Intent(Intent.ACTION_VIEW, Uri.parse(serverUrl.trimEnd('/') + "/" + push.url.trimStart('/')))
             val tag = "$accountId:${push.tag ?: push.body}"
             val pi = PendingIntent.getActivity(context, tag.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -103,6 +104,20 @@ class AppPushService : PushService() {
         }
     }
 }
+
+/** The app screen a push opens (a MainActivity route prefix), from the website link it carries; null: open the website. */
+internal fun appScreen(url: String, type: String?): String? {
+    val page = url.removePrefix("#/").substringBefore('?').substringBefore('/')
+    return when {
+        page in APP_SCREENS -> page
+        page == "meal-plans" -> "food"
+        type == "task" -> "tasks"
+        else -> null
+    }
+}
+
+/** Screens a notification may open, as MainActivity routes "<screen>:<account id>". */
+internal val APP_SCREENS = setOf("messages", "schedule", "records", "workouts", "tasks", "food")
 
 /** A push in the phone's language, like the website's bell; null for a type the app doesn't know (the server's English is used). */
 internal fun pushText(context: Context, n: app.anvilfit.android.net.PushFacts): String? {
@@ -127,6 +142,11 @@ internal fun pushText(context: Context, n: app.anvilfit.android.net.PushFacts): 
         "group_chat" -> r.getString(R.string.notify_chat, actor)
         "report" -> r.getString(R.string.notify_report)
         "record" -> if (n.mine) r.getString(R.string.notify_record_yours) else r.getString(R.string.notify_record_member, member)
+        "booking" -> r.getString(when (n.kind) {
+            "booked" -> R.string.notify_booking_booked; "unbooked" -> R.string.notify_booking_unbooked
+            "session_cancelled" -> R.string.notify_booking_session_cancelled; "session_moved" -> R.string.notify_booking_session_moved
+            "booking_removed" -> R.string.notify_booking_removed; else -> R.string.notify_booking_other
+        }, actor)
         "test" -> r.getString(R.string.notify_push_test)
         else -> null
     }

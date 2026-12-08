@@ -146,7 +146,7 @@ private fun SessionCard(s: SessionRow, zone: java.time.ZoneId, busy: Boolean, on
                 s.cancelled -> Text(stringResource(R.string.schedule_cancelled), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
                 else -> {
                     if (!s.mine) Text(
-                        if (left == 0) stringResource(R.string.schedule_full_short) else pluralStringResource(R.plurals.schedule_places_left, left, left, s.capacity),
+                        if (left == 0) stringResource(R.string.schedule_full_short) else if (s.capacity == 1) stringResource(R.string.schedule_free) else pluralStringResource(R.plurals.schedule_places_left, left, left, s.capacity),
                         style = MaterialTheme.typography.bodySmall, color = if (left == 0) MaterialTheme.colorScheme.error else muted,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
                         message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); vm.message.value = null }
                     }
                     BackHandler(enabled = stack.size > 1) { back() }
-                    // A notification asked for a screen (messages:<account>): show that account, open it.
+                    // A notification asked for a screen (messages:<account>, schedule:<account>…): show that account, open it.
                     val opening by vm.openRequest.collectAsState()
                     LaunchedEffect(opening) {
                         val o = opening ?: return@LaunchedEffect
@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun takeOpen(intent: android.content.Intent?) {
-        intent?.getStringExtra(EXTRA_OPEN)?.takeIf { it.startsWith("messages:") }?.let { vm.openRequest.value = it }
+        intent?.getStringExtra(EXTRA_OPEN)?.takeIf { it.substringBefore(':') in app.anvilfit.android.push.APP_SCREENS }?.let { vm.openRequest.value = it }
         intent?.removeExtra(EXTRA_OPEN)
     }
 
