@@ -58,6 +58,29 @@
   // The member's recent distinct foods, for logging the same thing again with one tap.
   let recent = $state<SyncRecord[]>([]);
   let recentFrom = $state<string | null>(null);
+  // Favourite foods (copies kept on the server, one per barcode or name), listed before the recent ones.
+  let favourites = $state<SyncRecord[]>([]);
+  let faveBusy = $state(false);
+  /** Same rule as the server: the barcode, else the name with case and spaces ignored. */
+  const foodKey = (p: { barcode?: string | null; name?: string | null }) =>
+    p.barcode?.trim() ? `barcode:${p.barcode.trim()}` : p.name?.trim() ? `name:${p.name.trim().toLowerCase().replace(/\s+/g, ' ')}` : null;
+  const favouriteOf = (p: { barcode?: string | null; name?: string | null }) => {
+    const k = foodKey(p);
+    return k ? favourites.find((f) => foodKey(payloadOf(f)) === k) ?? null : null;
+  };
+  // Recent foods that aren't favourites already (those are listed above them).
+  const recentOnly = $derived(recent.filter((r) => !favouriteOf(payloadOf(r))));
+  function loadFavourites() { api.get<SyncRecord[]>('/food/favourites').then((r) => { favourites = r; }).catch(() => { favourites = []; }); }
+  /** Keeps a logged entry's food as a favourite (the server copies it), or lets one go. */
+  async function setFavourite(entryId: string | null, existing: SyncRecord | null) {
+    faveBusy = true; error = '';
+    try {
+      if (existing) await api.del(`/food/favourites/${existing.id}`);
+      else if (entryId) await api.post('/food/favourites', { entryId });
+      favourites = await api.get<SyncRecord[]>('/food/favourites');
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
+    finally { faveBusy = false; }
+  }
 
   const external = $derived(record != null && record.provenance.origin !== ORIGIN_ANVILFIT);
   const round = (v: number) => Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 2));
@@ -73,6 +96,7 @@
     barcode = null; brand = ''; product = null; scanMsg = ''; photoCredits = {}; recentFrom = null;
     dialog.showModal();
     api.get<SyncRecord[]>('/food/recent').then((r) => { recent = r; }).catch(() => { recent = []; });
+    loadFavourites();
   }
 
   /** Fill the form from a recent food (not its photos: those belong to that entry). */
@@ -159,6 +183,7 @@
     }));
     showMore = moreByGroup().some((g) => g.items.some((n) => values[n.key] != null)) || Object.keys(other).length > 0;
     dialog.showModal();
+    loadFavourites();
   }
 
   /** Changing servings scales calories and every nutrient by the same factor. */
@@ -261,15 +286,33 @@
       {:else if barcode}
         <p class="small muted base">{t('food.barcode', { code: barcode })}</p>
       {/if}
-      {#if !record && recent.length}
+      {#if !record && favourites.length}
+        <div class="recent" role="group" aria-label={t('food.favouriteFoods')}>
+          <span class="small muted">★ {t('food.favourites')}</span>
+          {#each favourites as f (f.id)}
+            {@const p = payloadOf(f)}
+            <button type="button" class="chip" aria-pressed={recentFrom === f.id} onclick={() => useRecent(f)}
+              title={`${Math.round(p.kcal)} kcal${p.servingSize ? ` · ${p.servingSize}` : ''}`}>{p.name}{p.brand ? ` (${p.brand})` : ''}</button>
+          {/each}
+        </div>
+      {/if}
+      {#if !record && recentOnly.length}
         <div class="recent" role="group" aria-label={t('food.recentFoods')}>
           <span class="small muted">{t('food.recent')}</span>
-          {#each recent.slice(0, 8) as r (r.id)}
+          {#each recentOnly.slice(0, 8) as r (r.id)}
             {@const p = payloadOf(r)}
             <button type="button" class="chip" aria-pressed={recentFrom === r.id} onclick={() => useRecent(r)}
               title={`${Math.round(p.kcal)} kcal${p.servingSize ? ` · ${p.servingSize}` : ''}`}>{p.name}{p.brand ? ` (${p.brand})` : ''}</button>
           {/each}
         </div>
+      {/if}
+      {#if !record && recentFrom}
+        {@const chosen = favourites.find((f) => f.id === recentFrom) ?? recent.find((r) => r.id === recentFrom)}
+        {@const fave = chosen ? (favourites.includes(chosen) ? chosen : favouriteOf(payloadOf(chosen))) : null}
+        {#if chosen}
+          <div class="writes"><button type="button" class="link small" disabled={faveBusy} onclick={() => setFavourite(fave ? null : chosen.id, fave)}>
+            {fave ? t('food.unfavourite') : t('food.favourite')}</button></div>
+        {/if}
       {/if}
       {#if scanMsg}<p class="small" role="status">{scanMsg}</p>{/if}
       {#if product && !record}
@@ -403,7 +446,15 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     <div class="spread actions writes">
-      <div>{#if record}<button type="button" class="danger" disabled={busy} onclick={remove}>{t('common.delete')}</button>{/if}</div>
+      <div class="row">
+        {#if record}
+          <button type="button" class="danger" disabled={busy} onclick={remove}>{t('common.delete')}</button>
+          {@const fave = favouriteOf(payloadOf(record))}
+          {#if fave || name.trim() || barcode}
+            <button type="button" disabled={busy || faveBusy} onclick={() => setFavourite(record!.id, fave)} aria-pressed={fave != null}>{fave ? `★ ${t('food.inFavourites')}` : `☆ ${t('food.favourite')}`}</button>
+          {/if}
+        {/if}
+      </div>
       <div class="row">
         <button type="button" onclick={() => dialog.close()}>{t('common.cancel')}</button>
         <button class="primary" disabled={busy || uploading > 0}>{record ? t('food.saveChanges') : t('food.addFood')}</button>

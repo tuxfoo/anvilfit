@@ -14,6 +14,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -155,6 +156,41 @@ class FoodLookupTest {
         val recent = client.get("/api/v1/food/recent") { bearerAuth(member) }.body<List<app.anvilfit.core.sync.SyncRecord>>()
         assertEquals(listOf(soup.id, recentA.id), recent.map { it.id }, "older entries of the same barcode are left out (and ones over 90 days old)")
         assertTrue(client.get("/api/v1/food/recent") { bearerAuth(other) }.body<List<app.anvilfit.core.sync.SyncRecord>>().isEmpty())
+    }
+
+    @Test
+    fun `favourite foods are copies of the member's own entries, one per food`() = testApplication {
+        val client = setup(FakeOff(png()))
+        client.user("fake.admin@example.com")
+        val member = client.user("fake.member@example.com")
+        val other = client.user("fake.other@example.com")
+        fun entry(name: String, kcal: Int) = SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), kotlin.time.Clock.System.now(),
+            payload = buildJsonObject { put("kcal", kcal); put("name", name); put("note", "after the run"); put("meal", "lunch") })
+        val oats = entry("Fake oats", 300)
+        val oatsAgain = entry("  fake OATS ", 320)
+        client.post("/api/v1/sync/changes") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(PushRequest(listOf(oats, oatsAgain))) }
+        suspend fun fave(token: String, id: String) = client.post("/api/v1/food/favourites") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(FavouriteRequest(id))
+        }
+        suspend fun list(token: String) = client.get("/api/v1/food/favourites") { bearerAuth(token) }.body<List<app.anvilfit.core.sync.SyncRecord>>()
+
+        assertEquals(HttpStatusCode.BadRequest, fave(other, oats.id).status, "not someone else's entry")
+        val id = fave(member, oats.id).body<FavouriteCreated>().id
+        assertEquals(id, fave(member, oatsAgain.id).body<FavouriteCreated>().id, "the same food (name, case and spaces ignored) replaces it")
+        val faves = list(member)
+        assertEquals(1, faves.size)
+        assertEquals("320", faves[0].payload["kcal"].toString())
+        assertNull(faves[0].payload["note"], "the entry's own note stays with it")
+        assertNull(faves[0].payload["meal"])
+        assertTrue(list(other).isEmpty())
+
+        // Kept when the entry goes.
+        client.post("/api/v1/sync/changes") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(PushRequest(listOf(oatsAgain.copy(deleted = true)))) }
+        assertEquals(1, list(member).size)
+
+        assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/food/favourites/$id") { bearerAuth(other) }.status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/food/favourites/$id") { bearerAuth(member) }.status)
+        assertTrue(list(member).isEmpty())
     }
 
     @Test

@@ -12,6 +12,7 @@ An account export is a zip file (`anvilfit-export-YYYY-MM-DD.zip`) with three en
 | `meal-plans.json` | The account's meal plans: a JSON array of `{id, plan: {name, description, days: [{meals: [{meal, items: [{name, amount, kcal, proteinG, carbsG, fatG}], note}], note}], weekdays}, createdBy, active, startDate, averageKcal, updatedAt}`. For the record; not imported. Optional. |
 | `workouts.json` | The account's workouts: a JSON array of `{id, workout: {name, description, items: [{exerciseId, name, target: {sets, reps, weightKg, seconds, distanceM, restSeconds}, note}]}, equipment, updatedAt}` (weights in kg, distances in metres). For the record; not imported. Optional. |
 | `programs.json` | The account's programs: a JSON array of `{id, program: {name, description, weeks: [{days: [{weekday, workoutId}], note, deload}], progression: {weightKg, everyWeeks}}, updatedAt}` (weekday: 1 = Monday; `progression` and `deload` only when set). For the record; not imported. Optional. |
+| `food-favourites.jsonl` | Favourite foods, one per line in the record format above (kind `nutrition`; the payload is the food without photos, note or meal). Imported with food entries; one per barcode, or per name without one, at most 50. Optional. |
 | `voice/<media id>.webm` | Voice notes stored in this account: in comments (`"voice": "<media id>"` in `comments.jsonl`) and group chats. Opus audio in WebM, rebuilt by the server so nothing but the audio is kept. For the record; not imported. Optional. |
 
 Deleted records are not exported.

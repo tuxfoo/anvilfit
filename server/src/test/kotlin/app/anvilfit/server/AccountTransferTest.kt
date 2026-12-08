@@ -155,11 +155,14 @@ class AccountTransferTest {
         assertTrue(usage.usedBytes > 0 && usage.quotaBytes == 1024L * 1_048_576L)
 
         val payload = buildJsonObject { put("kcal", 300); put("name", "Fake salad"); put("photos", JsonArray(listOf(JsonPrimitive(photo.id)))) }
+        val salad = SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(), payload = payload)
         val push = client.post("/api/v1/sync/changes") {
             bearerAuth(owner); contentType(ContentType.Application.Json)
-            setBody(PushRequest(listOf(SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(), payload = payload))))
+            setBody(PushRequest(listOf(salad)))
         }.body<PushResponse>()
         assertEquals(1, push.accepted.size)
+        // A favourite food travels with the export too (without the entry's photos).
+        client.post("/api/v1/food/favourites") { bearerAuth(owner); contentType(ContentType.Application.Json); setBody(FavouriteRequest(salad.id)) }
 
         // Unused photos go; photos an entry uses stay.
         MediaStore(pg.postgresDatabase).deleteUnusedPhotos(graceHours = 0)
@@ -173,6 +176,9 @@ class AccountTransferTest {
 
         val result = client.post("/api/v1/account/import?kinds=${RecordKinds.NUTRITION}") { bearerAuth(other); setBody(zip) }.body<ImportResult>()
         assertEquals(1, result.photosImported)
+        val faves = client.get("/api/v1/food/favourites") { bearerAuth(other) }.body<List<app.anvilfit.core.sync.SyncRecord>>()
+        assertEquals(listOf("\"Fake salad\""), faves.map { it.payload["name"].toString() })
+        assertTrue(Payloads.photoIds(faves.single().payload).isEmpty())
         val rec = client.get("/api/v1/sync/changes?since=0") { bearerAuth(other) }.body<ChangesResponse>().records.single()
         val newId = Payloads.photoIds(rec.payload).single()
         assertNotEquals(photo.id, newId)

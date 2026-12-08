@@ -95,6 +95,7 @@ class ImportException(message: String) : Exception(message)
  * - `meal-plans.json`: the account's meal plans ([app.anvilfit.server.food.MealPlanView]), for the record
  * - `voice/<media id>.webm`: voice notes stored in this account (Opus in WebM), for the record
  * - `workouts.json`, `programs.json`: the account's workouts and programs, for the record
+ * - `food-favourites.jsonl`: favourite foods, one [SyncRecord]-shaped line each; imported
  */
 class AccountTransfer(
     private val ds: DataSource,
@@ -105,6 +106,7 @@ class AccountTransfer(
     private val personalRecords: app.anvilfit.server.records.PersonalRecords? = null,
     private val mealPlans: app.anvilfit.server.food.MealPlanStore? = null,
     private val workouts: app.anvilfit.server.exercises.WorkoutStore? = null,
+    private val favourites: app.anvilfit.server.food.FoodFavourites? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -159,6 +161,12 @@ class AccountTransfer(
                     zip.write(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(app.anvilfit.server.exercises.ProgramView.serializer()), list).toByteArray())
                     zip.closeEntry()
                 }
+            }
+
+            favourites?.list(userId)?.takeIf { it.isNotEmpty() }?.let { list ->
+                zip.putNextEntry(ZipEntry("food-favourites.jsonl"))
+                for (f in list) { zip.write(json.encodeToString(SyncRecord.serializer(), f).toByteArray()); zip.write('\n'.code) }
+                zip.closeEntry()
             }
 
             media.forEachPhoto(userId) { id, bytes ->
@@ -247,6 +255,11 @@ class AccountTransfer(
                     s.validationError()?.let { throw ImportException("settings in the export are invalid: $it") }
                     settings.put(userId, s)
                     settingsImported = true
+                }
+                "food-favourites.jsonl" -> if (favourites != null && RecordKinds.NUTRITION in options.kinds) {
+                    val list = ArrayList<JsonObject>()
+                    forEachRecord(stream) { r -> if (list.size < app.anvilfit.server.food.FoodFavourites.MAX) list += r.payload }
+                    favourites.import(userId, list)
                 }
                 "records.jsonl" -> forEachRecord(stream) { r ->
                     if (r.kind !in options.kinds || (since != null && r.startTime < since)) {

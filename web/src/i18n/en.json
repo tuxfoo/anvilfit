@@ -1292,7 +1292,12 @@
     "perServingSize": "Per serving ({size}): {values}",
     "noTime": "No time: logged for the day under {meal}.",
     "fileFailed": "{file}: {error}",
-    "uploadFailed": "upload failed"
+    "uploadFailed": "upload failed",
+    "favourites": "Favourites",
+    "favouriteFoods": "Favourite foods",
+    "favourite": "Add to favourites",
+    "unfavourite": "Remove from favourites",
+    "inFavourites": "In favourites"
   },
   "log": {
     "previousDay": "Previous day",

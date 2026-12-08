@@ -301,6 +301,7 @@ fun Application.anvilfit(
     val dayThreads = app.anvilfit.server.comments.DayThreads(dataSource)
     val invites = app.anvilfit.server.auth.Invites(dataSource)
     val food = app.anvilfit.server.food.FoodLookup(dataSource, config.foodDbUrl, foodHttp)
+    val favourites = app.anvilfit.server.food.FoodFavourites(dataSource)
     val moderation = app.anvilfit.server.moderation.Moderation(dataSource)
     val groupChat = app.anvilfit.server.groupchat.GroupChat(dataSource)
     /** Has [user] agreed to the community rules since they last really changed? */
@@ -424,7 +425,7 @@ fun Application.anvilfit(
         return q to DashboardService(q, settingsRepo)
     }
     val overview = app.anvilfit.server.coach.CoachOverview(queries, tasks, settingsRepo) { m, d, tz -> dayData(m, d, tz) }
-    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments, personalRecords, mealPlans, workouts)
+    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments, personalRecords, mealPlans, workouts, favourites)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
     launch(Dispatchers.IO) {
         while (isActive) {
@@ -467,6 +468,7 @@ fun Application.anvilfit(
         exception<app.anvilfit.server.bookings.BookingException> { call, e -> call.respond(if (e.full) HttpStatusCode.Conflict else HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", if (e.full) "session_full" else null)) }
         exception<ExerciseIsHidden> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", "exercise_hidden", mapOf("names" to e.names.joinToString(", ")))) }
         exception<app.anvilfit.server.exercises.ExerciseException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
+        exception<app.anvilfit.server.food.FavouriteException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<app.anvilfit.server.food.MealPlanException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", e.code, e.params)) }
         exception<AccountDisabledException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "disabled", "account_disabled")) }
@@ -1541,6 +1543,23 @@ fun Application.anvilfit(
                     val me = call.principal<UserPrincipal>()!!.userId
                     call.respond(withContext(Dispatchers.IO) { food.recentEntryIds(me).mapNotNull { queries.byId(me, it) } })
                 }
+                // Favourite foods: copies of the member's own entries, to log again with one tap.
+                get("/food/favourites") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    call.respond(withContext(Dispatchers.IO) { favourites.list(me) })
+                }
+                post("/food/favourites") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    val entry = runCatching { UUID.fromString(call.receive<FavouriteRequest>().entryId) }.getOrNull()
+                        ?: throw app.anvilfit.server.food.FavouriteException("no such food entry")
+                    call.respond(HttpStatusCode.Created, FavouriteCreated(withContext(Dispatchers.IO) { favourites.add(me, entry) }))
+                }
+                delete("/food/favourites/{id}") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: throw MissingException("no such favourite")
+                    if (!withContext(Dispatchers.IO) { favourites.remove(me, id) }) throw MissingException("no such favourite")
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 // A packaged food by barcode: the member's own earlier entry, and Open Food Facts (asked by this server).
                 get("/food/barcode/{code}") {
                     val me = call.principal<UserPrincipal>()!!.userId
@@ -2085,6 +2104,12 @@ fun Application.anvilfit(
 
 /** What a coach may write into an assigned member's account. */
 private val COACH_WRITABLE = setOf(RecordKinds.BODY_MEASUREMENT, RecordKinds.PROGRESS_PHOTO)
+
+@Serializable
+data class FavouriteRequest(val entryId: String)
+
+@Serializable
+data class FavouriteCreated(val id: String)
 
 class ForbiddenException(message: String) : Exception(message)
 class MissingException(message: String, val code: String? = null) : Exception(message)
