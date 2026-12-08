@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { Component } from 'svelte';
   import { intlLocale } from './lib/i18n.svelte';
   import { setRulesNeededHandler, setUnauthorizedHandler } from './lib/api';
   import { route, type Page } from './lib/router.svelte';
@@ -11,28 +12,8 @@
   import Login from './pages/Login.svelte';
   import ResetPassword from './pages/ResetPassword.svelte';
   import Today from './pages/Today.svelte';
-  import HeartRate from './pages/HeartRate.svelte';
-  import Energy from './pages/Energy.svelte';
-  import Log from './pages/Log.svelte';
-  import CheckIns from './pages/CheckIns.svelte';
-  import Settings from './pages/Settings.svelte';
-  import Account from './pages/Account.svelte';
-  import Admin from './pages/Admin.svelte';
-  import Members from './pages/Members.svelte';
-  import Coaching from './pages/Coaching.svelte';
-  import Sleep from './pages/Sleep.svelte';
-  import Records from './pages/Records.svelte';
-  import MealPlans from './pages/MealPlans.svelte';
-  import Schedule from './pages/Schedule.svelte';
-  import Goals from './pages/Goals.svelte';
   import VerifyEmail from './pages/VerifyEmail.svelte';
-  import Mood from './pages/Mood.svelte';
-  import Vitals from './pages/Vitals.svelte';
   import Join from './pages/Join.svelte';
-  import Messages from './pages/Messages.svelte';
-  import Groups from './pages/Groups.svelte';
-  import Exercises from './pages/Exercises.svelte';
-  import Workouts from './pages/Workouts.svelte';
   import BrandMark from './components/BrandMark.svelte';
   import Bell from './components/Bell.svelte';
   import { loadBranding } from './lib/branding.svelte';
@@ -41,6 +22,34 @@
   setRulesNeededHandler(() => { if (session.me) session.me.mustAcceptRules = true; rulesPrompt.open = true; });
   loadSession();
   loadBranding();
+
+  // Pages other than Today load when first opened, so a phone starts with less to download.
+  const pageLoaders: Partial<Record<Page, () => Promise<{ default: Component }>>> = {
+    'heart': () => import('./pages/HeartRate.svelte'),
+    'energy': () => import('./pages/Energy.svelte'),
+    'log': () => import('./pages/Log.svelte'),
+    'checkins': () => import('./pages/CheckIns.svelte'),
+    'settings': () => import('./pages/Settings.svelte'),
+    'account': () => import('./pages/Account.svelte'),
+    'admin': () => import('./pages/Admin.svelte'),
+    'members': () => import('./pages/Members.svelte'),
+    'coaching': () => import('./pages/Coaching.svelte'),
+    'sleep': () => import('./pages/Sleep.svelte'),
+    'records': () => import('./pages/Records.svelte'),
+    'meal-plans': () => import('./pages/MealPlans.svelte'),
+    'schedule': () => import('./pages/Schedule.svelte'),
+    'goals': () => import('./pages/Goals.svelte'),
+    'mood': () => import('./pages/Mood.svelte'),
+    'vitals': () => import('./pages/Vitals.svelte'),
+    'messages': () => import('./pages/Messages.svelte'),
+    'groups': () => import('./pages/Groups.svelte'),
+    'exercises': () => import('./pages/Exercises.svelte'),
+    'workouts': () => import('./pages/Workouts.svelte'),
+  };
+  // Coach-only pages aren't shown while viewing a member's data.
+  const ownOnly: Page[] = ['exercises', 'workouts', 'admin', 'members', 'coaching', 'account', 'messages', 'groups'];
+  const shown = $derived(session.viewing && ownOnly.includes(route.page) ? null : route.page);
+  const pageModule = $derived(shown && shown !== 'today' ? pageLoaders[shown]?.() ?? null : null);
 
   const baseNav: { page: Page; label: MessageKey }[] = [
     { page: 'today', label: 'nav.today' },
@@ -119,27 +128,13 @@
         </div>
       {/if}
       {#key session.viewing?.id}
-      {#if route.page === 'today'}<Today />
-      {:else if route.page === 'heart'}<HeartRate />
-      {:else if route.page === 'sleep'}<Sleep />
-      {:else if route.page === 'records'}<Records />
-      {:else if route.page === 'goals'}<Goals />
-      {:else if route.page === 'meal-plans'}<MealPlans />
-      {:else if route.page === 'exercises' && !session.viewing}<Exercises />
-      {:else if route.page === 'workouts' && !session.viewing}<Workouts />
-      {:else if route.page === 'schedule'}<Schedule />
-      {:else if route.page === 'mood'}<Mood />
-      {:else if route.page === 'vitals'}<Vitals />
-      {:else if route.page === 'energy'}<Energy />
-      {:else if route.page === 'log'}<Log />
-      {:else if route.page === 'checkins'}<CheckIns />
-      {:else if route.page === 'settings'}<Settings />
-      {:else if route.page === 'admin' && !session.viewing}<Admin />
-      {:else if route.page === 'members' && !session.viewing}<Members />
-      {:else if route.page === 'coaching' && !session.viewing}<Coaching />
-      {:else if route.page === 'account' && !session.viewing}<Account />
-      {:else if route.page === 'messages' && !session.viewing}<Messages />
-      {:else if route.page === 'groups' && !session.viewing}<Groups />
+      {#if shown === 'today'}<Today />
+      {:else if pageModule}
+        {#await pageModule then m}<m.default />
+        {:catch}
+          <!-- Usually a new version on the server: this page's old files are gone. -->
+          <p role="alert">{t('common.updated')} <button onclick={() => location.reload()}>{t('common.reload')}</button></p>
+        {/await}
       {/if}
       {/key}
     </main>

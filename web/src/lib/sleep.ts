@@ -111,31 +111,59 @@ export function nights(records: SleepRecordLike[], tz: string): Night[] {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** Minutes after local noon (so 23:30 and 00:30 sit next to each other): for averaging bed and wake times. */
-export const minutesFromNoon = (iso: string, tz: string) => {
+/**
+ * Minutes after a pivot time of day (local noon by default), so a night's bedtime and waking sit in
+ * one run: 23:30 and 00:30 next to each other. For averaging and charting bed and wake times; see
+ * [sleepPivot] for someone who sleeps past noon.
+ */
+export const minutesFromNoon = (iso: string, tz: string, pivot = 720) => {
   const [h, m] = isoToZoned(iso, tz).slice(11, 16).split(':').map(Number);
-  return (h * 60 + m - 720 + 1440) % 1440;
+  return (((h * 60 + m - pivot) % 1440) + 1440) % 1440;
 };
-/** "23:40" for a minutes-after-noon value. */
-export const clockFromNoon = (min: number) => {
-  const t = Math.round(min + 720) % 1440;
+/** "23:40" for a minutes-after-pivot value. */
+export const clockFromNoon = (min: number, pivot = 720) => {
+  const t = ((Math.round(min + pivot) % 1440) + 1440) % 1440;
   return new Date(Date.UTC(2000, 0, 1, Math.floor(t / 60), t % 60)).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
 };
+/**
+ * The time of day opposite the usual middle of the night's sleep (a circular mean), rounded to the
+ * hour: 15:00 for 23:00–07:00, 18:00 for 01:00–11:00. Measured from there, bedtime to waking never
+ * wraps around, so averages and the chart work for late sleepers and night shifts as well.
+ */
+export function sleepPivot(list: Night[], tz: string): number {
+  if (!list.length) return 720;
+  const mid = clockMean(list.map((n) => minutesFromNoon(n.start, tz, 0) + (Date.parse(n.end) - Date.parse(n.start)) / 120000));
+  if (mid == null) return 720;
+  return Math.round(((mid + 720) % 1440) / 60) * 60 % 1440;
+}
 
-export interface SleepStats { nights: number; avgAsleepMin: number; avgBed: number | null; avgWake: number | null; bedSpreadMin: number | null; stagedNights: number; avgStage: Partial<Record<StageKey, number>> }
+export interface SleepStats { /** What avgBed and avgWake are measured from (minutes of the day); see [sleepPivot]. */ pivot: number; nights: number; avgAsleepMin: number; avgBed: number | null; avgWake: number | null; bedSpreadMin: number | null; stagedNights: number; avgStage: Partial<Record<StageKey, number>> }
+
+/** The average of clock times (minutes of the day) on a 24-hour circle, so 23:00 and 01:00 average to midnight. */
+export function clockMean(mins: number[]): number | null {
+  let x = 0, y = 0;
+  for (const m of mins) { const a = (m / 1440) * 2 * Math.PI; x += Math.cos(a); y += Math.sin(a); }
+  if (!mins.length || Math.hypot(x, y) < 1e-6 * mins.length) return null;
+  return ((Math.atan2(y, x) / (2 * Math.PI)) * 1440 + 1440) % 1440;
+}
+/** The shortest way round the clock from [b] to [a], in minutes (-720 to 720). */
+const clockDiff = (a: number, b: number) => ((((a - b) % 1440) + 2160) % 1440) - 720;
 
 export function sleepStats(list: Night[], tz: string): SleepStats | null {
   if (!list.length) return null;
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  const beds = list.map((n) => minutesFromNoon(n.start, tz));
-  const wakes = list.map((n) => minutesFromNoon(n.end, tz));
-  const avgBed = mean(beds);
+  const pivot = sleepPivot(list, tz);
+  // Averaged round the clock (minutes of the day), then given after the pivot like the chart.
+  const beds = list.map((n) => minutesFromNoon(n.start, tz, 0));
+  const bedMean = clockMean(beds);
+  const wakeMean = clockMean(list.map((n) => minutesFromNoon(n.end, tz, 0)));
+  const fromPivot = (m: number | null) => (m == null ? null : (((m - pivot) % 1440) + 1440) % 1440);
   const staged = list.filter((n) => Object.keys(n.minutes).length);
   const avgStage: Partial<Record<StageKey, number>> = {};
   for (const r of STAGE_ROWS) { const v = staged.map((n) => n.minutes[r.key] ?? 0); if (v.some((x) => x > 0)) avgStage[r.key] = mean(v); }
   return {
-    nights: list.length, avgAsleepMin: mean(list.map((n) => n.asleepMin)), avgBed, avgWake: mean(wakes),
-    bedSpreadMin: list.length > 1 ? Math.sqrt(mean(beds.map((b) => (b - avgBed) ** 2))) : null,
+    pivot, nights: list.length, avgAsleepMin: mean(list.map((n) => n.asleepMin)), avgBed: fromPivot(bedMean), avgWake: fromPivot(wakeMean),
+    bedSpreadMin: list.length > 1 && bedMean != null ? Math.sqrt(mean(beds.map((b) => clockDiff(b, bedMean) ** 2))) : null,
     stagedNights: staged.length, avgStage,
   };
 }
@@ -157,7 +185,8 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const ramp = (v: number, zeroAt: number, fullAt: number) => clamp01((v - zeroAt) / (fullAt - zeroAt));
 export const scoreLabel = (s: number) => t(s >= 85 ? 'sleep.rating.great' : s >= 70 ? 'sleep.rating.good' : s >= 50 ? 'sleep.rating.fair' : 'sleep.rating.poor');
 
-export function sleepScore(n: Night, earlierBeds: number[], tz: string): SleepScore {
+/** [earlierBeds]: bedtimes of the nights before, in minutes after [pivot] (see [sleepPivot]). */
+export function sleepScore(n: Night, earlierBeds: number[], tz: string, pivot = 720): SleepScore {
   const parts: ScorePart[] = [];
   const missing: string[] = [];
   const h = n.asleepMin / 60;
@@ -167,9 +196,10 @@ export function sleepScore(n: Night, earlierBeds: number[], tz: string): SleepSc
   if (earlierBeds.length >= 3) {
     const sorted = [...earlierBeds].sort((a, b) => a - b);
     const usual = sorted[Math.floor(sorted.length / 2)];
-    const off = Math.abs(minutesFromNoon(n.start, tz) - usual);
+    const bed = minutesFromNoon(n.start, tz, pivot);
+    const off = Math.abs(bed - usual);
     parts.push({ key: 'regularity', label: t('sleep.part.regularity'), points: 20 * ramp(-off, -120, -30), max: 20,
-      detail: off <= 5 ? t('sleep.detail.usualBed') : t(minutesFromNoon(n.start, tz) > usual ? 'sleep.detail.later' : 'sleep.detail.earlier', { min: Math.round(off), usual: clockFromNoon(usual) }) });
+      detail: off <= 5 ? t('sleep.detail.usualBed') : t(bed > usual ? 'sleep.detail.later' : 'sleep.detail.earlier', { min: Math.round(off), usual: clockFromNoon(usual, pivot) }) });
   } else missing.push(t('sleep.missing.regularity'));
 
   const deepRem = (n.minutes.deep ?? 0) + (n.minutes.rem ?? 0);
@@ -190,9 +220,10 @@ export function sleepScore(n: Night, earlierBeds: number[], tz: string): SleepSc
 /** Scores for each night, each judged against the nights before it in [all] (oldest first). */
 export function scoreNights(all: Night[], tz: string): Map<string, SleepScore> {
   const out = new Map<string, SleepScore>();
+  const pivot = sleepPivot(all, tz);
   all.forEach((n, i) => {
     const week = addDays(n.date, -7);
-    out.set(n.date, sleepScore(n, all.slice(0, i).filter((x) => x.date >= week).map((x) => minutesFromNoon(x.start, tz)), tz));
+    out.set(n.date, sleepScore(n, all.slice(0, i).filter((x) => x.date >= week).map((x) => minutesFromNoon(x.start, tz, pivot)), tz, pivot));
   });
   return out;
 }

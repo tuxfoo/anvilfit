@@ -31,7 +31,9 @@
       "other": "Last {count} days"
     },
     "tileLabel": "{label}: {value}. Open details",
-    "tileLabelNote": "{label}: {value}, {note}. Open details"
+    "tileLabelNote": "{label}: {value}, {note}. Open details",
+    "updated": "This page couldn’t load, usually because AnvilFit was just updated.",
+    "reload": "Reload"
   },
   "nav": {
     "main": "Main",

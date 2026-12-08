@@ -86,8 +86,8 @@
         note={lastScore ? t('sleep.page.latest', { score: lastScore.score }) : t('sleep.page.average')} />
     {/if}
     <StatTile label={t('sleep.page.avgAsleep')} value={duration(Math.round(stats.avgAsleepMin))} note={t('sleep.page.nightsRecorded', { count: stats.nights, days })} />
-    <StatTile label={t('sleep.page.avgBed')} value={stats.avgBed != null ? clockFromNoon(stats.avgBed) : '—'} note={stats.bedSpreadMin != null ? t('sleep.page.spread', { min: Math.round(stats.bedSpreadMin), note: spreadNote(stats.bedSpreadMin) }) : ''} />
-    <StatTile label={t('sleep.page.avgWake')} value={stats.avgWake != null ? clockFromNoon(stats.avgWake) : '—'} />
+    <StatTile label={t('sleep.page.avgBed')} value={stats.avgBed != null ? clockFromNoon(stats.avgBed, stats.pivot) : '—'} note={stats.bedSpreadMin != null ? t('sleep.page.spread', { min: Math.round(stats.bedSpreadMin), note: spreadNote(stats.bedSpreadMin) }) : ''} />
+    <StatTile label={t('sleep.page.avgWake')} value={stats.avgWake != null ? clockFromNoon(stats.avgWake, stats.pivot) : '—'} />
     {#if stats.stagedNights}
       <StatTile label={t('sleep.page.deepRem')} value={duration(Math.round((stats.avgStage.deep ?? 0) + (stats.avgStage.rem ?? 0)))}
         note={t('sleep.page.deepRemNote', { deep: duration(Math.round(stats.avgStage.deep ?? 0)), rem: duration(Math.round(stats.avgStage.rem ?? 0)) })} />
