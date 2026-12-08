@@ -16,12 +16,28 @@
   import CommentThread from '../components/CommentThread.svelte';
   import MoodCard from '../components/MoodCard.svelte';
   import FastingCard from '../components/FastingCard.svelte';
+  import PeriodView from '../components/PeriodView.svelte';
   import type { HrTimelineResponse, SyncRecord } from '../lib/types';
   import { nights, scoreLabel, scoreNights, type SleepScore } from '../lib/sleep';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary } from '../lib/types';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
   const isToday = $derived(date === todayIn(tz()));
+
+  /** Day (no ?period) or a period: last 7/30/90 days, this year, last year. */
+  const PERIODS = ['7', '30', '90', 'year', 'lastyear'] as const;
+  type Period = (typeof PERIODS)[number];
+  const period = $derived<Period | null>(PERIODS.find((p) => p === route.params.get('period')) ?? null);
+  const range = $derived.by(() => {
+    const today = todayIn(tz()), y = Number(today.slice(0, 4));
+    switch (period) {
+      case '7': case '30': case '90': return { from: addDays(today, 1 - Number(period)), to: today, title: t(`period.title${period}`) };
+      case 'year': return { from: `${y}-01-01`, to: today, title: t('period.thisYear') };
+      case 'lastyear': return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31`, title: t('period.lastYear') };
+      default: return null;
+    }
+  });
+  const periodLabels = $derived<Record<Period, string>>({ '7': t('period.last7'), '30': t('period.last30'), '90': t('period.last90'), year: t('period.thisYear'), lastyear: t('period.lastYear') });
 
   let day = $state<DaySummary | null>(null);
   let error = $state('');
@@ -44,7 +60,7 @@
     try { day = await api.get<DaySummary>(`/dashboard/day?date=${date}`); }
     catch (e) { error = e instanceof Error ? e.message : t('today.loadFailed'); }
   }
-  $effect(() => { void date; load(); });
+  $effect(() => { void date; if (!period) load(); });
 
   // The night's sleep score: judged against the week before, so that week's sleep is needed too.
   let sleepScore = $state<SleepScore | null>(null);
@@ -102,6 +118,18 @@
   }
 </script>
 
+<div class="segmented periods" role="group" aria-label={t('period.choose')}>
+  <button aria-pressed={!period} onclick={() => go('today', isToday ? {} : { date })}>{t('period.day')}</button>
+  {#each PERIODS as p (p)}<button aria-pressed={period === p} onclick={() => go('today', { period: p })}>{periodLabels[p]}</button>{/each}
+</div>
+
+{#if range}
+<div class="head">
+  <h1>{range.title}</h1>
+  <p class="muted">{t('period.range', { from: longDate(range.from), to: longDate(range.to) })}</p>
+</div>
+<PeriodView from={range.from} to={range.to} />
+{:else}
 <div class="spread head">
   <div>
     <h1>{isToday ? t('today.title') : longDate(date)}</h1>
@@ -222,11 +250,13 @@
   <p class="muted">{t('common.loading')}</p>
 {/if}
 
-{#if day && dayThread}
+{#if day && dayThread && !range}
   <section class="card day-thread" bind:this={dayCard}>
     <CommentThread recordId={dayThread} title={isToday ? t('today.commentsToday') : t('today.commentsDay')}
       empty={session.viewing ? t('today.threadCoach', { name: session.viewing.displayName || session.viewing.email }) : t('today.threadMember')} />
   </section>
+{/if}
+
 {/if}
 
 <WorkoutDialog bind:this={workoutDialog} onsaved={load} />
@@ -236,6 +266,7 @@
   .day-thread { margin-top: 16px; }
   .day-thread :global(.thread) { border-top: 0; padding-top: 0; }
   .head { margin-bottom: 16px; }
+  .periods { margin-bottom: 12px; flex-wrap: wrap; max-width: 100%; }
   .three-col { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 16px; }
   .hero .big { font-size: 2.6rem; font-weight: 700; line-height: 1.1; }
   .hero .big.over { color: var(--danger); }

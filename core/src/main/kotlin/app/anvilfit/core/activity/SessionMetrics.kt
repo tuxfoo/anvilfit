@@ -60,9 +60,12 @@ object SessionMetrics {
             if (len <= 0) return notOnFoot.any { a.start >= it.start && a.start < it.end }
             return notOnFoot.sumOf { s -> s.overlapSeconds(a.start, a.end) } * 2 > len
         }
+        // A workout's own distance counts too, as if from an app of its own: per time slice the larger of
+        // it and the records wins (never both), so an app whose distance records cover only part of a
+        // run (or a pedometer that undercounts it) doesn't make the day shorter than the run itself.
         val withRecords = distances.map { it.origin }.toSet()
-        val fromSessions = sessions.filter { it.type in ON_FOOT && it.distanceM != null && it.provenance.origin !in withRecords }
-            .map { Amount(it.start, it.end, it.distanceM!!, it.provenance.origin) }
+        val fromSessions = sessions.filter { it.type in ON_FOOT && it.distanceM != null }
+            .map { Amount(it.start, it.end, it.distanceM!!, if (it.provenance.origin in withRecords) "${it.provenance.origin}#workout" else it.provenance.origin) }
         val onFoot = sliceMax(from, to, distances.filterNot(::duringNotOnFoot) + fromSessions)
         fun sum(types: Set<ExerciseType>) = sessions.filter { it.type in types && it.start >= from && it.start < to }.sumOf { it.distanceM ?: 0.0 }
         return DayDistance(

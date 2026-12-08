@@ -91,6 +91,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.plus
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.hours
 import kotlin.test.assertEquals
@@ -1238,7 +1240,10 @@ class ServerTest {
         val admin = login("admin")
         val today = client.get("/api/v1/tasks/day") { bearerAuth(riley) }.body<List<TaskDay>>()
         assertTrue(today.any { it.task.title == "Monthly fitness test" && it.task.parts.size == 3 })
-        assertTrue(today.any { it.task.personal })
+        // Riley's own pull-ups repeat on Mondays, Wednesdays and Fridays.
+        val monday = kotlin.time.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.UTC).date
+            .let { d -> d.plus(kotlinx.datetime.DatePeriod(days = (7 - d.dayOfWeek.ordinal) % 7)) }
+        assertTrue(client.get("/api/v1/tasks/day?date=$monday") { bearerAuth(riley) }.body<List<TaskDay>>().any { it.task.personal })
         assertEquals(1, client.get("/api/v1/messages") { bearerAuth(riley) }.body<List<ConversationView>>().size)
         assertEquals(4, client.get("/api/v1/coach/members") { bearerAuth(coach) }.body<List<app.anvilfit.server.coach.CoachedMember>>().size)
 

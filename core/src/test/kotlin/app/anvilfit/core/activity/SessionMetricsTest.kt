@@ -88,4 +88,18 @@ class SessionMetricsTest {
         assertEquals(4000.0, d.walkM, 0.1)
         assertEquals(20_000.0, d.rideM, 0.1)
     }
+
+    @Test
+    fun `a run is never longer than the day's walking and running`() {
+        val app = "tracker"
+        val run = ExerciseSession("r", t0, t0 + 30.minutes, ExerciseType.RUNNING, distanceM = 5000.0, provenance = Provenance(app))
+        // The same app wrote distance records for only part of the run.
+        val partial = listOf(SessionMetrics.Amount(t0, t0 + 15.minutes, 2500.0, app), SessionMetrics.Amount(t0 + 2.hours, t0 + 3.hours, 3000.0, app))
+        val d = SessionMetrics.distanceBetween(t0, t0 + 1.days, partial, listOf(run))
+        assertEquals(8000.0, d.onFootM, 1.0) // the 5 km run, plus 3 km walked later; the first 2.5 km not counted twice
+        assert(d.onFootM >= d.runM)
+        // Records that cover the run fully aren't added to it.
+        val full = listOf(SessionMetrics.Amount(t0, t0 + 30.minutes, 5100.0, app))
+        assertEquals(5100.0, SessionMetrics.distanceBetween(t0, t0 + 1.days, full, listOf(run)).onFootM, 1.0)
+    }
 }

@@ -5,6 +5,7 @@ import app.anvilfit.core.model.UserSettings
 import app.anvilfit.server.auth.IssuedToken
 import app.anvilfit.server.dashboard.DaySummary
 import app.anvilfit.server.dashboard.EnergyDay
+import app.anvilfit.server.dashboard.PeriodSummary
 import app.anvilfit.server.dashboard.HrTimelineResponse
 import app.anvilfit.server.db.Database
 import app.anvilfit.server.tools.SeedFake
@@ -64,6 +65,37 @@ class DashboardTest {
     }
 
     private val yesterday = Clock.System.now().toLocalDateTime(TimeZone.UTC).date.minus(DatePeriod(days = 1))
+
+    @Test
+    fun `a period adds up to its days`() = app { client, token ->
+        val from = yesterday.minus(DatePeriod(days = 6))
+        val p = client.get("/api/v1/dashboard/period?from=$from&to=$yesterday") { bearerAuth(token) }.body<PeriodSummary>()
+        assertEquals(7, p.days)
+        assertEquals(7, p.daily.size)
+        val days = p.daily.map { d -> client.get("/api/v1/dashboard/day?date=${d.date}") { bearerAuth(token) }.body<DaySummary>() }
+        // The same numbers as Today, day by day.
+        for ((pd, day) in p.daily.zip(days)) {
+            assertEquals(day.steps, pd.steps, "steps on ${pd.date}")
+            assertEquals(day.intakeKcal, pd.intakeKcal ?: 0.0, 0.01, "intake on ${pd.date}")
+            assertEquals(day.sleep?.minutes, pd.asleepMin, "sleep on ${pd.date}")
+            assertEquals(day.restingHr, pd.restingHr, "resting HR on ${pd.date}")
+            assertEquals(day.hydrationMl, pd.waterMl, 0.01, "water on ${pd.date}")
+            assertEquals(day.energy?.target?.targetKcal, pd.targetKcal, "target on ${pd.date}")
+        }
+        assertEquals(days.sumOf { it.steps }, p.totalSteps)
+        assertEquals(days.sumOf { it.sessions.size }, p.workoutCount)
+        assertEquals(days.sumOf { it.distanceOnFootM }, p.distanceOnFootM, 1.0)
+        assertEquals(p.workoutCount, p.workouts.sumOf { it.count })
+        val fed = days.filter { it.intakeKcal > 0 }
+        assertEquals(fed.size, p.foodDays)
+        assertEquals(fed.map { it.intakeKcal }.average(), p.avgIntakeKcal!!, 0.01)
+        assertNotNull(p.weightStartKg); assertNotNull(p.weightEndKg)
+
+        // A year is fine; more than that, or backwards, isn't.
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/dashboard/period?from=${yesterday.minus(DatePeriod(days = 365))}&to=$yesterday") { bearerAuth(token) }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.get("/api/v1/dashboard/period?from=${yesterday.minus(DatePeriod(days = 500))}&to=$yesterday") { bearerAuth(token) }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.get("/api/v1/dashboard/period?from=$yesterday&to=$from") { bearerAuth(token) }.status)
+    }
 
     @Test
     fun `day summary brings everything together`() = app { client, token ->

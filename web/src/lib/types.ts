@@ -135,3 +135,21 @@ export const ORIGIN_ANVILFIT = 'anvilfit';
 
 /** A sleep period on the heart-rate timeline. */
 export interface TimelineSleep { start: string; end: string; id?: string | null; origin?: string | null; avgHr?: number | null; minHr?: number | null }
+
+export interface PeriodDay { date: string; intakeKcal?: number | null; targetKcal?: number | null; steps: number; asleepMin?: number | null; workoutMin: number; waterMl: number; restingHr?: number | null; trendKg?: number | null }
+export interface PeriodWorkouts { type: string; count: number; minutes: number; distanceM: number; activeKcal: number }
+/** Totals and averages for a run of days (GET /dashboard/period). */
+export interface PeriodSummary {
+  from: string; to: string; days: number;
+  foodDays: number; avgIntakeKcal: number | null; avgTargetKcal: number | null; avgTdeeKcal: number | null;
+  avgMacros: { proteinG: number; carbsG: number; fatG: number; fiberG: number; sugarG: number } | null;
+  totalSteps: number; avgSteps: number | null; stepDays: number; bestStepsDay: string | null;
+  distanceOnFootM: number; runM: number; walkM: number; rideM: number;
+  waterDays: number; avgWaterMl: number | null;
+  nights: number; avgAsleepMin: number | null;
+  avgRestingHr: number | null; lowestRestingHr: number | null;
+  workouts: PeriodWorkouts[]; workoutCount: number; workoutMin: number; workoutKcal: number;
+  weightStartKg: number | null; weightEndKg: number | null;
+  mindfulMin: number; floors: number;
+  daily: PeriodDay[];
+}

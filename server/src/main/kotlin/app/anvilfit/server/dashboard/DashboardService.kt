@@ -172,6 +172,65 @@ data class HrTimelineResponse(
     val maxHr: Int,
 )
 
+/** One day in a [PeriodSummary] (for its charts); null where nothing was recorded. */
+@Serializable
+data class PeriodDay(
+    val date: LocalDate,
+    val intakeKcal: Double? = null,
+    val targetKcal: Int? = null,
+    val steps: Long = 0,
+    val asleepMin: Long? = null,
+    val workoutMin: Long = 0,
+    val waterMl: Double = 0.0,
+    val restingHr: Int? = null,
+    val trendKg: Double? = null,
+)
+
+/** Workouts of one type in a period. */
+@Serializable
+data class PeriodWorkouts(val type: ExerciseType, val count: Int, val minutes: Long, val distanceM: Double, val activeKcal: Double)
+
+/**
+ * Totals and averages for a run of days (Last 7/30/90 days, this year, last year), built from the same
+ * records and rules as a day. Averages are per day that has data of that kind (food per logged day,
+ * sleep per night recorded), so a missed day doesn't drag them down; [days] is the whole period.
+ */
+@Serializable
+data class PeriodSummary(
+    val from: LocalDate,
+    val to: LocalDate,
+    val days: Int,
+    val foodDays: Int,
+    val avgIntakeKcal: Double?,
+    val avgTargetKcal: Double?,
+    val avgTdeeKcal: Double?,
+    val avgMacros: Macros?,
+    val totalSteps: Long,
+    /** Per day with steps ([stepDays]), like the other averages. */
+    val avgSteps: Double?,
+    val stepDays: Int,
+    val bestStepsDay: LocalDate?,
+    val distanceOnFootM: Double,
+    val runM: Double,
+    val walkM: Double,
+    val rideM: Double,
+    val waterDays: Int,
+    val avgWaterMl: Double?,
+    val nights: Int,
+    val avgAsleepMin: Double?,
+    val avgRestingHr: Double?,
+    val lowestRestingHr: Int?,
+    val workouts: List<PeriodWorkouts>,
+    val workoutCount: Int,
+    val workoutMin: Long,
+    val workoutKcal: Double,
+    val weightStartKg: Double?,
+    val weightEndKg: Double?,
+    val mindfulMin: Long,
+    val floors: Double,
+    val daily: List<PeriodDay>,
+)
+
 class DashboardService(
     private val records: RecordQueries,
     private val settingsRepo: SettingsRepository,
@@ -267,6 +326,109 @@ class DashboardService(
             mindfulMinutes = recs.filter { it.kind == RecordKinds.MINDFULNESS && it.startTime >= dayStart }
                 .sumOf { ((it.endTime ?: it.startTime) - it.startTime).inWholeMinutes },
             mindfulSessions = recs.count { it.kind == RecordKinds.MINDFULNESS && it.startTime >= dayStart },
+        )
+    }
+
+    /** Totals and averages over [from]..[to] (both included, at most 400 days), in the user's time zone. */
+    fun period(userId: UUID, from: LocalDate, to: LocalDate): PeriodSummary {
+        require(from <= to && from.daysUntil(to) < 400) { "invalid range" }
+        val settings = settingsRepo.get(userId)
+        val tz = TimeZone.of(settings.timeZone)
+        val start = from.atStartOfDayIn(tz)
+        val end = to.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
+        val recs = records.inRange(
+            userId,
+            listOf(RecordKinds.EXERCISE_SESSION, RecordKinds.STEPS, RecordKinds.NUTRITION, RecordKinds.HYDRATION, RecordKinds.RESTING_HEART_RATE,
+                RecordKinds.ACTIVE_CALORIES, RecordKinds.FLOORS, RecordKinds.MINDFULNESS, RecordKinds.DISTANCE, RecordKinds.SLEEP_SESSION),
+            start - 12.hours, end,
+        )
+        fun dateOf(t: Instant) = t.toLocalDateTime(tz).date
+        fun <T> byDay(list: List<T>, time: (T) -> Instant) = list.groupBy { dateOf(time(it)) }
+        val inPeriod = { t: Instant -> t >= start && t < end }
+
+        val sessions = recs.filter { it.kind == RecordKinds.EXERCISE_SESSION && inPeriod(it.startTime) }.map(Payloads::session)
+        val calories = recs.filter { it.kind == RecordKinds.ACTIVE_CALORIES }.map(Payloads::calories)
+        val steps = recs.filter { it.kind == RecordKinds.STEPS }.map(Payloads::steps)
+        val stepsByDay = byDay(steps) { it.start }
+        val distances = recs.filter { it.kind == RecordKinds.DISTANCE }.mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }
+        val distByDay = byDay(distances) { it.start }
+        val sessionsByDay = byDay(sessions) { it.start }
+        val food = recs.filter { it.kind == RecordKinds.NUTRITION && inPeriod(it.startTime) }.map(Payloads::nutrition)
+        val foodByDay = byDay(food) { it.time }
+        val waterByDay = byDay(recs.filter { it.kind == RecordKinds.HYDRATION && inPeriod(it.startTime) }.map(Payloads::hydration)) { it.time }
+        val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE && inPeriod(it.startTime) }.map(Payloads::restingHeartRate)
+        val restingByDay = byDay(resting) { it.time }
+        // A night belongs to the day it ends in, as on Today.
+        val sleepByDay = recs.filter { it.kind == RecordKinds.SLEEP_SESSION }.map(DayView::sleepPiece)
+            .filter { inPeriod(it.end) || it.end == end }.groupBy { dateOf(it.end - 1.minutes) }
+        val energy = energyHistory(userId, settings, from, to)
+        val energyByDay = energy.days.associateBy { it.date }
+
+        val daily = ArrayList<PeriodDay>()
+        var dist = SessionMetrics.DayDistance(0.0, 0.0, 0.0, 0.0)
+        var d = from
+        while (d <= to) {
+            val ds = d.atStartOfDayIn(tz); val de = d.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
+            val prev = d.minus(DatePeriod(days = 1))
+            val daySessions = sessionsByDay[d].orEmpty()
+            val dd = SessionMetrics.distanceBetween(ds, de, distByDay[prev].orEmpty() + distByDay[d].orEmpty(), daySessions)
+            dist = SessionMetrics.DayDistance(dist.onFootM + dd.onFootM, dist.runM + dd.runM, dist.walkM + dd.walkM, dist.rideM + dd.rideM)
+            val e = energyByDay[d]
+            daily += PeriodDay(
+                date = d,
+                intakeKcal = foodByDay[d]?.sumOf { it.kcal },
+                targetKcal = e?.targetKcal,
+                steps = SessionMetrics.stepsBetween(ds, de, stepsByDay[prev].orEmpty() + stepsByDay[d].orEmpty()),
+                asleepMin = sleepByDay[d]?.let { SleepNights.main(it)?.asleepMin },
+                workoutMin = daySessions.sumOf { (it.end - it.start).inWholeMinutes },
+                waterMl = waterByDay[d]?.sumOf { it.volumeMl } ?: 0.0,
+                restingHr = restingByDay[d]?.maxByOrNull { it.time }?.bpm,
+                trendKg = e?.trendKg,
+            )
+            d = d.plus(DatePeriod(days = 1))
+        }
+
+        val foodDays = daily.filter { it.intakeKcal != null }
+        val nights = daily.mapNotNull { it.asleepMin }
+        val waterDays = daily.filter { it.waterMl > 0 }
+        val rhr = daily.mapNotNull { it.restingHr }
+        val trends = daily.mapNotNull { it.trendKg }
+        val loggedDates = foodDays.map { it.date }.toSet()
+        val loggedFood = food.filter { dateOf(it.time) in loggedDates }
+        val sessionKcal = sessions.associateWith { s -> SessionMetrics.activeKcal(s, calories).takeIf { it > 0 } ?: s.activeKcal ?: 0.0 }
+        return PeriodSummary(
+            from = from, to = to, days = daily.size,
+            foodDays = foodDays.size,
+            avgIntakeKcal = foodDays.takeIf { it.isNotEmpty() }?.map { it.intakeKcal!! }?.average(),
+            avgTargetKcal = daily.mapNotNull { it.targetKcal }.takeIf { it.isNotEmpty() }?.average(),
+            avgTdeeKcal = energy.days.mapNotNull { it.tdeeKcal }.takeIf { it.isNotEmpty() }?.average(),
+            avgMacros = foodDays.size.takeIf { it > 0 }?.let { n ->
+                Macros(loggedFood.sumOf { it.proteinG ?: 0.0 } / n, loggedFood.sumOf { it.carbsG ?: 0.0 } / n, loggedFood.sumOf { it.fatG ?: 0.0 } / n,
+                    loggedFood.sumOf { it.fiberG ?: 0.0 } / n, loggedFood.sumOf { it.sugarG ?: 0.0 } / n)
+            },
+            totalSteps = daily.sumOf { it.steps },
+            avgSteps = daily.filter { it.steps > 0 }.takeIf { it.isNotEmpty() }?.map { it.steps }?.average(),
+            stepDays = daily.count { it.steps > 0 },
+            bestStepsDay = daily.filter { it.steps > 0 }.maxByOrNull { it.steps }?.date,
+            distanceOnFootM = dist.onFootM, runM = dist.runM, walkM = dist.walkM, rideM = dist.rideM,
+            waterDays = waterDays.size,
+            avgWaterMl = waterDays.takeIf { it.isNotEmpty() }?.map { it.waterMl }?.average(),
+            nights = nights.size,
+            avgAsleepMin = nights.takeIf { it.isNotEmpty() }?.average(),
+            avgRestingHr = rhr.takeIf { it.isNotEmpty() }?.average(),
+            lowestRestingHr = rhr.minOrNull(),
+            workouts = sessions.groupBy { it.type }.map { (type, list) ->
+                PeriodWorkouts(type, list.size, list.sumOf { (it.end - it.start).inWholeMinutes }, list.sumOf { it.distanceM ?: 0.0 }, list.sumOf { sessionKcal.getValue(it) })
+            }.sortedByDescending { it.minutes },
+            workoutCount = sessions.size,
+            workoutMin = sessions.sumOf { (it.end - it.start).inWholeMinutes },
+            workoutKcal = sessionKcal.values.sum(),
+            weightStartKg = trends.firstOrNull(),
+            weightEndKg = trends.lastOrNull(),
+            mindfulMin = recs.filter { it.kind == RecordKinds.MINDFULNESS && inPeriod(it.startTime) }.sumOf { ((it.endTime ?: it.startTime) - it.startTime).inWholeMinutes },
+            floors = recs.filter { it.kind == RecordKinds.FLOORS && inPeriod(it.startTime) }
+                .sumOf { runCatching { Payloads.decode(Payloads.Floors.serializer(), it).floors }.getOrDefault(0.0) },
+            daily = daily,
         )
     }
 

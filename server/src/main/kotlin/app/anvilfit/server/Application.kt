@@ -1436,6 +1436,12 @@ fun Application.anvilfit(
                     val detail = call.recordsView().second.workout(call.subjectId(), call.requireParam("id"))
                     if (detail == null) call.respond(HttpStatusCode.NotFound, ErrorResponse("no such workout")) else call.respond(detail)
                 }
+                get("/dashboard/period") {
+                    val uid = call.subjectId()
+                    val from = LocalDate.parse(call.requireParam("from"))
+                    val to = LocalDate.parse(call.requireParam("to"))
+                    call.respond(call.recordsView().second.period(uid, from, to))
+                }
                 get("/energy/days") {
                     val uid = call.subjectId()
                     val from = LocalDate.parse(call.requireParam("from"))
