@@ -1,0 +1,47 @@
+[
+ {
+  "id": "c8ae735e-5561-4b53-8f94-e3e81e4bd12b",
+  "recordId": "2c4668ab-b93c-4922-b085-38d48d30ad29",
+  "author": {
+   "id": "14a4b84a-719f-4a96-88bb-a7140fce647e",
+   "email": "demo@example.com",
+   "displayName": "Demo (fake)"
+  },
+  "mine": false,
+  "body": "Hi! Can we move Thursday's session to Friday?",
+  "photos": [],
+  "createdAt": "2026-12-06T01:24:45.570198Z",
+  "voice": null,
+  "editedAt": null
+ },
+ {
+  "id": "2e0aef4d-09a6-4a30-8350-243523ad32e0",
+  "recordId": "2c4668ab-b93c-4922-b085-38d48d30ad29",
+  "author": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "mine": true,
+  "body": "Sure, Friday **7:00** works. Bring your running shoes.",
+  "photos": [],
+  "createdAt": "2026-12-06T01:24:45.606831Z",
+  "voice": null,
+  "editedAt": null
+ },
+ {
+  "id": "404bda53-c239-46fd-8cf3-84e54670b2c8",
+  "recordId": "2c4668ab-b93c-4922-b085-38d48d30ad29",
+  "author": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "mine": true,
+  "body": "See you at the gym",
+  "photos": [],
+  "createdAt": "2026-12-08T16:50:45.142476Z",
+  "voice": null,
+  "editedAt": null
+ }
+]

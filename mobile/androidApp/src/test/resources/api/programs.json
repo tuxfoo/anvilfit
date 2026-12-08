@@ -1,0 +1,148 @@
+[
+ {
+  "id": "55f1b353-1d7a-4a22-b445-b97e81976e26",
+  "program": {
+   "name": "Starter",
+   "description": "Three sessions a week to build the habit.",
+   "weeks": [
+    {
+     "days": [
+      {
+       "weekday": 1,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      },
+      {
+       "weekday": 1,
+       "workoutId": "0acc5b60-fd8b-4aa2-83c6-6ec0daba2c6f"
+      },
+      {
+       "weekday": 3,
+       "workoutId": "f9169119-0b19-42b2-b1d1-90426bc7ec11"
+      },
+      {
+       "weekday": 5,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      }
+     ],
+     "note": null,
+     "deload": false
+    },
+    {
+     "days": [
+      {
+       "weekday": 1,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      },
+      {
+       "weekday": 1,
+       "workoutId": "0acc5b60-fd8b-4aa2-83c6-6ec0daba2c6f"
+      },
+      {
+       "weekday": 3,
+       "workoutId": "f9169119-0b19-42b2-b1d1-90426bc7ec11"
+      },
+      {
+       "weekday": 5,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      }
+     ],
+     "note": null,
+     "deload": false
+    },
+    {
+     "days": [
+      {
+       "weekday": 1,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      },
+      {
+       "weekday": 1,
+       "workoutId": "0acc5b60-fd8b-4aa2-83c6-6ec0daba2c6f"
+      },
+      {
+       "weekday": 3,
+       "workoutId": "f9169119-0b19-42b2-b1d1-90426bc7ec11"
+      },
+      {
+       "weekday": 5,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      }
+     ],
+     "note": null,
+     "deload": false
+    },
+    {
+     "days": [
+      {
+       "weekday": 1,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      },
+      {
+       "weekday": 1,
+       "workoutId": "0acc5b60-fd8b-4aa2-83c6-6ec0daba2c6f"
+      },
+      {
+       "weekday": 3,
+       "workoutId": "f9169119-0b19-42b2-b1d1-90426bc7ec11"
+      },
+      {
+       "weekday": 5,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      }
+     ],
+     "note": "Lighter week.",
+     "deload": true
+    },
+    {
+     "days": [
+      {
+       "weekday": 1,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      },
+      {
+       "weekday": 1,
+       "workoutId": "0acc5b60-fd8b-4aa2-83c6-6ec0daba2c6f"
+      },
+      {
+       "weekday": 3,
+       "workoutId": "f9169119-0b19-42b2-b1d1-90426bc7ec11"
+      },
+      {
+       "weekday": 5,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      }
+     ],
+     "note": null,
+     "deload": false
+    },
+    {
+     "days": [
+      {
+       "weekday": 1,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      },
+      {
+       "weekday": 1,
+       "workoutId": "0acc5b60-fd8b-4aa2-83c6-6ec0daba2c6f"
+      },
+      {
+       "weekday": 3,
+       "workoutId": "f9169119-0b19-42b2-b1d1-90426bc7ec11"
+      },
+      {
+       "weekday": 5,
+       "workoutId": "4c79b544-405a-4c4e-9cb4-fa223ec4b718"
+      }
+     ],
+     "note": null,
+     "deload": false
+    }
+   ],
+   "progression": {
+    "weightKg": 2.5,
+    "everyWeeks": 1
+   }
+  },
+  "updatedAt": "2026-12-08T06:14:35.505187Z"
+ }
+]

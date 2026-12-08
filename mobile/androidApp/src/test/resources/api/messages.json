@@ -1,0 +1,38 @@
+[
+ {
+  "id": "2c4668ab-b93c-4922-b085-38d48d30ad29",
+  "with": {
+   "id": "14a4b84a-719f-4a96-88bb-a7140fce647e",
+   "email": "demo@example.com",
+   "displayName": "Demo (fake)"
+  },
+  "memberId": "14a4b84a-719f-4a96-88bb-a7140fce647e",
+  "unread": 0,
+  "last": {
+   "id": "404bda53-c239-46fd-8cf3-84e54670b2c8",
+   "recordId": "2c4668ab-b93c-4922-b085-38d48d30ad29",
+   "author": {
+    "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+    "email": "coach@example.com",
+    "displayName": "Coach (fake)"
+   },
+   "mine": true,
+   "body": "See you at the gym",
+   "photos": [],
+   "createdAt": "2026-12-08T16:50:45.142476Z",
+   "voice": null,
+   "editedAt": null
+  }
+ },
+ {
+  "id": "9a66d871-fe29-4486-a9ed-683b8eaa5b33",
+  "with": {
+   "id": "83dcc615-b5ce-40ad-b4b3-f6e035a1bfcd",
+   "email": "walker@example.com",
+   "displayName": "Walker (fake)"
+  },
+  "memberId": "83dcc615-b5ce-40ad-b4b3-f6e035a1bfcd",
+  "unread": 0,
+  "last": null
+ }
+]

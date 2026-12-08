@@ -1,0 +1,155 @@
+{
+ "records": [
+  {
+   "sport": "run",
+   "distanceM": 1000,
+   "best": {
+    "id": "46f35f16-c07d-4ff5-b409-388bf2af7026",
+    "seconds": 258.7240863529669,
+    "achievedAt": "2026-12-04T17:12:51.275Z",
+    "source": "route"
+   },
+   "history": [
+    {
+     "id": "46f35f16-c07d-4ff5-b409-388bf2af7026",
+     "seconds": 258.7240863529669,
+     "achievedAt": "2026-12-04T17:12:51.275Z",
+     "source": "route"
+    },
+    {
+     "id": "81eac25a-6135-4e78-ad49-cbf965c85084",
+     "seconds": 270.12916398354434,
+     "achievedAt": "2026-12-03T07:10:19.870Z",
+     "source": "route"
+    },
+    {
+     "id": "3b4e1b94-d96b-4b7b-97f3-0e0dbdb9b03e",
+     "seconds": 323.41284939359184,
+     "achievedAt": "2026-08-10T07:45:50Z",
+     "source": "route"
+    }
+   ]
+  },
+  {
+   "sport": "run",
+   "distanceM": 1609,
+   "best": {
+    "id": "46f35f16-c07d-4ff5-b409-388bf2af7026",
+    "seconds": 418.89977772200825,
+    "achievedAt": "2026-12-04T17:11:31.100Z",
+    "source": "route"
+   },
+   "history": [
+    {
+     "id": "46f35f16-c07d-4ff5-b409-388bf2af7026",
+     "seconds": 418.89977772200825,
+     "achievedAt": "2026-12-04T17:11:31.100Z",
+     "source": "route"
+    },
+    {
+     "id": "81eac25a-6135-4e78-ad49-cbf965c85084",
+     "seconds": 438.5596263784811,
+     "achievedAt": "2026-12-03T07:08:51.440Z",
+     "source": "route"
+    },
+    {
+     "id": "d7dfecd0-4856-48ba-b178-d153a5d280ba",
+     "seconds": 521.2987246937771,
+     "achievedAt": "2026-08-17T07:47:10Z",
+     "source": "route"
+    },
+    {
+     "id": "3b4e1b94-d96b-4b7b-97f3-0e0dbdb9b03e",
+     "seconds": 523.7982393120753,
+     "achievedAt": "2026-08-10T07:44:10Z",
+     "source": "route"
+    }
+   ]
+  },
+  {
+   "sport": "run",
+   "distanceM": 5000,
+   "best": {
+    "id": "46f35f16-c07d-4ff5-b409-388bf2af7026",
+    "seconds": 1331.3765811447333,
+    "achievedAt": "2026-12-04T17:00:00Z",
+    "source": "route"
+   },
+   "history": [
+    {
+     "id": "46f35f16-c07d-4ff5-b409-388bf2af7026",
+     "seconds": 1331.3765811447333,
+     "achievedAt": "2026-12-04T17:00:00Z",
+     "source": "route"
+    },
+    {
+     "id": "81eac25a-6135-4e78-ad49-cbf965c85084",
+     "seconds": 1390.4297769794837,
+     "achievedAt": "2026-12-03T07:00:00Z",
+     "source": "route"
+    },
+    {
+     "id": "b8b5bde8-8a66-4cc3-afa0-697d92b4a75c",
+     "seconds": 1694.6625084231391,
+     "achievedAt": "2026-08-19T07:38:35.337Z",
+     "source": "route"
+    },
+    {
+     "id": "d7dfecd0-4856-48ba-b178-d153a5d280ba",
+     "seconds": 1702.0175127811763,
+     "achievedAt": "2026-08-17T07:37:17.982Z",
+     "source": "route"
+    },
+    {
+     "id": "88e0e72c-4a99-4aff-b500-c9dfe444f45c",
+     "seconds": 1722.7786109896474,
+     "achievedAt": "2026-08-13T07:34:30Z",
+     "source": "route"
+    },
+    {
+     "id": "3b4e1b94-d96b-4b7b-97f3-0e0dbdb9b03e",
+     "seconds": 1727.7999191281206,
+     "achievedAt": "2026-08-10T07:34:02.200Z",
+     "source": "route"
+    }
+   ]
+  },
+  {
+   "sport": "walk",
+   "distanceM": 1000,
+   "best": {
+    "id": "172d1229-2947-4bc4-9e8f-5bb18dd5621b",
+    "seconds": 1798.6407274486614,
+    "achievedAt": "2026-12-05T12:28:01.359Z",
+    "source": "route"
+   },
+   "history": [
+    {
+     "id": "172d1229-2947-4bc4-9e8f-5bb18dd5621b",
+     "seconds": 1798.6407274486614,
+     "achievedAt": "2026-12-05T12:28:01.359Z",
+     "source": "route"
+    }
+   ]
+  },
+  {
+   "sport": "walk",
+   "distanceM": 1609,
+   "best": {
+    "id": "172d1229-2947-4bc4-9e8f-5bb18dd5621b",
+    "seconds": 2894.012930464275,
+    "achievedAt": "2026-12-05T12:09:00Z",
+    "source": "route"
+   },
+   "history": [
+    {
+     "id": "172d1229-2947-4bc4-9e8f-5bb18dd5621b",
+     "seconds": 2894.012930464275,
+     "achievedAt": "2026-12-05T12:09:00Z",
+     "source": "route"
+    }
+   ]
+  }
+ ],
+ "excluded": []
+}

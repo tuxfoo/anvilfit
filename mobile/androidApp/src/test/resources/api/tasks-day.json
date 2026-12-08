@@ -1,0 +1,189 @@
+[
+ {
+  "id": "725fb399-ecbd-4145-80e4-52c3784d936c",
+  "task": {
+   "id": "f92c961b-717f-4cab-b287-e2c6a3cf6677",
+   "title": "Full body A",
+   "details": "Moderate effort: stop each set with two reps in reserve.",
+   "createdBy": {
+    "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+    "email": "coach@example.com",
+    "displayName": "Coach (fake)"
+   },
+   "member": {
+    "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+    "email": "coach@example.com",
+    "displayName": "Coach (fake)"
+   },
+   "group": null,
+   "date": "2026-12-08",
+   "repeat": "ONCE",
+   "until": null,
+   "auto": null,
+   "members": [
+    {
+     "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+     "email": "coach@example.com",
+     "displayName": "Coach (fake)"
+    }
+   ],
+   "groups": [],
+   "weekdays": [],
+   "measure": null,
+   "parts": [
+    {
+     "id": "e1",
+     "title": "Warm up: easy row or bike",
+     "details": null,
+     "measure": null,
+     "exerciseId": null,
+     "target": {
+      "sets": null,
+      "reps": null,
+      "weightKg": null,
+      "seconds": 300,
+      "distanceM": null,
+      "restSeconds": null
+     }
+    },
+    {
+     "id": "e2",
+     "title": "Goblet Squat",
+     "details": null,
+     "measure": {
+      "kind": "weight",
+      "unit": null,
+      "better": "higher",
+      "timerSeconds": null
+     },
+     "exerciseId": "ed9e4bd2-034c-3b4d-8659-00e6cb3f1023",
+     "target": {
+      "sets": 3,
+      "reps": "8-12",
+      "weightKg": 12,
+      "seconds": null,
+      "distanceM": null,
+      "restSeconds": 90
+     }
+    },
+    {
+     "id": "e3",
+     "title": "Pushups",
+     "details": "Knees down if form slips.",
+     "measure": {
+      "kind": "reps",
+      "unit": null,
+      "better": "higher",
+      "timerSeconds": null
+     },
+     "exerciseId": "92c0ab30-2b40-3ca9-83af-86a02946378c",
+     "target": {
+      "sets": 3,
+      "reps": "AMRAP",
+      "weightKg": null,
+      "seconds": null,
+      "distanceM": null,
+      "restSeconds": 60
+     }
+    },
+    {
+     "id": "e4",
+     "title": "Plank",
+     "details": null,
+     "measure": {
+      "kind": "time",
+      "unit": null,
+      "better": "higher",
+      "timerSeconds": 40
+     },
+     "exerciseId": "a88fe7d1-3925-3b45-9e4c-4d73cef3ba8f",
+     "target": {
+      "sets": 3,
+      "reps": null,
+      "weightKg": null,
+      "seconds": 40,
+      "distanceM": null,
+      "restSeconds": 45
+     }
+    }
+   ],
+   "personal": true,
+   "photos": []
+  },
+  "day": "2026-12-08",
+  "done": false,
+  "auto": false,
+  "doneAt": null,
+  "progress": null,
+  "streak": null,
+  "results": [],
+  "previous": {},
+  "best": {}
+ },
+ {
+  "id": "c3e88e49-0caa-4b19-b797-6b781f639627",
+  "task": {
+   "id": "5707fe33-b04b-4994-a013-b5166c2da12d",
+   "title": "Core finisher",
+   "details": null,
+   "createdBy": {
+    "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+    "email": "coach@example.com",
+    "displayName": "Coach (fake)"
+   },
+   "member": {
+    "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+    "email": "coach@example.com",
+    "displayName": "Coach (fake)"
+   },
+   "group": null,
+   "date": "2026-12-08",
+   "repeat": "ONCE",
+   "until": null,
+   "auto": null,
+   "members": [
+    {
+     "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+     "email": "coach@example.com",
+     "displayName": "Coach (fake)"
+    }
+   ],
+   "groups": [],
+   "weekdays": [],
+   "measure": null,
+   "parts": [
+    {
+     "id": "e1",
+     "title": "Plank",
+     "details": null,
+     "measure": {
+      "kind": "time",
+      "unit": null,
+      "better": "higher",
+      "timerSeconds": 30
+     },
+     "exerciseId": "a88fe7d1-3925-3b45-9e4c-4d73cef3ba8f",
+     "target": {
+      "sets": 2,
+      "reps": null,
+      "weightKg": null,
+      "seconds": 30,
+      "distanceM": null,
+      "restSeconds": null
+     }
+    }
+   ],
+   "personal": true,
+   "photos": []
+  },
+  "day": "2026-12-08",
+  "done": false,
+  "auto": false,
+  "doneAt": null,
+  "progress": null,
+  "streak": null,
+  "results": [],
+  "previous": {},
+  "best": {}
+ }
+]

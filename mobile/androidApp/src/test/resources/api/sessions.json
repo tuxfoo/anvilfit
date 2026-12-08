@@ -1,0 +1,191 @@
+[
+ {
+  "id": "310c9cec-2142-4f18-9104-a4942caa75e0",
+  "coach": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "title": "Spin class",
+  "description": "Bring water and a towel.",
+  "location": "Studio 2",
+  "startsAt": "2026-12-09T18:00:00Z",
+  "endsAt": "2026-12-09T19:00:00Z",
+  "capacity": 12,
+  "booked": 2,
+  "mine": true,
+  "groupId": null,
+  "groupName": null,
+  "cancelled": false,
+  "attendees": null,
+  "updatedAt": "2026-12-08T05:06:29.725590Z"
+ },
+ {
+  "id": "2021eb08-52f3-4957-a753-f81f203159e2",
+  "coach": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "title": "Check-in",
+  "description": "",
+  "location": "Front desk",
+  "startsAt": "2026-12-10T09:00:00Z",
+  "endsAt": "2026-12-10T09:30:00Z",
+  "capacity": 1,
+  "booked": 0,
+  "mine": false,
+  "groupId": null,
+  "groupName": null,
+  "cancelled": false,
+  "attendees": null,
+  "updatedAt": "2026-12-08T05:06:29.744662Z"
+ },
+ {
+  "id": "e24d76c5-0600-4f30-897e-1b8f16415a6c",
+  "coach": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "title": "Check-in",
+  "description": "",
+  "location": "Front desk",
+  "startsAt": "2026-12-10T09:30:00Z",
+  "endsAt": "2026-12-10T10:00:00Z",
+  "capacity": 1,
+  "booked": 1,
+  "mine": false,
+  "groupId": null,
+  "groupName": null,
+  "cancelled": false,
+  "attendees": null,
+  "updatedAt": "2026-12-08T05:06:29.744662Z"
+ },
+ {
+  "id": "43b3445e-8c42-49fc-87d2-fab0018acd2c",
+  "coach": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "title": "Check-in",
+  "description": "",
+  "location": "Front desk",
+  "startsAt": "2026-12-10T10:00:00Z",
+  "endsAt": "2026-12-10T10:30:00Z",
+  "capacity": 1,
+  "booked": 0,
+  "mine": false,
+  "groupId": null,
+  "groupName": null,
+  "cancelled": false,
+  "attendees": null,
+  "updatedAt": "2026-12-08T05:06:29.744662Z"
+ },
+ {
+  "id": "b1c37e8d-d579-4a37-8708-afbebd4adcec",
+  "coach": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "title": "Check-in",
+  "description": "",
+  "location": "Front desk",
+  "startsAt": "2026-12-10T10:30:00Z",
+  "endsAt": "2026-12-10T11:00:00Z",
+  "capacity": 1,
+  "booked": 0,
+  "mine": false,
+  "groupId": null,
+  "groupName": null,
+  "cancelled": false,
+  "attendees": null,
+  "updatedAt": "2026-12-08T05:06:29.744662Z"
+ },
+ {
+  "id": "1e40de6a-9be4-46e7-b3fb-bdfdd29d1953",
+  "coach": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "title": "Mobility",
+  "description": "",
+  "location": "Online",
+  "startsAt": "2026-12-11T07:00:00Z",
+  "endsAt": "2026-12-11T07:45:00Z",
+  "capacity": 20,
+  "booked": 0,
+  "mine": false,
+  "groupId": null,
+  "groupName": null,
+  "cancelled": false,
+  "attendees": null,
+  "updatedAt": "2026-12-08T05:06:29.757Z"
+ },
+ {
+  "id": "0fd17f3f-61fd-4769-bf5f-0f7a1c662882",
+  "coach": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "title": "Spin class",
+  "description": "Bring water and a towel.",
+  "location": "Studio 2",
+  "startsAt": "2026-12-16T18:00:00Z",
+  "endsAt": "2026-12-16T19:00:00Z",
+  "capacity": 12,
+  "booked": 0,
+  "mine": false,
+  "groupId": null,
+  "groupName": null,
+  "cancelled": false,
+  "attendees": null,
+  "updatedAt": "2026-12-08T05:06:29.725590Z"
+ },
+ {
+  "id": "5baffd09-f532-43d1-a18e-26cb0ddcaeee",
+  "coach": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "title": "Spin class",
+  "description": "Bring water and a towel.",
+  "location": "Studio 2",
+  "startsAt": "2026-12-23T18:00:00Z",
+  "endsAt": "2026-12-23T19:00:00Z",
+  "capacity": 12,
+  "booked": 0,
+  "mine": false,
+  "groupId": null,
+  "groupName": null,
+  "cancelled": false,
+  "attendees": null,
+  "updatedAt": "2026-12-08T05:06:29.725590Z"
+ },
+ {
+  "id": "cfce61b7-7f05-48e4-bac1-f371f63e092b",
+  "coach": {
+   "id": "05c742cf-48bc-444e-8109-facc0341c3b5",
+   "email": "coach@example.com",
+   "displayName": "Coach (fake)"
+  },
+  "title": "Spin class",
+  "description": "Bring water and a towel.",
+  "location": "Studio 2",
+  "startsAt": "2026-12-30T18:00:00Z",
+  "endsAt": "2026-12-30T19:00:00Z",
+  "capacity": 12,
+  "booked": 0,
+  "mine": false,
+  "groupId": null,
+  "groupName": null,
+  "cancelled": false,
+  "attendees": null,
+  "updatedAt": "2026-12-08T05:06:29.725590Z"
+ }
+]

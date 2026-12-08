@@ -1,0 +1,76 @@
+{
+ "profile": {
+  "sex": "MALE",
+  "birthDate": "1986-03-15",
+  "heightCm": 178,
+  "measuredBmr": null
+ },
+ "goals": {
+  "weeklyChangeKg": -0.4,
+  "activityMode": {
+   "type": "adaptive"
+  },
+  "floor": {
+   "type": "standard"
+  },
+  "kcalPerKg": 7700
+ },
+ "activityFactor": 1.375,
+ "timeZone": "UTC",
+ "maxHrOverride": null,
+ "zoneMethod": "PERCENT_MAX_HR",
+ "units": "METRIC",
+ "goalWeightKg": null,
+ "macros": {
+  "enabled": false,
+  "proteinPct": 30,
+  "carbsPct": 40,
+  "fatPct": 30,
+  "proteinGPerKg": null,
+  "goals": {},
+  "limits": {}
+ },
+ "water": {
+  "enabled": true,
+  "mode": "FIXED",
+  "fixedMl": 2000,
+  "mlPerKg": 35
+ },
+ "fasting": {
+  "enabled": false,
+  "goalHours": 16
+ },
+ "shareProgressPhotos": false,
+ "shareRoutes": false,
+ "routePrivacyM": 200,
+ "hiddenFromCoaches": [],
+ "mutedMemberKinds": [],
+ "pushOff": [],
+ "language": null,
+ "email": {
+  "mode": "off",
+  "off": []
+ },
+ "equipment": [
+  {
+   "kind": "kettlebell",
+   "name": null,
+   "weightsKg": [
+    8,
+    10,
+    16
+   ],
+   "minKg": null,
+   "maxKg": null,
+   "stepKg": null
+  },
+  {
+   "kind": "dumbbell",
+   "name": null,
+   "weightsKg": [],
+   "minKg": 2,
+   "maxKg": 20,
+   "stepKg": 2
+  }
+ ]
+}

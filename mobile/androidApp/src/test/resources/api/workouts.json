@@ -1,0 +1,144 @@
+[
+ {
+  "id": "0acc5b60-fd8b-4aa2-83c6-6ec0daba2c6f",
+  "workout": {
+   "name": "Core finisher",
+   "description": "",
+   "items": [
+    {
+     "exerciseId": "a88fe7d1-3925-3b45-9e4c-4d73cef3ba8f",
+     "name": "Plank",
+     "target": {
+      "sets": 2,
+      "reps": null,
+      "weightKg": null,
+      "seconds": 30,
+      "distanceM": null,
+      "restSeconds": null
+     },
+     "note": null
+    }
+   ]
+  },
+  "equipment": [],
+  "updatedAt": "2026-12-08T06:14:35.485646Z"
+ },
+ {
+  "id": "4c79b544-405a-4c4e-9cb4-fa223ec4b718",
+  "workout": {
+   "name": "Full body A",
+   "description": "Moderate effort: stop each set with two reps in reserve.",
+   "items": [
+    {
+     "exerciseId": null,
+     "name": "Warm up: easy row or bike",
+     "target": {
+      "sets": null,
+      "reps": null,
+      "weightKg": null,
+      "seconds": 300,
+      "distanceM": null,
+      "restSeconds": null
+     },
+     "note": null
+    },
+    {
+     "exerciseId": "ed9e4bd2-034c-3b4d-8659-00e6cb3f1023",
+     "name": "Goblet Squat",
+     "target": {
+      "sets": 3,
+      "reps": "8-12",
+      "weightKg": 12,
+      "seconds": null,
+      "distanceM": null,
+      "restSeconds": 90
+     },
+     "note": null
+    },
+    {
+     "exerciseId": "92c0ab30-2b40-3ca9-83af-86a02946378c",
+     "name": "Pushups",
+     "target": {
+      "sets": 3,
+      "reps": "AMRAP",
+      "weightKg": null,
+      "seconds": null,
+      "distanceM": null,
+      "restSeconds": 60
+     },
+     "note": "Knees down if form slips."
+    },
+    {
+     "exerciseId": "a88fe7d1-3925-3b45-9e4c-4d73cef3ba8f",
+     "name": "Plank",
+     "target": {
+      "sets": 3,
+      "reps": null,
+      "weightKg": null,
+      "seconds": 40,
+      "distanceM": null,
+      "restSeconds": 45
+     },
+     "note": null
+    }
+   ]
+  },
+  "equipment": [
+   "kettlebell"
+  ],
+  "updatedAt": "2026-12-08T05:49:02.226198Z"
+ },
+ {
+  "id": "f9169119-0b19-42b2-b1d1-90426bc7ec11",
+  "workout": {
+   "name": "Full body B",
+   "description": "",
+   "items": [
+    {
+     "exerciseId": "3aaf9d1c-2cfb-3a20-9bf7-bc910f4a9220",
+     "name": "Romanian Deadlift",
+     "target": {
+      "sets": 3,
+      "reps": "8",
+      "weightKg": 40,
+      "seconds": null,
+      "distanceM": null,
+      "restSeconds": 120
+     },
+     "note": null
+    },
+    {
+     "exerciseId": "564ef45a-e382-36a1-931f-0789d8c0bae8",
+     "name": "One-Arm Dumbbell Row",
+     "target": {
+      "sets": 3,
+      "reps": "10",
+      "weightKg": 14,
+      "seconds": null,
+      "distanceM": null,
+      "restSeconds": 90
+     },
+     "note": "Each side."
+    },
+    {
+     "exerciseId": "52c74efa-679a-3690-a4e1-ba490d37b828",
+     "name": "Dumbbell Shoulder Press",
+     "target": {
+      "sets": 3,
+      "reps": "10",
+      "weightKg": 10,
+      "seconds": null,
+      "distanceM": null,
+      "restSeconds": 90
+     },
+     "note": null
+    }
+   ]
+  },
+  "equipment": [
+   "dumbbell",
+   "barbell"
+  ],
+  "updatedAt": "2026-12-08T05:49:02.245869Z"
+ }
+]

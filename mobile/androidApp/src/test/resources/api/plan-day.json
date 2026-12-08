@@ -1,0 +1,90 @@
+{
+ "planId": "ac977599-44dc-4766-820b-0ca57407bf65",
+ "name": "Easy weekdays",
+ "dayIndex": 0,
+ "days": 1,
+ "weekdays": false,
+ "day": {
+  "meals": [
+   {
+    "meal": "BREAKFAST",
+    "items": [
+     {
+      "name": "Oats",
+      "amount": "60 g",
+      "kcal": 225,
+      "proteinG": 8,
+      "carbsG": 40,
+      "fatG": 4
+     },
+     {
+      "name": "Banana",
+      "amount": "1",
+      "kcal": 105,
+      "proteinG": null,
+      "carbsG": 27,
+      "fatG": null
+     }
+    ],
+    "note": null
+   },
+   {
+    "meal": "LUNCH",
+    "items": [
+     {
+      "name": "Chicken wrap",
+      "amount": null,
+      "kcal": 450,
+      "proteinG": 32,
+      "carbsG": 45,
+      "fatG": 14
+     }
+    ],
+    "note": "Or a tuna salad."
+   },
+   {
+    "meal": "DINNER",
+    "items": [
+     {
+      "name": "Salmon",
+      "amount": "150 g",
+      "kcal": 310,
+      "proteinG": 34,
+      "carbsG": null,
+      "fatG": 18
+     },
+     {
+      "name": "Rice",
+      "amount": "180 g cooked",
+      "kcal": 230,
+      "proteinG": null,
+      "carbsG": 50,
+      "fatG": null
+     }
+    ],
+    "note": null
+   },
+   {
+    "meal": "SNACK",
+    "items": [
+     {
+      "name": "Greek yogurt",
+      "amount": "170 g",
+      "kcal": 100,
+      "proteinG": 17,
+      "carbsG": null,
+      "fatG": null
+     }
+    ],
+    "note": null
+   }
+  ],
+  "note": null
+ },
+ "totals": {
+  "kcal": 1420,
+  "proteinG": 91,
+  "carbsG": 162,
+  "fatG": 36
+ }
+}
