@@ -92,6 +92,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyMap())
     private fun record(id: String, change: SyncChange) { a.engine.record(id, change); localChanges.value++ }
 
+    /** Entries made on the phone are written one after another, off the main thread (then synced). */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val writes = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1)
+    private fun entry(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) = viewModelScope.launch(writes, block = block)
+
     /** [quiet]: the automatic sync when the app opens says nothing; problems show on the account's status line. */
     fun syncNow(quiet: Boolean = false) = viewModelScope.launch {
         if (accounts.value.isEmpty()) return@launch
@@ -341,7 +346,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Logs food for an account now (kept on the phone until it's sent, like water). */
-    fun addFood(id: String, food: Payloads.Nutrition) {
+    fun addFood(id: String, food: Payloads.Nutrition) = entry {
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Nutrition.serializer(), food)))
         message.value = food.name?.let { str(R.string.food_added, it) } ?: str(R.string.food_added_unnamed)
@@ -350,8 +355,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A weigh-in now, in kg. */
     /** A check-in: measurements taken together (weight in kg, lengths in cm), now or earlier. */
-    fun addCheckIn(id: String, at: kotlin.time.Instant, values: Map<MeasurementType, Double>) {
-        if (values.isEmpty()) return
+    fun addCheckIn(id: String, at: kotlin.time.Instant, values: Map<MeasurementType, Double>) = entry {
+        if (values.isEmpty()) return@entry
         values.forEach { (type, v) ->
             record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), at,
                 payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(type, v))))
@@ -360,8 +365,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** How the person feels now, 1 (awful) to 5 (great). */
-    fun addMood(id: String, mood: Payloads.Mood) {
-        if (mood.problem() != null) return
+    fun addMood(id: String, mood: Payloads.Mood) = entry {
+        if (mood.problem() != null) return@entry
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.MOOD, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Mood.serializer(), mood)))
         message.value = str(R.string.mood_saved)
@@ -369,7 +374,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A night (or nap) slept, entered by hand. */
-    fun addSleep(id: String, start: kotlin.time.Instant, end: kotlin.time.Instant) {
+    fun addSleep(id: String, start: kotlin.time.Instant, end: kotlin.time.Instant) = entry {
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.SLEEP_SESSION, Provenance.anvilfit(), start, end,
             payload = Payloads.encode(Payloads.Sleep.serializer(), Payloads.Sleep())))
         message.value = str(R.string.sleep_saved)
@@ -377,7 +382,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Logs water for an account now (sent with the next sync, which starts straight away). */
-    fun addWater(id: String, ml: Int) {
+    fun addWater(id: String, ml: Int) = entry {
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Hydration.serializer(), Payloads.Hydration(ml.toDouble()))))
         message.value = str(R.string.water_added, ml)
@@ -389,7 +394,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setWaterStep(ml: Int) { prefs.edit { putInt("water_step", ml) }; waterStep.value = ml }
 
     /** Takes [ml] back off today's latest drink logged in AnvilFit (works offline, like adding). */
-    fun takeBackWater(id: String, ml: Int) {
+    fun takeBackWater(id: String, ml: Int) = entry {
         val zone = zoneOf(id)
         val today = java.time.LocalDate.now(zone)
         val from = kotlin.time.Instant.fromEpochMilliseconds(today.atStartOfDay(zone).toInstant().toEpochMilli())
@@ -403,7 +408,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else byId[c.id] = app.anvilfit.core.sync.SyncRecord(c.id, c.kind, c.provenance, c.startTime, c.endTime, c.payload, false, byId[c.id]?.version ?: 0, 0, now, "this phone")
         }
         val change = Water.takeBack(byId.values.toList(), ml)
-        if (change == null) { message.value = str(R.string.water_nothing_to_take_back); return }
+        if (change == null) { message.value = str(R.string.water_nothing_to_take_back); return@entry }
         record(id, change)
         message.value = str(R.string.water_taken_back, ml)
         syncNow()
@@ -413,9 +418,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Deletes an entry made in AnvilFit (one still waiting to be sent too). Works offline; other
      * apps' entries are read-only and left alone.
      */
-    fun deleteEntry(id: String, recordId: String) {
-        val r = current(id, recordId) ?: return
-        if (r.deleted || r.provenance.isExternal) return
+    fun deleteEntry(id: String, recordId: String) = entry {
+        val r = current(id, recordId) ?: return@entry
+        if (r.deleted || r.provenance.isExternal) return@entry
         record(id, SyncChange(r.id, r.kind, r.provenance, r.startTime, r.endTime, r.payload, deleted = true, baseVersion = r.version.takeIf { it > 0 }))
         message.value = str(R.string.day_deleted)
         syncNow()
@@ -429,14 +434,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Starts a fast (now, or earlier, e.g. at the last meal). Works offline. */
-    fun startFast(id: String, start: kotlin.time.Instant, goalHours: Double) {
+    fun startFast(id: String, start: kotlin.time.Instant, goalHours: Double) = entry {
         record(id, app.anvilfit.core.day.Fasting.start(UUID.randomUUID().toString(), minOf(start, Clock.System.now()), goalHours))
         message.value = str(R.string.fast_started_msg)
         syncNow()
     }
 
-    fun endFast(id: String, fastId: String) {
-        val change = current(id, fastId)?.let { app.anvilfit.core.day.Fasting.end(it, Clock.System.now()) } ?: return
+    fun endFast(id: String, fastId: String) = entry {
+        val change = current(id, fastId)?.let { app.anvilfit.core.day.Fasting.end(it, Clock.System.now()) } ?: return@entry
         record(id, change)
         message.value = str(R.string.fast_ended_msg)
         syncNow()
