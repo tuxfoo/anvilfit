@@ -67,10 +67,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -146,6 +153,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOp
                 val t = today ?: Today(0, 0, 0, 0)
                 TodayCard(t)
                 WaterCard(t, !a.paused, vm)
+                if (t.fast != null || t.fasting?.enabled == true) FastingCard(a.id, t, vm)
                 val badges by produceState(Badges(null, null), a.id, a.lastSyncAt) { value = vm.badges(a.id) }
                 ActionGrid(a, vm, badges, onOpen)
             }
@@ -257,6 +265,101 @@ private fun WaterCard(t: Today, writable: Boolean, vm: AppViewModel) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Fasting, like the website's card: a running fast against its goal (a bar, time to go, End fast),
+ * or a goal to pick and Start now / Started earlier. Works offline.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FastingCard(id: String, t: Today, vm: AppViewModel) {
+    val res = LocalResources.current
+    val zone = vm.zoneOf(id)
+    val defaultGoal = t.fasting?.goalHours ?: 16.0
+    var goal by rememberSaveable(id) { mutableDoubleStateOf(defaultGoal) }
+    var choosing by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    var confirmEnd by remember { mutableStateOf(false) }
+    // The clock moves on while the card is shown.
+    val now by produceState(kotlin.time.Clock.System.now()) { while (true) { kotlinx.coroutines.delay(30_000); value = kotlin.time.Clock.System.now() } }
+    fun hours(h: Double) = if (h % 1.0 == 0.0) h.toInt().toString() else res.dec(h)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val f = t.fast
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Outlined.Timer, null, tint = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.fast_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (f != null) Text(
+                    stringResource(R.string.fast_of_goal, res.hm((now - f.start).inWholeMinutes), hours(f.goalHours)),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (f != null) {
+                val p = app.anvilfit.core.day.Fasting.progress(f.start, f.goalHours, now)
+                val goalAt = app.anvilfit.core.day.Fasting.goalAt(f.start, f.goalHours)
+                LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().height(8.dp), drawStopIndicator = {})
+                Text(
+                    if (now >= goalAt) stringResource(R.string.fast_reached, res.hm((now - goalAt).inWholeMinutes))
+                    else stringResource(R.string.fast_to_go, res.hm((goalAt - now).inWholeMinutes)),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    stringResource(R.string.fast_started, res.clock(zone, f.start, withDay = true), res.clock(zone, goalAt, withDay = true)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = { if (now < goalAt) confirmEnd = true else vm.endFast(id, f.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.fast_end))
+                }
+                if (confirmEnd) AlertDialog(
+                    onDismissRequest = { confirmEnd = false },
+                    title = { Text(stringResource(R.string.fast_end_early_title)) },
+                    text = { Text(stringResource(R.string.fast_end_early_text, res.hm((now - f.start).inWholeMinutes), hours(f.goalHours))) },
+                    confirmButton = { TextButton(onClick = { confirmEnd = false; vm.endFast(id, f.id) }) { Text(stringResource(R.string.fast_end)) } },
+                    dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text(stringResource(R.string.fast_keep_going)) } },
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box {
+                        TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.fast_goal, hours(goal))); Icon(Icons.Default.ArrowDropDown, null) }
+                        DropdownMenu(choosing, { choosing = false }) {
+                            for (g in app.anvilfit.core.day.Fasting.goals(defaultGoal)) DropdownMenuItem(
+                                text = { Text(stringResource(R.string.fast_hours, hours(g))) },
+                                onClick = { goal = g; choosing = false },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(onClick = { picking = true }) { Text(stringResource(R.string.fast_started_earlier)) }
+                    Button(onClick = { vm.startFast(id, kotlin.time.Clock.System.now(), goal) }) { Text(stringResource(R.string.fast_start_now)) }
+                }
+            }
+        }
+    }
+    if (picking) {
+        // The last meal in the past day is the likely start; otherwise two hours ago.
+        val guess = remember {
+            val at = vm.lastMealAt(id) ?: (kotlin.time.Clock.System.now() - kotlin.time.Duration.parse("2h"))
+            java.time.Instant.ofEpochMilli(at.toEpochMilliseconds()).atZone(zone).toLocalTime()
+        }
+        val state = rememberTimePickerState(guess.hour, guess.minute, is24Hour = android.text.format.DateFormat.is24HourFormat(LocalContext.current))
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text(stringResource(R.string.fast_started_at)) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { Text(stringResource(R.string.fast_started_at_hint), style = MaterialTheme.typography.bodySmall); TimePicker(state) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    // A time later than now was yesterday.
+                    val nowZ = java.time.ZonedDateTime.now(zone)
+                    var at = nowZ.toLocalDate().atTime(state.hour, state.minute).atZone(zone)
+                    if (at.isAfter(nowZ)) at = at.minusDays(1)
+                    vm.startFast(id, kotlin.time.Instant.fromEpochMilliseconds(at.toInstant().toEpochMilli()), goal)
+                    picking = false
+                }) { Text(stringResource(R.string.fast_start)) }
+            },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
     }
 }
 

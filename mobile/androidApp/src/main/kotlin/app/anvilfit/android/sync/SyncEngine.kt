@@ -204,7 +204,7 @@ class SyncEngine(
         val goal = if (askGoal) api.waterGoalOn(today) else null
         if (res.rejected.isNotEmpty()) Log.w(TAG, "${a.label}: ${res.rejected.size} changes rejected, e.g. ${res.rejected.first().reason}")
         accounts.update(a.id) {
-            it.copy(cursor = res.cursor, lastSyncAt = Clock.System.now(), lastError = null, signedOut = false, sent = it.sent + res.sent, received = it.received + res.received, timeZone = settings?.timeZone ?: it.timeZone, waterGoal = settings?.water ?: it.waterGoal, units = settings?.units ?: it.units).let { u ->
+            it.copy(cursor = res.cursor, lastSyncAt = Clock.System.now(), lastError = null, signedOut = false, sent = it.sent + res.sent, received = it.received + res.received, timeZone = settings?.timeZone ?: it.timeZone, waterGoal = settings?.water ?: it.waterGoal, units = settings?.units ?: it.units, fasting = settings?.fasting ?: it.fasting).let { u ->
                 if (goal != null) u.copy(waterGoalMl = goal.waterGoalMl, waterGoalDate = today) else u
             }
         }

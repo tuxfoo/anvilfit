@@ -44,6 +44,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val timeZone: String? = null,
     val water: app.anvilfit.core.energy.WaterGoal? = null,
     val units: app.anvilfit.core.model.UnitSystem? = null,
+    val fasting: app.anvilfit.core.model.FastingGoal? = null,
 )
 /** What the tasks screen needs of the settings. */
 @Serializable data class TaskSettings(

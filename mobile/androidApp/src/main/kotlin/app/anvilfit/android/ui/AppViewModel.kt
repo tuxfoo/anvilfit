@@ -407,13 +407,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * apps' entries are read-only and left alone.
      */
     fun deleteEntry(id: String, recordId: String) {
-        val stored = a.db.record(id, recordId)
-        val latest = a.db.pendingChanges(id).lastOrNull { it.id == recordId }
-        val base = latest ?: stored?.let { SyncChange(it.id, it.kind, it.provenance, it.startTime, it.endTime, it.payload, it.deleted) } ?: return
-        if (base.deleted || base.provenance.isExternal) return
-        record(id, base.copy(deleted = true, baseVersion = stored?.version?.takeIf { it > 0 }, fromSource = false))
+        val r = current(id, recordId) ?: return
+        if (r.deleted || r.provenance.isExternal) return
+        record(id, SyncChange(r.id, r.kind, r.provenance, r.startTime, r.endTime, r.payload, deleted = true, baseVersion = r.version.takeIf { it > 0 }))
         message.value = str(R.string.day_deleted)
         syncNow()
+    }
+
+    /** A record as the phone has it now: the last change waiting to be sent over the server's copy (whose version it keeps). */
+    private fun current(id: String, recordId: String): app.anvilfit.core.sync.SyncRecord? {
+        val stored = a.db.record(id, recordId)
+        val c = a.db.pendingChanges(id).lastOrNull { it.id == recordId } ?: return stored
+        return app.anvilfit.core.sync.SyncRecord(c.id, c.kind, c.provenance, c.startTime, c.endTime, c.payload, c.deleted, stored?.version ?: 0, 0, Clock.System.now(), "this phone")
+    }
+
+    /** Starts a fast (now, or earlier, e.g. at the last meal). Works offline. */
+    fun startFast(id: String, start: kotlin.time.Instant, goalHours: Double) {
+        record(id, app.anvilfit.core.day.Fasting.start(UUID.randomUUID().toString(), minOf(start, Clock.System.now()), goalHours))
+        message.value = str(R.string.fast_started_msg)
+        syncNow()
+    }
+
+    fun endFast(id: String, fastId: String) {
+        val change = current(id, fastId)?.let { app.anvilfit.core.day.Fasting.end(it, Clock.System.now()) } ?: return
+        record(id, change)
+        message.value = str(R.string.fast_ended_msg)
+        syncNow()
+    }
+
+    /** When the latest food in the past day was logged (a good guess for when a fast began). */
+    fun lastMealAt(id: String): kotlin.time.Instant? {
+        val now = Clock.System.now()
+        val from = (now - kotlin.time.Duration.parse("24h")).toString()
+        val pending = a.db.pendingChanges(id).filter { it.kind == RecordKinds.NUTRITION && !it.deleted && it.startTime <= now }.map { it.startTime }
+        return (a.db.records(id, listOf(RecordKinds.NUTRITION), from, now.toString()).map { it.startTime } + pending).maxOrNull()
     }
 
     /** An account's time zone (as on its website), or the phone's until the first sync. */
@@ -455,7 +482,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // until then worked out here from the latest weight.
         val acc = accounts.value.firstOrNull { it.id == id }
         val goal = if (acc?.waterGoalDate != null) acc.waterGoalMl else acc?.waterGoal?.targetMl(d.weightKg)
-        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size, goal, d.sleep?.asleepMin)
+        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size, goal, d.sleep?.asleepMin, d.fasts.firstOrNull { it.end == null }, acc?.fasting)
     }
 }
 
@@ -463,7 +490,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 data class Badges(val unread: Int?, val tasksLeft: Int?, val chatUnread: Int? = null)
 
 /** [waterGoalMl]: null when the account has no goal (turned off) or hasn't synced yet. */
-data class Today(val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int, val waterGoalMl: Int? = null, val sleptMin: Long? = null)
+/** [fast]: one running now; [fasting]: the account's fasting setting (null until the first sync). */
+data class Today(
+    val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int, val waterGoalMl: Int? = null, val sleptMin: Long? = null,
+    val fast: app.anvilfit.core.day.DayView.Fast? = null, val fasting: app.anvilfit.core.model.FastingGoal? = null,
+)
 
 /** Record kinds the day view uses (heart-rate series are left out: big, and not shown). */
 private val DAY_KINDS = listOf(

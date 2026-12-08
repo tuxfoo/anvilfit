@@ -45,6 +45,8 @@ data class Account(
     val waterGoalDate: String? = null,
     /** Kilograms or pounds, as the account's settings say (metric until the first sync). */
     val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC,
+    /** The fasting tracker's setting (on Home when it's on, or while a fast is running). */
+    val fasting: app.anvilfit.core.model.FastingGoal? = null,
 ) {
     val token: String? get() = Secrets.decrypt(encryptedToken)
 }
