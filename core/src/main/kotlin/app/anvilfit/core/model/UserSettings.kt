@@ -63,11 +63,15 @@ data class UserSettings(
     val pushOff: Set<String> = emptySet(),
     /** The language people see, as a BCP 47 tag ("en", "pt-BR"); null follows the browser or phone. */
     val language: String? = null,
+    /** Notifications also by email (once the address is confirmed and the server has email set up). */
+    val email: EmailNotify = EmailNotify(),
 ) {
     fun validationError(): String? = when {
         !MUTABLE_MEMBER_KINDS.containsAll(mutedMemberKinds) -> "unknown notification kind"
         !SHARE_CATEGORIES.keys.containsAll(hiddenFromCoaches) -> "unknown data category"
         !PUSH_CATEGORIES.containsAll(pushOff) -> "unknown push category"
+        email.mode !in EmailNotify.MODES -> "unknown email mode"
+        !PUSH_CATEGORIES.containsAll(email.off) -> "unknown email category"
         routePrivacyM !in 0..2000 -> "route privacy distance must be 0–2,000 m"
         language != null && !LANGUAGE_TAG.matches(language) -> "unknown language"
         activityFactor !in 1.0..2.5 -> "activityFactor must be between 1.0 and 2.5"
@@ -109,3 +113,10 @@ fun UserSettings.kindsHiddenFromCoaches(): Set<String> = hiddenFromCoaches.flatM
 data class FastingGoal(val enabled: Boolean = false, val goalHours: Double = 16.0) {
     fun validationError(): String? = if (!goalHours.isFinite() || goalHours !in 1.0..168.0) "a fasting goal is 1–168 hours" else null
 }
+
+/** Notifications by email: [mode] off, "instant" (one email each, at most one per item every 30 minutes) or "daily" (a morning digest). */
+@kotlinx.serialization.Serializable
+data class EmailNotify(val mode: String = "off", val off: Set<String> = emptySet()) {
+    companion object { val MODES = setOf("off", "instant", "daily") }
+}
+

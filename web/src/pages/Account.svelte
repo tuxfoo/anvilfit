@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import EmailNotifications from '../components/EmailNotifications.svelte';
   import Trans from '../components/Trans.svelte';
   import { intlLocale, t, tx } from '../lib/i18n.svelte';
   import { route } from '../lib/router.svelte';
@@ -294,6 +295,8 @@
     </ul>
   {/if}
 </section>
+
+<EmailNotifications kinds={PUSH_KINDS} />
 
 {#if session.me?.isStaff && session.settings}
   <section class="card section">

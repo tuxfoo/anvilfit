@@ -9,6 +9,7 @@
   import CoachAssignments from '../components/CoachAssignments.svelte';
   import AdminReports from '../components/AdminReports.svelte';
   import AdminRules from '../components/AdminRules.svelte';
+  import AdminEmail from '../components/AdminEmail.svelte';
   import InviteLinks from '../components/InviteLinks.svelte';
   import { api } from '../lib/api';
   import { applyBranding, branding, contrastOnWhite, setBranding, type Branding } from '../lib/branding.svelte';
@@ -339,6 +340,7 @@
   {#if session.me.isAdmin}
     <div class="full">
     <AdminRules />
+    <AdminEmail />
     <section class="card">
       <h2>{t('admin.accounts')} <span class="muted small">({tpage?.total ?? users.length})</span></h2>
       <div class="filters">

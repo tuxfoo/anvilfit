@@ -36,8 +36,8 @@
   let codeInput = $state<HTMLInputElement | null>(null);
   // Whether "Create account" is offered. Assume open until the server says otherwise.
   interface DemoInfo { password: string; accounts: { email: string; name: string; role: string; about: string }[] }
-  let registration = $state<{ open: boolean; firstUser: boolean; demo?: DemoInfo | null }>({ open: true, firstUser: false });
-  api.get<{ open: boolean; firstUser: boolean; demo?: DemoInfo | null }>('/auth/registration')
+  let registration = $state<{ open: boolean; firstUser: boolean; demo?: DemoInfo | null; email?: boolean }>({ open: true, firstUser: false });
+  api.get<{ open: boolean; firstUser: boolean; demo?: DemoInfo | null; email?: boolean }>('/auth/registration')
     .then((r) => { registration = r; if (r.firstUser) mode = 'register'; })
     .catch(() => {});
   if (invite) api.get<InvitePreview>(`/auth/invite?token=${encodeURIComponent(invite)}`)
@@ -77,9 +77,33 @@
       busy = false;
     }
   }
+  // "Forgot password": a reset link by email (when the server sends email and the address is confirmed).
+  let forgotting = $state(false);
+  let forgotSent = $state(false);
+  async function sendForgot(e: SubmitEvent) {
+    e.preventDefault();
+    error = ''; busy = true;
+    try { await api.post('/auth/forgot', { email }); forgotSent = true; }
+    catch (err) { error = err instanceof Error ? err.message : t('common.somethingWrong'); }
+    finally { busy = false; }
+  }
 </script>
 
 <div class="wrap">
+  {#if forgotting}
+  <form class="card" onsubmit={sendForgot}>
+    <BrandMark size="login" />
+    {#if forgotSent}
+      <p role="status">{t('login.forgotSent', { email })}</p>
+    {:else}
+      <p class="muted small">{t('login.forgotExplain')}</p>
+      <label>{t('login.email')} <input type="email" bind:value={email} required autocomplete="email" /></label>
+      {#if error}<p class="error small" role="alert">{error}</p>{/if}
+      <button class="primary" disabled={busy}>{t('login.forgotSend')}</button>
+    {/if}
+    <button type="button" onclick={() => { forgotting = false; forgotSent = false; error = ''; }}>{t('login.backToSignIn')}</button>
+  </form>
+  {:else}
   <form class="card" onsubmit={submit}>
     <BrandMark size="login" />
     {#if branding.welcome}<p class="welcome">{branding.welcome}</p>{/if}
@@ -146,14 +170,19 @@
     {:else if !registration.open}
       <p class="small muted">{t('login.closed')}</p>
     {/if}
+    {#if mode === 'signin' && !needCode && registration.email}
+      <button type="button" class="link-btn forgot" onclick={() => { forgotting = true; error = ''; }}>{t('login.forgot')}</button>
+    {/if}
     <LanguagePicker compact />
   </form>
+  {/if}
 </div>
 
 <style>
   .demo { border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; }
   .demo ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
   .link-btn { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; font: inherit; text-decoration: underline; }
+  .forgot { justify-self: center; font-size: 0.9rem; }
   .agree { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
   .rules summary { cursor: pointer; color: var(--text-secondary); }
   .rules .md { max-height: 240px; overflow: auto; padding-right: 4px; }

@@ -23,6 +23,7 @@
   import Sleep from './pages/Sleep.svelte';
   import Records from './pages/Records.svelte';
   import Goals from './pages/Goals.svelte';
+  import VerifyEmail from './pages/VerifyEmail.svelte';
   import Mood from './pages/Mood.svelte';
   import Vitals from './pages/Vitals.svelte';
   import Join from './pages/Join.svelte';
@@ -68,6 +69,8 @@
   <p class="muted loading">{t('common.loading')}</p>
 {:else if route.page === 'reset'}
   <ResetPassword />
+{:else if route.page === 'verify-email'}
+  <VerifyEmail />
 {:else if route.page === 'join'}
   <Join />
 {:else if !session.me}

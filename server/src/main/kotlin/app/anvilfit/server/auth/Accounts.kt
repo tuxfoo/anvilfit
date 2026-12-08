@@ -426,7 +426,7 @@ class Accounts(
     }
 
     /** A one-time password reset link for [userId], valid for a day. Earlier links stop working. */
-    fun issueReset(userId: UUID, by: UUID): ResetLink = ds.transaction { c ->
+    fun issueReset(userId: UUID, by: UUID, lifetime: kotlin.time.Duration = RESET_LIFETIME): ResetLink = ds.transaction { c ->
         val disabled = c.prepareStatement("SELECT disabled FROM users WHERE id = ?").use { st ->
             st.setObject(1, userId)
             st.executeQuery().use { if (it.next()) it.getBoolean(1) else null }
@@ -434,7 +434,7 @@ class Accounts(
         if (disabled) throw AccountException("enable the account first")
         c.prepareStatement("DELETE FROM password_resets WHERE user_id = ?").use { st -> st.setObject(1, userId); st.executeUpdate() }
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))
-        val expires = clock.now() + RESET_LIFETIME
+        val expires = clock.now() + lifetime
         c.prepareStatement("INSERT INTO password_resets (token_hash, user_id, created_by, expires_at) VALUES (?, ?, ?, ?)").use { st ->
             st.setBytes(1, sha256(token)); st.setObject(2, userId); st.setObject(3, by); st.setTimestamp(4, expires.toSql())
             st.executeUpdate()

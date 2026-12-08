@@ -93,6 +93,7 @@ import kotlin.test.assertNull
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.plus
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.hours
@@ -1782,5 +1783,107 @@ class ServerTest {
         assertEquals(app.anvilfit.core.activity.EffortSource.MANUAL, RecordsView5k(records()).best.source)
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/personal-records/$typedId") { bearerAuth(member) }.status)
         assertEquals(first.id, RecordsView5k(records()).best.id)
+    }
+
+    @Test
+    fun `email goes only to confirmed addresses, as chosen, and resets passwords`() = testApplication {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<app.anvilfit.server.email.Email>()
+        val fake = app.anvilfit.server.email.MailSender { _, e -> sent += e }
+        application { anvilfit(config, pg.postgresDatabase, app.anvilfit.server.push.PushTransport { _, _, _ -> 201 }, mailSender = fake) }
+        val client = createClient { install(ContentNegotiation) { json() } }
+        val admin = client.newUser("admin@example.com")
+        val member = client.newUser("member@example.com")
+        val other = client.newUser("other@example.com")
+        suspend fun waitFor(n: Int): List<app.anvilfit.server.email.Email> {
+            repeat(60) { if (sent.size >= n) return sent.toList(); kotlinx.coroutines.delay(50) }
+            return sent.toList()
+        }
+        suspend fun putEmail(s: app.anvilfit.server.email.EmailSettings, password: String? = null) = client.put("/api/v1/admin/email") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.email.EmailAdminUpdate(s, password))
+        }
+        // Nothing is sent before the admin sets email up.
+        assertFalse(client.get("/api/v1/auth/registration").body<RegistrationStatus>().email)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/account/email/confirm") { bearerAuth(member) }.status)
+
+        val good = app.anvilfit.server.email.EmailSettings(true, "smtp.example.org", 587, app.anvilfit.server.email.SmtpSecurity.STARTTLS, "gym", "no-reply@example.org", "Fake Gym", "https://fit.example.org")
+        assertEquals(HttpStatusCode.BadRequest, putEmail(good.copy(from = "nope")).status)
+        assertEquals(HttpStatusCode.BadRequest, putEmail(good.copy(siteUrl = "fit.example.org")).status)
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/admin/email") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.email.EmailAdminUpdate(good, "x"))
+        }.status)
+        val saved = putEmail(good, "hunter2")
+        assertEquals(HttpStatusCode.OK, saved.status)
+        // The password is never sent back.
+        val view = client.get("/api/v1/admin/email") { bearerAuth(admin) }
+        assertFalse("hunter2" in view.bodyAsText())
+        assertTrue(view.body<app.anvilfit.server.email.EmailAdminView>().passwordSet)
+        assertTrue(client.get("/api/v1/auth/registration").body<RegistrationStatus>().email)
+
+        // Confirming the member's address: one link, not a flood.
+        assertFalse(client.get("/api/v1/account/email") { bearerAuth(member) }.body<app.anvilfit.server.email.EmailStatus>().verified)
+        assertEquals(HttpStatusCode.Accepted, client.post("/api/v1/account/email/confirm") { bearerAuth(member) }.status)
+        assertEquals(HttpStatusCode.TooManyRequests, client.post("/api/v1/account/email/confirm") { bearerAuth(member) }.status)
+        val confirm = waitFor(1).single()
+        assertEquals("member@example.com", confirm.to)
+        val token = Regex("verify-email\\?token=([A-Za-z0-9_-]+)").find(confirm.text)!!.groupValues[1]
+        suspend fun verify(t: String) = client.post("/api/v1/auth/verify-email") { contentType(ContentType.Application.Json); setBody(app.anvilfit.server.email.TokenRequest(t)) }.status
+        assertEquals(HttpStatusCode.BadRequest, verify("made-up"))
+        assertEquals(HttpStatusCode.NoContent, verify(token))
+        assertEquals(HttpStatusCode.BadRequest, verify(token), "a link works once")
+        assertTrue(client.get("/api/v1/account/email") { bearerAuth(member) }.body<app.anvilfit.server.email.EmailStatus>().verified)
+
+        // Instant emails, for the member who chose them (the other one never confirmed their address).
+        for (t in listOf(member, other)) {
+            val s = client.get("/api/v1/settings") { bearerAuth(t) }.body<app.anvilfit.core.model.UserSettings>()
+            client.put("/api/v1/settings") { bearerAuth(t); contentType(ContentType.Application.Json); setBody(s.copy(email = app.anvilfit.core.model.EmailNotify("instant"))) }
+        }
+        val now = kotlin.time.Clock.System.now()
+        fun run(who: Int, minutes: Int) = SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), now - (who * 2).hours, now - (who * 2).hours + minutes.minutes,
+            buildJsonObject { put("type", "RUNNING"); put("distanceM", 5000.0) })
+        for (t in listOf(member, other)) { client.push(t, run(2, 30)); client.push(t, run(1, 25)) }
+        val record = waitFor(2)
+        assertEquals(2, record.size, "the confirmation and one record email: ${record.map { it.to }}")
+        assertEquals("member@example.com", record[1].to)
+        assertTrue(record[1].subject.contains("personal record"))
+        assertTrue("https://fit.example.org/#/records" in record[1].text)
+
+        // Forgot password: a link for a confirmed address; the same answer for anyone else.
+        suspend fun forgot(e: String) = client.post("/api/v1/auth/forgot") { contentType(ContentType.Application.Json); setBody(app.anvilfit.server.email.ForgotRequest(e)) }.status
+        assertEquals(HttpStatusCode.NoContent, forgot("nobody@example.com"))
+        assertEquals(HttpStatusCode.NoContent, forgot("other@example.com"))
+        assertEquals(HttpStatusCode.NoContent, forgot("Member@Example.com"))
+        val reset = waitFor(3)
+        assertEquals(3, reset.size)
+        val resetToken = Regex("reset\\?token=([A-Za-z0-9_-]+)").find(reset[2].text)!!.groupValues[1]
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/auth/reset") {
+            contentType(ContentType.Application.Json); setBody(ResetRequest(resetToken, "a brand new password"))
+        }.status)
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/auth/login") {
+            contentType(ContentType.Application.Json); setBody(LoginRequest("member@example.com", "a brand new password", "test"))
+        }.status)
+        // Asking over and over is slowed down.
+        repeat(3) { forgot("member@example.com") }
+        assertEquals(HttpStatusCode.TooManyRequests, forgot("member@example.com"))
+
+        // The morning digest: what's unread since yesterday, once a day.
+        val db = pg.postgresDatabase
+        val memberToken = client.post("/api/v1/auth/login") {
+            contentType(ContentType.Application.Json); setBody(LoginRequest("member@example.com", "a brand new password", "test"))
+        }.body<IssuedToken>().token
+        val s = client.get("/api/v1/settings") { bearerAuth(memberToken) }.body<app.anvilfit.core.model.UserSettings>()
+        client.put("/api/v1/settings") { bearerAuth(memberToken); contentType(ContentType.Application.Json); setBody(s.copy(email = app.anvilfit.core.model.EmailNotify("daily"))) }
+        val morning = kotlin.time.Clock.System.now().let { t ->
+            val local = t.toLocalDateTime(kotlinx.datetime.TimeZone.UTC)
+            if (local.hour >= 7) t else kotlinx.datetime.LocalDateTime(local.date, kotlinx.datetime.LocalTime(7, 30)).toInstant(kotlinx.datetime.TimeZone.UTC)
+        }
+        val digests = java.util.concurrent.CopyOnWriteArrayList<app.anvilfit.server.email.Email>()
+        val mailer = app.anvilfit.server.email.Mailer(db, app.anvilfit.server.admin.InstanceSettingsRepository(db, app.anvilfit.server.admin.InstanceSettings()),
+            app.anvilfit.server.settings.SettingsRepository(db), app.anvilfit.server.notify.Notifications(db), null,
+            { _, e -> digests += e }, object : kotlin.time.Clock { override fun now() = morning })
+        assertEquals(1, mailer.digests())
+        assertEquals(0, mailer.digests(), "once a day")
+        mailer.drain()
+        assertEquals("member@example.com", digests.single().to)
+        assertTrue("You set a new personal record" in digests.single().text)
     }
 }

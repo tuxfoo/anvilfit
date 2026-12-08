@@ -24,6 +24,8 @@ data class InstanceSettings(
     val foodLookup: Boolean = true,
     /** The community rules people agree to before writing to each other. Admins only. */
     val rules: app.anvilfit.server.moderation.RulesSettings = app.anvilfit.server.moderation.RulesSettings(),
+    /** Sending email (notifications, password resets). The password is kept apart, encrypted. Admins only. */
+    val email: app.anvilfit.server.email.EmailSettings = app.anvilfit.server.email.EmailSettings(),
 )
 
 /**

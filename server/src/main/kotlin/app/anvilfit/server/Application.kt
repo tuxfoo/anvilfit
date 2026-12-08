@@ -52,6 +52,9 @@ import app.anvilfit.server.tasks.ResultRequest
 import app.anvilfit.server.tasks.TaskException
 import app.anvilfit.server.tasks.Tasks
 import app.anvilfit.server.notify.Notifications
+import app.anvilfit.server.notify.notificationCategory
+import app.anvilfit.server.notify.notificationText
+import app.anvilfit.server.notify.notificationUrl
 import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.PushResponse
@@ -228,6 +231,7 @@ fun Application.anvilfit(
     foodHttp: app.anvilfit.server.food.FoodHttp = app.anvilfit.server.food.JavaFoodHttp(
         trustedHosts = setOfNotNull(runCatching { java.net.URI(config.foodDbUrl).host }.getOrNull()) - "world.openfoodfacts.org",
     ),
+    mailSender: app.anvilfit.server.email.MailSender = app.anvilfit.server.email.Smtp,
 ) {
     val instance = InstanceSettingsRepository(dataSource, InstanceSettings(registrationOpen = config.registrationOpen))
     val accounts = Accounts(dataSource, { instance.get().registrationOpen }, config.tokenLifetime)
@@ -250,52 +254,34 @@ fun Application.anvilfit(
     val coaching = CoachAssignments(dataSource)
     val comments = Comments(dataSource)
     val notifications = Notifications(dataSource)
+    val mailer = app.anvilfit.server.email.Mailer(dataSource, instance, settingsRepo, notifications, mediaCrypto, mailSender)
+    // Morning digests go out once each person's clock passes 7:00.
+    launch(Dispatchers.IO) {
+        while (isActive) {
+            runCatching { mailer.digests() }.onFailure { log.warn("email digests failed", it) }
+            delay(10.minutes)
+        }
+    }
     val vapid = config.pushKeyFile?.let { Vapid.fromKeyFile(it, config.pushContact) } ?: Vapid.ephemeral(config.pushContact)
     if (config.pushKeyFile == null) log.warn("ANVILFIT_PUSH_KEY_FILE is not set: push subscriptions stop working when the server restarts")
     val push = Push(dataSource, vapid, pushTransport, config.pushAllowPrivate)
     notifications.listener = { to, type, member, actor, kind, groupKey ->
-        val who = notifications.nameOf(actor) ?: "Someone"
-        val what = pushKindLabel(kind)
         val title = instance.get().branding.name?.takeIf { it.isNotBlank() } ?: "AnvilFit"
-        val url = when {
-            kind == "message" -> "#/messages"
-            type == NotificationType.GROUP_CHAT -> "#/groups"
-            type == NotificationType.MEMBER_ENTRY -> "#/members"
-            type == NotificationType.RECORD && member in to -> "#/records"
-            else -> "#/today"
-        }
-        val category = when (type) {
-            NotificationType.COMMENT -> if (kind == "message") "messages" else "comments"
-            NotificationType.REACTION -> "reactions"
-            NotificationType.TASK, NotificationType.TASK_DONE -> "tasks"
-            NotificationType.ANNOUNCEMENT -> "announcements"
-            NotificationType.GROUP_CHAT -> "group_chat"
-            NotificationType.COACH_ENTRY -> "coach_entries"
-            NotificationType.MEMBER_ENTRY -> "member_entries"
-            NotificationType.RECORD -> "records"
-            else -> null
-        }
+        val category = notificationCategory(type, kind)
         val wanted = to.filter { category == null || category !in settingsRepo.get(it).pushOff }
         // The member reads "your workout"; their coaches read "Sam's workout".
-        val (self, others) = wanted.partition { it == member }
+        val actorName = notifications.nameOf(actor)
         val memberName = notifications.nameOf(member)
-        for ((recipients, whose) in listOf(self to "your", others to "${memberName ?: "a member"}'s")) {
+        for ((recipients, mine) in to.partition { it == member }.let { (a, b) -> listOf(a to true, b to false) }) {
             if (recipients.isEmpty()) continue
-            val body = when (type) {
-                NotificationType.COMMENT -> if (kind == "message") "$who sent you a message" else "$who commented on $whose $what"
-                NotificationType.REACTION -> "$who reacted to $whose $what"
-                NotificationType.COACH_ENTRY -> "$who added a $what for you"
-                NotificationType.MEMBER_ENTRY -> "$who logged a $what"
-                NotificationType.TASK -> "$who set you a task"
-                NotificationType.TASK_DONE -> "$who finished a task"
-                NotificationType.ANNOUNCEMENT -> "$who posted an announcement"
-                NotificationType.GROUP_CHAT -> "$who wrote in a group chat"
-                NotificationType.REPORT -> "Someone reported something: have a look"
-                NotificationType.RECORD -> if (recipients === self) "You set a new personal record" else "$who set a new personal record"
-                else -> "$who: something new"
+            val body = notificationText(type, kind, actorName, memberName, mine)
+            val url = notificationUrl(type, kind, mine)
+            val pushTo = recipients.filter { it in wanted }
+            if (pushTo.isNotEmpty()) {
+                val facts = PushFacts(type, kind, actorName, memberName, mine = mine, own = actor == member)
+                push.send(pushTo, PushMessage(title, body, url, groupKey.take(64), facts))
             }
-            val facts = PushFacts(type, kind, notifications.nameOf(actor), memberName, mine = recipients === self, own = actor == member)
-            push.send(recipients, PushMessage(title, body, url, groupKey.take(64), facts))
+            mailer.notify(recipients, category, groupKey, title, body, url)
         }
     }
     val tasks = Tasks(dataSource)
@@ -430,6 +416,8 @@ fun Application.anvilfit(
     val loginFailuresByEmail = RateLimiter(100, 60.minutes)    // one email from anywhere
     val signupsByAddress = RateLimiter(20, 60.minutes)
     val tokenMissesByAddress = RateLimiter(30, 15.minutes)     // reset links and invites that don't work
+    val forgotByAddress = RateLimiter(10, 60.minutes)          // "forgot password" emails asked for
+    val forgotByEmail = RateLimiter(3, 60.minutes)
     // Per account: wrong two-step codes, and wrong passwords from a signed-in session (changing the
     // password, deleting the account, two-step settings), so a stolen session can't guess the password.
     val secondStepFailures = RateLimiter(10, 60.minutes)
@@ -532,7 +520,7 @@ fun Application.anvilfit(
             // Lets the sign-in page show or hide "Create account".
             get("/auth/registration") {
                 val noUsers = accounts.noUsersYet()
-                call.respond(RegistrationStatus(open = noUsers || instance.get().registrationOpen, firstUser = noUsers, demo = if (config.demo) app.anvilfit.server.tools.DemoSeed.info else null))
+                call.respond(RegistrationStatus(open = noUsers || instance.get().registrationOpen, firstUser = noUsers, demo = if (config.demo) app.anvilfit.server.tools.DemoSeed.info else null, email = mailer.ready && !config.demo))
             }
             // The portal's look, for the sign-in page (no account needed).
             get("/branding") { call.respond(instance.get().branding.toPublic()) }
@@ -589,6 +577,24 @@ fun Application.anvilfit(
             }
 
             // Public: the link an admin passed on is the credential.
+            // "Forgot password": a reset link by email, if the address is a confirmed one. Always the same answer.
+            post("/auth/forgot") {
+                val req = call.receive<app.anvilfit.server.email.ForgotRequest>()
+                val addr = call.clientAddress(config.trustProxy)
+                val key = req.email.trim().lowercase().take(254)
+                guard(forgotByAddress.retryAfter(addr), forgotByEmail.retryAfter(key))
+                forgotByAddress.hit(addr); forgotByEmail.hit(key)
+                withContext(Dispatchers.IO) { mailer.forgot(req.email) { id -> accounts.issueReset(id, id, app.anvilfit.server.email.Mailer.RESET_LIFETIME).token } }
+                call.respond(HttpStatusCode.NoContent)
+            }
+            // The link from a confirmation email (no sign-in needed: the token is the proof).
+            post("/auth/verify-email") {
+                val req = call.receive<app.anvilfit.server.email.TokenRequest>()
+                val addr = call.clientAddress(config.trustProxy)
+                guard(tokenMissesByAddress.retryAfter(addr))
+                if (!mailer.confirm(req.token)) { tokenMissesByAddress.hit(addr); throw IllegalArgumentException("this link doesn't work any more: send a new one from your account page") }
+                call.respond(HttpStatusCode.NoContent)
+            }
             post("/auth/reset") {
                 val req = call.receive<ResetRequest>()
                 val addr = call.clientAddress(config.trustProxy)
@@ -607,6 +613,20 @@ fun Application.anvilfit(
                     get("/settings") {
                         call.requireAdmin()
                         call.respond(instance.get())
+                    }
+                    get("/email") { call.requireAdmin(); call.respond(mailer.adminView()) }
+                    put("/email") {
+                        val p = call.requireAdmin()
+                        call.respond(mailer.update(p.userId, call.receive<app.anvilfit.server.email.EmailAdminUpdate>()))
+                    }
+                    // Sends a test email to the admin, now, so any error shows.
+                    post("/email/test") {
+                        val p = call.requireAdmin()
+                        try { withContext(Dispatchers.IO) { mailer.test(p.email) } }
+                        catch (e: app.anvilfit.server.email.SmtpException) { throw IllegalArgumentException("sending failed: ${e.message}") }
+                        catch (e: java.io.IOException) { throw IllegalArgumentException("couldn't reach the mail server: ${e.message}") }
+                        catch (e: IllegalStateException) { throw IllegalArgumentException(e.message) }
+                        call.respond(HttpStatusCode.NoContent)
                     }
                     put("/settings") {
                         val p = call.requireAdmin()
@@ -1424,6 +1444,17 @@ fun Application.anvilfit(
                     val p = call.principal<UserPrincipal>()!!
                     call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff, !rulesCurrent(p.userId)))
                 }
+                // Email: whether the address is confirmed, and sending the confirmation link.
+                get("/account/email") { call.respond(mailer.status(call.principal<UserPrincipal>()!!.userId)) }
+                post("/account/email/confirm") {
+                    val p = call.principal<UserPrincipal>()!!
+                    if (config.demo) throw ForbiddenException("the demo doesn't send email")
+                    try { withContext(Dispatchers.IO) { mailer.sendConfirmation(p.userId) } }
+                    catch (e: app.anvilfit.server.email.Mailer.TooManyException) { throw TooManyAttemptsException(120) }
+                    catch (e: app.anvilfit.server.email.Mailer.SendFailedException) { call.respond(HttpStatusCode.BadGateway, ErrorResponse(e.message!!)); return@post }
+                    catch (e: IllegalStateException) { throw IllegalArgumentException(e.message) }
+                    call.respond(HttpStatusCode.Accepted)
+                }
                 // Agree to the community rules as they are now.
                 post("/account/rules") {
                     accounts.acceptRules(call.principal<UserPrincipal>()!!.userId)
@@ -1674,7 +1705,7 @@ class ForbiddenException(message: String) : Exception(message)
 class MissingException(message: String, val code: String? = null) : Exception(message)
 
 @Serializable
-data class RegistrationStatus(val open: Boolean, val firstUser: Boolean, val demo: app.anvilfit.server.tools.DemoInfo? = null)
+data class RegistrationStatus(val open: Boolean, val firstUser: Boolean, val demo: app.anvilfit.server.tools.DemoInfo? = null, val email: Boolean = false)
 
 private fun ApplicationCall.requireAdmin(): UserPrincipal {
     val p = principal<UserPrincipal>()!!
@@ -1712,12 +1743,3 @@ private fun app.anvilfit.core.sync.SyncRecord.routeFor(settings: app.anvilfit.co
 }
 
 /** Words for record kinds in push texts. */
-private fun pushKindLabel(kind: String?) = when (kind) {
-    "exercise_session" -> "workout"
-    "nutrition" -> "food entry"
-    "body_measurement" -> "check-in"
-    "progress_photo" -> "progress photo"
-    "comment" -> "comment"
-    "task" -> "task"
-    else -> "entry"
-}

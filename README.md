@@ -68,6 +68,17 @@ server behind a TLS reverse proxy. Optional settings:
 Pushes say who did what ("Sam commented on your workout"). They never contain comment or message
 text, and each one is encrypted for its device.
 
+### Email
+
+Email is off until an admin sets it up on **Server admin → Email** with an SMTP server (your
+provider's, or a relay). Then members can confirm their address, reset a forgotten password
+themselves ("Forgot password?" on the sign-in page), and choose notifications by email, each as
+it happens or as a morning digest. Nothing but the confirmation link goes to an address its owner
+hasn't confirmed. The client checks the mail server's certificate and won't send a password
+unencrypted (except to a relay on the same machine). The SMTP password is encrypted with the media
+key and is never shown again once saved. Notification emails, like pushes, say who did what and
+never include comment or message text.
+
 ### Barcode lookups
 
 Scanning a food's barcode looks it up in [Open Food Facts](https://world.openfoodfacts.org) (data

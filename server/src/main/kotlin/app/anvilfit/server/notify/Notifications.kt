@@ -227,3 +227,60 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
         val MEMBER_KINDS = setOf(RecordKinds.EXERCISE_SESSION, RecordKinds.NUTRITION, RecordKinds.BODY_MEASUREMENT, RecordKinds.MOOD)
     }
 }
+
+/** "workout", "food entry"… for English notification texts. */
+fun kindLabel(kind: String?) = when (kind) {
+    "exercise_session" -> "workout"
+    "nutrition" -> "food entry"
+    "body_measurement" -> "check-in"
+    "progress_photo" -> "progress photo"
+    "comment" -> "comment"
+    "task" -> "task"
+    else -> "entry"
+}
+
+/** Which switch (in pushOff and the email choices) a notification falls under; null: always sent. */
+fun notificationCategory(type: String, kind: String?): String? = when (type) {
+    NotificationType.COMMENT -> if (kind == "message") "messages" else "comments"
+    NotificationType.REACTION -> "reactions"
+    NotificationType.TASK, NotificationType.TASK_DONE -> "tasks"
+    NotificationType.ANNOUNCEMENT -> "announcements"
+    NotificationType.GROUP_CHAT -> "group_chat"
+    NotificationType.COACH_ENTRY -> "coach_entries"
+    NotificationType.MEMBER_ENTRY -> "member_entries"
+    NotificationType.RECORD -> "records"
+    else -> null
+}
+
+/**
+ * The English line for a notification (pushes and emails; the website and app word their own).
+ * [mine]: the reader is the member it's about ("your workout" rather than "Sam's workout").
+ */
+fun notificationText(type: String, kind: String?, actor: String?, member: String?, mine: Boolean): String {
+    val who = actor ?: "Someone"
+    val what = kindLabel(kind)
+    val whose = if (mine) "your" else "${member ?: "a member"}'s"
+    return when (type) {
+        NotificationType.COMMENT -> if (kind == "message") "$who sent you a message" else "$who commented on $whose $what"
+        NotificationType.REACTION -> "$who reacted to $whose $what"
+        NotificationType.COACH_ENTRY -> "$who added a $what for you"
+        NotificationType.MEMBER_ENTRY -> "$who logged a $what"
+        NotificationType.TASK -> "$who set you a task"
+        NotificationType.TASK_DONE -> "$who finished a task"
+        NotificationType.ANNOUNCEMENT -> "$who posted an announcement"
+        NotificationType.GROUP_CHAT -> "$who wrote in a group chat"
+        NotificationType.REPORT -> "Someone reported something: have a look"
+        NotificationType.RECORD -> if (mine) "You set a new personal record" else "${member ?: who} set a new personal record"
+        else -> "$who: something new"
+    }
+}
+
+/** Where a notification opens on the website (a hash route). */
+fun notificationUrl(type: String, kind: String?, mine: Boolean): String = when {
+    kind == "message" -> "#/messages"
+    type == NotificationType.GROUP_CHAT -> "#/groups"
+    type == NotificationType.MEMBER_ENTRY -> "#/members"
+    type == NotificationType.RECORD && mine -> "#/records"
+    else -> "#/today"
+}
+

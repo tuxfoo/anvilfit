@@ -44,6 +44,8 @@ export interface UserSettings {
   pushOff?: string[];
   /** BCP 47 language tag; null/absent follows the browser. */
   language?: string | null;
+  /** Notifications by email (to a confirmed address, if the server sends email). */
+  email?: { mode: 'off' | 'instant' | 'daily'; off: string[] };
 }
 
 export interface FastingGoal { enabled: boolean; goalHours: number }

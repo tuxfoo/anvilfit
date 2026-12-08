@@ -149,7 +149,12 @@
     "invitedBy": "You're invited to join as a member, coached by {coach}.",
     "invitedByGroup": "You're invited to join as a member, coached by {coach} ({group}).",
     "demoTitle": "This is a demo server.",
-    "demoAbout": "Everyone here is made up, and it all resets every night. Try one of these (password <code>{password}</code>), or create your own account:"
+    "demoAbout": "Everyone here is made up, and it all resets every night. Try one of these (password <code>{password}</code>), or create your own account:",
+    "forgot": "Forgot password?",
+    "forgotExplain": "Enter your account's email. If it's a confirmed address here, we'll email you a link to choose a new password. Otherwise ask your gym's admin for a reset link.",
+    "forgotSend": "Email me a link",
+    "forgotSent": "If {email} belongs to an account here with a confirmed address, a link is on its way. It works for an hour. Check your spam folder too.",
+    "backToSignIn": "Back to sign in"
   },
   "rules": {
     "changed": "The community rules have changed",
@@ -2495,5 +2500,50 @@
     "back": "Back",
     "next": "Next",
     "useThese": "Use these targets"
+  },
+  "verifyEmail": {
+    "working": "Confirming your email…",
+    "done": "Your email address is confirmed. You can now choose which notifications come by email on your account page.",
+    "incomplete": "This link is incomplete: copy the whole link from the email.",
+    "toAccount": "Go to your account",
+    "signIn": "Sign in"
+  },
+  "emailNotify": {
+    "title": "Notifications by email",
+    "confirmFirst": "Confirm your address ({address}) to get notifications by email, and to be able to reset your password yourself.",
+    "sendLink": "Email me a confirmation link",
+    "linkSent": "Sent to {address}. Open the link in it (check your spam folder too).",
+    "intro": "Sent to {address}.",
+    "mode": {
+      "off": "No emails",
+      "instant": "As they happen (at most one per item every 30 minutes)",
+      "daily": "A morning digest of what's unread"
+    },
+    "which": "Email me about",
+    "english": "Notification emails are in English for now."
+  },
+  "adminEmail": {
+    "title": "Email",
+    "intro": "Lets members confirm their address, reset a forgotten password themselves, and get notifications by email if they choose. Use your email provider's SMTP details or your own relay.",
+    "enabled": "Send email from this server",
+    "host": "SMTP server",
+    "security": "Connection",
+    "starttls": "STARTTLS (usually port 587)",
+    "tls": "TLS (usually port 465)",
+    "none": "Unencrypted (a relay on this machine or network)",
+    "port": "Port",
+    "username": "User name",
+    "password": "Password",
+    "passwordKept": "saved: leave empty to keep it",
+    "removePassword": "Remove the saved password",
+    "from": "Send from (address)",
+    "fromName": "Sender name",
+    "fromNameHint": "your portal's name",
+    "siteUrl": "This site's address (for links in emails)",
+    "noneWarn": "Unencrypted: the password is only sent to a mail server on this machine.",
+    "notEncrypted": "The password is stored without encryption because the server has no key file (ANVILFIT_MEDIA_KEY_FILE).",
+    "saved": "Saved.",
+    "test": "Send a test email",
+    "testSent": "Sent a test email to {address}."
   }
 }
