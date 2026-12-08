@@ -54,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.rememberDatePickerState
@@ -77,7 +78,11 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     var tapeOpen by rememberSaveable { mutableStateOf(false) }
     // When the check-in was taken: null is now.
     var takenAt by remember { mutableStateOf<LocalDateTime?>(null) }
-    var savedMood by remember { mutableStateOf<Int?>(null) }
+    var mood by rememberSaveable { mutableStateOf<Int?>(null) }
+    var energy by rememberSaveable { mutableStateOf<Int?>(null) }
+    var stress by rememberSaveable { mutableStateOf<Int?>(null) }
+    var symptoms by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var moodNote by rememberSaveable { mutableStateOf("") }
     // Last night by default: to bed at 23:00 yesterday, up at 07:00 today.
     var bed by remember { mutableStateOf(LocalTime.of(23, 0)) }
     var wake by remember { mutableStateOf(LocalTime.of(7, 0)) }
@@ -143,12 +148,28 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 HorizontalDivider()
                 Text(stringResource(R.string.log_how_are_feeling), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (value in 1..5) {
-                        val label = ctx.moodName(value)
-                        val chosen = savedMood == value
-                        if (chosen) Button(onClick = {}) { Text(label) }
-                        else OutlinedButton(onClick = { vm.addMood(accountId, value); savedMood = value; info = ctx.getString(R.string.log_mood_saved, label) }) { Text(label) }
+                    for (value in 1..5) FilterChip(
+                        selected = mood == value, onClick = { mood = if (mood == value) null else value },
+                        label = { Text("${MOOD_FACES[value - 1]} ${ctx.moodName(value)}") },
+                    )
+                }
+                // Then, optionally, energy, stress, symptoms and a note (as on the website).
+                mood?.let { m ->
+                    Levels(stringResource(R.string.mood_energy), energy) { energy = it }
+                    Levels(stringResource(R.string.mood_stress), stress) { stress = it }
+                    Text(stringResource(R.string.mood_symptoms), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((stored, label) in SYMPTOMS) FilterChip(
+                            selected = stored in symptoms, onClick = { symptoms = if (stored in symptoms) symptoms - stored else symptoms + stored },
+                            label = { Text(stringResource(label)) },
+                        )
                     }
+                    OutlinedTextField(moodNote, { moodNote = it.take(2000) }, label = { Text(stringResource(R.string.mood_note)) }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
+                    Button(onClick = {
+                        vm.addMood(accountId, app.anvilfit.core.sync.Payloads.Mood(m, energy, stress, symptoms, moodNote.trim().ifEmpty { null }))
+                        info = ctx.getString(R.string.log_mood_saved, ctx.moodName(m))
+                        mood = null; energy = null; stress = null; symptoms = emptyList(); moodNote = ""
+                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.mood_save)) }
                 }
 
                 HorizontalDivider()
@@ -252,3 +273,27 @@ private fun NumberField(f: Field, onChange: (String) -> Unit, modifier: Modifier
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
 }
+
+/** Common symptoms to tap: stored in English (as the website does) so every reader can translate them. */
+private val SYMPTOMS = listOf(
+    "Tired" to R.string.symptom_tired, "Headache" to R.string.symptom_headache, "Sore muscles" to R.string.symptom_sore,
+    "Stiff joints" to R.string.symptom_stiff, "Bloated" to R.string.symptom_bloated, "Cramps" to R.string.symptom_cramps,
+    "Nauseous" to R.string.symptom_nauseous, "Poor sleep" to R.string.symptom_poor_sleep, "Anxious" to R.string.symptom_anxious,
+    "Low motivation" to R.string.symptom_low_motivation, "Cold or flu" to R.string.symptom_cold, "Injury pain" to R.string.symptom_injury,
+)
+
+/** Energy or stress, 1–5 in words; tapping the chosen one again clears it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Levels(title: String, value: Int?, onChange: (Int?) -> Unit) {
+    val res = LocalResources.current
+    Text(title, style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (v in 1..5) FilterChip(
+            selected = value == v, onClick = { onChange(if (value == v) null else v) },
+            label = { Text(res.getString(LEVELS[v - 1])) },
+        )
+    }
+}
+
+private val LEVELS = listOf(R.string.level_1, R.string.level_2, R.string.level_3, R.string.level_4, R.string.level_5)

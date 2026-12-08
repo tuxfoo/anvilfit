@@ -354,9 +354,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** How the person feels now, 1 (awful) to 5 (great). */
-    fun addMood(id: String, mood: Int) {
+    fun addMood(id: String, mood: Payloads.Mood) {
+        if (mood.problem() != null) return
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.MOOD, Provenance.anvilfit(), Clock.System.now(),
-            payload = Payloads.encode(Payloads.Mood.serializer(), Payloads.Mood(mood))))
+            payload = Payloads.encode(Payloads.Mood.serializer(), mood)))
         message.value = str(R.string.mood_saved)
         syncNow()
     }
