@@ -331,6 +331,63 @@ class ServerTest {
     }
 
     @Test
+    fun `voice notes in comments are rebuilt, counted, and only for the thread's people`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val other = client.newUser("other@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        client.put("/api/v1/admin/users/${ids.getValue("coach@example.com")}/role") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH))
+        }
+        client.put("/api/v1/admin/assignments") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(ids.getValue("coach@example.com"), memberId))
+        }
+        val runId = UUID.randomUUID().toString()
+        client.push(member, SyncChange(runId, RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), t, t + 30.minutes, buildJsonObject { put("type", "RUNNING") }))
+
+        val tone = javaClass.getResourceAsStream("/voice/tone.ogg")!!.readBytes()
+        val bad = client.post("/api/v1/media/voice") { bearerAuth(member); setBody("RIFF....WAVEfmt ".toByteArray()) }
+        assertEquals(HttpStatusCode.BadRequest, bad.status)
+        val voice = client.post("/api/v1/media/voice") { bearerAuth(member); setBody(tone) }.body<app.anvilfit.server.media.StoredVoice>()
+        assertTrue(voice.durationMs in 1_950..2_050)
+        assertTrue(client.get("/api/v1/me/storage") { bearerAuth(member) }.body<StorageUsage>().usedBytes > 0, "counted in storage")
+        val jpeg = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()
+        val photo = client.post("/api/v1/media") { bearerAuth(member); setBody(jpeg) }.body<app.anvilfit.server.media.StoredImage>()
+
+        suspend fun say(token: String, body: NewComment, asMember: Boolean = false) = client.post("/api/v1/comments${if (asMember) "?member=$memberId" else ""}") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(body)
+        }
+        // A photo isn't a voice note, a voice note isn't a photo, and someone else's isn't yours.
+        assertEquals(HttpStatusCode.BadRequest, say(member, NewComment(runId, "", voice = photo.id)).status)
+        assertEquals(HttpStatusCode.BadRequest, say(member, NewComment(runId, "", photos = listOf(voice.id))).status)
+        assertEquals(HttpStatusCode.BadRequest, say(coach, NewComment(runId, "", voice = UUID.randomUUID().toString()), asMember = true).status)
+        val posted = say(member, NewComment(runId, "", voice = voice.id))
+        assertEquals(HttpStatusCode.Created, posted.status)
+        val comment = posted.body<CommentView>()
+        assertEquals(voice.id, comment.voice)
+
+        // The coach can play it (the file the server wrote, not the upload); someone else can't.
+        val played = client.get("/api/v1/media/${voice.id}?member=$memberId") { bearerAuth(coach) }
+        assertEquals(HttpStatusCode.OK, played.status)
+        assertEquals("audio/webm", played.contentType()?.withoutParameters()?.toString())
+        assertEquals(2, app.anvilfit.server.media.VoiceNotes.read(played.body<ByteArray>()).durationMs / 1000)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${voice.id}") { bearerAuth(other) }.status)
+
+        // Editing keeps the voice note, so the text may stay empty.
+        val edited = client.put("/api/v1/comments/${comment.id}") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(CommentInput(""))
+        }.body<CommentView>()
+        assertEquals(voice.id, edited.voice)
+
+        // Deleted with its comment: the coach can't play it any more.
+        client.delete("/api/v1/comments/${comment.id}") { bearerAuth(member) }
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${voice.id}?member=$memberId") { bearerAuth(coach) }.status)
+    }
+
+    @Test
     fun `members and their coaches comment on workouts and food`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("admin@example.com")
@@ -1426,6 +1483,15 @@ class ServerTest {
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/$pic") { bearerAuth(carl) }.status)
         assertEquals(HttpStatusCode.NotFound, page(carl).status)
         assertEquals(HttpStatusCode.BadRequest, post(bob, "/posts", ChatInput("mine?", listOf(pic))).status)
+        // Voice notes reach the same people as pictures.
+        val tone = javaClass.getResourceAsStream("/voice/tone.webm")!!.readBytes()
+        val voice = client.post("/api/v1/media/voice") { bearerAuth(ann); setBody(tone) }.body<app.anvilfit.server.media.StoredVoice>().id
+        assertEquals(HttpStatusCode.BadRequest, post(bob, "/posts", ChatInput("", voice = voice)).status, "not bob's")
+        val said = post(ann, "/posts", ChatInput("", voice = voice)).body<Map<String, String>>().getValue("id")
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/$voice") { bearerAuth(bob) }.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/$voice") { bearerAuth(carl) }.status)
+        client.delete("/api/v1/chats/${group.id}/messages/$said") { bearerAuth(ann) }
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/$voice") { bearerAuth(bob) }.status, "gone with its message")
 
         // Comments and reactions; Ann hears about Bob's comment.
         assertEquals(HttpStatusCode.Created, post(bob, "/posts/$postId/comments", ChatInput("Me! 7am?")).status)

@@ -12,10 +12,15 @@ import javax.sql.DataSource
 import kotlin.time.Instant
 
 @Serializable
-data class CommentInput(val body: String, val photos: List<String> = emptyList())
+data class CommentInput(
+    val body: String,
+    val photos: List<String> = emptyList(),
+    /** A voice note (media id). Set when writing; editing keeps the one there. */
+    val voice: String? = null,
+)
 
 @Serializable
-data class NewComment(val recordId: String, val body: String, val photos: List<String> = emptyList())
+data class NewComment(val recordId: String, val body: String, val photos: List<String> = emptyList(), val voice: String? = null)
 
 @Serializable
 data class CommentView(
@@ -28,6 +33,7 @@ data class CommentView(
     val body: String,
     val photos: List<String>,
     val createdAt: Instant,
+    val voice: String? = null,
     val editedAt: Instant? = null,
 )
 
@@ -79,9 +85,9 @@ class Comments(private val ds: DataSource) {
         validate(input)
         val id = UUID.randomUUID()
         ds.connection.use { c ->
-            c.prepareStatement("INSERT INTO comments (id, member_id, record_id, author_id, body, photos) VALUES (?, ?, ?, ?, ?, ?::jsonb)").use { st ->
+            c.prepareStatement("INSERT INTO comments (id, member_id, record_id, author_id, body, photos, voice) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?)").use { st ->
                 st.setObject(1, id); st.setObject(2, member); st.setObject(3, recordId); st.setObject(4, author)
-                st.setString(5, input.body.trim()); st.setString(6, json.encodeToString(input.photos))
+                st.setString(5, input.body.trim()); st.setString(6, json.encodeToString(input.photos)); st.setString(7, input.voice)
                 st.executeUpdate()
             }
         }
@@ -92,7 +98,9 @@ class Comments(private val ds: DataSource) {
 
     /** Only the author can change a comment. */
     fun edit(member: UUID, id: UUID, by: UUID, input: CommentInput): CommentView? {
-        validate(input)
+        // The voice note stays as it was; with one, the text and photos may be emptied.
+        val kept = get(member, id, by)?.voice
+        validate(input.copy(voice = kept))
         val n = ds.connection.use { c ->
             c.prepareStatement(
                 "UPDATE comments SET body = ?, photos = ?::jsonb, edited_at = now() WHERE id = ? AND member_id = ? AND author_id = ? AND NOT deleted",
@@ -108,7 +116,7 @@ class Comments(private val ds: DataSource) {
     /** The author can delete their comment; the member can delete any comment on their own entries. */
     fun delete(member: UUID, id: UUID, by: UUID): Boolean = ds.connection.use { c ->
         c.prepareStatement(
-            "UPDATE comments SET deleted = TRUE, body = '', photos = '[]' WHERE id = ? AND member_id = ? AND NOT deleted AND (author_id = ? OR member_id = ?)",
+            "UPDATE comments SET deleted = TRUE, body = '', photos = '[]', voice = NULL WHERE id = ? AND member_id = ? AND NOT deleted AND (author_id = ? OR member_id = ?)",
         ).use { st ->
             st.setObject(1, id); st.setObject(2, member); st.setObject(3, by); st.setObject(4, by)
             st.executeUpdate() > 0
@@ -209,10 +217,11 @@ class Comments(private val ds: DataSource) {
 
     private fun validate(input: CommentInput) {
         val body = input.body.trim()
-        if (body.isEmpty() && input.photos.isEmpty()) throw CommentException("write something or add a photo")
+        if (body.isEmpty() && input.photos.isEmpty() && input.voice == null) throw CommentException("write something or add a photo")
         if (body.length > MAX_BODY) throw CommentException("comment is too long ($MAX_BODY characters max)")
         if (input.photos.size > MAX_PHOTOS) throw CommentException("$MAX_PHOTOS photos max")
         if (input.photos.any { runCatching { UUID.fromString(it) }.isFailure }) throw CommentException("bad photo id")
+        if (input.voice != null && runCatching { UUID.fromString(input.voice) }.isFailure) throw CommentException("bad voice note id")
     }
 
     private fun ResultSet.toView(reader: UUID): CommentView {
@@ -226,6 +235,7 @@ class Comments(private val ds: DataSource) {
             photos = json.decodeFromString<List<String>>(getString("photos")),
             createdAt = getTimestamp("created_at").toKotlin(),
             editedAt = getTimestamp("edited_at")?.toKotlin(),
+            voice = getString("voice"),
         )
     }
 
@@ -235,7 +245,7 @@ class Comments(private val ds: DataSource) {
         /** Entries people can comment on. */
         val COMMENTABLE = setOf(RecordKinds.EXERCISE_SESSION, RecordKinds.NUTRITION, RecordKinds.SLEEP_SESSION, RecordKinds.MOOD, RecordKinds.FAST)
         private const val SELECT = """
-            SELECT c.id, c.record_id, c.author_id, c.body, c.photos, c.created_at, c.edited_at, u.email, u.display_name
+            SELECT c.id, c.record_id, c.author_id, c.body, c.photos, c.voice, c.created_at, c.edited_at, u.email, u.display_name
             FROM comments c LEFT JOIN users u ON u.id = c.author_id"""
     }
 }

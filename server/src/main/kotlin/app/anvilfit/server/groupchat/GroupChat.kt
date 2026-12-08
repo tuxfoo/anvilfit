@@ -31,6 +31,8 @@ data class ChatMessage(
     val body: String,
     val photos: List<String>,
     val createdAt: Instant,
+    /** A voice note (media id). */
+    val voice: String? = null,
     val editedAt: Instant? = null,
     val reactions: List<ChatReaction> = emptyList(),
     /** On a post: its comments, oldest first. */
@@ -57,7 +59,7 @@ data class ChatSummary(
 data class ChatPage(val chat: ChatSummary, val posts: List<ChatMessage>, val more: Boolean)
 
 @Serializable
-data class ChatInput(val body: String, val photos: List<String> = emptyList())
+data class ChatInput(val body: String, val photos: List<String> = emptyList(), val voice: String? = null)
 
 @Serializable
 data class ChatEnable(val enabled: Boolean)
@@ -208,9 +210,9 @@ class GroupChat(private val ds: DataSource) {
                 }
                 if (!ok) throw ChatException("no such post")
             }
-            c.prepareStatement("INSERT INTO group_chat (id, group_id, parent_id, author_id, body, photos) VALUES (?, ?, ?, ?, ?, ?::jsonb)").use { st ->
+            c.prepareStatement("INSERT INTO group_chat (id, group_id, parent_id, author_id, body, photos, voice) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?)").use { st ->
                 st.setObject(1, id); st.setObject(2, a.group); st.setObject(3, parent); st.setObject(4, author); st.setString(5, body)
-                st.setString(6, json.encodeToString(ListSerializer(String.serializer()), input.photos))
+                st.setString(6, json.encodeToString(ListSerializer(String.serializer()), input.photos)); st.setString(7, input.voice)
                 st.executeUpdate()
             }
         }
@@ -227,11 +229,11 @@ class GroupChat(private val ds: DataSource) {
         }
     }
 
-    /** Edits the author's own message (text only; photos stay). */
+    /** Edits the author's own message (text only; photos and voice notes stay). */
     fun edit(id: UUID, by: UUID, input: ChatInput): Boolean = ds.connection.use { c ->
         // Text may be emptied only on a message that keeps a picture.
         val body = checkBody(input.copy(photos = listOf("kept")))
-        c.prepareStatement("UPDATE group_chat SET body = ?, edited_at = now() WHERE id = ? AND author_id = ? AND NOT deleted AND (? <> '' OR photos <> '[]'::jsonb)").use { st ->
+        c.prepareStatement("UPDATE group_chat SET body = ?, edited_at = now() WHERE id = ? AND author_id = ? AND NOT deleted AND (? <> '' OR photos <> '[]'::jsonb OR voice IS NOT NULL)").use { st ->
             st.setString(1, body); st.setObject(2, id); st.setObject(3, by); st.setString(4, body)
             if (st.executeUpdate() > 0) return@use true
             if (body.isEmpty() && ref(id)?.author == by) throw ChatException("write something, or delete the message instead")
@@ -290,7 +292,7 @@ class GroupChat(private val ds: DataSource) {
 
     private fun checkBody(input: ChatInput): String {
         val body = input.body.trim()
-        if (body.isEmpty() && input.photos.isEmpty()) throw ChatException("write something or add a photo")
+        if (body.isEmpty() && input.photos.isEmpty() && input.voice == null) throw ChatException("write something or add a photo")
         if (body.length > MAX_BODY) throw ChatException("that's too long (5,000 characters max)")
         if (input.photos.size > MAX_PHOTOS) throw ChatException("4 photos at most")
         return body
@@ -305,7 +307,7 @@ class GroupChat(private val ds: DataSource) {
     private fun Connection.messages(where: String, args: List<Any>, reader: UUID, coaches: List<UUID>): List<ChatMessage> =
         prepareStatement(
             """
-            SELECT m.id, u.id, u.display_name, m.body, m.photos, m.created_at, m.edited_at
+            SELECT m.id, u.id, u.display_name, m.body, m.photos, m.created_at, m.edited_at, m.voice
             FROM group_chat m JOIN users u ON u.id = m.author_id
             WHERE $where
             """.trimIndent(),
@@ -323,6 +325,7 @@ class GroupChat(private val ds: DataSource) {
                             photos = json.decodeFromString(ListSerializer(String.serializer()), rs.getString(5)),
                             createdAt = rs.getTimestamp(6).toKotlin(),
                             editedAt = rs.getTimestamp(7)?.toKotlin(),
+                            voice = rs.getString(8),
                         )
                     }
                 }.toList()

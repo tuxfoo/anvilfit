@@ -37,7 +37,8 @@ val SecurityHeaders = createApplicationPlugin("SecurityHeaders", ::SecurityHeade
         // Videos (YouTube) need the origin as referrer; hash routes never leave the page anyway.
         h.append("Referrer-Policy", "strict-origin-when-cross-origin")
         h.append("Cross-Origin-Opener-Policy", "same-origin")
-        h.append("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()")
+        // Camera for barcodes and photos, microphone for voice notes: this site only, never frames.
+        h.append("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()")
         // The policy matters for pages and scripts; API JSON and images don't need it.
         if (!call.request.path().startsWith("/api/")) h.append("Content-Security-Policy", contentSecurityPolicy(imgSources()))
     }

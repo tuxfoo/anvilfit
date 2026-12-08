@@ -7,6 +7,8 @@ export interface ChatReaction { emoji: string; count: number; mine: boolean; nam
 export interface ChatMessage {
   id: string; author: ChatPerson; mine: boolean; body: string; photos: string[];
   createdAt: string; editedAt?: string | null; reactions: ChatReaction[]; comments: ChatMessage[];
+  /** A voice note (media id). */
+  voice?: string | null;
 }
 export interface ChatSummary { groupId: string; name: string; coach: ChatPerson | null; isCoach: boolean; members: number; unread: number; lastAt: string | null; coaches?: ChatPerson[] }
 export interface ChatPage { chat: ChatSummary; posts: ChatMessage[]; more: boolean }

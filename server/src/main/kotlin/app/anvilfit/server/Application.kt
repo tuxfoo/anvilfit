@@ -819,6 +819,18 @@ fun Application.anvilfit(
                     }
                     call.respond(HttpStatusCode.Created, stored)
                 }
+                // A voice note for a message, stored like a photo (in the viewed member's account for a coach).
+                post("/media/voice") {
+                    val quota = instance.get().photoQuotaMb
+                    if (quota > 0 && media.usage(call.subjectId()) >= quota * 1_048_576L) {
+                        call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("storage is full ($quota MB). Delete some photos or voice notes, or ask your server's admin for more space.", "storage_full", mapOf("quota" to quota.toString())))
+                        return@post
+                    }
+                    val stored = withContext(Dispatchers.IO) {
+                        call.receiveChannel().toInputStream().use { media.putVoice(call.subjectId(), it) }
+                    }
+                    call.respond(HttpStatusCode.Created, stored)
+                }
                 get("/media/{id}") {
                     val p = call.principal<UserPrincipal>()!!
                     val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -858,9 +870,10 @@ fun Application.anvilfit(
                     }
                     throw MissingException("no such entry")
                 }
-                fun checkPhotos(member: UUID, photos: List<String>) {
+                fun checkPhotos(member: UUID, photos: List<String>, voice: String? = null) {
                     val ids = photos.map(UUID::fromString)
-                    if (media.owned(member, ids).size != ids.toSet().size) throw CommentException("unknown photo")
+                    if (media.owned(member, ids, "photo").size != ids.toSet().size) throw CommentException("unknown photo")
+                    if (voice != null && media.owned(member, listOf(UUID.fromString(voice)), "voice").isEmpty()) throw CommentException("unknown voice note")
                 }
                 get("/comments") {
                     val p = call.principal<UserPrincipal>()!!
@@ -880,8 +893,8 @@ fun Application.anvilfit(
                     // Blocking works both ways for writing: no messages to or from, no comments on the other's entries.
                     val others = rec.participants?.filter { it != p.userId } ?: listOf(member).filter { it != p.userId }
                     if (others.any { moderation.eitherBlocked(p.userId, it) }) throw ForbiddenException("you can't write to someone who blocked you or whom you blocked")
-                    val input = CommentInput(req.body, req.photos)
-                    runCatching { checkPhotos(member, input.photos) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
+                    val input = CommentInput(req.body, req.photos, req.voice)
+                    runCatching { checkPhotos(member, input.photos, input.voice) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
                     val added = comments.add(member, rec.id, p.userId, input)
                     tell("comment") {
                         // Coaches with notifications off for this member still hear about threads they've written in.
@@ -971,9 +984,13 @@ fun Application.anvilfit(
                         val r = groupChat.ref(id)?.takeIf { it.group == a.group } ?: throw MissingException("no such message")
                         return id to r
                     }
-                    fun checkChatPhotos(author: UUID, photos: List<String>) {
+                    fun checkChatPhotos(author: UUID, photos: List<String>, voice: String? = null) {
                         val ids = photos.map { runCatching { UUID.fromString(it) }.getOrNull() ?: throw app.anvilfit.server.groupchat.ChatException("bad photo id") }
-                        if (media.owned(author, ids).size != ids.toSet().size) throw app.anvilfit.server.groupchat.ChatException("unknown photo")
+                        if (media.owned(author, ids, "photo").size != ids.toSet().size) throw app.anvilfit.server.groupchat.ChatException("unknown photo")
+                        if (voice != null) {
+                            val v = runCatching { UUID.fromString(voice) }.getOrNull() ?: throw app.anvilfit.server.groupchat.ChatException("bad voice note id")
+                            if (media.owned(author, listOf(v), "voice").isEmpty()) throw app.anvilfit.server.groupchat.ChatException("unknown voice note")
+                        }
                     }
                     get("/{id}") {
                         val p = call.principal<UserPrincipal>()!!
@@ -988,7 +1005,7 @@ fun Application.anvilfit(
                         requireRules(p.userId)
                         val a = call.chat()
                         val input = call.receive<app.anvilfit.server.groupchat.ChatInput>()
-                        checkChatPhotos(p.userId, input.photos)
+                        checkChatPhotos(p.userId, input.photos, input.voice)
                         val id = groupChat.add(a, p.userId, input)
                         tellChat(a.group, groupChat.people(a), p.userId)
                         call.respond(HttpStatusCode.Created, mapOf("id" to id.toString()))
@@ -1000,7 +1017,7 @@ fun Application.anvilfit(
                         val (post, r) = call.message(a, "post")
                         if (r.parent != null) throw app.anvilfit.server.groupchat.ChatException("reply to the post, not to a comment")
                         val input = call.receive<app.anvilfit.server.groupchat.ChatInput>()
-                        checkChatPhotos(p.userId, input.photos)
+                        checkChatPhotos(p.userId, input.photos, input.voice)
                         val id = groupChat.add(a, p.userId, input, parent = post)
                         // The post's author and the others in its thread, while they're still in the chat.
                         val inChat = groupChat.people(a).toSet()

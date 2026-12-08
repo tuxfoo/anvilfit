@@ -11,6 +11,8 @@
   import { uploadPhoto } from '../lib/media';
   import { session, tz } from '../lib/session.svelte';
   import Photo from './Photo.svelte';
+  import VoiceNote from './VoiceNote.svelte';
+  import VoiceRecorder from './VoiceRecorder.svelte';
   import ReactionBar, { type ReactionCount } from './ReactionBar.svelte';
   import ReportDialog from './ReportDialog.svelte';
 
@@ -31,6 +33,7 @@
   let error = $state('');
   let body = $state('');
   let photos = $state<string[]>([]);
+  let voice = $state<string | null>(null);
   let busy = $state(false);
   let editing = $state<string | null>(null);
   let editBody = $state('');
@@ -64,11 +67,11 @@
 
   async function send(e: SubmitEvent) {
     e.preventDefault();
-    if (!body.trim() && !photos.length) return;
+    if (!body.trim() && !photos.length && !voice) return;
     busy = true; error = '';
     try {
-      await api.post(at('/comments'), { recordId, body, photos });
-      body = ''; photos = [];
+      await api.post(at('/comments'), { recordId, body, photos, voice });
+      body = ''; photos = []; voice = null;
       await load();
     } catch (err) { error = err instanceof Error ? err.message : t('comments.couldNotPost'); }
     finally { busy = false; }
@@ -119,8 +122,9 @@
           {#if c.body}<Markdown source={c.body} />{/if}
         {/if}
         {#if c.photos.length}
-          <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt={t('comments.photoIn')} size={96} />{/each}</div>
+          <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt={t('comments.photoIn')} size={96} {memberId} />{/each}</div>
         {/if}
+        {#if c.voice}<VoiceNote id={c.voice} {memberId} label={t('voice.from', { name: who(c) })} />{/if}
         <ReactionBar targetId={c.id} reactions={reactions[c.id]} small {memberId} />
       </article>
     {:else}
@@ -131,16 +135,19 @@
       {#if photos.length}
         <div class="photos">
           {#each photos as p (p)}
-            <span class="pending"><Photo id={p} thumb alt={t('comments.photoToAttach')} size={64} /><button type="button" class="x" aria-label={t('comments.removePhoto')} onclick={() => (photos = photos.filter((x) => x !== p))}>✕</button></span>
+            <span class="pending"><Photo id={p} thumb alt={t('comments.photoToAttach')} size={64} {memberId} /><button type="button" class="x" aria-label={t('comments.removePhoto')} onclick={() => (photos = photos.filter((x) => x !== p))}>✕</button></span>
           {/each}
         </div>
       {/if}
       <div class="spread">
+        <span class="adds">
         <label class="attach small" class:disabled={busy || photos.length >= MAX_COMMENT_PHOTOS}>
           {t('comments.addPhoto')}
           <input type="file" accept="image/*" multiple onchange={addPhotos} disabled={busy || photos.length >= MAX_COMMENT_PHOTOS} />
         </label>
-        <button class="primary" disabled={busy || (!body.trim() && !photos.length)}>{t('comments.post')}</button>
+        <VoiceRecorder bind:voice disabled={busy} {memberId} asMember={!memberId && !!viewing} />
+        </span>
+        <button class="primary" disabled={busy || (!body.trim() && !photos.length && !voice)}>{t('comments.post')}</button>
       </div>
     </form>
   {/if}
@@ -159,6 +166,7 @@
   .acts { margin-left: auto; display: flex; gap: 8px; }
   .photos { display: flex; gap: 6px; flex-wrap: wrap; }
   .new { display: grid; gap: 6px; }
+  .adds { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
   .link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent-text); font-size: inherit; }
   .link.danger { color: var(--danger, #c0392b); }

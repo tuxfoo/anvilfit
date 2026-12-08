@@ -6,6 +6,8 @@ import type { SyncRecord } from './types';
 export interface Comment {
   id: string; recordId: string; author: PersonRef | null; mine: boolean;
   body: string; photos: string[]; createdAt: string; editedAt?: string | null;
+  /** A voice note (media id). */
+  voice?: string | null;
 }
 export interface ThreadCount { total: number; unread: number }
 export interface InboxThread {

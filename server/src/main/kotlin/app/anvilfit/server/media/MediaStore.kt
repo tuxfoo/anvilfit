@@ -27,6 +27,9 @@ data class StoredImage(
 
 class MediaBytes(val contentType: String, val bytes: ByteArray)
 
+@Serializable
+data class StoredVoice(val id: String, val durationMs: Long)
+
 /** How an upload is stored: logos keep transparency (PNG), photos are JPEG with a thumbnail. */
 enum class ImageKind(val maxSide: Int, val format: String, val contentType: String, val purpose: String) {
     LOGO(512, "png", "image/png", "logo"),
@@ -71,6 +74,36 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         return StoredImage(id.toString(), scaled.width, scaled.height, exif.takenAt)
     }
 
+    /**
+     * Stores a voice note (see [VoiceNotes]): checked, rebuilt as a clean WebM file, at most
+     * [VoiceNotes.MAX_MS] long. With [id], does nothing if that id already exists.
+     */
+    fun putVoice(owner: UUID, input: InputStream, id: UUID = UUID.randomUUID()): StoredVoice {
+        val raw = readLimited(input, VoiceNotes.MAX_BYTES, "recording")
+        val clip = VoiceNotes.read(raw)
+        val ms = clip.durationMs
+        if (ms > VoiceNotes.MAX_MS) throw MediaException("a voice note can be ${VoiceNotes.MAX_MS / 60_000} minutes at most")
+        if (ms < VoiceNotes.MIN_MS) throw MediaException("the recording is too short")
+        val bytes = VoiceNotes.toWebm(clip)
+        ds.connection.use { c ->
+            c.prepareStatement(
+                """
+                INSERT INTO media (id, owner_id, content_type, width, height, bytes, purpose, duration_ms, encrypted)
+                VALUES (?, ?, ?, 0, 0, ?, 'voice', ?, ?) ON CONFLICT (id) DO NOTHING
+                """.trimIndent(),
+            ).use { st ->
+                st.setObject(1, id)
+                st.setObject(2, owner)
+                st.setString(3, VoiceNotes.CONTENT_TYPE)
+                st.setBytes(4, crypto?.encrypt(id, "full", bytes) ?: bytes)
+                st.setInt(5, ms.toInt())
+                st.setBoolean(6, crypto != null)
+                st.executeUpdate()
+            }
+        }
+        return StoredVoice(id.toString(), ms)
+    }
+
     /** Any image by id (the public portal logo). */
     fun get(id: UUID): MediaBytes? = fetch(id, null, thumb = false)
 
@@ -95,7 +128,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
               AND ${app.anvilfit.server.tasks.POST_REACHES}
             UNION ALL
             SELECT 1 FROM group_chat x JOIN member_groups g ON g.id = x.group_id
-            WHERE NOT x.deleted AND g.chat_enabled AND x.photos @> jsonb_build_array(?::text)
+            WHERE NOT x.deleted AND g.chat_enabled AND (x.photos @> jsonb_build_array(?::text) OR x.voice = ?::text)
               AND (EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?) OR (
                   EXISTS (SELECT 1 FROM member_group_members gm WHERE gm.group_id = g.id AND gm.member_id = ?)
                   AND EXISTS (SELECT 1 FROM coach_assignments ca JOIN group_coaches gc ON gc.coach_id = ca.coach_id
@@ -104,7 +137,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
             """.trimIndent(),
         ).use { st ->
             val sid = id.toString()
-            listOf(sid, reader, reader, reader, sid, reader, reader, reader, sid, reader, reader, reader).forEachIndexed { i, a -> st.setObject(i + 1, a) }
+            listOf(sid, reader, reader, reader, sid, reader, reader, reader, sid, sid, reader, reader, reader).forEachIndexed { i, a -> st.setObject(i + 1, a) }
             st.executeQuery().use { it.next() }
         }
     }
@@ -128,19 +161,19 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
               AND (r.kind <> 'progress_photo' OR ? OR r.payload ->> 'enteredBy' = ?)
             UNION ALL
             SELECT 1 FROM comments c
-            WHERE c.member_id = ? AND NOT c.deleted AND c.photos @> jsonb_build_array(?::text)
+            WHERE c.member_id = ? AND NOT c.deleted AND (c.photos @> jsonb_build_array(?::text) OR c.voice = ?::text)
             LIMIT 1
             """.trimIndent(),
         ).use { st ->
             st.setObject(1, member); st.setString(2, id.toString()); st.setBoolean(3, shared); st.setString(4, coachTag)
-            st.setObject(5, member); st.setString(6, id.toString())
+            st.setObject(5, member); st.setString(6, id.toString()); st.setString(7, id.toString())
             st.executeQuery().use { it.next() }
         }
     }
 
-    /** Bytes of photos [owner] has stored (both sizes). */
+    /** Bytes of photos (both sizes) and voice notes [owner] has stored. */
     fun usage(owner: UUID): Long = ds.connection.use { c ->
-        c.prepareStatement("SELECT coalesce(sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)), 0) FROM media WHERE owner_id = ? AND purpose = 'photo'").use { st ->
+        c.prepareStatement("SELECT coalesce(sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)), 0) FROM media WHERE owner_id = ? AND purpose IN ('photo', 'voice')").use { st ->
             st.setObject(1, owner); st.executeQuery().use { it.next(); it.getLong(1) }
         }
     }
@@ -148,17 +181,18 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
     /** Photo storage per account, for admins. */
     fun usageByOwner(): Map<String, Long> = ds.connection.use { c ->
         c.createStatement().use { st ->
-            st.executeQuery("SELECT owner_id, sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)) FROM media WHERE purpose = 'photo' AND owner_id IS NOT NULL GROUP BY owner_id").use { rs ->
+            st.executeQuery("SELECT owner_id, sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)) FROM media WHERE purpose IN ('photo', 'voice') AND owner_id IS NOT NULL GROUP BY owner_id").use { rs ->
                 generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java).toString() to rs.getLong(2) else null }.toMap()
             }
         }
     }
 
-    /** The subset of [ids] that [owner] has. */
-    fun owned(owner: UUID, ids: Collection<UUID>): Set<UUID> = if (ids.isEmpty()) emptySet() else ds.connection.use { c ->
-        c.prepareStatement("SELECT id FROM media WHERE owner_id = ? AND id = ANY (?)").use { st ->
+    /** The subset of [ids] that [owner] has (only those stored for [purpose], if given). */
+    fun owned(owner: UUID, ids: Collection<UUID>, purpose: String? = null): Set<UUID> = if (ids.isEmpty()) emptySet() else ds.connection.use { c ->
+        c.prepareStatement("SELECT id FROM media WHERE owner_id = ? AND id = ANY (?)" + if (purpose != null) " AND purpose = ?" else "").use { st ->
             st.setObject(1, owner)
             st.setArray(2, c.createArrayOf("uuid", ids.toTypedArray()))
+            if (purpose != null) st.setString(3, purpose)
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
         }
     }
@@ -167,6 +201,16 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
     fun forEachPhoto(owner: UUID, block: (UUID, ByteArray) -> Unit) {
         ds.connection.use { c ->
             c.prepareStatement("SELECT id FROM media WHERE owner_id = ? AND purpose = 'photo' ORDER BY created_at").use { st ->
+                st.setObject(1, owner)
+                st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toList() }
+            }.forEach { id -> getOwned(id, owner)?.let { block(id, it.bytes) } }
+        }
+    }
+
+    /** Every voice note of [owner], oldest first, for account export. */
+    fun forEachVoice(owner: UUID, block: (UUID, ByteArray) -> Unit) {
+        ds.connection.use { c ->
+            c.prepareStatement("SELECT id FROM media WHERE owner_id = ? AND purpose = 'voice' ORDER BY created_at").use { st ->
                 st.setObject(1, owner)
                 st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toList() }
             }.forEach { id -> getOwned(id, owner)?.let { block(id, it.bytes) } }
@@ -187,18 +231,18 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         c.prepareStatement(
             """
             DELETE FROM media m
-            WHERE m.purpose = 'photo' AND m.created_at < now() - make_interval(hours => ?)
+            WHERE m.purpose IN ('photo', 'voice') AND m.created_at < now() - make_interval(hours => ?)
               AND NOT EXISTS (
                 SELECT 1 FROM records r
                 WHERE r.user_id = m.owner_id AND NOT r.deleted AND r.payload -> 'photos' @> jsonb_build_array(m.id::text)
               )
               AND NOT EXISTS (
                 SELECT 1 FROM comments c
-                WHERE c.member_id = m.owner_id AND NOT c.deleted AND c.photos @> jsonb_build_array(m.id::text)
+                WHERE c.member_id = m.owner_id AND NOT c.deleted AND (c.photos @> jsonb_build_array(m.id::text) OR c.voice = m.id::text)
               )
               AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.created_by = m.owner_id AND NOT t.deleted AND t.photos @> jsonb_build_array(m.id::text))
               AND NOT EXISTS (SELECT 1 FROM group_posts p WHERE p.author_id = m.owner_id AND NOT p.deleted AND p.photos @> jsonb_build_array(m.id::text))
-              AND NOT EXISTS (SELECT 1 FROM group_chat g WHERE g.author_id = m.owner_id AND NOT g.deleted AND g.photos @> jsonb_build_array(m.id::text))
+              AND NOT EXISTS (SELECT 1 FROM group_chat g WHERE g.author_id = m.owner_id AND NOT g.deleted AND (g.photos @> jsonb_build_array(m.id::text) OR g.voice = m.id::text))
             """.trimIndent(),
         ).use { st -> st.setInt(1, graceHours); st.executeUpdate() }
     }
@@ -251,14 +295,14 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         }
     }
 
-    private fun readLimited(input: InputStream, max: Int): ByteArray {
+    private fun readLimited(input: InputStream, max: Int, what: String = "image"): ByteArray {
         val out = ByteArrayOutputStream()
         val buf = ByteArray(64 * 1024)
         while (true) {
             val n = input.read(buf)
             if (n < 0) break
             out.write(buf, 0, n)
-            if (out.size() > max) throw MediaException("image is too large (max ${max / 1024 / 1024} MB)")
+            if (out.size() > max) throw MediaException("$what is too large (max ${max / 1024 / 1024} MB)")
         }
         if (out.size() == 0) throw MediaException("empty upload")
         return out.toByteArray()

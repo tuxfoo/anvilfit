@@ -92,6 +92,7 @@ class ImportException(message: String) : Exception(message)
  *   names and emails, as the account holder saw them). Exported for the record; not imported, since
  *   coaches' accounts don't exist on another server.
  * - `photos/<media id>.jpg`: photos the records and comments refer to, after the JSONL files
+ * - `voice/<media id>.webm`: voice notes stored in this account (Opus in WebM), for the record
  */
 class AccountTransfer(
     private val ds: DataSource,
@@ -139,6 +140,12 @@ class AccountTransfer(
 
             media.forEachPhoto(userId) { id, bytes ->
                 zip.putNextEntry(ZipEntry("photos/$id.jpg"))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            // Voice notes in this account (in comments; not imported, like the comments).
+            media.forEachVoice(userId) { id, bytes ->
+                zip.putNextEntry(ZipEntry("voice/$id.webm"))
                 zip.write(bytes)
                 zip.closeEntry()
             }

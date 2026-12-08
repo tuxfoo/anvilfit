@@ -2237,6 +2237,7 @@
     "couldNotLoad": "Could not load messages",
     "you": "You: {text}",
     "photo": "Photo",
+    "voice": "Voice note",
     "none": "No messages yet",
     "placeholder": "Message {name}…",
     "empty": "No messages yet. Only the two of you can see this conversation."
@@ -2545,5 +2546,19 @@
     "saved": "Saved.",
     "test": "Send a test email",
     "testSent": "Sent a test email to {address}."
+  },
+  "voice": {
+    "note": "Voice note",
+    "from": "Voice note from {name}",
+    "toSend": "Voice note to send",
+    "record": "🎙 Record a voice note",
+    "asking": "Waiting for the microphone…",
+    "recording": "Recording {time} of {max}",
+    "stop": "Stop",
+    "uploading": "Uploading…",
+    "remove": "Remove voice note",
+    "noMicrophone": "Couldn't use the microphone. Check that this site may use it.",
+    "couldNotUpload": "Could not upload the voice note",
+    "notAvailable": "Voice note not available"
   }
 }

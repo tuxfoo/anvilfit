@@ -9,6 +9,7 @@ An account export is a zip file (`anvilfit-export-YYYY-MM-DD.zip`) with three en
 | `records.jsonl` | One record per line, in the sync format (`SyncRecord` in `core/.../sync/SyncModels.kt`): `id`, `kind`, `provenance` (`origin`, `hcRecordId`, `clientRecordId`), `startTime`, `endTime`, `payload`, `version`, `seq`, `updatedAt`, `updatedBy`. Payload shapes per kind are defined in `core/.../sync/Payloads.kt`. |
 | `comments.jsonl` | Comment threads on this account's workouts and food, one per line: `{id, recordId, author: {id, email, displayName} or null, mine, body (Markdown), photos, createdAt, editedAt}`. For the record only: not imported (the coaches' accounts don't exist on another server). Optional. |
 | `photos/<media id>.jpg` | Photos the records and comments refer to (payload `"photos": ["<media id>", …]`). JPEG, metadata already stripped. Written after `records.jsonl`. Optional: older exports have none. |
+| `voice/<media id>.webm` | Voice notes stored in this account: in comments (`"voice": "<media id>"` in `comments.jsonl`) and group chats. Opus audio in WebM, rebuilt by the server so nothing but the audio is kept. For the record; not imported. Optional. |
 
 Deleted records are not exported.
 

@@ -5,12 +5,16 @@
   import { photoUrl } from '../lib/media';
 
   /** size = square box; height (with size as width) = a portrait or landscape box. Photos are cropped to fill it. */
-  let { id, thumb = false, alt, size, height }: { id: string; thumb?: boolean; alt: string; size?: number; height?: number } = $props();
+  let { id, thumb = false, alt, size, height, memberId }: {
+    id: string; thumb?: boolean; alt: string; size?: number; height?: number;
+    /** Whose account it's in, when that isn't the member being viewed. */
+    memberId?: string;
+  } = $props();
   let src = $state<string | null>(null);
   let failed = $state(false);
   $effect(() => {
     src = null; failed = false;
-    photoUrl(id, thumb).then((u) => (src = u), () => (failed = true));
+    photoUrl(id, thumb, memberId).then((u) => (src = u), () => (failed = true));
   });
 </script>
 

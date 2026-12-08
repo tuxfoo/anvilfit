@@ -12,6 +12,8 @@
   import { MAX_CHAT_BODY, REACTIONS, type ChatMessage, type ChatPage, type ChatSummary } from '../lib/chat';
   import Markdown from '../components/Markdown.svelte';
   import PhotoAttach from '../components/PhotoAttach.svelte';
+  import VoiceNote from '../components/VoiceNote.svelte';
+  import VoiceRecorder from '../components/VoiceRecorder.svelte';
   import PhotoGallery from '../components/PhotoGallery.svelte';
   import ReportDialog from '../components/ReportDialog.svelte';
 
@@ -19,7 +21,7 @@
   let page = $state<ChatPage | null>(null);
   let error = $state('');
   let busy = $state(false);
-  let draft = $state(''); let draftPhotos = $state<string[]>([]);
+  let draft = $state(''); let draftPhotos = $state<string[]>([]); let draftVoice = $state<string | null>(null);
   let replies = $state<Record<string, string>>({});
   let editing = $state<{ id: string; body: string } | null>(null);
   let picking = $state<string | null>(null);
@@ -71,8 +73,8 @@
   }
   async function post(e: SubmitEvent) {
     e.preventDefault();
-    if (!selectedId || (!draft.trim() && !draftPhotos.length)) return;
-    if (await act(() => api.post(`${base(selectedId)}/posts`, { body: draft, photos: draftPhotos }))) { draft = ''; draftPhotos = []; }
+    if (!selectedId || (!draft.trim() && !draftPhotos.length && !draftVoice)) return;
+    if (await act(() => api.post(`${base(selectedId)}/posts`, { body: draft, photos: draftPhotos, voice: draftVoice }))) { draft = ''; draftPhotos = []; draftVoice = null; }
   }
   async function reply(p: ChatMessage) {
     const body = replies[p.id]?.trim();
@@ -126,6 +128,7 @@
     {#if m.body}<Markdown source={m.body} />{/if}
   {/if}
   <PhotoGallery photos={m.photos} alt={t('groups.pictureFrom', { name: m.author.name })} size={isPost ? 140 : 80} />
+  {#if m.voice}<VoiceNote id={m.voice} label={t('voice.from', { name: m.author.name })} />{/if}
   <div class="tools small">
     {#each m.reactions as r (r.emoji)}
       <button type="button" class="chip" class:mine={r.mine} aria-pressed={r.mine} title={r.names.join(', ')} onclick={() => react(m, r.emoji)}
@@ -169,8 +172,8 @@
           <form class="compose" onsubmit={post}>
             <textarea bind:value={draft} rows="3" maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} aria-label={t('groups.newPost')}></textarea>
             <div class="spread">
-              <PhotoAttach bind:photos={draftPhotos} disabled={busy} />
-              <button class="primary" disabled={busy || (!draft.trim() && !draftPhotos.length)}>{t('groups.post')}</button>
+              <span class="adds"><PhotoAttach bind:photos={draftPhotos} disabled={busy} /><VoiceRecorder bind:voice={draftVoice} disabled={busy} /></span>
+              <button class="primary" disabled={busy || (!draft.trim() && !draftPhotos.length && !draftVoice)}>{t('groups.post')}</button>
             </div>
           </form>
         </div>
@@ -205,6 +208,7 @@
   .feed { display: grid; gap: 12px; min-width: 0; }
   .top h2 { margin: 0; }
   .compose { display: grid; gap: 8px; margin-top: 8px; }
+  .adds { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .compose .spread { align-items: flex-end; gap: 8px; }
   .post { display: grid; gap: 6px; }
   .head { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
