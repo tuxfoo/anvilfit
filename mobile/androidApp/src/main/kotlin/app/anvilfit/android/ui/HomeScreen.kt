@@ -27,11 +27,13 @@ import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WaterDrop
@@ -74,7 +76,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { DAY, FOOD, LOG, TASKS, ACCOUNT }
+enum class HomeTarget { DAY, FOOD, LOG, TASKS, RECORDS, SCHEDULE, ACCOUNT }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -214,6 +216,10 @@ private fun ActionGrid(a: Account, vm: AppViewModel, onOpen: (HomeTarget, String
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(Icons.Outlined.CalendarToday, stringResource(R.string.accounts_day_view), true, Modifier.weight(1f)) { onOpen(HomeTarget.DAY, a.id) }
             Action(Icons.AutoMirrored.Filled.ListAlt, stringResource(R.string.accounts_tasks), true, Modifier.weight(1f)) { onOpen(HomeTarget.TASKS, a.id) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action(Icons.Default.EmojiEvents, stringResource(R.string.home_records), true, Modifier.weight(1f)) { onOpen(HomeTarget.RECORDS, a.id) }
+            Action(Icons.Outlined.Event, stringResource(R.string.schedule_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.SCHEDULE, a.id) }
         }
     }
 }

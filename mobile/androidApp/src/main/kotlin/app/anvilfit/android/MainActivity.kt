@@ -57,11 +57,13 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
                         screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:"), back)
                         screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:"), back)
+                        screen.startsWith("schedule:") -> app.anvilfit.android.ui.ScheduleScreen(vm, screen.removePrefix("schedule:"), back)
+                        screen.startsWith("records:") -> app.anvilfit.android.ui.RecordsScreen(vm, screen.removePrefix("records:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }) { target, id ->
                             go(when (target) {
                                 HomeTarget.DAY -> "day:$id"; HomeTarget.FOOD -> "food:$id"; HomeTarget.LOG -> "log:$id"
-                                HomeTarget.TASKS -> "tasks:$id"; HomeTarget.ACCOUNT -> "account:$id"
+                                HomeTarget.TASKS -> "tasks:$id"; HomeTarget.RECORDS -> "records:$id"; HomeTarget.SCHEDULE -> "schedule:$id"; HomeTarget.ACCOUNT -> "account:$id"
                             })
                         }
                     }

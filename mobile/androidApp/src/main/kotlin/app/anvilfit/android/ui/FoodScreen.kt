@@ -44,7 +44,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -111,6 +115,12 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     var looking by remember { mutableStateOf(false) }
     var recent by remember { mutableStateOf<List<SyncRecord>>(emptyList()) }
     LaunchedEffect(accountId) { recent = vm.recentFoods(accountId) }
+    // The followed meal plan's day (needs a connection), and what's been eaten (the phone's copy).
+    val accounts by vm.accounts.collectAsState()
+    var plan by remember { mutableStateOf<app.anvilfit.android.net.PlanDayOnly?>(null) }
+    var logged by remember { mutableIntStateOf(0) }
+    LaunchedEffect(accountId) { plan = vm.planToday(accountId).getOrNull() }
+    val eatenToday = remember(logged, plan) { if (plan == null) null else vm.day(accountId, java.time.LocalDate.now(vm.zoneOf(accountId))) }
 
     fun fill(n: Payloads.Nutrition) {
         base = n.copy(photos = emptyList(), photoCredits = emptyMap())
@@ -235,6 +245,11 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     MEALS.forEachIndexed { i, (m, label) -> SegmentedButton(meal == m, { meal = m }, SegmentedButtonDefaults.itemShape(i, MEALS.size)) { Text(stringResource(label)) } }
                 }
+                plan?.let { p ->
+                    PlanCard(p, meal, eatenToday, writable = accounts.firstOrNull { it.id == accountId }?.paused != true) { f ->
+                        vm.logPlanned(accountId, f, meal); logged++
+                    }
+                }
                 OutlinedTextField(name, { name = it.take(200) }, label = { Text(stringResource(R.string.food_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (barcode != null || brand.isNotEmpty()) OutlinedTextField(brand, { brand = it.take(200) }, label = { Text(stringResource(R.string.food_brand)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -260,6 +275,40 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 Text(stringResource(R.string.log_saved_phone_sent_next),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+/** The followed plan's foods for [meal], each logged with one tap; eaten ones are marked. */
+@Composable
+private fun PlanCard(p: app.anvilfit.android.net.PlanDayOnly, meal: MealType, today: app.anvilfit.core.day.DayView?, writable: Boolean, onLog: (app.anvilfit.core.food.PlannedFood) -> Unit) {
+    val res = LocalResources.current
+    val items = p.day.meals.filter { it.meal == meal }
+    val names = today?.meals?.firstOrNull { it.type == meal }?.items?.map { it.name }.orEmpty()
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.plan_title, p.name), style = MaterialTheme.typography.titleSmall)
+            if (p.totals.kcal > 0 && today != null) Text(
+                stringResource(R.string.plan_today_kcal, res.num(Math.round(today.intakeKcal)), res.num(Math.round(p.totals.kcal))),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (items.all { it.items.isEmpty() }) Text(stringResource(R.string.plan_meal_none), style = MaterialTheme.typography.bodyMedium)
+            for (m in items) {
+                for (f in m.items) {
+                    val label = stringResource(R.string.plan_log_label, f.name)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(f.name, style = MaterialTheme.typography.bodyMedium)
+                            listOfNotNull(f.amount, f.kcal?.let { stringResource(R.string.plan_item_kcal, res.num(Math.round(it))) }).takeIf { it.isNotEmpty() }
+                                ?.let { Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                        if (app.anvilfit.core.food.MealPlans.eaten(f, names)) Text(stringResource(R.string.plan_logged), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        else TextButton(onClick = { onLog(f) }, enabled = writable, modifier = Modifier.semantics { contentDescription = label }) { Text(stringResource(R.string.plan_log)) }
+                    }
+                }
+                m.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            p.day.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

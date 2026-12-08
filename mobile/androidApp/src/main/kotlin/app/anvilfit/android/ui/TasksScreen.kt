@@ -79,6 +79,7 @@ import app.anvilfit.core.tasks.Measure
 import app.anvilfit.core.tasks.ResultRequest
 import app.anvilfit.core.tasks.TaskDay
 import app.anvilfit.core.tasks.TaskResults
+import app.anvilfit.core.exercises.closestWeight
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -98,7 +99,8 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var dateStr by rememberSaveable { mutableStateOf(today.toString()) }
     val date = LocalDate.parse(dateStr)
     var tasks by remember { mutableStateOf<List<TaskDay>?>(null) }
-    var units by remember { mutableStateOf(UnitSystem.METRIC) }
+    var settings by remember { mutableStateOf(app.anvilfit.android.net.TaskSettings()) }
+    var howTo by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -106,7 +108,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
     LaunchedEffect(dateStr, reload) {
         error = null
-        vm.tasks(id, date).fold({ (t, u) -> tasks = t; units = u }, { error = ctx.errorText(it, R.string.tasks_load_failed); tasks = tasks ?: emptyList() })
+        vm.tasks(id, date).fold({ (t, u) -> tasks = t; settings = u }, { error = ctx.errorText(it, R.string.tasks_load_failed); tasks = tasks ?: emptyList() })
     }
     /** Saves, then reloads so streaks, ticks and "best" are the server's. */
     fun save(op: suspend () -> String?) = scope.launch {
@@ -140,7 +142,8 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 when {
                     list == null -> CircularProgressIndicator(Modifier.size(32.dp))
                     list.isEmpty() && error == null -> Text(stringResource(R.string.tasks_no_tasks_day), style = MaterialTheme.typography.bodyMedium)
-                    else -> for (t in list) TaskCard(t, units, photo = { m, thumb -> vm.photo(id, m, thumb) },
+                    else -> for (t in list) TaskCard(t, settings, photo = { m, thumb -> vm.photo(id, m, thumb) },
+                        exercise = { vm.exercise(id, it).getOrNull() }, onHowTo = { howTo = it },
                         onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
                         onResult = { req -> save { vm.recordTask(id, t.id, req) } })
                 }
@@ -149,10 +152,57 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             }
         }
     }
+    howTo?.let { ex -> ExerciseSheet(vm, id, ex) { howTo = null } }
+}
+
+/** How an exercise is done: muscles, equipment, instructions, video and where it's from. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExerciseSheet(vm: AppViewModel, account: String, exerciseId: String, onDismiss: () -> Unit) {
+    val res = LocalResources.current
+    val uri = LocalUriHandler.current
+    val loaded by produceState<Result<app.anvilfit.core.exercises.Exercise>?>(null, exerciseId) { value = vm.exercise(account, exerciseId) }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val r = loaded
+            when {
+                r == null -> CircularProgressIndicator(Modifier.size(32.dp))
+                r.isFailure -> Text(stringResource(R.string.exercise_load_failed), color = MaterialTheme.colorScheme.error)
+                else -> {
+                    val e = r.getOrThrow()
+                    Text(e.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (e.primaryMuscles.isNotEmpty()) Text(stringResource(R.string.exercise_primary, e.primaryMuscles.joinToString { res.muscleLabel(it) }), style = MaterialTheme.typography.bodyMedium)
+                    if (e.secondaryMuscles.isNotEmpty()) Text(stringResource(R.string.exercise_secondary, e.secondaryMuscles.joinToString { res.muscleLabel(it) }), style = MaterialTheme.typography.bodySmall, color = muted)
+                    Text(stringResource(R.string.exercise_needs, if (e.equipment.isEmpty()) stringResource(R.string.exercise_bodyweight) else e.equipment.joinToString { res.equipmentLabel(it) }), style = MaterialTheme.typography.bodySmall, color = muted)
+                    e.video?.takeIf { it.startsWith("https://") }?.let { v -> OutlinedButton(onClick = { runCatching { uri.openUri(v) } }) { Text(stringResource(R.string.tasks_watch_video)) } }
+                    HorizontalDivider()
+                    if (e.instructions.isBlank()) Text(stringResource(R.string.exercise_no_instructions), style = MaterialTheme.typography.bodyMedium)
+                    else Details(e.instructions.replace(Regex("^#+\\s*", RegexOption.MULTILINE), ""))
+                    e.source?.let { src ->
+                        val authors = src.authors.take(5).joinToString()
+                        Text(
+                            if (authors.isBlank()) stringResource(R.string.exercise_source, src.name, src.license)
+                            else stringResource(R.string.exercise_source_by, src.name, src.license, authors),
+                            style = MaterialTheme.typography.bodySmall, color = muted,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun TaskCard(t: TaskDay, units: UnitSystem, photo: suspend (String, Boolean) -> Bitmap?, onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit) {
+private fun TaskCard(
+    t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, photo: suspend (String, Boolean) -> Bitmap?,
+    exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?, onHowTo: (String) -> Unit,
+    onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit,
+) {
+    val units = settings.units
     val task = t.task
     val ctx = LocalResources.current
     Card(Modifier.fillMaxWidth()) {
@@ -184,15 +234,39 @@ private fun TaskCard(t: TaskDay, units: UnitSystem, photo: suspend (String, Bool
                 task.measure != null -> ResultEntry(task.measure!!, t.result(), t.previous[""], t.best[""], units, "") { onResult(it) }
                 else -> for (p in task.parts) {
                     HorizontalDivider()
-                    Text(p.title, style = MaterialTheme.typography.titleSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(p.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        p.exerciseId?.let { ex -> TextButton(onClick = { onHowTo(ex) }) { Text(stringResource(R.string.workout_how_to)) } }
+                    }
+                    ctx.targetText(p.target, units).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    ClosestWeight(p, settings, exercise)
                     p.details?.takeIf { it.isNotBlank() }?.let { Details(it) }
                     val m = p.measure
                     if (m == null) Tick(stringResource(R.string.tasks_tick_done), t.partDone(p.id)) { onResult(ResultRequest(p.id, null, it)) }
-                    else ResultEntry(m, t.result(p.id), t.previous[p.id], t.best[p.id], units, p.id) { onResult(it) }
+                    else ResultEntry(m, t.result(p.id), t.previous[p.id], t.best[p.id], units, p.id,
+                        hint = p.target?.weightKg?.takeIf { m.kind == "weight" }?.let { TaskResults.input(m, it, units) }) { onResult(it) }
+                    p.target?.restSeconds?.takeIf { it in 5..3600 }?.let { Countdown(it, stringResource(R.string.workout_rest_timer, ctx.workoutClock(it))) }
                 }
             }
         }
     }
+}
+
+/** For a weighted exercise: the weight nearest the target among what the member owns, when it differs. */
+@Composable
+private fun ClosestWeight(p: app.anvilfit.core.tasks.TaskPart, settings: app.anvilfit.android.net.TaskSettings, exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?) {
+    val kg = p.target?.weightKg ?: return
+    val ex = p.exerciseId ?: return
+    if (settings.equipment.none { it.kind in app.anvilfit.core.exercises.WEIGHTED_EQUIPMENT }) return
+    val needs by produceState<List<String>?>(null, ex) { value = exercise(ex)?.equipment }
+    val ctx = LocalResources.current
+    val closest = needs.orEmpty().firstNotNullOfOrNull { k ->
+        settings.equipment.closestWeight(k, kg)?.takeIf { kotlin.math.abs(it - kg) > 0.01 }?.let { it to k }
+    } ?: return
+    Text(
+        stringResource(R.string.workout_closest, ctx.weightText(closest.first, settings.units) + " · " + ctx.equipmentLabel(closest.second).lowercase()),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** The coach's pictures as thumbnails; a tap shows the full picture. */
@@ -248,7 +322,7 @@ private fun Tick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 
 /** Type a result (with last time and best), clear it, and use the timer if there is one. */
 @Composable
-private fun ResultEntry(m: Measure, current: Double?, previous: Double?, best: Double?, units: UnitSystem, part: String, onSave: (ResultRequest) -> Unit) {
+private fun ResultEntry(m: Measure, current: Double?, previous: Double?, best: Double?, units: UnitSystem, part: String, hint: String? = null, onSave: (ResultRequest) -> Unit) {
     var text by remember(current) { mutableStateOf(current?.let { TaskResults.input(m, it, units) } ?: "") }
     val parsed = TaskResults.parse(m, text, units)
     val ctx = LocalResources.current
@@ -258,6 +332,7 @@ private fun ResultEntry(m: Measure, current: Double?, previous: Double?, best: D
             text, { text = it.take(12) }, singleLine = true, modifier = Modifier.weight(1f),
             label = { Text(stringResource(if (current != null) R.string.tasks_your_result else R.string.tasks_record_result)) },
             suffix = { Text(unit) },
+            placeholder = hint?.let { h -> { Text(stringResource(R.string.workout_target_hint, h)) } },
             isError = text.isNotBlank() && parsed == null,
             keyboardOptions = KeyboardOptions(keyboardType = if (m.kind == "time") KeyboardType.Text else KeyboardType.Decimal),
         )
@@ -280,7 +355,7 @@ private fun ResultEntry(m: Measure, current: Double?, previous: Double?, best: D
 
 /** A countdown that beeps at the end (e.g. as many squats as you can in 2 minutes). */
 @Composable
-private fun Countdown(seconds: Int) {
+private fun Countdown(seconds: Int, label: String? = null) {
     var left by remember { mutableIntStateOf(seconds) }
     var running by remember { mutableStateOf(false) }
     val tone = remember { runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 80) }.getOrNull() }
@@ -290,9 +365,10 @@ private fun Countdown(seconds: Int) {
         if (running && left == 0) { tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 600); running = false }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("%d:%02d".format(left / 60, left % 60), style = MaterialTheme.typography.headlineSmall,
+        // A rest timer is just its button until it's started.
+        if (label == null || running || left < seconds) Text("%d:%02d".format(left / 60, left % 60), style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        OutlinedButton(onClick = { if (left == 0) left = seconds; running = !running }) { Text(stringResource(if (running) R.string.tasks_pause else if (left == 0) R.string.tasks_again else if (left < seconds) R.string.tasks_resume else R.string.tasks_start_timer)) }
+        OutlinedButton(onClick = { if (left == 0) left = seconds; running = !running }) { Text(stringResource(if (running) R.string.tasks_pause else if (left == 0) R.string.tasks_again else if (left < seconds) R.string.tasks_resume else R.string.tasks_start_timer).let { if (label != null && !running && left == seconds) label else it }) }
         if (!running && left in 1 until seconds) TextButton(onClick = { left = seconds }) { Text(stringResource(R.string.tasks_reset)) }
     }
 }

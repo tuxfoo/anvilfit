@@ -103,6 +103,18 @@ object MealPlans {
         fatG = items.sumOf { it.fatG ?: 0.0 },
     )
 
+    /** What a planned food is called once logged: "Oats (60 g)". */
+    fun loggedName(f: PlannedFood): String = if (f.amount.isNullOrBlank()) f.name else "${f.name} (${f.amount})"
+
+    /** A planned food counts as eaten once an entry in its meal starts with its name (as the website). */
+    fun eaten(f: PlannedFood, namesInMeal: List<String?>): Boolean =
+        namesInMeal.any { (it ?: "").lowercase().startsWith(f.name.lowercase()) }
+
+    /** The food entry logging [f] as eaten in [meal] makes. */
+    fun entry(f: PlannedFood, meal: MealType): app.anvilfit.core.sync.Payloads.Nutrition = app.anvilfit.core.sync.Payloads.Nutrition(
+        kcal = f.kcal ?: 0.0, proteinG = f.proteinG, carbsG = f.carbsG, fatG = f.fatG, name = loggedName(f), mealType = meal,
+    )
+
     /** Average planned energy per day, if any food has a number. */
     fun averageKcal(plan: MealPlan): Double? {
         if (plan.days.none { d -> d.meals.any { m -> m.items.any { it.kcal != null } } }) return null

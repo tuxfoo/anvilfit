@@ -217,9 +217,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Tasks on [date] for an account, with its units (needs a connection). */
-    suspend fun tasks(id: String, date: java.time.LocalDate): Result<Pair<List<app.anvilfit.core.tasks.TaskDay>, app.anvilfit.core.model.UnitSystem>> = runCatching {
+    suspend fun tasks(id: String, date: java.time.LocalDate): Result<Pair<List<app.anvilfit.core.tasks.TaskDay>, app.anvilfit.android.net.TaskSettings>> = runCatching {
         val api = apiFor(id)
-        api.tasksDay(date.toString()) to api.units()
+        api.tasksDay(date.toString()) to api.taskSettings()
+    }
+
+    /** What the followed meal plan has today (null: none; failure: offline). */
+    suspend fun planToday(id: String): Result<app.anvilfit.android.net.PlanDayOnly?> = runCatching {
+        apiFor(id).planDay(java.time.LocalDate.now(zoneOf(id)).toString())
+    }
+
+    /** Logs a planned food as eaten in [meal], now; stays on the screen. */
+    fun logPlanned(id: String, f: app.anvilfit.core.food.PlannedFood, meal: app.anvilfit.core.model.MealType) = addFood(id, app.anvilfit.core.food.MealPlans.entry(f, meal))
+
+    suspend fun records(id: String): Result<Pair<app.anvilfit.android.net.RecordsData, app.anvilfit.core.model.UnitSystem>> = runCatching {
+        val api = apiFor(id)
+        api.personalRecords() to api.units()
+    }
+
+    suspend fun removeRecord(id: String, effortId: String): String? =
+        runCatching { apiFor(id).removeRecord(effortId) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+
+    suspend fun sessions(id: String): Result<List<app.anvilfit.android.net.SessionRow>> = runCatching { apiFor(id).sessions() }
+
+    /** Books (or with [book] false, cancels) a session; an error message, or null. */
+    suspend fun book(id: String, session: String, book: Boolean): String? = runCatching {
+        if (book) apiFor(id).book(session) else apiFor(id).unbook(session)
+    }.exceptionOrNull()?.let { e ->
+        if (e is ApiException && e.status == 409) str(R.string.schedule_full) else err(e, R.string.error_save)
+    }
+
+    /** Library exercises, kept while the app runs (they rarely change). */
+    private val exerciseCache = java.util.concurrent.ConcurrentHashMap<String, app.anvilfit.core.exercises.Exercise>()
+    suspend fun exercise(id: String, exerciseId: String): Result<app.anvilfit.core.exercises.Exercise> = runCatching {
+        exerciseCache["$id/$exerciseId"] ?: apiFor(id).exercise(exerciseId).exercise.also { exerciseCache["$id/$exerciseId"] = it }
     }
 
     /** A task's picture, decoded (null if it can't be loaded). */

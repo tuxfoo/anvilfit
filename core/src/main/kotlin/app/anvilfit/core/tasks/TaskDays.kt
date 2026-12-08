@@ -17,7 +17,15 @@ import kotlin.math.roundToLong
 data class Measure(val kind: String, val unit: String? = null, val better: String = "higher", val timerSeconds: Int? = null)
 
 @Serializable
-data class TaskPart(val id: String = "", val title: String, val details: String? = null, val measure: Measure? = null)
+data class TaskPart(
+    val id: String = "",
+    val title: String,
+    val details: String? = null,
+    val measure: Measure? = null,
+    /** The library exercise (from a workout), and what to do of it. */
+    val exerciseId: String? = null,
+    val target: app.anvilfit.core.exercises.ExerciseTarget? = null,
+)
 
 /** A recorded result or ticked-off part; [part] is "" for the task itself. */
 @Serializable

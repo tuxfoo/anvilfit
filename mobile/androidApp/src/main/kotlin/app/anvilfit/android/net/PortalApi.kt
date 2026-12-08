@@ -8,6 +8,7 @@ import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.core.sync.SyncRecord
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -35,6 +36,25 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
 @Serializable data class Branding(val name: String? = null)
 @Serializable data class ZoneOnly(val timeZone: String? = null)
+/** What the tasks screen needs of the settings. */
+@Serializable data class TaskSettings(
+    val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC,
+    val equipment: List<app.anvilfit.core.exercises.OwnedEquipment> = emptyList(),
+)
+/** GET /exercises/{id}, what the app shows. */
+@Serializable data class ExerciseOnly(val id: String, val exercise: app.anvilfit.core.exercises.Exercise)
+/** GET /meal-plans/day: what the followed meal plan has for a day. */
+@Serializable data class PlanDayOnly(val name: String, val day: app.anvilfit.core.food.PlanDay, val totals: app.anvilfit.core.food.PlanTotals)
+/** GET /personal-records, what the app shows. */
+@Serializable data class EffortRow(val id: String, val seconds: Double, val achievedAt: kotlin.time.Instant, val source: app.anvilfit.core.activity.EffortSource)
+@Serializable data class RecordRow(val sport: app.anvilfit.core.activity.RecordSport, val distanceM: Int, val best: EffortRow, val history: List<EffortRow> = emptyList())
+@Serializable data class RecordsData(val records: List<RecordRow> = emptyList())
+/** GET /bookings/sessions: a session the member may book or has booked. */
+@Serializable data class SessionRow(
+    val id: String, val coach: app.anvilfit.core.tasks.TaskPerson, val title: String, val description: String = "", val location: String = "",
+    val startsAt: kotlin.time.Instant, val endsAt: kotlin.time.Instant, val capacity: Int, val booked: Int, val mine: Boolean,
+    val groupName: String? = null, val cancelled: Boolean = false,
+)
 @Serializable data class UnitsOnly(val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC)
 @Serializable data class Registration(val open: Boolean = false)
 @Serializable data class PasswordOnly(val password: String)
@@ -94,6 +114,22 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     suspend fun units(): app.anvilfit.core.model.UnitSystem =
         runCatching { call("GET", "/settings", UnitsOnly.serializer()).units }.getOrDefault(app.anvilfit.core.model.UnitSystem.METRIC)
+
+    suspend fun taskSettings(): TaskSettings = runCatching { call("GET", "/settings", TaskSettings.serializer()) }.getOrDefault(TaskSettings())
+
+    suspend fun exercise(id: String): ExerciseOnly = call("GET", "/exercises/${java.net.URLEncoder.encode(id, "UTF-8")}", ExerciseOnly.serializer())
+
+    /** What the followed meal plan has on [date]; null when no plan is followed (or it hasn't started). */
+    suspend fun planDay(date: String): PlanDayOnly? = call("GET", "/meal-plans/day?date=$date", PlanDayOnly.serializer().nullable)
+
+    suspend fun personalRecords(): RecordsData = call("GET", "/personal-records", RecordsData.serializer())
+
+    /** Leaves a workout out of records, or deletes a hand-entered one. */
+    suspend fun removeRecord(id: String) = call<Unit>("DELETE", "/personal-records/${java.net.URLEncoder.encode(id, "UTF-8")}", null)
+
+    suspend fun sessions(): List<SessionRow> = call("GET", "/bookings/sessions", ListSerializer(SessionRow.serializer()))
+    suspend fun book(id: String): SessionRow = call("POST", "/bookings/sessions/${java.net.URLEncoder.encode(id, "UTF-8")}/book", SessionRow.serializer())
+    suspend fun unbook(id: String): SessionRow = call("DELETE", "/bookings/sessions/${java.net.URLEncoder.encode(id, "UTF-8")}/book", SessionRow.serializer())
 
     /** The account's time zone (days are counted in it, as on the website). */
     suspend fun timeZone(): String? = runCatching { call("GET", "/settings", ZoneOnly.serializer()).timeZone }.getOrNull()
@@ -185,7 +221,7 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
                 throw ApiException(status, msg ?: "HTTP $status", code, params)
             }
             @Suppress("UNCHECKED_CAST")
-            if (out == null) Unit as T else json.decodeFromString(out, text)
+            if (out == null) Unit as T else if (status == 204 || text.isEmpty()) null as T else json.decodeFromString(out, text)
         } finally {
             conn.disconnect()
         }

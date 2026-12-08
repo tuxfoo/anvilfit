@@ -43,4 +43,18 @@ class MealPlansTest {
         assertNotNull(MealPlan("Negative", days = listOf(PlanDay(listOf(PlannedMeal(MealType.LUNCH, listOf(oats.copy(kcal = -1.0))))))).validationError())
         assertNotNull(MealPlan("NaN", days = listOf(PlanDay(listOf(PlannedMeal(MealType.LUNCH, listOf(oats.copy(fatG = Double.NaN))))))).validationError())
     }
+
+    @Test
+    fun `planned foods log with their amount and count as eaten by name`() {
+        val oats = PlannedFood("Oats", "60 g", kcal = 225.0, proteinG = 8.0)
+        val e = MealPlans.entry(oats, app.anvilfit.core.model.MealType.BREAKFAST)
+        kotlin.test.assertEquals("Oats (60 g)", e.name)
+        kotlin.test.assertEquals(225.0, e.kcal)
+        kotlin.test.assertEquals(8.0, e.proteinG)
+        kotlin.test.assertEquals(app.anvilfit.core.model.MealType.BREAKFAST, e.mealType)
+        kotlin.test.assertEquals("Oats", MealPlans.loggedName(oats.copy(amount = " ")))
+        kotlin.test.assertTrue(MealPlans.eaten(oats, listOf("Coffee", "oats (60 g)")))
+        kotlin.test.assertFalse(MealPlans.eaten(oats, listOf("Coffee", null)))
+        kotlin.test.assertEquals(0.0, MealPlans.entry(PlannedFood("Apple"), app.anvilfit.core.model.MealType.SNACK).kcal)
+    }
 }

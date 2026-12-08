@@ -105,3 +105,39 @@ fun Resources.resultText(m: app.anvilfit.core.tasks.Measure, v: Double, units: a
 /** The unit a result is typed in ("reps" translated; symbols such as km kept). */
 fun Resources.inputUnit(m: app.anvilfit.core.tasks.Measure, units: app.anvilfit.core.model.UnitSystem): String =
     if (m.kind == "reps") getString(R.string.result_reps_unit) else app.anvilfit.core.tasks.TaskResults.inputUnit(m, units)
+
+/** "45 s" under a minute, else "1:30" (or "1:02:00"). */
+fun Resources.workoutClock(seconds: Int): String = when {
+    seconds < 60 -> getString(R.string.workout_seconds, seconds)
+    seconds >= 3600 -> "%d:%02d:%02d".format(seconds / 3600, seconds % 3600 / 60, seconds % 60)
+    else -> "%d:%02d".format(seconds / 60, seconds % 60)
+}
+
+/** A weight in the member's units ("12 kg", "26.5 lb"). */
+fun Resources.weightText(kg: Double, units: app.anvilfit.core.model.UnitSystem): String {
+    val imperial = units == app.anvilfit.core.model.UnitSystem.IMPERIAL
+    val v = if (imperial) kg / 0.45359237 else kg
+    val nf = java.text.NumberFormat.getNumberInstance(configuration.locales[0]).apply { maximumFractionDigits = if (imperial) 1 else 2 }
+    return nf.format(v) + if (imperial) " lb" else " kg"
+}
+
+/** "3 × 8–12 · 12 kg · rest 1:30", as the website's targetText. */
+fun Resources.targetText(t: app.anvilfit.core.exercises.ExerciseTarget?, units: app.anvilfit.core.model.UnitSystem): String {
+    if (t == null) return ""
+    val reps = t.reps?.replace(Regex("^(\\d+)\\s*-\\s*(\\d+)$"), "$1–$2")
+    val sets = t.sets
+    val head = when {
+        sets != null && reps != null -> getString(R.string.workout_sets_reps, sets, reps)
+        sets != null && t.seconds != null -> getString(R.string.workout_sets_time, sets, workoutClock(t.seconds!!))
+        sets != null -> getQuantityString(R.plurals.workout_sets, sets, sets)
+        reps != null -> getString(R.string.workout_reps, reps)
+        else -> null
+    }
+    return listOfNotNull(
+        head,
+        t.weightKg?.let { weightText(it, units) },
+        t.seconds?.takeIf { !(sets != null && reps == null) }?.let { workoutClock(it) },
+        t.distanceM?.let { app.anvilfit.core.tasks.TaskResults.format(app.anvilfit.core.tasks.Measure("distance"), it, units) },
+        t.restSeconds?.takeIf { it > 0 }?.let { getString(R.string.workout_rest, workoutClock(it)) },
+    ).joinToString(" · ")
+}
