@@ -6,7 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -89,7 +89,7 @@ class AppPushService : PushService() {
             val screen = appScreen(push.url, push.n?.type)
             val open = if (screen != null) Intent(context, app.anvilfit.android.MainActivity::class.java)
                 .putExtra(app.anvilfit.android.MainActivity.EXTRA_OPEN, "$screen:$accountId").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                else Intent(Intent.ACTION_VIEW, Uri.parse(serverUrl.trimEnd('/') + "/" + push.url.trimStart('/')))
+                else Intent(Intent.ACTION_VIEW, (serverUrl.trimEnd('/') + "/" + push.url.trimStart('/')).toUri())
             val tag = "$accountId:${push.tag ?: push.body}"
             val pi = PendingIntent.getActivity(context, tag.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val n = NotificationCompat.Builder(context, CHANNEL)
