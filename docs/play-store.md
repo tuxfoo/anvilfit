@@ -43,6 +43,7 @@ Each permission and the feature it feeds (every one must show up somewhere, or b
 | Mindfulness | Today tile |
 | Read history (older than 30 days) | First import of a person's history (*Send history again*) |
 | Read in background | Syncing every few hours without opening the app |
+| Write hydration, nutrition, mindfulness | Settings → Write to Health Connect (opt-in, one switch each, requested when turned on) |
 
 To do before submitting:
 - [x] Privacy policy for the app: [privacy-policy.md](privacy-policy.md).

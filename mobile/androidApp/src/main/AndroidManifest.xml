@@ -45,6 +45,10 @@
     <uses-permission android:name="android.permission.health.READ_SPEED" />
     <uses-permission android:name="android.permission.health.READ_POWER" />
     <uses-permission android:name="android.permission.health.READ_MINDFULNESS" />
+    <!-- Opt-in write-back (Settings > Health Connect), each asked for only when its switch is turned on. -->
+    <uses-permission android:name="android.permission.health.WRITE_HYDRATION" />
+    <uses-permission android:name="android.permission.health.WRITE_NUTRITION" />
+    <uses-permission android:name="android.permission.health.WRITE_MINDFULNESS" />
 
     <application
         android:name=".AnvilFitApp"

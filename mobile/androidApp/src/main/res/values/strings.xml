@@ -408,4 +408,13 @@
     <string name="home_add_water">Water +%1$d ml</string>
     <string name="notify_record_yours">You set a new personal record</string>
     <string name="notify_record_member">%1$s set a new personal record</string>
+    <string name="hc_write_title">Write to Health Connect</string>
+    <string name="hc_write_explain">Send what you enter in AnvilFit (here or on the website, for any account) to Health Connect, so other apps see it too. Entries from the last 30 days; edits and deletions follow. Weight and workouts are never written.</string>
+    <string name="hc_write_water">Water</string>
+    <string name="hc_write_food">Food and drink (calories and nutrients)</string>
+    <string name="hc_write_mindfulness">Mindfulness</string>
+    <string name="hc_write_not_allowed">Not allowed in Health Connect yet: turn it off and on again to ask.</string>
+    <string name="hc_write_off_note">Turning one off stops new writes; what\'s already written stays in Health Connect.</string>
+    <string name="perm_use_write">Write water, food and mindfulness (optional)</string>
+    <string name="perm_use_write_why">Only if you turn it on in Settings, one kind at a time: what you enter in AnvilFit is added to Health Connect so your other apps see it. Weight and workouts are never written.</string>
 </resources>

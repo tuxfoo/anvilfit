@@ -32,6 +32,8 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,7 +62,7 @@ import java.util.Locale
 /** The app's settings: Health Connect (shared by every account) and the accounts themselves. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onAdd: () -> Unit, onAccount: (String) -> Unit, onGrantHc: () -> Unit) {
+fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onAdd: () -> Unit, onAccount: (String) -> Unit, onGrantHc: () -> Unit, onGrantWrite: (String) -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val active by vm.active.collectAsState()
     val hc by vm.hcState.collectAsState()
@@ -77,6 +79,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onAdd: () -> Unit, onAc
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 HealthConnectCard(hc, onGrantHc, canReadAgain = accounts.any { it.historyDone && !it.paused } && !syncing) { vm.readAgain(it) }
+                if (hc.available && hc.write.any { it.supported }) WriteBackCard(hc) { kind, on -> vm.setWriteBack(kind, on)?.let(onGrantWrite) }
 
                 Text(stringResource(R.string.settings_accounts), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                 Text(stringResource(R.string.settings_accounts_explain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -139,6 +142,35 @@ private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit, canReadAgain: Bo
                     }
                 }
             }
+        }
+    }
+}
+
+/** Opt-in write-back: one switch per kind, off until turned on; each asks for its own permission. */
+@Composable
+private fun WriteBackCard(hc: HcState, onSet: (app.anvilfit.android.hc.HcWriter.Kind, Boolean) -> Unit) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.hc_write_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.hc_write_explain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            for (k in hc.write.filter { it.supported }) {
+                val label = stringResource(when (k.kind) {
+                    app.anvilfit.android.hc.HcWriter.Kind.WATER -> R.string.hc_write_water
+                    app.anvilfit.android.hc.HcWriter.Kind.FOOD -> R.string.hc_write_food
+                    app.anvilfit.android.hc.HcWriter.Kind.MINDFULNESS -> R.string.hc_write_mindfulness
+                })
+                Row(
+                    Modifier.fillMaxWidth().toggleable(k.on, role = Role.Switch) { onSet(k.kind, it) }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                        if (k.on && !k.granted) Text(stringResource(R.string.hc_write_not_allowed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Switch(k.on, null)
+                }
+            }
+            Text(stringResource(R.string.hc_write_off_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

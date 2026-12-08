@@ -30,7 +30,14 @@ vitals and check-ins.
 
 The app reads Health Connect in the background (every few hours) so the server stays up to date
 without you opening the app. With your permission it also reads data older than 30 days, once, to send
-your history when you first add an account. The app **never writes** to Health Connect.
+your history when you first add an account.
+
+**Writing to Health Connect (off unless you turn it on).** In the app's Settings you can turn on
+writing water, food (calories and nutrients) and mindfulness sessions to Health Connect, each on its
+own, so other apps on your phone see what you enter in AnvilFit. Android asks for each permission when
+you turn it on. Only entries from the last 30 days are written, and edits and deletions in AnvilFit
+follow. Turning it off stops new writes; what's already there stays in Health Connect until you delete
+it there. The app never writes weight, workouts or anything else.
 
 **Workout routes** (the GPS track of a run or ride) are sent only if you turn on *GPS routes of
 workouts* for that account. The app doesn't use your phone's location itself.

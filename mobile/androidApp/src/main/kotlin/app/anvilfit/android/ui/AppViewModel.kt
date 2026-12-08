@@ -32,7 +32,11 @@ import org.unifiedpush.android.connector.UnifiedPush
 import java.util.UUID
 import kotlin.time.Clock
 
-data class HcState(val available: Boolean = false, val granted: Int = 0, val wanted: Int = 0, val history: Boolean = false, val background: Boolean = false)
+data class HcState(
+    val available: Boolean = false, val granted: Int = 0, val wanted: Int = 0, val history: Boolean = false, val background: Boolean = false,
+    /** Write-back switches (water, food, mindfulness). */
+    val write: List<app.anvilfit.android.hc.HcWriter.KindState> = emptyList(),
+)
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val a = app as AnvilFitApp
@@ -57,7 +61,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshHc() = viewModelScope.launch {
         val hc = a.hc
         hcState.value = if (!hc.available) HcState()
-        else HcState(true, hc.readableTypes().size, hc.supportedCount, hc.canReadHistory(), hc.canReadInBackground())
+        else HcState(true, hc.readableTypes().size, hc.supportedCount, hc.canReadHistory(), hc.canReadInBackground(), a.writer.states())
+    }
+
+    /**
+     * Turns writing [kind] to Health Connect on or off. Returns the permission to ask for when it's
+     * turned on without it (the screen asks; the switch stays on and writing starts once allowed).
+     */
+    fun setWriteBack(kind: app.anvilfit.android.hc.HcWriter.Kind, on: Boolean): String? {
+        a.writer.setOn(kind, on)
+        refreshHc()
+        if (on) syncNow(quiet = true)
+        val granted = hcState.value.write.firstOrNull { it.kind == kind }?.granted == true
+        return if (on && !granted) a.writer.permission(kind) else null
     }
 
     fun pending(id: String): Long = a.db.pending(id)

@@ -40,11 +40,12 @@ class SyncEngine(
     private val accounts: AccountStore,
     private val db: LocalDb,
     private val hc: HcReader,
+    private val writer: app.anvilfit.android.hc.HcWriter? = null,
     private val deviceLabel: String = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
 ) {
     private val lock = Mutex()
 
-    data class Report(val hcRead: Int = 0, val sent: Int = 0, val received: Int = 0, val errors: List<String> = emptyList())
+    data class Report(val hcRead: Int = 0, val sent: Int = 0, val received: Int = 0, val errors: List<String> = emptyList(), val hcWritten: Int = 0)
 
     suspend fun syncAll(readHealthConnect: Boolean = true): Report = lock.withLock {
         var hcRead = 0
@@ -67,7 +68,9 @@ class SyncEngine(
                     errors += "${a.label}: $msg"
                 }
         }
-        Report(hcRead, sent, received, errors)
+        // Opt-in write-back of what was entered in AnvilFit (now that the feeds are in).
+        val written = writer?.let { w -> runCatching { w.write() }.onFailure { Log.w(TAG, "health connect write failed", it) }.getOrDefault(0) } ?: 0
+        Report(hcRead, sent, received, errors, written)
     }
 
     /**
@@ -158,7 +161,10 @@ class SyncEngine(
     /** Maps HC records (and deletions) and queues them for each account that may have them. */
     private fun enqueue(targets: List<Account>, records: List<Record>, deletedIds: List<String>) {
         if (targets.isEmpty()) return
-        val changes = records.mapNotNull { r -> HcMapper.toChange(r) }
+        // What write-back put there is already in AnvilFit (our package and our client id; the debug
+        // fake-data screen also writes as this package, without one, and is still read).
+        val changes = records.filterNot { it.metadata.dataOrigin.packageName == context.packageName && it.metadata.clientRecordId?.startsWith(app.anvilfit.android.hc.HcWriter.CLIENT_PREFIX) == true }
+            .mapNotNull { r -> HcMapper.toChange(r) }
         for (c in changes) {
             val hcId = c.provenance.hcRecordId ?: continue
             db.remember(hcId, LocalDb.HcEntry(c.id, c.kind, c.provenance.origin, c.startTime.toString(), c.endTime?.toString()))

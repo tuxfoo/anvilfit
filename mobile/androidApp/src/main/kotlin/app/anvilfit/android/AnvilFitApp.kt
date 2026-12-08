@@ -13,6 +13,7 @@ class AnvilFitApp : Application() {
     lateinit var db: LocalDb; private set
     lateinit var hc: HcReader; private set
     lateinit var engine: SyncEngine; private set
+    lateinit var writer: app.anvilfit.android.hc.HcWriter; private set
     /** For work that outlives a screen or a push callback (subscribing, unsubscribing). */
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
@@ -21,7 +22,8 @@ class AnvilFitApp : Application() {
         accounts = AccountStore(this)
         db = LocalDb(this)
         hc = HcReader(this)
-        engine = SyncEngine(this, accounts, db, hc)
+        writer = app.anvilfit.android.hc.HcWriter(this, db, accounts)
+        engine = SyncEngine(this, accounts, db, hc, writer)
         SyncWorker.schedule(this)
     }
 }

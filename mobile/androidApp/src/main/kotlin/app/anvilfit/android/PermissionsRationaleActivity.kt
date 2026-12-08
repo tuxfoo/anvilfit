@@ -62,6 +62,7 @@ class PermissionsRationaleActivity : ComponentActivity() {
             R.string.perm_use_mindfulness to R.string.perm_use_mindfulness_why,
             R.string.perm_use_history to R.string.perm_use_history_why,
             R.string.perm_use_background to R.string.perm_use_background_why,
+            R.string.perm_use_write to R.string.perm_use_write_why,
         )
     }
 }

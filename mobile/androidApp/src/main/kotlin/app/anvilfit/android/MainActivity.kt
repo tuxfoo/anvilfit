@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = stack.size > 1) { back() }
                     when {
                         screen == "add" -> AddAccountScreen(vm) { stack = listOf("home") }
-                        screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { permissions.launch(vm.hcPermissions) })
+                        screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { permissions.launch(vm.hcPermissions) }, onGrantWrite = { permissions.launch(setOf(it)) })
                         screen.startsWith("log:") -> LogScreen(vm, screen.removePrefix("log:"), back)
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
                         screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:"), back)

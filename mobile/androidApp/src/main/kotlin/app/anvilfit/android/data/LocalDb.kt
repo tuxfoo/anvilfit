@@ -15,9 +15,10 @@ import kotlinx.serialization.json.Json
  * - `hc_index`: Health Connect record id → our record id, kind and origin (HC tells us only the id
  *   when something is deleted, and the server needs the rest);
  * - `records`: what each account's change feed has sent us (for offline views);
- * - `meta`: small values such as the Health Connect changes token.
+ * - `meta`: small values such as the Health Connect changes token;
+ * - `hc_written`: what we wrote to Health Connect (write-back), by client record id, with the version.
  */
-class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null, 1) {
+class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null, 2) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -30,9 +31,16 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
         )
         db.execSQL("CREATE INDEX records_kind_start ON records (account, kind, start)")
         db.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        createWritten(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createWritten(db)
+    }
+
+    private fun createWritten(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS hc_written (client_id TEXT PRIMARY KEY, kind TEXT NOT NULL, version INTEGER NOT NULL)")
+    }
 
     // ---- outbox ----
     fun enqueue(account: String, changes: List<SyncChange>) {
@@ -93,6 +101,25 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
             "SELECT record FROM records WHERE account = ? AND deleted = 0 AND kind IN ($marks) AND start >= ? AND start < ? ORDER BY start",
             arrayOf(account, *kinds.toTypedArray(), fromIso, toIso),
         ).use { c -> buildList { while (c.moveToNext()) add(json.decodeFromString(SyncRecord.serializer(), c.getString(0))) } }
+    }
+
+    /** Every record of [kind] starting at or after [fromIso], deleted ones too (write-back deletes them from Health Connect). */
+    fun recordsSince(account: String, kind: String, fromIso: String): List<SyncRecord> =
+        readableDatabase.rawQuery("SELECT record FROM records WHERE account = ? AND kind = ? AND start >= ? ORDER BY start", arrayOf(account, kind, fromIso))
+            .use { c -> buildList { while (c.moveToNext()) runCatching { json.decodeFromString(SyncRecord.serializer(), c.getString(0)) }.onSuccess(::add) } }
+
+    // ---- Health Connect write-back ----
+    /** Client record id → version, for what we've written of [kind]. */
+    fun written(kind: String): Map<String, Long> =
+        readableDatabase.rawQuery("SELECT client_id, version FROM hc_written WHERE kind = ?", arrayOf(kind)).use { c ->
+            buildMap { while (c.moveToNext()) put(c.getString(0), c.getLong(1)) }
+        }
+
+    fun markWritten(kind: String, done: Map<String, Long>, removed: Collection<String>) {
+        writableDatabase.transaction {
+            for ((id, v) in done) insertWithOnConflict("hc_written", null, ContentValues().apply { put("client_id", id); put("kind", kind); put("version", v) }, SQLiteDatabase.CONFLICT_REPLACE)
+            for (id in removed) delete("hc_written", "client_id = ?", arrayOf(id))
+        }
     }
 
     fun forget(account: String) {
