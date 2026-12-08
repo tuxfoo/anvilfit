@@ -77,7 +77,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { DAY, FOOD, LOG, TASKS, RECORDS, SCHEDULE, ACCOUNT }
+enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, ACCOUNT }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -222,8 +222,12 @@ private fun ActionGrid(a: Account, vm: AppViewModel, onOpen: (HomeTarget, String
             Action(Icons.AutoMirrored.Filled.ListAlt, stringResource(R.string.accounts_tasks), true, Modifier.weight(1f)) { onOpen(HomeTarget.TASKS, a.id) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action(Icons.Default.FitnessCenter, stringResource(R.string.workouts_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.WORKOUTS, a.id) }
             Action(Icons.Default.EmojiEvents, stringResource(R.string.home_records), true, Modifier.weight(1f)) { onOpen(HomeTarget.RECORDS, a.id) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(Icons.Outlined.Event, stringResource(R.string.schedule_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.SCHEDULE, a.id) }
+            Spacer(Modifier.weight(1f))
         }
     }
 }

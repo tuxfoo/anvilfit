@@ -251,6 +251,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (e is ApiException && e.status == 409) str(R.string.schedule_full) else err(e, R.string.error_save)
     }
 
+    suspend fun workoutsAndPrograms(id: String): Result<Triple<List<app.anvilfit.android.net.WorkoutRow>, List<app.anvilfit.android.net.ProgramRow>, app.anvilfit.android.net.TaskSettings>> = runCatching {
+        val api = apiFor(id)
+        Triple(api.workouts(), api.programs(), api.taskSettings())
+    }
+
+    /** Puts a workout on today's tasks, or starts a program today; an error message, or null. */
+    suspend fun doToday(id: String, workout: String? = null, program: String? = null): String? = runCatching {
+        val today = java.time.LocalDate.now(zoneOf(id)).toString()
+        val api = apiFor(id)
+        if (workout != null) api.workoutOn(workout, today) else api.startProgram(program!!, today)
+    }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+
     /** Library exercises, kept while the app runs (they rarely change). */
     private val exerciseCache = java.util.concurrent.ConcurrentHashMap<String, app.anvilfit.core.exercises.Exercise>()
     suspend fun exercise(id: String, exerciseId: String): Result<app.anvilfit.core.exercises.Exercise> = runCatching {

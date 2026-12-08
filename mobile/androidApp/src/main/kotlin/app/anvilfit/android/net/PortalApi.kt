@@ -55,6 +55,12 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val startsAt: kotlin.time.Instant, val endsAt: kotlin.time.Instant, val capacity: Int, val booked: Int, val mine: Boolean,
     val groupName: String? = null, val cancelled: Boolean = false,
 )
+/** GET /workouts and /programs, what the app shows. */
+@Serializable data class WorkoutRow(val id: String, val workout: app.anvilfit.core.exercises.Workout, val equipment: List<String> = emptyList())
+@Serializable data class ProgramRow(val id: String, val program: app.anvilfit.core.exercises.Program)
+@Serializable data class AssignToday(val date: String)
+@Serializable data class StartProgram(val startDate: String)
+@Serializable data class AssignedCount(val tasks: Int)
 @Serializable data class UnitsOnly(val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC)
 @Serializable data class Registration(val open: Boolean = false)
 @Serializable data class PasswordOnly(val password: String)
@@ -130,6 +136,16 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun sessions(): List<SessionRow> = call("GET", "/bookings/sessions", ListSerializer(SessionRow.serializer()))
     suspend fun book(id: String): SessionRow = call("POST", "/bookings/sessions/${java.net.URLEncoder.encode(id, "UTF-8")}/book", SessionRow.serializer())
     suspend fun unbook(id: String): SessionRow = call("DELETE", "/bookings/sessions/${java.net.URLEncoder.encode(id, "UTF-8")}/book", SessionRow.serializer())
+
+    suspend fun workouts(): List<WorkoutRow> = call("GET", "/workouts", ListSerializer(WorkoutRow.serializer()))
+    suspend fun programs(): List<ProgramRow> = call("GET", "/programs", ListSerializer(ProgramRow.serializer()))
+
+    /** Puts one of the member's own workouts on their own tasks for [date]. */
+    suspend fun workoutOn(id: String, date: String): AssignedCount =
+        call("POST", "/workouts/${java.net.URLEncoder.encode(id, "UTF-8")}/assign", AssignedCount.serializer(), json.encodeToString(AssignToday.serializer(), AssignToday(date)))
+
+    suspend fun startProgram(id: String, date: String): AssignedCount =
+        call("POST", "/programs/${java.net.URLEncoder.encode(id, "UTF-8")}/assign", AssignedCount.serializer(), json.encodeToString(StartProgram.serializer(), StartProgram(date)))
 
     /** The account's time zone (days are counted in it, as on the website). */
     suspend fun timeZone(): String? = runCatching { call("GET", "/settings", ZoneOnly.serializer()).timeZone }.getOrNull()

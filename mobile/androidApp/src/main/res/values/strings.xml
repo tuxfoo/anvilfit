@@ -539,4 +539,33 @@
     <string name="schedule_add_calendar">Add to calendar</string>
     <string name="schedule_confirm_cancel">Cancel your booking for %1$s?</string>
     <string name="schedule_keep">Keep it</string>
+    <string name="workouts_title">Workouts</string>
+    <string name="workouts_intro">Your workouts and programs. Put one on today\'s tasks, then record it there. Write them on the website.</string>
+    <string name="workouts_none">No workouts yet. Write one on the website (Workouts), or ask your coach for one.</string>
+    <string name="workouts_load_failed">Couldn\'t load your workouts</string>
+    <string name="workouts_tab_workouts">Workouts</string>
+    <string name="workouts_tab_programs">Programs</string>
+    <string name="workouts_do_today">Do it today</string>
+    <string name="workouts_start_today">Start today</string>
+    <string name="workouts_confirm_start">Start %1$s today? Its sessions go on your tasks from today.</string>
+    <string name="workouts_start">Start</string>
+    <string name="workouts_on_today">On today\'s tasks</string>
+    <string name="workouts_open_tasks">Open tasks</string>
+    <plurals name="workouts_exercises">
+        <item quantity="one">%d exercise</item>
+        <item quantity="other">%d exercises</item>
+    </plurals>
+    <plurals name="workouts_weeks">
+        <item quantity="one">%d week</item>
+        <item quantity="other">%d weeks</item>
+    </plurals>
+    <plurals name="workouts_sessions">
+        <item quantity="one">%d session</item>
+        <item quantity="other">%d sessions</item>
+    </plurals>
+    <string name="workouts_needs">Needs: %1$s</string>
+    <plurals name="workouts_heavier">
+        <item quantity="one">+%1$s a week</item>
+        <item quantity="other">+%1$s every %2$d weeks</item>
+    </plurals>
 </resources>
