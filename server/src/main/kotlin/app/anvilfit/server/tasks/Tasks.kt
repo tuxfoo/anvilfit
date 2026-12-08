@@ -56,7 +56,16 @@ data class Measure(
 
 /** One part of a task in parts (one exercise of a fitness test). [id] is kept across edits so results stay attached. */
 @Serializable
-data class TaskPart(val id: String = "", val title: String, val details: String? = null, val measure: Measure? = null)
+data class TaskPart(
+    val id: String = "",
+    val title: String,
+    val details: String? = null,
+    val measure: Measure? = null,
+    /** A library exercise, for a "how to" link (from a workout). */
+    val exerciseId: String? = null,
+    /** Sets, reps, weight… to do (from a workout). */
+    val target: app.anvilfit.core.exercises.ExerciseTarget? = null,
+)
 
 /** A recorded result or a ticked-off part. [part] is "" for the task itself. */
 @Serializable
@@ -596,7 +605,9 @@ class Tasks(private val ds: DataSource) {
             if ((p.details?.length ?: 0) > 2_000) throw TaskException("a part's details are too long (2,000 characters max)")
             p.measure?.validationError()?.let { throw TaskException("${p.title}: $it") }
             val id = p.id.takeIf { it.matches(Regex("[A-Za-z0-9-]{1,40}")) } ?: UUID.randomUUID().toString().take(8)
-            TaskPart(id, pt, p.details?.trim()?.ifEmpty { null }, p.measure)
+            p.target?.validationError()?.let { throw TaskException("${p.title}: $it") }
+            val exerciseId = p.exerciseId?.let { e -> runCatching { UUID.fromString(e).toString() }.getOrNull() ?: throw TaskException("${p.title}: unknown exercise") }
+            TaskPart(id, pt, p.details?.trim()?.ifEmpty { null }, p.measure, exerciseId, p.target)
         }
         if (parts.map { it.id }.toSet().size != parts.size) throw TaskException("parts must have different ids")
         if (parts.isNotEmpty() && t.measure != null) throw TaskException("a task in parts records results per part")

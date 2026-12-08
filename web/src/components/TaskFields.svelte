@@ -3,9 +3,11 @@
      the member records, an optional timer, and (for coaches) parts, e.g. the exercises of a fitness test. -->
 <script lang="ts" module>
   import type { Measure, MeasureKind, Repeat, Task, TaskPart } from '../lib/tasks';
+  import type { ExerciseTarget } from '../lib/workouts';
 
   export interface MeasureForm { kind: '' | MeasureKind; unit: string; better: 'higher' | 'lower'; timer: number | null }
-  export interface PartForm { id: string; title: string; measure: MeasureForm }
+  /** exerciseId and target come from a workout and are kept as they are. */
+  export interface PartForm { id: string; title: string; measure: MeasureForm; details?: string | null; exerciseId?: string | null; target?: ExerciseTarget | null }
   export interface TaskFieldsForm { repeat: Repeat; weekdays: number[]; date: string; until: string; measure: MeasureForm; parts: PartForm[]; photos: string[] }
 
   export const blankMeasure = (): MeasureForm => ({ kind: '', unit: '', better: 'higher', timer: null });
@@ -19,7 +21,7 @@
   export function fieldsFrom(t: Task): TaskFieldsForm {
     return {
       repeat: t.repeat, weekdays: t.weekdays ?? [], date: t.date, until: t.until ?? '', measure: toForm(t.measure),
-      parts: (t.parts ?? []).map((p) => ({ id: p.id, title: p.title, measure: toForm(p.measure) })),
+      parts: (t.parts ?? []).map((p) => ({ id: p.id, title: p.title, measure: toForm(p.measure), details: p.details, exerciseId: p.exerciseId, target: p.target })),
       photos: t.photos ?? [],
     };
   }
@@ -29,7 +31,7 @@
       date: f.date, repeat: f.repeat, until: (f.repeat !== 'ONCE' && f.until) || null,
       weekdays: f.repeat === 'DAYS' ? f.weekdays : [],
       measure: f.parts.length ? null : toMeasure(f.measure),
-      parts: f.parts.map((p): TaskPart => ({ id: p.id, title: p.title, measure: toMeasure(p.measure) })),
+      parts: f.parts.map((p): TaskPart => ({ id: p.id, title: p.title, measure: toMeasure(p.measure), details: p.details ?? null, exerciseId: p.exerciseId ?? null, target: p.target ?? null })),
       photos: f.photos,
     };
   }

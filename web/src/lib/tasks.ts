@@ -8,7 +8,11 @@ export type Repeat = 'ONCE' | 'DAILY' | 'WEEKDAYS' | 'WEEKLY' | 'DAYS';
 export type MeasureKind = 'time' | 'reps' | 'distance' | 'weight' | 'number';
 /** What the member records. Values are seconds, reps, metres, kg, or [unit]. */
 export interface Measure { kind: MeasureKind; unit?: string | null; better: 'higher' | 'lower'; timerSeconds?: number | null }
-export interface TaskPart { id: string; title: string; details?: string | null; measure?: Measure | null }
+export interface TaskPart {
+  id: string; title: string; details?: string | null; measure?: Measure | null;
+  /** From a workout: the library exercise and what to do. */
+  exerciseId?: string | null; target?: import('./workouts').ExerciseTarget | null;
+}
 export interface TaskResult { part: string; value?: number | null }
 export interface PastResult { day: string; part: string; value: number }
 export interface AutoCheck { kind: 'steps' | 'workout'; target?: number | null }

@@ -32,6 +32,7 @@
   import Messages from './pages/Messages.svelte';
   import Groups from './pages/Groups.svelte';
   import Exercises from './pages/Exercises.svelte';
+  import Workouts from './pages/Workouts.svelte';
   import BrandMark from './components/BrandMark.svelte';
   import Bell from './components/Bell.svelte';
   import { loadBranding } from './lib/branding.svelte';
@@ -52,6 +53,7 @@
     { page: 'log', label: 'nav.log' },
     { page: 'meal-plans', label: 'nav.mealPlans' },
     { page: 'exercises', label: 'nav.exercises' },
+    { page: 'workouts', label: 'nav.workouts' },
     { page: 'checkins', label: 'nav.checkins' },
     { page: 'messages', label: 'nav.messages' },
     { page: 'groups', label: 'nav.groups' },
@@ -63,7 +65,7 @@
   // Scheduling only where the server has it on.
   const own = $derived(baseNav.filter((n) => n.page !== 'schedule' || session.me?.bookings !== false));
   const nav = $derived(session.viewing
-    ? own.filter((n) => n.page !== 'account' && n.page !== 'messages' && n.page !== 'groups' && n.page !== 'schedule' && n.page !== 'exercises')
+    ? own.filter((n) => n.page !== 'account' && n.page !== 'messages' && n.page !== 'groups' && n.page !== 'schedule' && n.page !== 'exercises' && n.page !== 'workouts')
     : session.me?.isStaff
       ? [...own, { page: 'members' as Page, label: 'nav.members' as MessageKey }, { page: 'coaching' as Page, label: 'nav.coaching' as MessageKey },
          { page: 'admin' as Page, label: (session.me.isAdmin ? 'nav.serverAdmin' : 'nav.portal') as MessageKey }]
@@ -117,6 +119,7 @@
       {:else if route.page === 'goals'}<Goals />
       {:else if route.page === 'meal-plans'}<MealPlans />
       {:else if route.page === 'exercises' && !session.viewing}<Exercises />
+      {:else if route.page === 'workouts' && !session.viewing}<Workouts />
       {:else if route.page === 'schedule'}<Schedule />
       {:else if route.page === 'mood'}<Mood />
       {:else if route.page === 'vitals'}<Vitals />

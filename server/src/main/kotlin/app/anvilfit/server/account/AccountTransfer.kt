@@ -94,6 +94,7 @@ class ImportException(message: String) : Exception(message)
  * - `photos/<media id>.jpg`: photos the records and comments refer to, after the JSONL files
  * - `meal-plans.json`: the account's meal plans ([app.anvilfit.server.food.MealPlanView]), for the record
  * - `voice/<media id>.webm`: voice notes stored in this account (Opus in WebM), for the record
+ * - `workouts.json`, `programs.json`: the account's workouts and programs, for the record
  */
 class AccountTransfer(
     private val ds: DataSource,
@@ -103,6 +104,7 @@ class AccountTransfer(
     private val comments: Comments? = null,
     private val personalRecords: app.anvilfit.server.records.PersonalRecords? = null,
     private val mealPlans: app.anvilfit.server.food.MealPlanStore? = null,
+    private val workouts: app.anvilfit.server.exercises.WorkoutStore? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -144,6 +146,19 @@ class AccountTransfer(
                 zip.putNextEntry(ZipEntry("meal-plans.json"))
                 zip.write(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(app.anvilfit.server.food.MealPlanView.serializer()), plans).toByteArray())
                 zip.closeEntry()
+            }
+
+            workouts?.let { store ->
+                store.workouts(userId).takeIf { it.isNotEmpty() }?.let { list ->
+                    zip.putNextEntry(ZipEntry("workouts.json"))
+                    zip.write(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(app.anvilfit.server.exercises.WorkoutView.serializer()), list).toByteArray())
+                    zip.closeEntry()
+                }
+                store.programs(userId).takeIf { it.isNotEmpty() }?.let { list ->
+                    zip.putNextEntry(ZipEntry("programs.json"))
+                    zip.write(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(app.anvilfit.server.exercises.ProgramView.serializer()), list).toByteArray())
+                    zip.closeEntry()
+                }
             }
 
             media.forEachPhoto(userId) { id, bytes ->

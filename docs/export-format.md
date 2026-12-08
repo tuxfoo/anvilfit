@@ -10,6 +10,8 @@ An account export is a zip file (`anvilfit-export-YYYY-MM-DD.zip`) with three en
 | `comments.jsonl` | Comment threads on this account's workouts and food, one per line: `{id, recordId, author: {id, email, displayName} or null, mine, body (Markdown), photos, createdAt, editedAt}`. For the record only: not imported (the coaches' accounts don't exist on another server). Optional. |
 | `photos/<media id>.jpg` | Photos the records and comments refer to (payload `"photos": ["<media id>", …]`). JPEG, metadata already stripped. Written after `records.jsonl`. Optional: older exports have none. |
 | `meal-plans.json` | The account's meal plans: a JSON array of `{id, plan: {name, description, days: [{meals: [{meal, items: [{name, amount, kcal, proteinG, carbsG, fatG}], note}], note}], weekdays}, createdBy, active, startDate, averageKcal, updatedAt}`. For the record; not imported. Optional. |
+| `workouts.json` | The account's workouts: a JSON array of `{id, workout: {name, description, items: [{exerciseId, name, target: {sets, reps, weightKg, seconds, distanceM, restSeconds}, note}]}, equipment, updatedAt}` (weights in kg, distances in metres). For the record; not imported. Optional. |
+| `programs.json` | The account's programs: a JSON array of `{id, program: {name, description, weeks: [{days: [{weekday, workoutId}], note}]}, updatedAt}` (weekday: 1 = Monday). For the record; not imported. Optional. |
 | `voice/<media id>.webm` | Voice notes stored in this account: in comments (`"voice": "<media id>"` in `comments.jsonl`) and group chats. Opus audio in WebM, rebuilt by the server so nothing but the audio is kept. For the record; not imported. Optional. |
 
 Deleted records are not exported.

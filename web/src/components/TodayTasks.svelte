@@ -11,12 +11,13 @@
   import { session, units } from '../lib/session.svelte';
   import {
     autoLabel, formatResult, inputUnit, parseResult, repeatLabel, resultInput, streakLabel,
-    type Measure, type PastResult, type Task, type TaskDay,
+    type Measure, type PastResult, type Task, type TaskDay, type TaskPart,
   } from '../lib/tasks';
   import type { ThreadCount } from '../lib/comments';
   import CommentThread from './CommentThread.svelte';
   import CommentBadge from './CommentBadge.svelte';
   import TaskTimer from './TaskTimer.svelte';
+  import { targetText } from '../lib/workouts';
   import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
@@ -128,6 +129,15 @@
   }
 </script>
 
+{#snippet partInfo(p: TaskPart)}
+  {@const what = targetText(p.target, units())}
+  {#if what || p.exerciseId || p.details}
+    <span class="part-info small muted">
+      {[what, p.details ?? ''].filter(Boolean).join(' · ')}{#if p.exerciseId}{what || p.details ? ' · ' : ''}<a href={`#/exercises?id=${p.exerciseId}`}>{tr('workouts.howTo')}</a>{/if}
+    </span>
+  {/if}
+{/snippet}
+
 {#snippet resultEntry(t: TaskDay, part: string, m: Measure)}
   {@const r = resultOf(t, part)}
   {@const k = key(t, part)}
@@ -228,9 +238,11 @@
                 <li class:done={!!r}>
                   {#if p.measure}
                     <span class="part-title">{p.title}</span>
+                    {@render partInfo(p)}
                     {@render resultEntry(t, p.id, p.measure)}
                   {:else}
                     <label class="check"><input type="checkbox" checked={!!r} disabled={!!viewing} onchange={() => record(t, p.id, null, !r)} /> <span>{p.title}</span></label>
+                    {@render partInfo(p)}
                   {/if}
                 </li>
               {/each}

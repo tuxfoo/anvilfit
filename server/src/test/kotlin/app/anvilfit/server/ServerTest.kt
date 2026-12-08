@@ -33,6 +33,10 @@ import app.anvilfit.server.moderation.ReportAction
 import app.anvilfit.server.moderation.ReportInput
 import app.anvilfit.server.moderation.ReportView
 import app.anvilfit.server.tasks.ResultRequest
+import app.anvilfit.core.exercises.ExerciseTarget
+import app.anvilfit.core.exercises.Program
+import app.anvilfit.core.exercises.ProgramDay
+import app.anvilfit.core.exercises.ProgramWeek
 import app.anvilfit.server.tasks.PastResult
 import app.anvilfit.server.tasks.TaskResult
 import app.anvilfit.server.tasks.TaskPart
@@ -468,6 +472,81 @@ class ServerTest {
         assertTrue(copy.id !in search(coach, "q=crunch&limit=200").items.map { it.id })
         assertEquals(HttpStatusCode.NotFound, one(ann, copy.id).status)
         client.put("/api/v1/exercises/${pick.id}/published") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.exercises.PublishRequest(true)) }
+    }
+
+    @Test
+    fun `workouts and programs become tasks with their exercises`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val ann = client.newUser("ann@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val coachId = ids.getValue("coach@example.com"); val annId = ids.getValue("ann@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, annId)) }
+        suspend fun find(q: String) = client.get("/api/v1/exercises?$q") { bearerAuth(coach) }.body<app.anvilfit.server.exercises.ExercisePage>().items.first()
+        val goblet = find("q=goblet+squat&equipment=kettlebell")
+        val plank = find("q=plank&equipment=bodyweight")
+        val legs = app.anvilfit.core.exercises.Workout("Legs", "Easy pace.", listOf(
+            app.anvilfit.core.exercises.WorkoutItem(goblet.id, goblet.name, ExerciseTarget(sets = 3, reps = "8-12", weightKg = 12.0, restSeconds = 90)),
+            app.anvilfit.core.exercises.WorkoutItem(plank.id, plank.name, ExerciseTarget(sets = 3, seconds = 45)),
+            app.anvilfit.core.exercises.WorkoutItem(null, "Cool down walk", ExerciseTarget(seconds = 600), note = "Slow."),
+        ))
+        suspend fun post(t: String, path: String, body: Any) = client.post(path) { bearerAuth(t); contentType(ContentType.Application.Json); setBody(body) }
+        val made = post(coach, "/api/v1/workouts", legs)
+        assertEquals(HttpStatusCode.Created, made.status)
+        val w = made.body<app.anvilfit.server.exercises.WorkoutView>()
+        assertEquals(listOf("kettlebell"), w.equipment, "what its exercises need")
+        assertEquals(HttpStatusCode.BadRequest, post(coach, "/api/v1/workouts", legs.copy(items = emptyList())).status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/workouts/${w.id}") { bearerAuth(ann) }.status, "someone else's")
+        assertTrue(client.get("/api/v1/workouts") { bearerAuth(ann) }.body<List<app.anvilfit.server.exercises.WorkoutView>>().isEmpty())
+
+        // On Ann's Today, one part per exercise, with targets and links.
+        val today = kotlin.time.Clock.System.now().toString().take(10)
+        val monday = "2027-01-04"
+        assertEquals(HttpStatusCode.NotFound, post(ann, "/api/v1/workouts/${w.id}/assign", app.anvilfit.server.exercises.AssignWorkout(today)).status, "not hers")
+        val sent = post(coach, "/api/v1/workouts/${w.id}/assign", app.anvilfit.server.exercises.AssignWorkout(today, memberIds = listOf(annId)))
+        assertEquals(HttpStatusCode.Created, sent.status)
+        suspend fun day(t: String, date: String) = client.get("/api/v1/tasks/day?date=$date") { bearerAuth(t) }.body<List<TaskDay>>()
+        val task = day(ann, today).single { it.task.title == "Legs" }
+        assertEquals("Easy pace.", task.task.details)
+        val parts = task.task.parts
+        assertEquals(listOf(goblet.id, plank.id, null), parts.map { it.exerciseId })
+        assertEquals(listOf("weight", "time", null), parts.map { it.measure?.kind }, "the written-in step is ticked off")
+        assertEquals(45, parts[1].measure?.timerSeconds, "a timer for the plank")
+        assertEquals(12.0, parts[0].target?.weightKg)
+        assertEquals("Slow.", parts[2].details)
+        val rec = post(ann, "/api/v1/tasks/${task.id}/result", ResultRequest(parts[0].id, 14.0)); assertTrue(rec.status.value in 200..299, "${rec.status} ${rec.bodyAsText()}")
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(ann) }.body<NotificationList>().items.any { it.type == NotificationType.TASK })
+
+        // A hidden exercise stops it reaching members (not the coach's own Today).
+        client.put("/api/v1/exercises/${plank.id}/published") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.exercises.PublishRequest(false)) }
+        val refused = post(coach, "/api/v1/workouts/${w.id}/assign", app.anvilfit.server.exercises.AssignWorkout(today, memberIds = listOf(annId)))
+        assertEquals(HttpStatusCode.BadRequest, refused.status)
+        assertEquals("exercise_hidden", refused.body<ErrorResponse>().code)
+        client.put("/api/v1/exercises/${plank.id}/published") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.exercises.PublishRequest(true)) }
+
+        // A program: Legs on Mondays and Thursdays for three weeks is one repeating task.
+        val week = ProgramWeek(listOf(ProgramDay(4, w.id), ProgramDay(1, w.id)))
+        val prog = post(coach, "/api/v1/programs", Program("Base", weeks = List(3) { week })).body<app.anvilfit.server.exercises.ProgramView>()
+        assertEquals(listOf(1, 4), prog.program.weeks[0].days.map { it.weekday }, "kept in weekday order")
+        assertEquals(HttpStatusCode.BadRequest, post(coach, "/api/v1/programs", Program("Theirs", weeks = listOf(ProgramWeek(listOf(ProgramDay(1, java.util.UUID.randomUUID().toString())))))).status)
+        val started = post(coach, "/api/v1/programs/${prog.id}/assign", app.anvilfit.server.exercises.AssignProgram(monday, memberIds = listOf(annId)))
+        assertEquals(1, started.body<app.anvilfit.server.exercises.Assigned>().tasks)
+        assertTrue(day(ann, "2027-01-14").any { it.task.title == "Base: Legs" }, "Thursday of week 2")
+        assertTrue(day(ann, "2027-01-25").none { it.task.title == "Base: Legs" }, "after the program")
+        assertEquals(HttpStatusCode.BadRequest, client.delete("/api/v1/workouts/${w.id}") { bearerAuth(coach) }.status, "a program uses it")
+
+        // Ann's own workout, on her own Today.
+        val mine = post(ann, "/api/v1/workouts", app.anvilfit.core.exercises.Workout("Quick core", items = listOf(app.anvilfit.core.exercises.WorkoutItem(plank.id, plank.name, ExerciseTarget(sets = 2, seconds = 30))))).body<app.anvilfit.server.exercises.WorkoutView>()
+        assertEquals(HttpStatusCode.Forbidden, post(ann, "/api/v1/workouts/${mine.id}/assign", app.anvilfit.server.exercises.AssignWorkout(today, memberIds = listOf(coachId))).status, "members don't assign")
+        assertEquals(HttpStatusCode.Created, post(ann, "/api/v1/workouts/${mine.id}/assign", app.anvilfit.server.exercises.AssignWorkout(today)).status)
+        assertTrue(day(ann, today).single { it.task.title == "Quick core" }.task.personal)
+
+        // Deleting the program frees the workout; the tasks stay.
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/programs/${prog.id}") { bearerAuth(coach) }.status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/workouts/${w.id}") { bearerAuth(coach) }.status)
+        assertTrue(day(ann, today).any { it.task.title == "Legs" })
     }
 
     @Test

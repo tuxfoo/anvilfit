@@ -247,6 +247,7 @@ fun Application.anvilfit(
     val mealPlans = app.anvilfit.server.food.MealPlanStore(dataSource)
     val bookings = app.anvilfit.server.bookings.Bookings(dataSource)
     val exercises = app.anvilfit.server.exercises.ExerciseLibrary(dataSource)
+    val workouts = app.anvilfit.server.exercises.WorkoutStore(dataSource)
     runCatching { exercises.seed() }
         .onSuccess { if (it > 0) log.info("loaded $it exercises into the library") }
         .onFailure { log.error("loading the exercise library failed", it) }
@@ -423,7 +424,7 @@ fun Application.anvilfit(
         return q to DashboardService(q, settingsRepo)
     }
     val overview = app.anvilfit.server.coach.CoachOverview(queries, tasks, settingsRepo) { m, d, tz -> dayData(m, d, tz) }
-    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments, personalRecords, mealPlans)
+    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments, personalRecords, mealPlans, workouts)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
     launch(Dispatchers.IO) {
         while (isActive) {
@@ -464,6 +465,7 @@ fun Application.anvilfit(
         exception<app.anvilfit.server.moderation.ModerationException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<app.anvilfit.server.bookings.BookingException> { call, e -> call.respond(if (e.full) HttpStatusCode.Conflict else HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", if (e.full) "session_full" else null)) }
+        exception<ExerciseIsHidden> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", "exercise_hidden", mapOf("names" to e.names.joinToString(", ")))) }
         exception<app.anvilfit.server.exercises.ExerciseException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<app.anvilfit.server.food.MealPlanException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", e.code, e.params)) }
@@ -1026,6 +1028,107 @@ fun Application.anvilfit(
                         call.requireStaff()
                         val req = call.receive<app.anvilfit.server.exercises.PublishRequest>()
                         call.respond(exercises.setPublished(call.exerciseId(), req.published) ?: throw MissingException("no such exercise"))
+                    }
+                }
+
+                // Workouts and programs in your own account; put them on Today as tasks, for yourself
+                // or (coaches) for members and groups.
+                fun ApplicationCall.rowId(what: String) = runCatching { UUID.fromString(parameters["id"]) }.getOrNull() ?: throw MissingException("no such $what")
+                /** Exercises in [w] that the people it's for can't see (hidden, deleted or unknown). */
+                fun unseen(w: app.anvilfit.core.exercises.Workout): List<String> = w.items.filter { item ->
+                    item.exerciseId != null && exercises.get(UUID.fromString(item.exerciseId), includeHidden = false) == null
+                }.map { it.name }
+                /** Makes the tasks; tells the members (once each). Nobody named: the caller's own tasks. */
+                suspend fun ApplicationCall.makeTasks(p: UserPrincipal, list: List<app.anvilfit.server.tasks.NewTask>, forOthers: Boolean): Int {
+                    if (!forOthers) {
+                        if (tasks.ownTasks(p.userId).size + list.size > 100) throw TaskException("100 tasks of your own at most")
+                        list.forEach { tasks.createOwn(p.userId, it) }
+                        return list.size
+                    }
+                    val told = mutableSetOf<UUID>()
+                    for (t in list) {
+                        val (task, recipients) = tasks.create(p.userId, t) { coaching.isAssigned(p.userId, it) }
+                        val fresh = recipients.filter { told.add(it) }
+                        if (fresh.isNotEmpty()) tell("task") {
+                            for (m in fresh) notifications.notify(listOf(m), NotificationType.TASK, m, p.userId, "task", UUID.fromString(task.id),
+                                noonUtc(LocalDate.parse(task.date)), "task:${p.userId}:${Clock.System.now().toString().take(10)}")
+                        }
+                    }
+                    return list.size
+                }
+                route("/workouts") {
+                    get { call.respond(workouts.workouts(call.principal<UserPrincipal>()!!.userId)) }
+                    post {
+                        val p = call.principal<UserPrincipal>()!!
+                        call.respond(HttpStatusCode.Created, workouts.createWorkout(p.userId, call.receive<app.anvilfit.core.exercises.Workout>()))
+                    }
+                    get("/{id}") {
+                        val p = call.principal<UserPrincipal>()!!
+                        call.respond(workouts.workout(p.userId, call.rowId("workout")) ?: throw MissingException("no such workout"))
+                    }
+                    put("/{id}") {
+                        val p = call.principal<UserPrincipal>()!!
+                        val w = call.receive<app.anvilfit.core.exercises.Workout>()
+                        call.respond(workouts.updateWorkout(p.userId, call.rowId("workout"), w) ?: throw MissingException("no such workout"))
+                    }
+                    delete("/{id}") {
+                        val p = call.principal<UserPrincipal>()!!
+                        if (!workouts.deleteWorkout(p.userId, call.rowId("workout"))) throw MissingException("no such workout")
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    post("/{id}/assign") {
+                        val p = call.principal<UserPrincipal>()!!
+                        val w = workouts.workout(p.userId, call.rowId("workout"))?.workout ?: throw MissingException("no such workout")
+                        val req = call.receive<app.anvilfit.server.exercises.AssignWorkout>()
+                        val forOthers = req.memberIds.isNotEmpty() || req.groupIds.isNotEmpty()
+                        if (forOthers && !p.isStaff) throw ForbiddenException("admins and coaches only")
+                        unseen(w).takeIf { it.isNotEmpty() }?.let { throw ExerciseIsHidden(it) }
+                        val t = app.anvilfit.server.exercises.WorkoutTasks.task(w, req.date, req.repeat, req.weekdays, req.until, req.memberIds, req.groupIds)
+                        call.respond(HttpStatusCode.Created, app.anvilfit.server.exercises.Assigned(call.makeTasks(p, listOf(t), forOthers)))
+                    }
+                }
+                route("/programs") {
+                    get { call.respond(workouts.programs(call.principal<UserPrincipal>()!!.userId)) }
+                    post {
+                        val p = call.principal<UserPrincipal>()!!
+                        call.respond(HttpStatusCode.Created, workouts.createProgram(p.userId, call.receive<app.anvilfit.core.exercises.Program>()))
+                    }
+                    get("/{id}") {
+                        val p = call.principal<UserPrincipal>()!!
+                        call.respond(workouts.program(p.userId, call.rowId("program")) ?: throw MissingException("no such program"))
+                    }
+                    put("/{id}") {
+                        val p = call.principal<UserPrincipal>()!!
+                        val prog = call.receive<app.anvilfit.core.exercises.Program>()
+                        call.respond(workouts.updateProgram(p.userId, call.rowId("program"), prog) ?: throw MissingException("no such program"))
+                    }
+                    delete("/{id}") {
+                        val p = call.principal<UserPrincipal>()!!
+                        if (!workouts.deleteProgram(p.userId, call.rowId("program"))) throw MissingException("no such program")
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    // Starts the program on a date: its sessions become tasks, as few as cover them.
+                    post("/{id}/assign") {
+                        val p = call.principal<UserPrincipal>()!!
+                        val prog = workouts.program(p.userId, call.rowId("program"))?.program ?: throw MissingException("no such program")
+                        val req = call.receive<app.anvilfit.server.exercises.AssignProgram>()
+                        val forOthers = req.memberIds.isNotEmpty() || req.groupIds.isNotEmpty()
+                        if (forOthers && !p.isStaff) throw ForbiddenException("admins and coaches only")
+                        val start = runCatching { LocalDate.parse(req.startDate) }.getOrNull() ?: throw IllegalArgumentException("bad start date")
+                        val byId = workouts.workouts(p.userId).associateBy { it.id }
+                        val plan = app.anvilfit.core.exercises.Programs.schedule(prog, start)
+                        if (plan.size > 100) throw app.anvilfit.server.exercises.ExerciseException("this program would make ${plan.size} tasks; 100 at most at once (repeat the same week more, or split it)")
+                        prog.workoutIds().mapNotNull { byId[it]?.workout }.flatMap { unseen(it) }.distinct().takeIf { it.isNotEmpty() }?.let { throw ExerciseIsHidden(it) }
+                        val list = plan.map { s ->
+                            val w = byId[s.workoutId]?.workout ?: throw app.anvilfit.server.exercises.ExerciseException("a workout in the program is gone")
+                            app.anvilfit.server.exercises.WorkoutTasks.task(
+                                w, s.start.toString(),
+                                repeat = if (s.weekdays != null) app.anvilfit.server.tasks.Repeat.DAYS else app.anvilfit.server.tasks.Repeat.ONCE,
+                                weekdays = s.weekdays.orEmpty(), until = s.until?.toString(),
+                                memberIds = req.memberIds, groupIds = req.groupIds, title = "${prog.name}: ${w.name}",
+                            )
+                        }
+                        call.respond(HttpStatusCode.Created, app.anvilfit.server.exercises.Assigned(call.makeTasks(p, list, forOthers)))
                     }
                 }
 
@@ -1989,3 +2092,7 @@ private fun app.anvilfit.core.sync.SyncRecord.routeFor(settings: app.anvilfit.co
 }
 
 /** Words for record kinds in push texts. */
+
+/** A workout uses exercises members can't see. */
+class ExerciseIsHidden(val names: List<String>) :
+    Exception("members can't see ${names.joinToString(", ")}: show them in the library first, or take them out")
