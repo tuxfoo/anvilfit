@@ -1149,7 +1149,10 @@ fun Application.anvilfit(
                         // With a progression, workouts with weights get heavier: a task per step.
                         val progressing = if (prog.progression?.active == true) prog.workoutIds().filter { id -> byId[id]?.workout?.items?.any { it.target.weightKg != null } == true }.toSet() else emptySet()
                         val plan = app.anvilfit.core.exercises.Programs.schedule(prog, start, progressing)
-                        if (plan.size > 100) throw app.anvilfit.server.exercises.ExerciseException("this program would make ${plan.size} tasks; 100 at most at once (repeat the same week more, or split it)")
+                        if (plan.size > 100) throw app.anvilfit.server.exercises.ExerciseException(
+                            "this program would make ${plan.size} tasks; 100 at most at once (" +
+                                (if (progressing.isNotEmpty()) "each weight increase is a task of its own: add weight less often, or split the program" else "repeat the same week more, or split it") + ")",
+                        )
                         unseen(*prog.workoutIds().mapNotNull { byId[it]?.workout }.toTypedArray()).takeIf { it.isNotEmpty() }?.let { throw ExerciseIsHidden(it) }
                         val list = plan.map { s ->
                             val w = byId[s.workoutId]?.workout?.let { app.anvilfit.core.exercises.Programs.progressed(it, prog.progression, s.step) }
