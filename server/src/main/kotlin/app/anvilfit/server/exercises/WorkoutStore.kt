@@ -6,6 +6,7 @@ import app.anvilfit.core.exercises.Workout
 import app.anvilfit.server.db.toKotlin
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.sql.DataSource
@@ -45,8 +46,8 @@ data class Assigned(val tasks: Int)
 class WorkoutStore(private val ds: DataSource) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
-    fun workouts(owner: UUID): List<WorkoutView> = rows("workouts", owner, null).map { (id, data, at) -> workoutView(id, json.decodeFromString(Workout.serializer(), data), at) }
-    fun workout(owner: UUID, id: UUID): WorkoutView? = rows("workouts", owner, id).firstOrNull()?.let { (i, data, at) -> workoutView(i, json.decodeFromString(Workout.serializer(), data), at) }
+    fun workouts(owner: UUID): List<WorkoutView> = views(rows("workouts", owner, null))
+    fun workout(owner: UUID, id: UUID): WorkoutView? = views(rows("workouts", owner, id)).firstOrNull()
 
     fun createWorkout(owner: UUID, w: Workout): WorkoutView {
         val clean = clean(w)
@@ -152,15 +153,22 @@ class WorkoutStore(private val ds: DataSource) {
         weeks = p.weeks.map { w -> w.copy(note = w.note?.trim()?.ifEmpty { null }, days = w.days.sortedBy { it.weekday }) },
     )
 
-    private fun workoutView(id: UUID, w: Workout, at: Instant): WorkoutView {
-        val ids = w.exerciseIds().mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
-        val needs = if (ids.isEmpty()) emptyList() else ds.connection.use { c ->
-            c.prepareStatement("SELECT DISTINCT jsonb_array_elements_text(coalesce(data -> 'equipment', '[]'::jsonb)) FROM exercises WHERE id = ANY(?)").use { st ->
+    /** Workouts with what their exercises need: one query for all of them. */
+    private fun views(rows: List<Triple<UUID, String, Instant>>): List<WorkoutView> {
+        val list = rows.map { (id, data, at) -> Triple(id, json.decodeFromString(Workout.serializer(), data), at) }
+        val ids = list.flatMap { it.second.exerciseIds() }.distinct().mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+        val needs: Map<String, List<String>> = if (ids.isEmpty()) emptyMap() else ds.connection.use { c ->
+            c.prepareStatement("SELECT id, coalesce(data -> 'equipment', '[]'::jsonb)::text FROM exercises WHERE id = ANY(?)").use { st ->
                 st.setArray(1, c.createArrayOf("uuid", ids.toTypedArray()))
-                st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getString(1) else null }.toList() }
+                st.executeQuery().use { rs ->
+                    generateSequence { if (rs.next()) rs.getString(1) to json.decodeFromString<List<String>>(rs.getString(2)) else null }.toMap()
+                }
             }
         }
-        return WorkoutView(id.toString(), w, app.anvilfit.core.exercises.EQUIPMENT.filter { it in needs }, at)
+        return list.map { (id, w, at) ->
+            val kinds = w.exerciseIds().flatMap { needs[it.lowercase()].orEmpty() }.toSet()
+            WorkoutView(id.toString(), w, app.anvilfit.core.exercises.EQUIPMENT.filter { it in kinds }, at)
+        }
     }
 
     private fun rows(table: String, owner: UUID, id: UUID?): List<Triple<UUID, String, Instant>> = ds.connection.use { c ->

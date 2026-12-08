@@ -255,6 +255,17 @@ class ExerciseLibrary(private val ds: DataSource) {
         }
     }
 
+    /** Which of [ids] members can see (published and not deleted), in one query. */
+    fun visible(ids: Collection<UUID>): Set<UUID> {
+        if (ids.isEmpty()) return emptySet()
+        return ds.connection.use { c ->
+            c.prepareStatement("SELECT id FROM exercises WHERE id = ANY(?) AND published AND NOT deleted").use { st ->
+                st.setArray(1, c.createArrayOf("uuid", ids.distinct().toTypedArray()))
+                st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
+            }
+        }
+    }
+
     /** A new exercise, hidden from members until it's published. */
     fun create(by: UUID, exercise: Exercise): ExerciseView = insert(by, clean(exercise).copy(source = null), basedOn = null)
 

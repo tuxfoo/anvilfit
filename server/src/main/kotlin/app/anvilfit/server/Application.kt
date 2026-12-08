@@ -1035,9 +1035,11 @@ fun Application.anvilfit(
                 // or (coaches) for members and groups.
                 fun ApplicationCall.rowId(what: String) = runCatching { UUID.fromString(parameters["id"]) }.getOrNull() ?: throw MissingException("no such $what")
                 /** Exercises in [w] that the people it's for can't see (hidden, deleted or unknown). */
-                fun unseen(w: app.anvilfit.core.exercises.Workout): List<String> = w.items.filter { item ->
-                    item.exerciseId != null && exercises.get(UUID.fromString(item.exerciseId), includeHidden = false) == null
-                }.map { it.name }
+                fun unseen(vararg ws: app.anvilfit.core.exercises.Workout): List<String> {
+                    val items = ws.flatMap { it.items }.filter { it.exerciseId != null }
+                    val ok = exercises.visible(items.mapNotNull { runCatching { UUID.fromString(it.exerciseId) }.getOrNull() })
+                    return items.filter { runCatching { UUID.fromString(it.exerciseId) }.getOrNull() !in ok }.map { it.name }.distinct()
+                }
                 /** Makes the tasks; tells the members (once each). Nobody named: the caller's own tasks. */
                 suspend fun ApplicationCall.makeTasks(p: UserPrincipal, list: List<app.anvilfit.server.tasks.NewTask>, forOthers: Boolean): Int {
                     if (!forOthers) {
@@ -1148,7 +1150,7 @@ fun Application.anvilfit(
                         val progressing = if (prog.progression?.active == true) prog.workoutIds().filter { id -> byId[id]?.workout?.items?.any { it.target.weightKg != null } == true }.toSet() else emptySet()
                         val plan = app.anvilfit.core.exercises.Programs.schedule(prog, start, progressing)
                         if (plan.size > 100) throw app.anvilfit.server.exercises.ExerciseException("this program would make ${plan.size} tasks; 100 at most at once (repeat the same week more, or split it)")
-                        prog.workoutIds().mapNotNull { byId[it]?.workout }.flatMap { unseen(it) }.distinct().takeIf { it.isNotEmpty() }?.let { throw ExerciseIsHidden(it) }
+                        unseen(*prog.workoutIds().mapNotNull { byId[it]?.workout }.toTypedArray()).takeIf { it.isNotEmpty() }?.let { throw ExerciseIsHidden(it) }
                         val list = plan.map { s ->
                             val w = byId[s.workoutId]?.workout?.let { app.anvilfit.core.exercises.Programs.progressed(it, prog.progression, s.step) }
                                 ?: throw app.anvilfit.server.exercises.ExerciseException("a workout in the program is gone")
