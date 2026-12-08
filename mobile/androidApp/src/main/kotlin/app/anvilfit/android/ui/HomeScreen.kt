@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -197,7 +198,10 @@ private fun TodayCard(t: Today) {
                 Stat(Icons.AutoMirrored.Filled.DirectionsWalk, res.num(t.steps), stringResource(R.string.home_steps), Modifier.weight(1f))
                 Stat(Icons.Default.LocalFireDepartment, stringResource(R.string.unit_kcal, res.num(t.kcal.toLong())), stringResource(R.string.home_eaten), Modifier.weight(1f))
             }
-            Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier)
+            Row(Modifier.fillMaxWidth()) {
+                Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier.weight(1f))
+                Stat(Icons.Outlined.Bedtime, t.sleptMin?.let { res.hm(it) } ?: "—", stringResource(R.string.home_slept), Modifier.weight(1f))
+            }
         }
     }
 }

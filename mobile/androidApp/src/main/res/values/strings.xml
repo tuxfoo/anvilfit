@@ -415,6 +415,7 @@
     <string name="home_today">Today</string>
     <string name="home_steps">Steps</string>
     <string name="home_water">Water</string>
+    <string name="home_slept">Slept last night</string>
     <string name="home_eaten">Eaten</string>
     <string name="home_workouts">Workouts</string>
     <string name="water_of_goal">%1$s / %2$s ml</string>

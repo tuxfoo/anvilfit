@@ -419,14 +419,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // until then worked out here from the latest weight.
         val acc = accounts.value.firstOrNull { it.id == id }
         val goal = if (acc?.waterGoalDate != null) acc.waterGoalMl else acc?.waterGoal?.targetMl(d.weightKg)
-        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size, goal)
+        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size, goal, d.sleep?.asleepMin)
     }
 }
 
 data class Badges(val unread: Int?, val tasksLeft: Int?)
 
 /** [waterGoalMl]: null when the account has no goal (turned off) or hasn't synced yet. */
-data class Today(val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int, val waterGoalMl: Int? = null)
+data class Today(val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int, val waterGoalMl: Int? = null, val sleptMin: Long? = null)
 
 /** Record kinds the day view uses (heart-rate series are left out: big, and not shown). */
 private val DAY_KINDS = listOf(
