@@ -94,6 +94,7 @@
 
   <fieldset class="card">
     <legend>{t('settings.goals.title')}</legend>
+    {#if !session.viewing}<p><a class="button" href="#/goals">{t('settings.goals.wizard')}</a></p>{/if}
     <div class="form-grid">
       <label>{t('settings.goals.weeklyChange')}
         <input type="number" min="-1.5" max="1" step="0.05" bind:value={s.goals.weeklyChangeKg} />

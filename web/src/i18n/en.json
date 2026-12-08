@@ -209,7 +209,8 @@
       "floorCustom": "Custom minimum",
       "floorOff": "Off",
       "minimum": "Minimum (kcal)",
-      "help": "Negative weekly change means losing weight. Very low targets can be unsafe without medical supervision."
+      "help": "Negative weekly change means losing weight. Very low targets can be unsafe without medical supervision.",
+      "wizard": "Set up step by step"
     },
     "nutrition": {
       "title": "Nutrition targets",
@@ -353,7 +354,6 @@
     "walk": "{d} walk",
     "workoutsFrom": "Workouts: {list}",
     "plusCycling": "plus {d} cycling",
-    "noProfile": "Add your sex, birth date and height in <link>Settings</link> to get a calorie target.",
     "leftToday": "Calories left today",
     "leftThatDay": "Calories left that day",
     "over": "Over target by",
@@ -411,7 +411,8 @@
     "commentsToday": "Comments on today",
     "commentsDay": "Comments on this day",
     "threadCoach": "Comment on {name}'s day as a whole: their food, activity, how it went. They'll see it here.",
-    "threadMember": "Your coaches can comment on your day as a whole here, and you can reply."
+    "threadMember": "Your coaches can comment on your day as a whole here, and you can reply.",
+    "noProfileWizard": "<link>Set up your goal</link> to get a calorie target: a few questions about you and what you want."
   },
   "bmrMethod": {
     "MIFFLIN_ST_JEOR": "Mifflin-St Jeor",
@@ -2414,5 +2415,85 @@
     "m": "min",
     "s": "s",
     "enterTime": "Enter a time."
+  },
+  "goals": {
+    "title": "Set up your goal",
+    "intro": "A few questions, then the daily calorie and macro targets they give. It only fills in your goal settings: you can change anything there afterwards.",
+    "ownOnly": "Members set up their own goals.",
+    "progress": "Steps",
+    "step": {
+      "aim": "Your aim",
+      "about": "About you",
+      "pace": "How fast",
+      "activity": "Activity",
+      "floor": "Safety floor",
+      "macros": "Macros",
+      "review": "Your targets"
+    },
+    "aim": {
+      "lose": "Lose weight",
+      "loseNote": "Eat a little less than you burn.",
+      "keep": "Keep my weight",
+      "keepNote": "Eat about what you burn.",
+      "gain": "Gain weight",
+      "gainNote": "Eat a little more than you burn, for muscle or recovery."
+    },
+    "aboutWhy": "Used to estimate how much you burn at rest. Your weight is saved as today's weigh-in if it's new.",
+    "weightNow": "Weight today ({unit})",
+    "goalWeight": "Goal weight ({unit})",
+    "optional": "optional",
+    "weightWillLog": "This weight will be saved as today's weigh-in.",
+    "needBirthDate": "Enter your birth date.",
+    "needHeight": "Enter your height (50–260 cm).",
+    "needWeight": "Enter your weight today.",
+    "goalBelow": "To lose weight, the goal weight needs to be below your weight today.",
+    "goalAbove": "To gain weight, the goal weight needs to be above your weight today.",
+    "needFloor": "Enter a minimum between 800 and 5,000 kcal.",
+    "perWeek": "{amount} a week",
+    "perDay": "about {kcal} kcal a day",
+    "ofBody": "{pct} % of your weight",
+    "fast": "Faster than the usual advice of up to 1 % of your weight a week.",
+    "paceLoseHelp": "Slower is easier to stick with and keeps more muscle. The safety floor below still applies.",
+    "paceGainHelp": "A slow gain keeps most of it as muscle when you train.",
+    "reachBy": {
+      "one": "At this pace you'd reach your goal weight in about {weeks} week, around {date}.",
+      "other": "At this pace you'd reach your goal weight in about {weeks} weeks, around {date}."
+    },
+    "dailyActivity": "How active are you, workouts included?",
+    "activityHelp": "Only a starting point: once you log food and weigh in for a couple of weeks, AnvilFit learns what you really burn.",
+    "workoutsQ": "What should a workout do to your target?",
+    "mode": {
+      "adaptive": "Nothing extra (recommended)",
+      "adaptiveNote": "Your usual workouts are already in what you burn.",
+      "dynamic": "Add what it burned",
+      "dynamicNote": "Eat back every workout's active calories. Watches often overestimate them.",
+      "earnBack": "Add part of what it burned",
+      "earnBackNote": "Eat back a share of active calories, to allow for overestimates."
+    },
+    "floorWhy": "The lowest your target can go, so a fast pace can't ask for too little food.",
+    "floor": {
+      "standard": "Standard (recommended)",
+      "standardNote": "Never below your resting burn, nor below the usual minimum without medical supervision.",
+      "custom": "My own minimum",
+      "customNote": "For example one agreed with your doctor or dietitian.",
+      "off": "No floor",
+      "offNote": "Only with medical supervision: very low intakes can be unsafe."
+    },
+    "macrosOn": "Set protein, carb and fat targets",
+    "protein": "Protein per {unit} of body weight (g)",
+    "proteinHelp": "{low}–{high} g per {unit} is common when training; carbs and fat share the rest as in your settings.",
+    "yourTarget": "Your daily target",
+    "kcalDay": "{kcal} kcal a day",
+    "macroLine": "Protein {p} g · carbs {c} g · fat {f} g",
+    "howWorkedOut": "How it's worked out",
+    "target": "Target",
+    "floorRaised": "The safety floor raised this target: the pace you chose would need less food than that.",
+    "learning": "What you burn is estimated from your activity level for now; it's refined as you log food and weigh in.",
+    "editLater": "You can rerun this or change any of it in Settings.",
+    "missingProfile": "Fill in \"About you\" to get a target.",
+    "missingWeight": "Enter your weight to get a target.",
+    "back": "Back",
+    "next": "Next",
+    "useThese": "Use these targets"
   }
 }

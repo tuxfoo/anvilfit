@@ -175,4 +175,27 @@ class DashboardTest {
         assertEquals(HttpStatusCode.OK, ok.status)
         assertEquals(1.5, client.get("/api/v1/settings") { bearerAuth(token) }.body<UserSettings>().activityFactor)
     }
+
+    @Test
+    fun `the goal wizard previews targets without saving them`() = app { client, token ->
+        val saved = client.get("/api/v1/settings") { bearerAuth(token) }.body<app.anvilfit.core.model.UserSettings>()
+        suspend fun preview(s: app.anvilfit.core.model.UserSettings, weightKg: Double? = null) = client.post("/api/v1/goals/preview") {
+            bearerAuth(token); contentType(ContentType.Application.Json)
+            setBody(app.anvilfit.server.dashboard.GoalPreviewRequest(s, weightKg))
+        }
+        val keep = preview(saved.copy(goals = saved.goals.copy(weeklyChangeKg = 0.0))).body<app.anvilfit.server.dashboard.GoalPreview>()
+        val lose = preview(saved.copy(goals = saved.goals.copy(weeklyChangeKg = -0.5))).body<app.anvilfit.server.dashboard.GoalPreview>()
+        assertNull(keep.missing)
+        // Half a kilo a week is about 550 kcal a day less (unless the safety floor steps in).
+        assertTrue(lose.target!!.targetKcal < keep.target!!.targetKcal)
+        assertTrue(lose.target!!.floorApplied != null || kotlin.math.abs(keep.target!!.targetKcal - lose.target!!.targetKcal - 550) <= 2)
+        // A weight entered in the wizard counts as today's weigh-in.
+        assertTrue(preview(saved, weightKg = 150.0).body<app.anvilfit.server.dashboard.GoalPreview>().weightKg!! > keep.weightKg!!)
+        // Without a profile there's nothing to work from.
+        assertEquals("profile", preview(saved.copy(profile = null)).body<app.anvilfit.server.dashboard.GoalPreview>().missing)
+        // Bad drafts are refused, and nothing was saved.
+        assertEquals(HttpStatusCode.BadRequest, preview(saved.copy(goals = saved.goals.copy(weeklyChangeKg = -3.0))).status)
+        assertEquals(HttpStatusCode.BadRequest, preview(saved, weightKg = 5.0).status)
+        assertEquals(saved, client.get("/api/v1/settings") { bearerAuth(token) }.body<app.anvilfit.core.model.UserSettings>())
+    }
 }

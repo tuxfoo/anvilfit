@@ -81,6 +81,21 @@ data class SleepSummary(
     val pieces: Int = 1,
 )
 
+/** The goal wizard's preview: the target draft settings give today, or what's [missing] for one ("profile", "weight"). */
+@Serializable
+data class GoalPreview(
+    val weightKg: Double? = null,
+    val bmr: Double? = null,
+    val bmrMethod: BmrMethod? = null,
+    val tdee: TdeeEstimate? = null,
+    val target: CalorieTarget? = null,
+    val macroTargets: MacroTargets? = null,
+    val missing: String? = null,
+)
+
+@Serializable
+data class GoalPreviewRequest(val settings: UserSettings, val weightKg: Double? = null)
+
 @Serializable
 data class EnergySummary(
     val bmr: Double,
@@ -587,7 +602,24 @@ class DashboardService(
 
     private data class Quad(val bmr: Double, val method: BmrMethod, val tdee: TdeeEstimate, val target: CalorieTarget)
 
-    private fun energyHistory(userId: UUID, settings: UserSettings, from: LocalDate, to: LocalDate): History {
+    /**
+     * What [draft] settings would give today, before they're saved (the goal wizard). [weightKg]: a
+     * weight just entered in the wizard, counted as today's weigh-in.
+     */
+    fun preview(userId: UUID, draft: UserSettings, weightKg: Double?): GoalPreview {
+        val tz = TimeZone.of(draft.timeZone)
+        val date = kotlin.time.Clock.System.now().toLocalDateTime(tz).date
+        val history = energyHistory(userId, draft, date, date, weightKg?.let { date to it })
+        val weight = history.trend.filterKeys { it <= date }.maxByOrNull { it.key }?.value ?: history.latestWeight(date)
+        val q = history.computeTarget(date, activeKcal = 0.0)
+            ?: return GoalPreview(weightKg = weight, missing = if (draft.profile == null) "profile" else "weight")
+        return GoalPreview(
+            weightKg = weight, bmr = q.bmr, bmrMethod = q.method, tdee = q.tdee, target = q.target,
+            macroTargets = MacroGoal.targets(draft.macros, q.target.targetKcal, weight),
+        )
+    }
+
+    private fun energyHistory(userId: UUID, settings: UserSettings, from: LocalDate, to: LocalDate, extraWeight: Pair<LocalDate, Double>? = null): History {
         require(from <= to && from.daysUntil(to) <= 800) { "invalid range" }
         val tz = TimeZone.of(settings.timeZone)
         // Enough lead-in for the weight trend to settle and the TDEE to converge.
@@ -602,6 +634,7 @@ class DashboardService(
         val weights = measurements.filter { it.type == MeasurementType.WEIGHT }
             .groupBy { it.time.toLocalDateTime(tz).date }
             .mapValues { (_, v) -> v.map { it.value }.average() }
+            .let { w -> if (extraWeight == null) w else w + extraWeight }
         val trend = WeightTrend().compute(weights)
 
         val partial = History(settings, trend, measurements, emptyMap(), emptyList(), tz)

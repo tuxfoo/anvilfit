@@ -22,6 +22,7 @@
   import Coaching from './pages/Coaching.svelte';
   import Sleep from './pages/Sleep.svelte';
   import Records from './pages/Records.svelte';
+  import Goals from './pages/Goals.svelte';
   import Mood from './pages/Mood.svelte';
   import Vitals from './pages/Vitals.svelte';
   import Join from './pages/Join.svelte';
@@ -102,6 +103,7 @@
       {:else if route.page === 'heart'}<HeartRate />
       {:else if route.page === 'sleep'}<Sleep />
       {:else if route.page === 'records'}<Records />
+      {:else if route.page === 'goals'}<Goals />
       {:else if route.page === 'mood'}<Mood />
       {:else if route.page === 'vitals'}<Vitals />
       {:else if route.page === 'energy'}<Energy />

@@ -147,7 +147,7 @@
 
 {#if day}
   {#if !day.profileComplete}
-    <div class="banner"><Trans key="today.noProfile">{#snippet link(text: string)}<a href="#/settings">{text}</a>{/snippet}</Trans></div>
+    <div class="banner"><Trans key="today.noProfileWizard">{#snippet link(text: string)}<a href="#/goals">{text}</a>{/snippet}</Trans></div>
   {/if}
 
   <section class="grid">

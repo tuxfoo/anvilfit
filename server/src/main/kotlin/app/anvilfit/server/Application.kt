@@ -1445,6 +1445,14 @@ fun Application.anvilfit(
                     settingsRepo.put(p.userId, settings)
                     call.respond(settings)
                 }
+                // The goal wizard: the targets these settings would give, without saving them.
+                post("/goals/preview") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val req = call.receive<app.anvilfit.server.dashboard.GoalPreviewRequest>()
+                    req.settings.validationError()?.let { throw IllegalArgumentException(it) }
+                    require(req.weightKg == null || req.weightKg in 20.0..400.0) { "weight must be between 20 and 400 kg" }
+                    call.respond(withContext(Dispatchers.IO) { dashboard.preview(p.userId, req.settings, req.weightKg) })
+                }
                 get("/dashboard/day") {
                     val uid = call.subjectId()
                     val date = call.request.queryParameters["date"]?.let(LocalDate::parse)
