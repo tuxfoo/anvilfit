@@ -106,7 +106,7 @@ class FoodFavourites(private val ds: DataSource) {
     companion object {
         const val MAX = app.anvilfit.core.food.Favourites.MAX
         /** Belong to the one entry, not the food. */
-        private val DROPPED = setOf("photos", "note", "meal")
+        private val DROPPED = setOf("photos", "photoCredits", "note", "meal", "timeUnknown", "enteredBy")
 
         /** One favourite per barcode, or per name (case and spaces ignored) without one. */
         fun key(p: JsonObject): String? =
