@@ -32,6 +32,8 @@ object NotificationType {
     const val GROUP_CHAT = "group_chat"
     /** (Admins) someone reported a comment, message, announcement or person. */
     const val REPORT = "report"
+    /** A new personal record (fastest 5 km…): to the member and their coaches. Not for a first effort. */
+    const val RECORD = "record"
 }
 
 @Serializable

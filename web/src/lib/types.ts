@@ -153,3 +153,17 @@ export interface PeriodSummary {
   mindfulMin: number; floors: number;
   daily: PeriodDay[];
 }
+
+/** Personal records (GET /personal-records). */
+export type RecordSport = 'run' | 'walk' | 'ride';
+export type EffortSource = 'route' | 'distance' | 'average' | 'manual';
+export interface EffortView { id: string; seconds: number; achievedAt: string; source: EffortSource }
+export interface RecordView { sport: RecordSport; distanceM: number; best: EffortView; history: EffortView[] }
+export interface ExcludedWorkout { workoutId: string; start: string; title: string | null }
+export interface RecordsView { records: RecordView[]; excluded: ExcludedWorkout[] }
+/** The distances records are kept for, per sport (as on the server). */
+export const RECORD_DISTANCES: Record<RecordSport, number[]> = {
+  run: [1000, 1609, 5000, 10000, 21097, 42195],
+  walk: [1000, 1609, 5000, 10000, 21097],
+  ride: [10000, 20000, 40000, 100000],
+};

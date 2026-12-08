@@ -235,6 +235,7 @@ fun Application.anvilfit(
     val settingsRepo = SettingsRepository(dataSource)
     val queries = RecordQueries(dataSource)
     val dashboard = DashboardService(queries, settingsRepo)
+    val personalRecords = app.anvilfit.server.records.PersonalRecords(dataSource, queries)
     val mediaCrypto = config.mediaKeyFile?.let(MediaCrypto::fromKeyFile)
     val media = MediaStore(dataSource, mediaCrypto)
     val twoFactor = app.anvilfit.server.auth.TwoFactor(dataSource, mediaCrypto)
@@ -260,6 +261,7 @@ fun Application.anvilfit(
             kind == "message" -> "#/messages"
             type == NotificationType.GROUP_CHAT -> "#/groups"
             type == NotificationType.MEMBER_ENTRY -> "#/members"
+            type == NotificationType.RECORD && member in to -> "#/records"
             else -> "#/today"
         }
         val category = when (type) {
@@ -270,6 +272,7 @@ fun Application.anvilfit(
             NotificationType.GROUP_CHAT -> "group_chat"
             NotificationType.COACH_ENTRY -> "coach_entries"
             NotificationType.MEMBER_ENTRY -> "member_entries"
+            NotificationType.RECORD -> "records"
             else -> null
         }
         val wanted = to.filter { category == null || category !in settingsRepo.get(it).pushOff }
@@ -288,6 +291,7 @@ fun Application.anvilfit(
                 NotificationType.ANNOUNCEMENT -> "$who posted an announcement"
                 NotificationType.GROUP_CHAT -> "$who wrote in a group chat"
                 NotificationType.REPORT -> "Someone reported something: have a look"
+                NotificationType.RECORD -> if (recipients === self) "You set a new personal record" else "$who set a new personal record"
                 else -> "$who: something new"
             }
             val facts = PushFacts(type, kind, notifications.nameOf(actor), memberName, mine = recipients === self, own = actor == member)
@@ -355,6 +359,21 @@ fun Application.anvilfit(
     fun tellChat(group: UUID, to: List<UUID>, actor: UUID) = tell("group chat") {
         for (u in to) notifications.notify(listOf(u), NotificationType.GROUP_CHAT, u, actor, "group_chat", group, null, "chat:$group")
     }
+    /** New personal records: the member hears it, and so do their coaches unless the member keeps workouts from them. */
+    fun tellRecords(member: UUID, found: List<app.anvilfit.server.records.NewRecords>) = tell("records") {
+        if (found.isEmpty()) return@tell
+        val toCoaches = RecordKinds.EXERCISE_SESSION !in settingsRepo.get(member).kindsHiddenFromCoaches()
+        val coaches = if (toCoaches) coachIds(member).filter { RecordKinds.EXERCISE_SESSION !in settingsRepo.get(it).mutedMemberKinds } else emptyList()
+        for (n in found) {
+            val workout = n.sourceId.takeIf { n.workout }
+            notifications.notify(listOf(member), NotificationType.RECORD, member, null, "personal_record", workout, n.achievedAt, "record:${n.sourceId}", n.efforts.size)
+            notifications.notify(coaches, NotificationType.RECORD, member, member, "personal_record", workout, n.achievedAt, "record:${n.sourceId}", n.efforts.size)
+        }
+    }
+    /** Works out efforts for a member's new workouts after a sync, away from the request. */
+    fun refreshRecords(member: UUID) = launch(Dispatchers.IO) {
+        runCatching { tellRecords(member, personalRecords.refresh(member)) }.onFailure { log.warn("personal records failed", it) }
+    }
 
     /**
      * Whose data a read is for: the caller's own, or with `?member=<id>`, a member the caller
@@ -394,7 +413,7 @@ fun Application.anvilfit(
         return q to DashboardService(q, settingsRepo)
     }
     val overview = app.anvilfit.server.coach.CoachOverview(queries, tasks, settingsRepo) { m, d, tz -> dayData(m, d, tz) }
-    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments)
+    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments, personalRecords)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
     launch(Dispatchers.IO) {
         while (isActive) {
@@ -1436,6 +1455,36 @@ fun Application.anvilfit(
                     val detail = call.recordsView().second.workout(call.subjectId(), call.requireParam("id"))
                     if (detail == null) call.respond(HttpStatusCode.NotFound, ErrorResponse("no such workout")) else call.respond(detail)
                 }
+                // Personal records: fastest 1 km, 5 km… per sport, with how each got there.
+                get("/personal-records") {
+                    val uid = call.subjectId()
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    if (uid != me && RecordKinds.EXERCISE_SESSION in settingsRepo.get(uid).kindsHiddenFromCoaches()) {
+                        call.respond(app.anvilfit.server.records.RecordsView(emptyList(), emptyList())); return@get
+                    }
+                    call.respond(withContext(Dispatchers.IO) {
+                        tellRecords(uid, personalRecords.refresh(uid))
+                        personalRecords.list(uid).let { if (uid == me) it else it.copy(excluded = emptyList()) }
+                    })
+                }
+                post("/personal-records") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    val m = call.receive<app.anvilfit.server.records.ManualEffort>()
+                    val (id, found) = personalRecords.addManual(me, m)
+                    tellRecords(me, found)
+                    call.respond(HttpStatusCode.Created, mapOf("id" to id))
+                }
+                // A hand-entered effort is deleted; a workout is left out of records (all its distances).
+                delete("/personal-records/{id}") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    if (!personalRecords.remove(me, call.parameters["id"].orEmpty())) throw MissingException("no such record")
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                delete("/personal-records/excluded/{id}") {
+                    val me = call.principal<UserPrincipal>()!!.userId
+                    if (!personalRecords.restore(me, call.parameters["id"].orEmpty())) throw MissingException("that workout isn't left out")
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 get("/dashboard/period") {
                     val uid = call.subjectId()
                     val from = LocalDate.parse(call.requireParam("from"))
@@ -1548,6 +1597,7 @@ fun Application.anvilfit(
                             merge = q["merge"]?.toBooleanStrictOrNull() ?: false,
                         )
                     }
+                    refreshRecords(p.userId)
                     call.respond(HttpStatusCode.Created, result)
                 }
                 post("/account/import") {
@@ -1560,6 +1610,7 @@ fun Application.anvilfit(
                     )
                     val body = call.receiveChannel().toInputStream()
                     call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options) })
+                    refreshRecords(p.userId)
                 }
                 post("/sync/changes") {
                     val p = call.principal<UserPrincipal>()!!
@@ -1571,6 +1622,7 @@ fun Application.anvilfit(
                     val subject = call.subjectId()
                     if (subject == p.userId) {
                         val res = sync.push(p.userId, "user:${p.userId}", req.changes)
+                        if (res.accepted.any { it.kind == RecordKinds.EXERCISE_SESSION }) refreshRecords(p.userId)
                         if (res.accepted.any { it.version == 1L }) tell("member entries") {
                             val mine = settingsRepo.get(p.userId)
                             val hidden = mine.kindsHiddenFromCoaches()

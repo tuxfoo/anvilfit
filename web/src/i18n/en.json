@@ -36,6 +36,7 @@
   "nav": {
     "main": "Main",
     "today": "Today",
+    "records": "Records",
     "heart": "Heart rate",
     "sleep": "Sleep",
     "mood": "Mood",
@@ -806,7 +807,15 @@
     "memberCheckIn": "{member} did a check-in ({what})",
     "memberMood": "{member} shared how they feel",
     "memberLogged": "{member} logged {what}",
-    "pushTest": "Notifications work on this device."
+    "pushTest": "Notifications work on this device.",
+    "recordYours": {
+      "one": "You set a new personal record",
+      "other": "You set {count} new personal records"
+    },
+    "recordMember": {
+      "one": "{member} set a new personal record",
+      "other": "{member} set {count} new personal records"
+    }
   },
   "bell": {
     "couldNotOpen": "Could not open it",
@@ -916,7 +925,8 @@
       "tasks": "Tasks",
       "member_entries": "What your members log",
       "announcements": "Group announcements",
-      "coach_entries": "Check-ins and photos your coach adds"
+      "coach_entries": "Check-ins and photos your coach adds",
+      "records": "Personal records"
     },
     "pushBlocked": "Notifications are blocked for this site in your browser settings.",
     "pushCouldNotChange": "Could not change notifications",
@@ -2348,5 +2358,61 @@
     "activeKcal": "Active kcal",
     "macros": "Average on logged days: protein {p} g · carbs {c} g · fat {f} g",
     "chartCaption": "{title} · average {avg}"
+  },
+  "records": {
+    "title": "Personal records",
+    "introYou": "Your fastest times over set distances, found in your runs, walks, hikes and rides, or entered by hand.",
+    "introThey": "Their fastest times over set distances, from their runs, walks, hikes and rides.",
+    "couldNotLoad": "Could not load personal records.",
+    "noneYou": "No records yet. Runs, walks, hikes and rides with a distance count: their fastest 1 km, 5 km and so on show up here.",
+    "noneThey": "No records yet.",
+    "sport": {
+      "run": "Running",
+      "walk": "Walking and hiking",
+      "ride": "Cycling"
+    },
+    "km": "{km} km",
+    "mile": "1 mile",
+    "half": "Half marathon",
+    "marathon": "Marathon",
+    "perKm": "{pace} /km",
+    "perMile": "{pace} /mi",
+    "kmh": "{speed} km/h",
+    "mph": "{speed} mph",
+    "distance": "Distance",
+    "time": "Time",
+    "pace": "Pace",
+    "speed": "Speed",
+    "date": "Date",
+    "history": "History",
+    "historyCount": {
+      "one": "{count} record",
+      "other": "{count} records"
+    },
+    "details": "Details",
+    "fasterBy": "{time} faster",
+    "fromAverage": "from the workout's average pace",
+    "byHand": "entered by hand",
+    "averageExplain": "From the workout's average pace, as it had no route or distance recorded during it. The fastest stretch was at least this quick.",
+    "openWorkout": "Open workout",
+    "leaveOut": "Leave out",
+    "confirmLeaveOut": "Leave this workout out of personal records? None of its times will count, and the records before it come back. The workout itself stays.",
+    "confirmDeleteManual": "Delete this record you entered?",
+    "leftOut": "Left out of records",
+    "leftOutExplain": "Workouts you left out (for example a drive saved as a run). Their times don't count.",
+    "workout": "Workout",
+    "countAgain": "Count it again",
+    "addByHand": "Add a record",
+    "sportLabel": "Sport",
+    "distanceLabel": "Distance",
+    "timeLabel": "Time",
+    "dateLabel": "Date",
+    "hours": "Hours",
+    "minutes": "Minutes",
+    "seconds": "Seconds",
+    "h": "h",
+    "m": "min",
+    "s": "s",
+    "enterTime": "Enter a time."
   }
 }

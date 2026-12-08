@@ -128,6 +128,7 @@ internal fun pushText(context: Context, n: app.anvilfit.android.net.PushFacts): 
         "announcement" -> r.getString(R.string.notify_announcement, actor)
         "group_chat" -> r.getString(R.string.notify_chat, actor)
         "report" -> r.getString(R.string.notify_report)
+        "record" -> if (n.mine) r.getString(R.string.notify_record_yours) else r.getString(R.string.notify_record_member, member)
         "test" -> r.getString(R.string.notify_push_test)
         else -> null
     }

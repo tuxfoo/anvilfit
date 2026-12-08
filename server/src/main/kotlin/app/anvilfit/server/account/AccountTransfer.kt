@@ -99,6 +99,7 @@ class AccountTransfer(
     private val settings: SettingsRepository,
     private val media: MediaStore,
     private val comments: Comments? = null,
+    private val personalRecords: app.anvilfit.server.records.PersonalRecords? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -126,6 +127,13 @@ class AccountTransfer(
             comments?.allFor(userId)?.takeIf { it.isNotEmpty() }?.let { list ->
                 zip.putNextEntry(ZipEntry("comments.jsonl"))
                 for (c in list) { zip.write(json.encodeToString(CommentView.serializer(), c).toByteArray()); zip.write('\n'.code) }
+                zip.closeEntry()
+            }
+
+            // Records are worked out from the workouts again after an import; this copy is for reading.
+            personalRecords?.let { pr ->
+                zip.putNextEntry(ZipEntry("personal-records.json"))
+                zip.write(json.encodeToString(app.anvilfit.server.records.RecordsView.serializer(), pr.list(userId)).toByteArray())
                 zip.closeEntry()
             }
 

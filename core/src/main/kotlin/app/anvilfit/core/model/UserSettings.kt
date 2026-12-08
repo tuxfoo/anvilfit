@@ -80,7 +80,7 @@ data class UserSettings(
 }
 
 /** What a person can turn off for pushes to their devices. */
-val PUSH_CATEGORIES = setOf("messages", "comments", "reactions", "tasks", "announcements", "group_chat", "coach_entries", "member_entries")
+val PUSH_CATEGORIES = setOf("messages", "comments", "reactions", "tasks", "announcements", "group_chat", "coach_entries", "member_entries", "records")
 
 /** Member entry kinds a coach can mute notifications for. */
 val MUTABLE_MEMBER_KINDS = setOf("exercise_session", "nutrition", "body_measurement", "progress_photo", "mood")

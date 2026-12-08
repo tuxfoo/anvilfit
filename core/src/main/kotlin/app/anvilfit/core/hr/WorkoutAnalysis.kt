@@ -204,7 +204,8 @@ object WorkoutAnalysis {
         }
     }
 
-    private fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    /** Great-circle distance in metres. */
+    internal fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2)
         val h = sin((p2 - p1) / 2).pow(2) + cos(p1) * cos(p2) * sin(Math.toRadians(lon2 - lon1) / 2).pow(2)
         return 2 * 6_371_008.8 * asin(sqrt(min(1.0, h)))

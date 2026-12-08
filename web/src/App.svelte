@@ -21,6 +21,7 @@
   import Members from './pages/Members.svelte';
   import Coaching from './pages/Coaching.svelte';
   import Sleep from './pages/Sleep.svelte';
+  import Records from './pages/Records.svelte';
   import Mood from './pages/Mood.svelte';
   import Vitals from './pages/Vitals.svelte';
   import Join from './pages/Join.svelte';
@@ -37,6 +38,7 @@
 
   const baseNav: { page: Page; label: MessageKey }[] = [
     { page: 'today', label: 'nav.today' },
+    { page: 'records', label: 'nav.records' },
     { page: 'heart', label: 'nav.heart' },
     { page: 'sleep', label: 'nav.sleep' },
     { page: 'mood', label: 'nav.mood' },
@@ -99,6 +101,7 @@
       {#if route.page === 'today'}<Today />
       {:else if route.page === 'heart'}<HeartRate />
       {:else if route.page === 'sleep'}<Sleep />
+      {:else if route.page === 'records'}<Records />
       {:else if route.page === 'mood'}<Mood />
       {:else if route.page === 'vitals'}<Vitals />
       {:else if route.page === 'energy'}<Energy />

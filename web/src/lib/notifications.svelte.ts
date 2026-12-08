@@ -7,7 +7,7 @@ import { go } from './router.svelte';
 import { session, stopViewing, tz, viewMember, type PersonRef } from './session.svelte';
 
 export interface Notification {
-  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction' | 'announcement' | 'report' | 'group_chat'; member: PersonRef; actor: PersonRef | null;
+  id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction' | 'announcement' | 'report' | 'group_chat' | 'record'; member: PersonRef; actor: PersonRef | null;
   recordKind?: string | null; recordId?: string | null; startTime?: string | null;
   count: number; createdAt: string; updatedAt: string; read: boolean;
 }
@@ -63,6 +63,8 @@ export function describe(n: Notification): string {
       return count > 1 ? t('notify.chatMany', { count }) : t('notify.chat', { actor });
     case 'report':
       return count > 1 ? t('notify.reports', { count }) : t('notify.report');
+    case 'record':
+      return mine ? t('notify.recordYours', { count }) : t('notify.recordMember', { member, count });
     case 'member_entry':
       return n.recordKind === 'body_measurement' ? t('notify.memberCheckIn', { member, what: thing(n.recordKind, count) })
         : n.recordKind === 'mood' ? t('notify.memberMood', { member })
@@ -89,6 +91,7 @@ export function pushText(): Record<string, string | Record<string, string>> {
     task: t('notify.tasks', { ...v, count: 1 }),
     reactionYours: t('notify.reactionYours', v), reactionCommentTheirs: t('notify.reactionCommentTheirs', v), reactionCommentMembers: t('notify.reactionCommentMembers', v),
     announcement: t('notify.announcement', v), taskDone: t('notify.taskDone', v), chat: t('notify.chat', v), report: t('notify.report'),
+    recordYours: t('notify.recordYours', { ...v, count: 1 }), recordMember: t('notify.recordMember', { ...v, count: 1 }),
     memberCheckIn: t('notify.memberCheckIn', v), memberMood: t('notify.memberMood', v), memberLogged: t('notify.memberLogged', v),
     test: t('notify.pushTest'),
   };
@@ -111,6 +114,12 @@ export async function openNotification(n: Notification) {
   if (n.recordKind === 'message') {
     if (session.viewing) stopViewing();
     go('messages', n.recordId ? { c: n.recordId } : {});
+    return;
+  }
+  if (n.type === 'record') {
+    if (mine && session.viewing) stopViewing();
+    else if (!mine && session.viewing?.id !== n.member.id) await viewMember(n.member);
+    go('records');
     return;
   }
   if (mine && session.viewing) stopViewing();

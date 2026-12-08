@@ -43,6 +43,7 @@ import app.anvilfit.server.tasks.TaskProgress
 import app.anvilfit.server.tasks.TaskView
 import app.anvilfit.server.notify.NotificationList
 import app.anvilfit.server.notify.NotificationType
+import app.anvilfit.server.notify.NotificationView
 import app.anvilfit.server.comments.CommentView
 import app.anvilfit.server.comments.InboxThread
 import app.anvilfit.server.comments.NewComment
@@ -95,6 +96,7 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.plus
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.days
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
@@ -1694,5 +1696,91 @@ class ServerTest {
         val res = client.push(token, water().copy(kind = "telepathy"))
         assertTrue(res.accepted.isEmpty())
         assertEquals(1, res.rejected.size)
+    }
+
+    @Test
+    fun `personal records come from workouts, notify when beaten, and can be left out`() = testApplication {
+        val client = setup()
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        client.put("/api/v1/admin/users/${ids.getValue("coach@example.com")}/role") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH))
+        }
+        client.put("/api/v1/admin/assignments") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(ids.getValue("coach@example.com"), memberId))
+        }
+        fun run(start: Instant, minutes: Int, km: Double, type: String = "RUNNING") = SyncChange(
+            UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), start, start + minutes.minutes,
+            buildJsonObject { put("type", type); put("distanceM", km * 1000) },
+        )
+        suspend fun records(token: String = member, who: String? = null) =
+            client.get("/api/v1/personal-records${who?.let { "?member=$it" } ?: ""}") { bearerAuth(token) }.body<app.anvilfit.server.records.RecordsView>()
+        fun RecordsView5k(v: app.anvilfit.server.records.RecordsView) = v.records.single { it.sport == app.anvilfit.core.activity.RecordSport.RUN && it.distanceM == 5000 }
+        suspend fun recordNotes(token: String): List<NotificationView> {
+            // Records are worked out after the sync returns: wait for the bell.
+            repeat(40) {
+                val n = client.get("/api/v1/notifications") { bearerAuth(token) }.body<NotificationList>().items.filter { it.type == "record" }
+                if (n.isNotEmpty()) return n
+                kotlinx.coroutines.delay(50)
+            }
+            return emptyList()
+        }
+        val now = kotlin.time.Clock.System.now()
+
+        // A first run (old): its average pace is the record; nobody is told about a first one.
+        val first = run(now - 10.days, 30, 5.0)
+        client.push(member, first)
+        assertEquals(1800.0, RecordsView5k(records()).best.seconds, 0.01)
+        assertEquals(360.0, records().records.single { it.sport == app.anvilfit.core.activity.RecordSport.RUN && it.distanceM == 1000 }.best.seconds, 0.01)
+        // A slower run and a yoga session change nothing.
+        client.push(member, run(now - 5.days, 40, 5.0), run(now - 4.days, 60, 0.0, "YOGA"))
+        assertEquals(first.id, RecordsView5k(records()).best.id)
+
+        // A faster run today: a new record, with the old one in its history; the member and the coach hear of it.
+        val fast = run(now - 1.hours, 25, 5.0)
+        client.push(member, fast)
+        val r = RecordsView5k(records())
+        assertEquals(fast.id, r.best.id)
+        assertEquals(listOf(fast.id, first.id), r.history.map { it.id })
+        val mine = recordNotes(member)
+        assertEquals(1, mine.size)
+        assertEquals(fast.id, mine.single().recordId)
+        assertEquals(3, mine.single().count, "1 km, 1 mile and 5 km")
+        assertEquals(1, recordNotes(coach).size)
+        // The coach sees the records, but not what the member left out.
+        assertEquals(fast.id, RecordsView5k(records(coach, memberId)).best.id)
+
+        // It was a bike ride saved as a run: leaving it out brings back the one before.
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/personal-records/${fast.id}") { bearerAuth(member) }.status)
+        records().let { v ->
+            assertEquals(first.id, RecordsView5k(v).best.id)
+            assertEquals(listOf(fast.id), v.excluded.map { it.workoutId })
+        }
+        // A coach can't take a member's record away.
+        assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/personal-records/${first.id}") { bearerAuth(coach) }.status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/personal-records/excluded/${fast.id}") { bearerAuth(member) }.status)
+        assertEquals(fast.id, RecordsView5k(records()).best.id)
+
+        // Deleting the workout itself takes its efforts away too.
+        client.push(member, fast.copy(deleted = true, baseVersion = 1))
+        assertEquals(first.id, RecordsView5k(records()).best.id)
+
+        // Entered by hand: only the sport's distances, and nothing faster than anyone has done.
+        suspend fun manual(distance: Int, seconds: Double) = client.post("/api/v1/personal-records") {
+            bearerAuth(member); contentType(ContentType.Application.Json)
+            setBody(app.anvilfit.server.records.ManualEffort(app.anvilfit.core.activity.RecordSport.RUN, distance, seconds, now - 2.hours))
+        }
+        assertEquals(HttpStatusCode.BadRequest, manual(1234, 300.0).status)
+        assertEquals(HttpStatusCode.BadRequest, manual(5000, 300.0).status)
+        val typed = manual(5000, 1700.0)
+        assertEquals(HttpStatusCode.Created, typed.status)
+        val typedId = typed.body<Map<String, String>>().getValue("id")
+        assertEquals(typedId, RecordsView5k(records()).best.id)
+        assertEquals(app.anvilfit.core.activity.EffortSource.MANUAL, RecordsView5k(records()).best.source)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/personal-records/$typedId") { bearerAuth(member) }.status)
+        assertEquals(first.id, RecordsView5k(records()).best.id)
     }
 }

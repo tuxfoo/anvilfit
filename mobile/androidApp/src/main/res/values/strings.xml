@@ -406,4 +406,6 @@
     <string name="home_eaten">Eaten</string>
     <string name="home_workouts">Workouts</string>
     <string name="home_add_water">Water +%1$d ml</string>
+    <string name="notify_record_yours">You set a new personal record</string>
+    <string name="notify_record_member">%1$s set a new personal record</string>
 </resources>

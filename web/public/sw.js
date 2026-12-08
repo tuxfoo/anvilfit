@@ -39,6 +39,7 @@ function describe(n, T) {
     case 'announcement': return fill(s(T.announcement));
     case 'group_chat': return fill(s(T.chat));
     case 'report': return fill(s(T.report));
+    case 'record': return fill(s(n.mine ? T.recordYours : T.recordMember));
     case 'test': return fill(s(T.test));
     default: return null;
   }
