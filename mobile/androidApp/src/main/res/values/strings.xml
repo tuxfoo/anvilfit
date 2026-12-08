@@ -115,7 +115,6 @@
     <string name="push_channel">Comments, messages and tasks</string>
     <string name="food_added">%1$s added</string>
     <string name="food_added_unnamed">Food added</string>
-    <string name="weight_saved">Weight saved</string>
     <string name="mood_saved">Mood saved</string>
     <string name="sleep_saved">Sleep saved</string>
     <string name="water_added">%1$d ml added</string>
@@ -145,8 +144,6 @@
     <string name="day_charts_insights_calorie_target">Charts, insights and your calorie target are on the website.</string>
     <string name="day_previous_day">Previous day</string>
     <string name="day_next_day">Next day</string>
-    <string name="log_weight">Weight</string>
-    <string name="log_kg">kg</string>
     <string name="common_save">Save</string>
     <string name="log_how_are_feeling">How are you feeling?</string>
     <string name="log_nights_naps_no_watch">For nights (or naps) no watch or app recorded. A night counts for the day you woke up.</string>
@@ -200,6 +197,31 @@
     <string name="unit_ml_text">%1$s ml</string>
     <string name="unit_bpm">%1$d bpm</string>
     <string name="unit_kg">%1$s kg</string>
+    <string name="unit_lb">%1$s lb</string>
+    <string name="log_checkin">Check-in</string>
+    <string name="log_checkin_hint">Weight, body fat and tape measurements, taken now or earlier (e.g. at the gym).</string>
+    <string name="log_checkin_when">Taken %1$s</string>
+    <string name="log_now">now</string>
+    <string name="log_weight_in">Weight (%1$s)</string>
+    <string name="log_body_fat">Body fat (%)</string>
+    <string name="log_tape">Tape measurements (cm)</string>
+    <string name="log_out_of_range">%1$s: between %2$s and %3$s</string>
+    <string name="log_checkin_future">That time hasn\'t happened yet.</string>
+    <string name="log_save_checkin">Save check-in</string>
+    <plurals name="log_checkin_saved">
+        <item quantity="one">Check-in saved (%d measurement)</item>
+        <item quantity="other">Check-in saved (%d measurements)</item>
+    </plurals>
+    <string name="log_pick_date">Date</string>
+    <string name="log_pick_time">Time</string>
+    <string name="measure_neck">Neck</string>
+    <string name="measure_chest">Chest</string>
+    <string name="measure_waist">Waist</string>
+    <string name="measure_hips">Hips</string>
+    <string name="measure_arm">Arm</string>
+    <string name="measure_forearm">Forearm</string>
+    <string name="measure_thigh">Thigh</string>
+    <string name="measure_calf">Calf</string>
     <plurals name="day_not_sent">
         <item quantity="one">%1$d not sent yet (shown)</item>
         <item quantity="other">%1$d not sent yet (shown)</item>
@@ -217,7 +239,6 @@
     <string name="exercise_rowing">Rowing</string>
     <string name="exercise_elliptical">Elliptical</string>
     <string name="exercise_other">Workout</string>
-    <string name="log_weight_saved">Weight saved: %1$s kg</string>
     <string name="log_mood_saved">Mood saved: %1$s</string>
     <string name="log_to_bed">To bed %1$s</string>
     <string name="log_woke">Woke %1$s</string>

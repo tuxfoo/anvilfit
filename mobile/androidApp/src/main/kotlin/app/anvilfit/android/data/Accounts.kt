@@ -43,6 +43,8 @@ data class Account(
     /** The server's water target for [waterGoalDate] (null: none, the goal is off), used offline too. */
     val waterGoalMl: Int? = null,
     val waterGoalDate: String? = null,
+    /** Kilograms or pounds, as the account's settings say (metric until the first sync). */
+    val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC,
 ) {
     val token: String? get() = Secrets.decrypt(encryptedToken)
 }

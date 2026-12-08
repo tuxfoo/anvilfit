@@ -68,6 +68,10 @@ fun Resources.clock(zone: ZoneId, t: Instant, withDay: Boolean = false): String 
 fun Resources.num(n: Long): String = String.format(locale(), "%,d", n)
 fun Resources.dec(x: Double, digits: Int = 1): String = String.format(locale(), "%.${digits}f", x)
 
+/** A weight in the account's units: "82.4 kg" or "181.7 lb". */
+fun Resources.weight(kg: Double, units: app.anvilfit.core.model.UnitSystem): String =
+    if (units == app.anvilfit.core.model.UnitSystem.IMPERIAL) getString(R.string.unit_lb, dec(kg / 0.45359237)) else getString(R.string.unit_kg, dec(kg))
+
 /** A workout type ("STRENGTH_TRAINING") by name: the app's string when it has one, else "Strength training". */
 @android.annotation.SuppressLint("DiscouragedApi") // The type names are open-ended: looked up by name, with a fallback.
 fun Resources.exerciseName(type: String): String {

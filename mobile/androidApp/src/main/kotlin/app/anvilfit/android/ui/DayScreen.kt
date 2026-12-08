@@ -119,7 +119,7 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     Tile(stringResource(R.string.day_water), stringResource(R.string.unit_ml_text, ctx.num(day.waterMl.toLong())))
                     day.sleep?.let { Tile(stringResource(R.string.day_sleep), ctx.hm(it.asleepMin), "${ctx.clock(zone, it.start)}–${ctx.clock(zone, it.end)}") }
                     day.restingHr?.let { Tile(stringResource(R.string.day_resting_hr), stringResource(R.string.unit_bpm, it)) }
-                    day.weightKg?.let { Tile(stringResource(R.string.day_weight), stringResource(R.string.unit_kg, ctx.dec(it)), day.weightAt?.let { t -> stringResource(R.string.day_weighed, ctx.clock(zone, t, withDay = true)) }) }
+                    day.weightKg?.let { Tile(stringResource(R.string.day_weight), ctx.weight(it, vm.unitsOf(id)), day.weightAt?.let { t -> stringResource(R.string.day_weighed, ctx.clock(zone, t, withDay = true)) }) }
                 }
 
                 if (day.workouts.isNotEmpty()) Section(stringResource(R.string.day_workouts)) {

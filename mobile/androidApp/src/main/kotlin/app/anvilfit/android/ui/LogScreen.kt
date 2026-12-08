@@ -47,7 +47,16 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
+import java.time.ZoneOffset
+import app.anvilfit.core.model.MeasurementType
+import app.anvilfit.core.model.UnitSystem
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDatePickerState
 import java.time.format.DateTimeFormatter
 import kotlin.time.Instant
 
@@ -59,13 +68,20 @@ import kotlin.time.Instant
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
-    val zone = ZoneId.systemDefault()
-    var weight by remember { mutableStateOf("") }
+    val zone = vm.zoneOf(accountId)
+    val units = vm.unitsOf(accountId)
+    val imperial = units == UnitSystem.IMPERIAL
+    var weight by rememberSaveable { mutableStateOf("") }
+    var bodyFat by rememberSaveable { mutableStateOf("") }
+    var tape by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+    var tapeOpen by rememberSaveable { mutableStateOf(false) }
+    // When the check-in was taken: null is now.
+    var takenAt by remember { mutableStateOf<LocalDateTime?>(null) }
     var savedMood by remember { mutableStateOf<Int?>(null) }
     // Last night by default: to bed at 23:00 yesterday, up at 07:00 today.
     var bed by remember { mutableStateOf(LocalTime.of(23, 0)) }
     var wake by remember { mutableStateOf(LocalTime.of(7, 0)) }
-    var wakeDay by remember { mutableStateOf(LocalDate.now()) }
+    var wakeDay by remember { mutableStateOf(LocalDate.now(zone)) }
     var picking by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
 
@@ -73,8 +89,15 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     val wakeAt = LocalDateTime.of(wakeDay, wake)
     val bedAt = if (bed.isAfter(wake)) LocalDateTime.of(wakeDay.minusDays(1), bed) else LocalDateTime.of(wakeDay, bed)
     val slept = Duration.between(bedAt, wakeAt)
-    val kg = weight.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..400.0 }
     val ctx = LocalResources.current
+    val weightRange = if (imperial) 44.0..880.0 else 20.0..400.0
+    val fields = listOf(
+        Field(MeasurementType.WEIGHT, ctx.getString(R.string.log_weight_in, if (imperial) "lb" else "kg"), weight, weightRange),
+        Field(MeasurementType.BODY_FAT_PCT, ctx.getString(R.string.log_body_fat), bodyFat, 2.0..75.0),
+    ) + TAPE.map { (type, label) -> Field(type, ctx.getString(label), tape[type.name].orEmpty(), 5.0..300.0) }
+    val bad = fields.filter { it.text.isNotBlank() && it.value == null }
+    val values = fields.mapNotNull { f -> f.value?.let { f.type to if (f.type == MeasurementType.WEIGHT && imperial) it * LB_KG else it } }.toMap()
+    val checkFuture = takenAt?.isAfter(LocalDateTime.now(zone).plusMinutes(5)) == true
 
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.accounts_weight_mood_sleep)) }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
@@ -84,12 +107,38 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(R.string.log_weight), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.log_checkin), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.log_checkin_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(weight, { weight = it.take(6) }, label = { Text(stringResource(R.string.log_kg)) }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                    Button(onClick = { vm.addWeight(accountId, kg!!); info = ctx.getString(R.string.log_weight_saved, ctx.dec(kg)); weight = "" }, enabled = kg != null) { Text(stringResource(R.string.common_save)) }
+                    Text(stringResource(R.string.log_checkin_when, takenAt?.let { ctx.dateTimeText(it) } ?: stringResource(R.string.log_now)), Modifier.weight(1f))
+                    TextButton(onClick = { picking = "date" }) { Text(stringResource(R.string.log_pick_date)) }
+                    TextButton(onClick = { picking = "at" }) { Text(stringResource(R.string.log_pick_time)) }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumberField(fields[0], { weight = it }, Modifier.weight(1f))
+                    NumberField(fields[1], { bodyFat = it }, Modifier.weight(1f))
+                }
+                TextButton(onClick = { tapeOpen = !tapeOpen }) {
+                    Icon(if (tapeOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                    Text(stringResource(R.string.log_tape))
+                }
+                if (tapeOpen) fields.drop(2).chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { f -> NumberField(f, { v -> tape = tape + (f.type.name to v) }, Modifier.weight(1f)) }
+                    }
+                }
+                bad.forEach { f -> Text(stringResource(R.string.log_out_of_range, f.label, ctx.dec(f.range.start, 0), ctx.dec(f.range.endInclusive, 0)), color = MaterialTheme.colorScheme.error) }
+                if (checkFuture) Text(stringResource(R.string.log_checkin_future), color = MaterialTheme.colorScheme.error)
+                Button(
+                    onClick = {
+                        val at = takenAt?.atZone(zone)?.toInstant()?.toEpochMilli()?.let { Instant.fromEpochMilliseconds(it) } ?: kotlin.time.Clock.System.now()
+                        vm.addCheckIn(accountId, at, values)
+                        info = ctx.getQuantityString(R.plurals.log_checkin_saved, values.size, values.size)
+                        weight = ""; bodyFat = ""; tape = emptyMap(); takenAt = null
+                    },
+                    enabled = values.isNotEmpty() && bad.isEmpty() && !checkFuture,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.log_save_checkin)) }
 
                 HorizontalDivider()
                 Text(stringResource(R.string.log_how_are_feeling), style = MaterialTheme.typography.titleMedium)
@@ -113,12 +162,12 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { wakeDay = wakeDay.minusDays(1) }) { Text(stringResource(R.string.log_day_before)) }
                     Text(stringResource(R.string.log_woke, ctx.dateText(wakeDay)), Modifier.weight(1f))
-                    TextButton(onClick = { wakeDay = wakeDay.plusDays(1) }, enabled = wakeDay.isBefore(LocalDate.now())) { Text(stringResource(R.string.log_day_after)) }
+                    TextButton(onClick = { wakeDay = wakeDay.plusDays(1) }, enabled = wakeDay.isBefore(LocalDate.now(zone))) { Text(stringResource(R.string.log_day_after)) }
                 }
                 Text("${ctx.dateTimeText(bedAt)} → ${ctx.dateTimeText(wakeAt)} · ${ctx.hm(slept.toMinutes())}",
                     style = MaterialTheme.typography.bodyMedium)
                 val tooLong = slept.toHours() >= 20
-                val future = wakeAt.isAfter(LocalDateTime.now().plusMinutes(5))
+                val future = wakeAt.isAfter(LocalDateTime.now(zone).plusMinutes(5))
                 if (tooLong) Text(stringResource(R.string.log_thats_more_than_20), color = MaterialTheme.colorScheme.error)
                 if (future) Text(stringResource(R.string.log_waking_up_future), color = MaterialTheme.colorScheme.error)
                 Button(
@@ -138,21 +187,68 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
         }
     }
 
-    picking?.let { which ->
-        val initial = if (which == "bed") bed else wake
+    if (picking == "date") {
+        val today = LocalDate.now(zone)
+        val initial = (takenAt?.toLocalDate() ?: today).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val state = rememberDatePickerState(initialSelectedDateMillis = initial, selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        })
+        DatePickerDialog(
+            onDismissRequest = { picking = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { ms ->
+                        val d = java.time.Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                        takenAt = LocalDateTime.of(d, (takenAt ?: LocalDateTime.now(zone)).toLocalTime().withSecond(0).withNano(0))
+                    }
+                    picking = null
+                }) { Text(stringResource(R.string.common_ok)) }
+            },
+            dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(R.string.common_cancel)) } },
+        ) { DatePicker(state) }
+    }
+    picking?.takeIf { it != "date" }?.let { which ->
+        val initial = when (which) { "bed" -> bed; "wake" -> wake; else -> (takenAt ?: LocalDateTime.now(zone)).toLocalTime() }
         val state = rememberTimePickerState(initial.hour, initial.minute, is24Hour = true)
         AlertDialog(
             onDismissRequest = { picking = null },
             confirmButton = {
                 TextButton(onClick = {
                     val t = LocalTime.of(state.hour, state.minute)
-                    if (which == "bed") bed = t else wake = t
+                    when (which) {
+                        "bed" -> bed = t
+                        "wake" -> wake = t
+                        else -> takenAt = LocalDateTime.of(takenAt?.toLocalDate() ?: LocalDate.now(zone), t)
+                    }
                     picking = null
                 }) { Text(stringResource(R.string.common_ok)) }
             },
             dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(R.string.common_cancel)) } },
-            title = { Text(stringResource(if (which == "bed") R.string.log_went_to_bed else R.string.log_woke_up)) },
+            title = { Text(stringResource(when (which) { "bed" -> R.string.log_went_to_bed; "wake" -> R.string.log_woke_up; else -> R.string.log_pick_time })) },
             text = { TimePicker(state) },
         )
     }
+}
+
+private const val LB_KG = 0.45359237
+
+private val TAPE = listOf(
+    MeasurementType.NECK to R.string.measure_neck, MeasurementType.CHEST to R.string.measure_chest,
+    MeasurementType.WAIST to R.string.measure_waist, MeasurementType.HIPS to R.string.measure_hips,
+    MeasurementType.ARM to R.string.measure_arm, MeasurementType.FOREARM to R.string.measure_forearm,
+    MeasurementType.THIGH to R.string.measure_thigh, MeasurementType.CALF to R.string.measure_calf,
+)
+
+/** One number in a check-in, as typed; [value] is null when it's empty or out of [range]. */
+private class Field(val type: MeasurementType, val label: String, val text: String, val range: ClosedFloatingPointRange<Double>) {
+    val value: Double? = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in range }
+}
+
+@Composable
+private fun NumberField(f: Field, onChange: (String) -> Unit, modifier: Modifier) {
+    OutlinedTextField(
+        f.text, { onChange(it.take(6)) }, label = { Text(f.label) }, singleLine = true, modifier = modifier,
+        isError = f.text.isNotBlank() && f.value == null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
 }

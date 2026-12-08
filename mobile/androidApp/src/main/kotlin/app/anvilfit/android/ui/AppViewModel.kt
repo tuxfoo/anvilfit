@@ -343,10 +343,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A weigh-in now, in kg. */
-    fun addWeight(id: String, kg: Double) {
-        record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), Clock.System.now(),
-            payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(MeasurementType.WEIGHT, kg))))
-        message.value = str(R.string.weight_saved)
+    /** A check-in: measurements taken together (weight in kg, lengths in cm), now or earlier. */
+    fun addCheckIn(id: String, at: kotlin.time.Instant, values: Map<MeasurementType, Double>) {
+        if (values.isEmpty()) return
+        values.forEach { (type, v) ->
+            record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), at,
+                payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(type, v))))
+        }
         syncNow()
     }
 
@@ -399,13 +402,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncNow()
     }
 
+    /** An account's time zone (as on its website), or the phone's until the first sync. */
+    fun zoneOf(id: String): java.time.ZoneId =
+        accounts.value.firstOrNull { it.id == id }?.timeZone?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
+
+    /** Kilograms or pounds for an account. */
+    fun unitsOf(id: String): app.anvilfit.core.model.UnitSystem =
+        accounts.value.firstOrNull { it.id == id }?.units ?: app.anvilfit.core.model.UnitSystem.METRIC
+
     /**
      * One day for an account from the phone's own copy (works offline): what the server has sent,
      * with entries still waiting to be sent laid over it.
      */
-    /** An account's time zone (as on its website), or the phone's until the first sync. */
-    fun zoneOf(id: String): java.time.ZoneId =
-        accounts.value.firstOrNull { it.id == id }?.timeZone?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
 
     fun day(id: String, date: java.time.LocalDate): DayView {
         val tz = kotlinx.datetime.TimeZone.of(zoneOf(id).id)

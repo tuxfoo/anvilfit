@@ -40,7 +40,11 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class WaterGoalOnly(val waterGoalMl: Int? = null)
 
 /** The bits of the account's settings the phone uses offline. */
-@Serializable data class PhoneSettings(val timeZone: String? = null, val water: app.anvilfit.core.energy.WaterGoal? = null)
+@Serializable data class PhoneSettings(
+    val timeZone: String? = null,
+    val water: app.anvilfit.core.energy.WaterGoal? = null,
+    val units: app.anvilfit.core.model.UnitSystem? = null,
+)
 /** What the tasks screen needs of the settings. */
 @Serializable data class TaskSettings(
     val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC,
