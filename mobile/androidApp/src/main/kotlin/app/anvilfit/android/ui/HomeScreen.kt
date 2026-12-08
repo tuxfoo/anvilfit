@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.ui
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.anvilfit.android.R
+import app.anvilfit.android.data.Account
+import java.time.Duration
+import java.time.Instant
+
+/** Where a home-screen action leads, for the account being shown. */
+enum class HomeTarget { DAY, FOOD, LOG, TASKS, ACCOUNT }
+
+/**
+ * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
+ * in the background; the title switches between them, like the account picker in an email app.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOpen: (HomeTarget, String) -> Unit) {
+    val accounts by vm.accounts.collectAsState()
+    val active by vm.active.collectAsState()
+    val hc by vm.hcState.collectAsState()
+    val syncing by vm.syncing.collectAsState()
+    var switching by remember { mutableStateOf(false) }
+    val a = active
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    if (a == null) Text(stringResource(R.string.app_name))
+                    else Row(
+                        Modifier.clickable(onClickLabel = stringResource(R.string.home_switch_account)) { switching = true }.padding(vertical = 4.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f, fill = false)) {
+                            Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(a.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Default.ArrowDropDown, null)
+                    }
+                },
+                actions = {
+                    if (syncing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+                    else IconButton(onClick = { vm.syncNow() }, enabled = accounts.isNotEmpty()) { Icon(Icons.Default.Sync, stringResource(R.string.accounts_sync_now)) }
+                    IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, stringResource(R.string.settings_title)) }
+                },
+            )
+        },
+    ) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp, 16.dp, 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (a == null) {
+                    Text(stringResource(R.string.home_welcome), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.accounts_add_anvilfit_server_use), style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = onAdd) { Icon(Icons.Default.Add, null); Spacer(Modifier.size(8.dp)); Text(stringResource(R.string.accounts_add_account)) }
+                    return@Column
+                }
+                AccountStatus(a, vm.pending(a.id)) { onOpen(HomeTarget.ACCOUNT, a.id) }
+                if (hc.available && hc.granted == 0) HcHint(onSettings)
+                TodayCard(vm.today(a.id))
+                ActionGrid(a, vm, onOpen)
+            }
+        }
+    }
+
+    if (switching) AccountSwitcher(
+        accounts, active?.id, vm,
+        onPick = { vm.setActive(it); switching = false },
+        onAdd = { switching = false; onAdd() },
+        onManage = { switching = false; onSettings() },
+        onDismiss = { switching = false },
+    )
+}
+
+private fun host(a: Account) = a.serverUrl.removePrefix("https://").removePrefix("http://")
+
+/** One line about syncing; a signed-out or failing account gets a way to fix it. */
+@Composable
+private fun AccountStatus(a: Account, pending: Long, onFix: () -> Unit) {
+    val trouble = a.signedOut || a.lastError != null
+    if (!trouble) {
+        Text(status(a, pending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(status(a, pending), color = MaterialTheme.colorScheme.onErrorContainer)
+            FilledTonalButton(onClick = onFix) { Text(stringResource(if (a.signedOut) R.string.home_sign_in_again else R.string.home_open_account)) }
+        }
+    }
+}
+
+@Composable
+private fun HcHint(onSettings: () -> Unit) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.home_hc_not_connected), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onSettings) { Text(stringResource(R.string.home_open_settings)) }
+        }
+    }
+}
+
+@Composable
+private fun TodayCard(t: Today) {
+    val res = LocalResources.current
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.home_today), style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth()) {
+                Stat(Icons.AutoMirrored.Filled.DirectionsWalk, res.num(t.steps), stringResource(R.string.home_steps), Modifier.weight(1f))
+                Stat(Icons.Outlined.WaterDrop, stringResource(R.string.unit_ml_text, res.num(t.waterMl.toLong())), stringResource(R.string.home_water), Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth()) {
+                Stat(Icons.Default.LocalFireDepartment, stringResource(R.string.unit_kcal, res.num(t.kcal.toLong())), stringResource(R.string.home_eaten), Modifier.weight(1f))
+                Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stat(icon: ImageVector, value: String, label: String, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Column {
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ActionGrid(a: Account, vm: AppViewModel, onOpen: (HomeTarget, String) -> Unit) {
+    val writable = !a.paused
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action(Icons.Outlined.WaterDrop, stringResource(R.string.home_add_water, 250), writable, Modifier.weight(1f)) { vm.addWater(a.id, 250) }
+            Action(Icons.Outlined.WaterDrop, stringResource(R.string.home_add_water, 500), writable, Modifier.weight(1f)) { vm.addWater(a.id, 500) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action(Icons.Outlined.Restaurant, stringResource(R.string.accounts_add_food), writable, Modifier.weight(1f)) { onOpen(HomeTarget.FOOD, a.id) }
+            Action(Icons.Outlined.MonitorWeight, stringResource(R.string.accounts_weight_mood_sleep), writable, Modifier.weight(1f)) { onOpen(HomeTarget.LOG, a.id) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action(Icons.Outlined.CalendarToday, stringResource(R.string.accounts_day_view), true, Modifier.weight(1f)) { onOpen(HomeTarget.DAY, a.id) }
+            Action(Icons.AutoMirrored.Filled.ListAlt, stringResource(R.string.accounts_tasks), true, Modifier.weight(1f)) { onOpen(HomeTarget.TASKS, a.id) }
+        }
+    }
+}
+
+@Composable
+private fun Action(icon: ImageVector, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    FilledTonalButton(onClick, modifier.heightIn(min = 56.dp), enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+        Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.size(8.dp))
+        Text(label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountSwitcher(accounts: List<Account>, activeId: String?, vm: AppViewModel, onPick: (String) -> Unit, onAdd: () -> Unit, onManage: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        val colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+        Text(stringResource(R.string.home_switch_account), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        LazyColumn(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            items(accounts, key = { it.id }) { a ->
+                val trouble = a.signedOut || a.lastError != null
+                ListItem(
+                    headlineContent = { Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = {
+                        Column {
+                            Text("${a.email} · ${host(a)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(status(a, vm.pending(a.id)), color = if (trouble) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
+                    trailingContent = { if (a.id == activeId) Icon(Icons.Default.Check, stringResource(R.string.home_showing)) },
+                    colors = colors,
+                    modifier = Modifier.selectable(a.id == activeId, role = Role.RadioButton) { onPick(a.id) },
+                )
+            }
+            item {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.accounts_add_account)) },
+                    leadingContent = { Icon(Icons.Default.Add, null) },
+                    colors = colors,
+                    modifier = Modifier.clickable(onClick = onAdd),
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.home_manage_accounts)) },
+                    leadingContent = { Icon(Icons.Default.Settings, null) },
+                    colors = colors,
+                    modifier = Modifier.clickable(onClick = onManage),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun status(a: Account, pending: Long): String = listOfNotNull(
+    when {
+        a.paused -> stringResource(R.string.accounts_paused)
+        a.lastError != null -> a.lastError
+        a.lastSyncAt != null -> stringResource(R.string.accounts_synced, ago(Instant.ofEpochMilli(a.lastSyncAt.toEpochMilliseconds())))
+        else -> stringResource(R.string.accounts_not_synced_yet)
+    },
+    if (pending > 0) pluralStringResource(R.plurals.accounts_waiting_to_send, pending.toInt(), pending) else null,
+).joinToString(" · ")
+
+/** "just now", else Android's own (translated) "5 minutes ago", "2 hours ago"… */
+@Composable
+private fun ago(t: Instant): String =
+    if (Duration.between(t, Instant.now()).seconds < 60) stringResource(R.string.accounts_just_now)
+    else DateUtils.getRelativeTimeSpanString(t.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()

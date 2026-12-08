@@ -25,6 +25,8 @@ import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.core.sync.SyncRecord
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import androidx.core.content.edit
 import kotlinx.coroutines.launch
 import org.unifiedpush.android.connector.UnifiedPush
 import java.util.UUID
@@ -45,6 +47,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init { refreshHc() }
 
+    /** The account the home screen shows; the others keep syncing in the background. */
+    private val prefs = app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+    private val activeId = MutableStateFlow(prefs.getString("active_account", null))
+    val active: StateFlow<Account?> = kotlinx.coroutines.flow.combine(accounts, activeId) { list, id -> list.firstOrNull { it.id == id } ?: list.firstOrNull() }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, accounts.value.firstOrNull { it.id == activeId.value } ?: accounts.value.firstOrNull())
+    fun setActive(id: String) { prefs.edit { putString("active_account", id) }; activeId.value = id }
+
     fun refreshHc() = viewModelScope.launch {
         val hc = a.hc
         hcState.value = if (!hc.available) HcState()
@@ -53,11 +62,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pending(id: String): Long = a.db.pending(id)
 
-    fun syncNow() = viewModelScope.launch {
+    /** [quiet]: the automatic sync when the app opens says nothing; problems show on the account's status line. */
+    fun syncNow(quiet: Boolean = false) = viewModelScope.launch {
         if (accounts.value.isEmpty()) return@launch
         syncing.value = true
         val r = runCatching { a.engine.syncAll() }.getOrNull()
         syncing.value = false
+        if (quiet && r != null) return@launch
         message.value = when {
             r == null -> str(R.string.sync_failed)
             r.errors.isNotEmpty() -> r.errors.joinToString("\n")
@@ -85,7 +96,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (accounts.value.any { it.serverUrl == server && it.email.equals(email.trim(), ignoreCase = true) }) return str(R.string.account_already_added)
         if (create) PortalApi(server).register(email, password, name, acceptRules)
         val (token, label) = a.engine.signIn(server, email, password, code)
-        a.accounts.add(Account(serverUrl = server, email = email.trim(), label = label, encryptedToken = Secrets.encrypt(token), share = share, historyDays = historyDays, historyDone = historyDays == null))
+        val added = Account(serverUrl = server, email = email.trim(), label = label, encryptedToken = Secrets.encrypt(token), share = share, historyDays = historyDays, historyDone = historyDays == null)
+        a.accounts.add(added)
+        setActive(added.id)
         SyncWorker.now(getApplication())
         syncNow()
         null

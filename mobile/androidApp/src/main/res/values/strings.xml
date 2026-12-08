@@ -35,8 +35,6 @@
     <string name="common_back">Back</string>
     <string name="accounts_last_30_days_only">last 30 days only</string>
     <string name="accounts_only_while_open">only while the app is open</string>
-    <string name="accounts_today">Today: %1$s · %2$s · %3$s</string>
-    <string name="unit_ml">%1$d ml</string>
     <string name="accounts_paused">Paused</string>
     <string name="accounts_synced">Synced %1$s</string>
     <string name="accounts_not_synced_yet">Not synced yet</string>
@@ -44,22 +42,6 @@
     <plurals name="accounts_reading_kinds">
         <item quantity="one">Reading %1$d of %2$d kind of data</item>
         <item quantity="other">Reading %1$d of %2$d kinds of data</item>
-    </plurals>
-    <plurals name="accounts_steps">
-        <item quantity="one">%1$,d step</item>
-        <item quantity="other">%1$,d steps</item>
-    </plurals>
-    <plurals name="accounts_water_ml">
-        <item quantity="one">%1$d ml water</item>
-        <item quantity="other">%1$d ml water</item>
-    </plurals>
-    <plurals name="accounts_kcal_eaten">
-        <item quantity="one">%1$d kcal eaten</item>
-        <item quantity="other">%1$d kcal eaten</item>
-    </plurals>
-    <plurals name="accounts_workouts">
-        <item quantity="one">%1$d workout</item>
-        <item quantity="other">%1$d workouts</item>
     </plurals>
     <plurals name="accounts_waiting_to_send">
         <item quantity="one">%1$d waiting to send</item>
@@ -406,4 +388,22 @@
         <item quantity="one">Read %1$d entry from Health Connect</item>
         <item quantity="other">Read %1$d entries from Health Connect</item>
     </plurals>
+    <string name="settings_title">Settings</string>
+    <string name="settings_accounts">Accounts</string>
+    <string name="settings_accounts_explain">Each account is a server you send data to: your own, or your gym\'s. They all sync in the background; open one to choose what it receives, pause it or remove it.</string>
+    <string name="settings_hc_all_accounts">Every account gets what it\'s allowed to from Health Connect.</string>
+    <string name="home_switch_account">Switch account</string>
+    <string name="home_manage_accounts">Manage accounts</string>
+    <string name="home_showing">Showing</string>
+    <string name="home_welcome">Welcome to AnvilFit</string>
+    <string name="home_sign_in_again">Sign in again</string>
+    <string name="home_open_account">Open account</string>
+    <string name="home_hc_not_connected">Health Connect isn\'t connected, so only what you log here is sent. Connect it in Settings to add workouts, steps, sleep and more from your other apps.</string>
+    <string name="home_open_settings">Open settings</string>
+    <string name="home_today">Today</string>
+    <string name="home_steps">Steps</string>
+    <string name="home_water">Water</string>
+    <string name="home_eaten">Eaten</string>
+    <string name="home_workouts">Workouts</string>
+    <string name="home_add_water">Water +%1$d ml</string>
 </resources>

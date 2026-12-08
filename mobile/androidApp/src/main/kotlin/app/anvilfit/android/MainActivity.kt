@@ -18,7 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.health.connect.client.PermissionController
 import app.anvilfit.android.ui.AccountScreen
-import app.anvilfit.android.ui.AccountsScreen
+import app.anvilfit.android.ui.HomeScreen
+import app.anvilfit.android.ui.HomeTarget
+import app.anvilfit.android.ui.SettingsScreen
 import app.anvilfit.android.ui.AddAccountScreen
 import app.anvilfit.android.ui.TasksScreen
 import app.anvilfit.android.ui.AnvilTheme
@@ -36,22 +38,32 @@ class MainActivity : ComponentActivity() {
         setContent {
             AnvilTheme {
                 Surface {
-                    var screen by rememberSaveable { mutableStateOf("accounts") }
+                    // A small back stack: an account opens from Home or from Settings, and Back returns there.
+                    var stack by rememberSaveable { mutableStateOf(listOf("home")) }
+                    val screen = stack.last()
+                    val go = { s: String -> stack = stack + s }
+                    val back = { stack = stack.dropLast(1).ifEmpty { listOf("home") } }
                     val message by vm.message.collectAsState()
                     val ctx = LocalContext.current
                     val permissions = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { vm.refreshHc(); vm.syncNow() }
                     LaunchedEffect(message) {
                         message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); vm.message.value = null }
                     }
-                    BackHandler(enabled = screen != "accounts") { screen = "accounts" }
+                    BackHandler(enabled = stack.size > 1) { back() }
                     when {
-                        screen == "add" -> AddAccountScreen(vm) { screen = "accounts" }
-                        screen.startsWith("log:") -> LogScreen(vm, screen.removePrefix("log:")) { screen = "accounts" }
-                        screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:")) { screen = "accounts" }
-                        screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:")) { screen = "accounts" }
-                        screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:")) { screen = "accounts" }
-                        screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:")) { screen = "accounts" }
-                        else -> AccountsScreen(vm, onAdd = { screen = "add" }, onOpen = { screen = "account:$it" }, onDay = { screen = "day:$it" }, onFood = { screen = "food:$it" }, onLog = { screen = "log:$it" }, onTasks = { screen = "tasks:$it" }, onGrantHc = { permissions.launch(vm.hcPermissions) })
+                        screen == "add" -> AddAccountScreen(vm) { stack = listOf("home") }
+                        screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { permissions.launch(vm.hcPermissions) })
+                        screen.startsWith("log:") -> LogScreen(vm, screen.removePrefix("log:"), back)
+                        screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
+                        screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:"), back)
+                        screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:"), back)
+                        screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), back)
+                        else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }) { target, id ->
+                            go(when (target) {
+                                HomeTarget.DAY -> "day:$id"; HomeTarget.FOOD -> "food:$id"; HomeTarget.LOG -> "log:$id"
+                                HomeTarget.TASKS -> "tasks:$id"; HomeTarget.ACCOUNT -> "account:$id"
+                            })
+                        }
                     }
                 }
             }
@@ -61,6 +73,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.refreshHc()
-        if (vm.accounts.value.isNotEmpty()) vm.syncNow()
+        if (vm.accounts.value.isNotEmpty()) vm.syncNow(quiet = true)
     }
 }
