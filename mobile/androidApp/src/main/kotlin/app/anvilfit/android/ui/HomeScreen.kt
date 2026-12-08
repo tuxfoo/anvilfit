@@ -146,7 +146,8 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOp
                     Button(onClick = onAdd) { Icon(Icons.Default.Add, null); Spacer(Modifier.size(8.dp)); Text(stringResource(R.string.accounts_add_account)) }
                     return@Column
                 }
-                AccountStatus(a, vm.pending(a.id)) { onOpen(HomeTarget.ACCOUNT, a.id) }
+                val pendingCounts by vm.pendingCounts.collectAsState()
+                AccountStatus(a, pendingCounts[a.id] ?: 0) { onOpen(HomeTarget.ACCOUNT, a.id) }
                 if (hc.available && hc.granted == 0) HcHint(onSettings)
                 // Read again after a sync or an entry on the phone, not on every redraw.
                 val changes by vm.localChanges.collectAsState()
@@ -418,6 +419,7 @@ private fun Action(icon: ImageVector, label: String, enabled: Boolean, modifier:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccountSwitcher(accounts: List<Account>, activeId: String?, vm: AppViewModel, onPick: (String) -> Unit, onAdd: () -> Unit, onManage: () -> Unit, onDismiss: () -> Unit) {
+    val pendingCounts by vm.pendingCounts.collectAsState()
     ModalBottomSheet(onDismissRequest = onDismiss) {
         val colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
         Text(stringResource(R.string.home_switch_account), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
@@ -429,7 +431,7 @@ private fun AccountSwitcher(accounts: List<Account>, activeId: String?, vm: AppV
                     supportingContent = {
                         Column {
                             Text("${a.email} · ${host(a)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(status(a, vm.pending(a.id)), color = if (trouble) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(status(a, pendingCounts[a.id] ?: 0), color = if (trouble) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     trailingContent = { if (a.id == activeId) Icon(Icons.Default.Check, stringResource(R.string.home_showing)) },

@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import androidx.core.content.edit
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.async
 import org.unifiedpush.android.connector.UnifiedPush
 import app.anvilfit.core.day.Water
@@ -80,10 +82,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return if (on && !granted) a.writer.permission(kind) else null
     }
 
-    fun pending(id: String): Long = a.db.pending(id)
-
     /** Goes up with each entry made on the phone, so screens showing the phone's copy know to read it again. */
     val localChanges = MutableStateFlow(0)
+
+    /** Entries waiting to be sent, per account: read again (off the main thread) after entries, syncs and account changes. */
+    val pendingCounts: StateFlow<Map<String, Long>> = kotlinx.coroutines.flow.combine(accounts, localChanges, syncing) { list, _, _ -> list.map { it.id } }
+        .map { ids -> ids.associateWith { a.db.pending(it) } }
+        .flowOn(kotlinx.coroutines.Dispatchers.IO)
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyMap())
     private fun record(id: String, change: SyncChange) { a.engine.record(id, change); localChanges.value++ }
 
     /** [quiet]: the automatic sync when the app opens says nothing; problems show on the account's status line. */
@@ -474,6 +480,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** [today], read off the main thread. */
+    suspend fun dayAsync(id: String, date: java.time.LocalDate): DayView = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { day(id, date) }
+
     suspend fun todayAsync(id: String): Today = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { today(id) }
 
     /** Today's totals for an account from the phone's copy, unsent entries included (works offline). */

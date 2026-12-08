@@ -66,6 +66,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onAdd: () -> Unit, onAc
     val accounts by vm.accounts.collectAsState()
     val active by vm.active.collectAsState()
     val hc by vm.hcState.collectAsState()
+    val pendingCounts by vm.pendingCounts.collectAsState()
     val syncing by vm.syncing.collectAsState()
     Scaffold(topBar = {
         TopAppBar(
@@ -92,7 +93,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onAdd: () -> Unit, onAc
                             supportingContent = {
                                 Column {
                                     Text("${a.email} · ${a.serverUrl.removePrefix("https://").removePrefix("http://")}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(status(a, vm.pending(a.id)), color = if (trouble) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(status(a, pendingCounts[a.id] ?: 0), color = if (trouble) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             },
                             leadingContent = { if (a.id == active?.id) Icon(Icons.Default.Check, stringResource(R.string.home_showing)) else Spacer(Modifier.size(24.dp)) },

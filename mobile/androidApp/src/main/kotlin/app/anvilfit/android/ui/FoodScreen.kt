@@ -2,6 +2,7 @@
 package app.anvilfit.android.ui
 
 import app.anvilfit.android.R
+import app.anvilfit.core.day.DayView
 import app.anvilfit.android.errorText
 import androidx.compose.ui.res.stringResource
 import android.Manifest
@@ -51,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -131,7 +133,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     var plan by remember { mutableStateOf<app.anvilfit.android.net.PlanDayOnly?>(null) }
     var logged by remember { mutableIntStateOf(0) }
     LaunchedEffect(accountId) { plan = vm.planToday(accountId).getOrNull() }
-    val eatenToday = remember(logged, plan) { if (plan == null) null else vm.day(accountId, java.time.LocalDate.now(vm.zoneOf(accountId))) }
+    val eatenToday by produceState<DayView?>(null, logged, plan) { value = if (plan == null) null else vm.dayAsync(accountId, java.time.LocalDate.now(vm.zoneOf(accountId))) }
 
     fun fill(n: Payloads.Nutrition) {
         base = n.copy(photos = emptyList(), photoCredits = emptyMap())

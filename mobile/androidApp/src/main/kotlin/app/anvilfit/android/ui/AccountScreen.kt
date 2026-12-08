@@ -56,6 +56,7 @@ import kotlinx.coroutines.launch
 fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
+    val pendingCounts by vm.pendingCounts.collectAsState()
     var confirmRemove by remember { mutableStateOf(false) }
     var resend by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
@@ -80,7 +81,7 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("${a.email}\n${a.serverUrl}", style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.account_counts, a.sent, a.received, vm.pending(a.id)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.account_counts, a.sent, a.received, pendingCounts[a.id] ?: 0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { uri.openUri(a.serverUrl) }) { Text(stringResource(R.string.common_open_website)) }
 
                 if (a.signedOut || a.lastError?.startsWith("Signed out") == true) {

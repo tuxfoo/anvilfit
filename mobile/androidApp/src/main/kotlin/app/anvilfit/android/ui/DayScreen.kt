@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,9 +74,12 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val today = LocalDate.now(zone)
     var dateStr by rememberSaveable { mutableStateOf(today.toString()) }
     val date = LocalDate.parse(dateStr)
-    // Recomputed after a sync (the account's cursor and counters change) or a new date.
-    val day = remember(dateStr, a.cursor, a.lastSyncAt, vm.pending(id), syncing) { vm.day(id, date) }
-    val pending = vm.pending(id)
+    val pendingCounts by vm.pendingCounts.collectAsState()
+    val pending = pendingCounts[id] ?: 0
+    val changes by vm.localChanges.collectAsState()
+    // Read (off the main thread) again after a sync, an entry or a new date.
+    val loaded by produceState<DayView?>(null, dateStr, a.cursor, a.lastSyncAt, changes, syncing) { value = vm.dayAsync(id, date) }
+    val day = loaded?.takeIf { it.date.toString() == dateStr }
     val ctx = LocalResources.current
     // An entry to delete (its id and what it's called), asked about first.
     var deleting by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -115,7 +119,9 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                if (day.isEmpty) {
+                if (day == null) {
+                    CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
+                } else if (day.isEmpty) {
                     Text(stringResource(R.string.day_nothing_recorded_day), style = MaterialTheme.typography.bodyMedium)
                 } else {
 
