@@ -17,6 +17,9 @@ export const EQUIPMENT = [
   'treadmill', 'exercise_bike', 'rowing_machine', 'elliptical', 'running_shoes', 'bicycle', 'other',
 ] as const;
 
+/** Equipment that comes in weights (as in core). */
+export const WEIGHTED = new Set(['dumbbell', 'kettlebell', 'barbell', 'ez_bar', 'weight_plates', 'medicine_ball', 'weighted_vest', 'other']);
+
 export interface ExerciseSource { name: string; url?: string | null; license: string; authors: string[] }
 export interface Exercise {
   name: string; aliases: string[]; category: string; primaryMuscles: string[]; secondaryMuscles: string[];

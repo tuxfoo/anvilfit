@@ -112,4 +112,17 @@ class ExerciseLibraryTest {
         assertTrue(lib.seed() >= before)
         assertEquals(before, lib.search(ExerciseQuery(limit = 1)).total)
     }
+
+    @Test
+    fun `only what the equipment allows`() {
+        val have = setOf("dumbbell", "bench")
+        val page = lib.search(ExerciseQuery(doableWith = have, limit = 200))
+        assertTrue(page.total > 0)
+        assertTrue(page.items.all { have.containsAll(it.equipment) })
+        assertTrue(page.items.any { it.equipment.isEmpty() }, "bodyweight ones too")
+        assertTrue(page.items.any { it.equipment.size == 2 }, "and ones needing both")
+        val none = lib.search(ExerciseQuery(doableWith = emptySet(), limit = 1)).total
+        assertEquals(lib.search(ExerciseQuery(equipment = "bodyweight", limit = 1)).total, none, "nothing: bodyweight only")
+        assertTrue(lib.search(ExerciseQuery(doableWith = setOf("barbell"), limit = 1)).total > none)
+    }
 }

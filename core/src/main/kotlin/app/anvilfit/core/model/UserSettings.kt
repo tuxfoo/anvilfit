@@ -6,6 +6,7 @@ import app.anvilfit.core.energy.MacroSettings
 import app.anvilfit.core.energy.WaterGoal
 import app.anvilfit.core.energy.Profile
 import app.anvilfit.core.energy.Sex
+import app.anvilfit.core.exercises.validationError
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.yearsUntil
 import kotlinx.serialization.Serializable
@@ -65,6 +66,8 @@ data class UserSettings(
     val language: String? = null,
     /** Notifications also by email (once the address is confirmed and the server has email set up). */
     val email: EmailNotify = EmailNotify(),
+    /** What I can train with, so exercises and plans can match it. */
+    val equipment: List<app.anvilfit.core.exercises.OwnedEquipment> = emptyList(),
 ) {
     fun validationError(): String? = when {
         !MUTABLE_MEMBER_KINDS.containsAll(mutedMemberKinds) -> "unknown notification kind"
@@ -79,7 +82,7 @@ data class UserSettings(
         profile != null && profile.heightCm !in 50.0..260.0 -> "height out of range"
         goals.weeklyChangeKg !in -1.5..1.0 -> "weekly change must be between -1.5 and +1.0 kg"
         runCatching { kotlinx.datetime.TimeZone.of(timeZone) }.isFailure -> "unknown time zone"
-        else -> macros.validationError() ?: water.validationError() ?: fasting.validationError()
+        else -> macros.validationError() ?: water.validationError() ?: fasting.validationError() ?: equipment.validationError()
     }
 }
 

@@ -59,6 +59,8 @@ data class ExerciseQuery(
     val category: String? = null,
     val level: String? = null,
     val customOnly: Boolean = false,
+    /** Only exercises needing nothing more than these kinds of equipment (bodyweight ones always). */
+    val doableWith: Set<String>? = null,
     /** Staff: include exercises members don't see. */
     val includeHidden: Boolean = false,
     /** Staff: only those. */
@@ -176,6 +178,10 @@ class ExerciseLibrary(private val ds: DataSource) {
                 where += "e.data -> 'equipment' @> jsonb_build_array(?::text)"
                 args += it
             }
+        }
+        q.doableWith?.let { have ->
+            where += "coalesce(e.data -> 'equipment', '[]'::jsonb) <@ ?::jsonb"
+            args += kotlinx.serialization.json.JsonArray(have.filter { it in EQUIPMENT }.sorted().map { kotlinx.serialization.json.JsonPrimitive(it) }).toString()
         }
         q.category?.let {
             if (it !in EXERCISE_CATEGORIES) throw ExerciseException("unknown category")

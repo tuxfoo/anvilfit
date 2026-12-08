@@ -443,6 +443,19 @@ class ServerTest {
         assertEquals(listOf(pick.id), search(coach, "q=crunch&hidden=only&limit=200").items.map { it.id })
         assertEquals(listOf(copy.id), search(coach, "custom=true").items.map { it.id })
 
+        // Ann's equipment (in her settings) narrows the library to what she can do.
+        val settings = client.get("/api/v1/settings") { bearerAuth(ann) }.body<app.anvilfit.core.model.UserSettings>()
+        val kb = app.anvilfit.core.exercises.OwnedEquipment("kettlebell", weightsKg = listOf(8.0, 12.0))
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/settings") {
+            bearerAuth(ann); contentType(ContentType.Application.Json); setBody(settings.copy(equipment = listOf(kb.copy(kind = "hoverboard"))))
+        }.status)
+        assertEquals(HttpStatusCode.OK, client.put("/api/v1/settings") {
+            bearerAuth(ann); contentType(ContentType.Application.Json); setBody(settings.copy(equipment = listOf(kb)))
+        }.status)
+        val doable = search(ann, "doable=true&limit=200").items
+        assertTrue(doable.isNotEmpty() && doable.all { it.equipment.isEmpty() || it.equipment == listOf("kettlebell") })
+        assertTrue(doable.any { it.equipment == listOf("kettlebell") })
+
         // A coach's own exercise, written from scratch: no source.
         val made = client.post("/api/v1/exercises") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(mine.copy(source = app.anvilfit.core.exercises.ExerciseSource("Made up", license = "CC0-1.0"))) }
         assertEquals(HttpStatusCode.Created, made.status)

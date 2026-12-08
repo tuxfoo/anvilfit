@@ -989,6 +989,8 @@ fun Application.anvilfit(
                                     equipment = opt("equipment"),
                                     category = opt("category"),
                                     level = opt("level"),
+                                    // What the reader can do with the equipment in their settings.
+                                    doableWith = if (opt("doable") == "true") settingsRepo.get(p.userId).equipment.map { it.kind }.toSet() else null,
                                     customOnly = opt("custom") == "true",
                                     includeHidden = p.isStaff && hidden != "false",
                                     hiddenOnly = hidden == "only",

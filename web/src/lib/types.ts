@@ -46,6 +46,13 @@ export interface UserSettings {
   language?: string | null;
   /** Notifications by email (to a confirmed address, if the server sends email). */
   email?: { mode: 'off' | 'instant' | 'daily'; off: string[] };
+  /** What I can train with. */
+  equipment?: OwnedEquipment[];
+}
+
+/** Weighted things list separate weights or a range (kg). */
+export interface OwnedEquipment {
+  kind: string; name?: string | null; weightsKg?: number[]; minKg?: number | null; maxKg?: number | null; stepKg?: number | null;
 }
 
 export interface FastingGoal { enabled: boolean; goalHours: number }

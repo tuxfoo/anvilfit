@@ -8,6 +8,7 @@
   import { session } from '../lib/session.svelte';
   import { route, go } from '../lib/router.svelte';
   import Markdown from '../components/Markdown.svelte';
+  import EquipmentEditor from '../components/EquipmentEditor.svelte';
   import { videoFor } from '../lib/markdown';
   import {
     CATEGORIES, EQUIPMENT, LEVELS, MUSCLES, categoryLabel, equipmentLabel, isPublicDomain, levelLabel, licenseName,
@@ -28,6 +29,10 @@
   /** Staff: '' everything, 'false' what members see, 'only' hidden ones. */
   let shown = $state('');
   let ours = $state(false);
+  /** Only what my equipment allows. */
+  let doable = $state(false);
+  const myEquipment = $derived(session.settings?.equipment ?? []);
+  const tab = $derived(route.params.get('tab') === 'equipment' ? 'equipment' : 'library');
   let results = $state<ExerciseSummary[] | null>(null);
   let total = $state(0);
   let loading = $state(false);
@@ -45,6 +50,7 @@
     if (level) p.set('level', level);
     if (staff && shown) p.set('hidden', shown);
     if (staff && ours) p.set('custom', 'true');
+    if (doable) p.set('doable', 'true');
     p.set('limit', String(PAGE));
     if (offset) p.set('offset', String(offset));
     return `/exercises?${p}`;
@@ -68,13 +74,13 @@
   // Search as filters change; typing waits for a pause.
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
-    void [q, muscle, equipment, category, level, shown, ours];
+    void [q, muscle, equipment, category, level, shown, ours, doable];
     clearTimeout(timer);
     timer = setTimeout(() => search(), 250);
     return () => clearTimeout(timer);
   });
-  const filtered = $derived(!!(q.trim() || muscle || equipment || category || level || shown || ours));
-  function clearFilters() { q = ''; muscle = ''; equipment = ''; category = ''; level = ''; shown = ''; ours = false; }
+  const filtered = $derived(!!(q.trim() || muscle || equipment || category || level || shown || ours || doable));
+  function clearFilters() { q = ''; muscle = ''; equipment = ''; category = ''; level = ''; shown = ''; ours = false; doable = false; }
 
   // ---- one exercise ----
 
@@ -176,9 +182,19 @@
   {#if staff && !editing}<button class="primary" onclick={startNew}>{t('exercises.new')}</button>{/if}
 </div>
 <p class="muted">{staff ? t('exercises.introCoach') : t('exercises.intro')}</p>
+{#if !editing && !openId}
+  <div class="tabs" role="tablist" aria-label={t('exercises.title')}>
+    <button role="tab" aria-selected={tab === 'library'} class:active={tab === 'library'} onclick={() => go('exercises')}>{t('exercises.tabLibrary')}</button>
+    <button role="tab" aria-selected={tab === 'equipment'} class:active={tab === 'equipment'} onclick={() => go('exercises', { tab: 'equipment' })}>
+      {t('exercises.tabEquipment')}{#if myEquipment.length}<span class="count-badge">{myEquipment.length}</span>{/if}
+    </button>
+  </div>
+{/if}
 {#if notice}<p class="ok" role="status">{notice}</p>{/if}
 
-{#if editing}
+{#if tab === 'equipment' && !editing && !openId}
+  <EquipmentEditor onsaved={() => search()} />
+{:else if editing}
   {@const ex = editing.ex}
   <form class="card editor" onsubmit={save}>
     <h2>{editing.id ? t('exercises.editTitle') : t('exercises.newTitle')}</h2>
@@ -293,6 +309,11 @@
       </select>
       <label class="small ours"><input type="checkbox" bind:checked={ours} />{t('exercises.oursOnly')}</label>
     {/if}
+    {#if myEquipment.length}
+      <label class="small ours"><input type="checkbox" bind:checked={doable} />{t('exercises.doable')}</label>
+    {:else}
+      <a class="small" href="#/exercises?tab=equipment">{t('exercises.setEquipment')}</a>
+    {/if}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if results}
@@ -326,6 +347,10 @@
 
 <style>
   .head { align-items: center; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+  .tabs button { border: 0; background: none; padding: 6px 10px; border-radius: 6px 6px 0 0; cursor: pointer; color: var(--text-secondary); font: inherit; }
+  .tabs button.active { color: var(--text-primary); background: var(--surface-2); font-weight: 600; }
+  .count-badge { margin-left: 6px; font-size: 0.75rem; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; }
   .filters .q { flex: 1 1 220px; min-width: 0; }
   .filters select { flex: 1 1 140px; min-width: 0; }
