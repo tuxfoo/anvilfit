@@ -550,6 +550,65 @@ class ServerTest {
     }
 
     @Test
+    fun `coaches give workouts and programs, and programs get heavier week by week`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val coach2 = client.newUser("coach2@example.com")
+        val ann = client.newUser("ann@example.com")
+        val bob = client.newUser("bob@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val coachId = ids.getValue("coach@example.com"); val annId = ids.getValue("ann@example.com")
+        for (c in listOf("coach@example.com", "coach2@example.com")) client.put("/api/v1/admin/users/${ids.getValue(c)}/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, annId)) }
+        suspend fun post(t: String, path: String, body: Any) = client.post(path) { bearerAuth(t); contentType(ContentType.Application.Json); setBody(body) }
+        val squat = client.get("/api/v1/exercises?q=goblet+squat&equipment=kettlebell") { bearerAuth(coach) }.body<app.anvilfit.server.exercises.ExercisePage>().items.first()
+        val plank = client.get("/api/v1/exercises?q=plank&equipment=bodyweight") { bearerAuth(coach) }.body<app.anvilfit.server.exercises.ExercisePage>().items.first()
+        val legs = post(coach, "/api/v1/workouts", app.anvilfit.core.exercises.Workout("Legs", items = listOf(
+            app.anvilfit.core.exercises.WorkoutItem(squat.id, squat.name, ExerciseTarget(sets = 3, reps = "8", weightKg = 12.0)),
+        ))).body<app.anvilfit.server.exercises.WorkoutView>()
+        val core = post(coach, "/api/v1/workouts", app.anvilfit.core.exercises.Workout("Core", items = listOf(
+            app.anvilfit.core.exercises.WorkoutItem(plank.id, plank.name, ExerciseTarget(sets = 3, seconds = 45)),
+        ))).body<app.anvilfit.server.exercises.WorkoutView>()
+
+        // Two workouts on Monday; Legs gets 2 kg heavier each week, but not in the deload week 3.
+        val week = ProgramWeek(listOf(ProgramDay(1, legs.id), ProgramDay(1, core.id)))
+        val program = Program("Strength", weeks = listOf(week, week, week.copy(deload = true), week), progression = app.anvilfit.core.exercises.Progression(2.0))
+        assertEquals(HttpStatusCode.BadRequest, post(coach, "/api/v1/programs", program.copy(weeks = listOf(ProgramWeek(listOf(ProgramDay(1, legs.id), ProgramDay(1, legs.id)))))).status, "twice on one day")
+        assertEquals(HttpStatusCode.BadRequest, post(coach, "/api/v1/programs", program.copy(progression = app.anvilfit.core.exercises.Progression(40.0))).status)
+        val prog = post(coach, "/api/v1/programs", program).body<app.anvilfit.server.exercises.ProgramView>()
+        val monday = "2027-01-04"
+        // Legs: 12, 14, 14 (one task for weeks 2–3), 16; Core: one repeating task.
+        assertEquals(4, post(coach, "/api/v1/programs/${prog.id}/assign", app.anvilfit.server.exercises.AssignProgram(monday, memberIds = listOf(annId))).body<app.anvilfit.server.exercises.Assigned>().tasks)
+        suspend fun weight(date: String) = client.get("/api/v1/tasks/day?date=$date") { bearerAuth(ann) }.body<List<TaskDay>>()
+            .single { it.task.title == "Strength: Legs" }.task.parts.single().target?.weightKg
+        assertEquals(listOf(12.0, 14.0, 14.0, 16.0), listOf("2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25").map { weight(it) })
+        assertTrue(client.get("/api/v1/tasks/day?date=2027-01-25") { bearerAuth(ann) }.body<List<TaskDay>>().any { it.task.title == "Strength: Core" })
+
+        // Giving: to a member of theirs or another coach, not to anyone else; staff only.
+        suspend fun give(t: String, what: String, id: String, to: String) = post(t, "/api/v1/$what/$id/give", app.anvilfit.server.food.GivePlanRequest(to))
+        assertEquals(HttpStatusCode.NotFound, give(coach, "workouts", legs.id, ids.getValue("bob@example.com")).status, "not their member")
+        assertEquals(HttpStatusCode.Forbidden, give(ann, "workouts", legs.id, coachId).status)
+        assertEquals(HttpStatusCode.BadRequest, give(coach, "workouts", legs.id, coachId).status, "already theirs")
+        val given = give(coach, "workouts", legs.id, annId)
+        assertEquals(HttpStatusCode.Created, given.status)
+        assertEquals(listOf("Legs"), client.get("/api/v1/workouts") { bearerAuth(ann) }.body<List<app.anvilfit.server.exercises.WorkoutView>>().map { it.workout.name })
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(ann) }.body<NotificationList>().items.any { it.recordKind == "workout_plan" })
+
+        // A program comes with copies of its workouts, pointing at the copies.
+        val c2 = ids.getValue("coach2@example.com")
+        val theirs = give(coach, "programs", prog.id, c2).body<app.anvilfit.server.exercises.ProgramView>()
+        val theirWorkouts = client.get("/api/v1/workouts") { bearerAuth(coach2) }.body<List<app.anvilfit.server.exercises.WorkoutView>>()
+        assertEquals(setOf("Legs", "Core"), theirWorkouts.map { it.workout.name }.toSet())
+        assertEquals(theirWorkouts.map { it.id }.toSet(), theirs.program.workoutIds())
+        assertEquals(program.progression, theirs.program.progression)
+        assertTrue(theirs.program.weeks[2].deload)
+        assertEquals(HttpStatusCode.Created, post(coach2, "/api/v1/programs/${theirs.id}/assign", app.anvilfit.server.exercises.AssignProgram(monday)).status, "theirs to use")
+        // The original is untouched.
+        assertEquals(setOf(legs.id, core.id), client.get("/api/v1/programs/${prog.id}") { bearerAuth(coach) }.body<app.anvilfit.server.exercises.ProgramView>().program.workoutIds())
+    }
+
+    @Test
     fun `coaches publish sessions and slots, members book them, calendars follow`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("admin@example.com")

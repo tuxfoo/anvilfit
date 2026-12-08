@@ -86,7 +86,28 @@ data class Workout(
 data class ProgramDay(val weekday: Int, val workoutId: String)
 
 @Serializable
-data class ProgramWeek(val days: List<ProgramDay> = emptyList(), val note: String? = null)
+data class ProgramWeek(
+    val days: List<ProgramDay> = emptyList(),
+    val note: String? = null,
+    /** A lighter week: no weight increase this week (with a [Progression]). */
+    val deload: Boolean = false,
+)
+
+/**
+ * Heavier as the weeks go: every weighted exercise's target goes up by [weightKg] each
+ * [everyWeeks] weeks (week 1 is as written). Weeks marked [ProgramWeek.deload] are skipped: they
+ * keep the last week's weights and don't count.
+ */
+@Serializable
+data class Progression(val weightKg: Double = 0.0, val everyWeeks: Int = 1) {
+    fun validationError(): String? = when {
+        !weightKg.isFinite() || weightKg < 0 || weightKg > 25 -> "the weekly increase is 0–25 kg"
+        everyWeeks !in 1..12 -> "increase every 1–12 weeks"
+        else -> null
+    }
+
+    val active get() = weightKg > 0
+}
 
 /** Workouts over several weeks. */
 @Serializable
@@ -94,15 +115,24 @@ data class Program(
     val name: String,
     val description: String = "",
     val weeks: List<ProgramWeek> = emptyList(),
+    val progression: Progression? = null,
 ) {
     fun validationError(): String? = when {
         name.isBlank() || name.length > 100 -> "give the program a name (100 characters max)"
         description.length > 2000 -> "the description is too long (2,000 characters max)"
         weeks.isEmpty() || weeks.size > MAX_WEEKS -> "a program is 1–$MAX_WEEKS weeks"
         weeks.any { w -> w.days.size > 14 || w.days.any { it.weekday !in 1..7 || !UUID_LIKE.matches(it.workoutId) } } -> "each day needs a day of the week and a workout"
+        weeks.any { w -> w.days.distinct().size < w.days.size } -> "a workout is on a day once"
         weeks.any { (it.note?.length ?: 0) > 500 } -> "a week's note is 500 characters at most"
         weeks.all { it.days.isEmpty() } -> "put a workout on at least one day"
-        else -> null
+        else -> progression?.validationError()
+    }
+
+    /** How many increases week [index] (from 0) has had: deload weeks don't count. */
+    fun step(index: Int): Int {
+        val p = progression?.takeIf { it.active } ?: return 0
+        val counted = (1..index).count { !weeks[it].deload } // week 1 is as written
+        return counted / p.everyWeeks
     }
 
     fun workoutIds(): Set<String> = weeks.flatMapTo(mutableSetOf()) { w -> w.days.map { it.workoutId } }
@@ -116,7 +146,14 @@ data class Program(
  * One task to make when a program starts: [workoutId] on [start], then (with [weekdays]) on those
  * days of every week until [until].
  */
-data class ScheduledWorkout(val workoutId: String, val start: LocalDate, val until: LocalDate? = null, val weekdays: List<Int>? = null)
+data class ScheduledWorkout(
+    val workoutId: String,
+    val start: LocalDate,
+    val until: LocalDate? = null,
+    val weekdays: List<Int>? = null,
+    /** Increases of the program's [Progression] to add to its weights. */
+    val step: Int = 0,
+)
 
 object Programs {
     /**
@@ -124,22 +161,30 @@ object Programs {
      * days, and a day falls on the first date in its week with its day of the week.
      */
     fun sessions(program: Program, start: LocalDate): List<Pair<LocalDate, String>> =
+        weekSessions(program, start).map { (date, id, _) -> date to id }
+
+    private fun weekSessions(program: Program, start: LocalDate): List<Triple<LocalDate, String, Int>> =
         program.weeks.flatMapIndexed { i, week ->
             val weekStart = start.plus(DatePeriod(days = 7 * i))
-            week.days.map { d -> weekStart.plus(DatePeriod(days = (d.weekday - weekStart.dayOfWeek.isoDayNumber).mod(7))) to d.workoutId }
+            week.days.map { d -> Triple(weekStart.plus(DatePeriod(days = (d.weekday - weekStart.dayOfWeek.isoDayNumber).mod(7))), d.workoutId, i) }
         }.sortedWith(compareBy({ it.first }, { it.second }))
 
     /**
      * As few tasks as cover the sessions: a workout on the same days every week becomes one task that
-     * repeats on those days; anything less regular, one task per session.
+     * repeats on those days; anything less regular, one task per session. Workouts in [progressing]
+     * (those with weights, when the program has a [Progression]) get a task per weight step.
      */
-    fun schedule(program: Program, start: LocalDate): List<ScheduledWorkout> {
+    fun schedule(program: Program, start: LocalDate, progressing: Set<String> = emptySet()): List<ScheduledWorkout> {
         val out = mutableListOf<ScheduledWorkout>()
-        for ((workout, dates) in sessions(program, start).groupBy({ it.second }, { it.first })) {
+        val groups = weekSessions(program, start).groupBy(
+            { (_, id, week) -> id to (if (id in progressing) program.step(week) else 0) }, { it.first },
+        )
+        for ((key, dates) in groups) {
+            val (workout, step) = key
             val all = dates.distinct().sorted()
             val days = all.map { it.dayOfWeek.isoDayNumber }.distinct().sorted()
             if (all.size > 1 && regular(all, days.toSet())) {
-                out += ScheduledWorkout(workout, all.first(), all.last(), days)
+                out += ScheduledWorkout(workout, all.first(), all.last(), days, step)
                 continue
             }
             // Per day of the week, then, in runs of consecutive weeks (a rest week splits a run).
@@ -149,11 +194,21 @@ object Programs {
                     if (runs.last().last().plus(DatePeriod(days = 7)) == d) runs.last() += d else runs += mutableListOf(d)
                 }
                 for (run in runs) {
-                    out += if (run.size > 1) ScheduledWorkout(workout, run.first(), run.last(), listOf(day)) else ScheduledWorkout(workout, run.first())
+                    out += if (run.size > 1) ScheduledWorkout(workout, run.first(), run.last(), listOf(day), step) else ScheduledWorkout(workout, run.first(), step = step)
                 }
             }
         }
         return out.sortedWith(compareBy({ it.start }, { it.workoutId }))
+    }
+
+    /** [w] with [step] increases of [p] on its weighted exercises (to the nearest 10 g, at most the weight limit). */
+    fun progressed(w: Workout, p: Progression?, step: Int): Workout {
+        if (p == null || !p.active || step <= 0) return w
+        return w.copy(items = w.items.map { item ->
+            val kg = item.target.weightKg ?: return@map item
+            val more = kotlin.math.round((kg + p.weightKg * step) * 100) / 100
+            item.copy(target = item.target.copy(weightKg = more.coerceAtMost(OwnedEquipment.MAX_KG)))
+        })
     }
 
     /** Whether [dates] are every date from the first to the last on [weekdays]. */

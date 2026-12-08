@@ -793,6 +793,14 @@
       "meal_plan": {
         "one": "a meal plan",
         "other": "{count} meal plans"
+      },
+      "workout_plan": {
+        "one": "a workout",
+        "other": "{count} workouts"
+      },
+      "program": {
+        "one": "a program",
+        "other": "{count} programs"
       }
     },
     "message": "{actor} sent you a message",
@@ -2942,7 +2950,32 @@
     "setsTime": "{sets} × {time}",
     "reps": "{reps} reps",
     "rest": "rest {time}",
-    "setsLabel": "Sets"
+    "setsLabel": "Sets",
+    "removeFromDay": "Take {name} off {day}",
+    "addOnDay": "Add a workout on {day}",
+    "addWorkout": "+ Add…",
+    "progression": "Get heavier",
+    "addWeight": "Add ({unit})",
+    "everyWeeks": "Every … weeks",
+    "progressionOff": "Leave empty to keep the same weights every week. With an increase, each exercise with a weight gets heavier: week 1 is as written.",
+    "progressionHint": "Week {week}: {v} {unit} more than written. Mark lighter weeks as deload weeks: they don't add weight.",
+    "progressionWeekly": "+{v} {unit} a week",
+    "progressionEveryN": {
+      "one": "+{v} {unit} a week",
+      "other": "+{v} {unit} every {count} weeks"
+    },
+    "weightRange": "{name} {from} → {to} {unit}",
+    "deload": "Deload week: no increase this week",
+    "deloadShort": "deload",
+    "giveCopy": "Give a copy…",
+    "giveTo": "Give a copy to",
+    "choosePerson": "Choose someone",
+    "yourMembers": "Your members",
+    "otherCoaches": "Other coaches",
+    "give": "Give",
+    "given": "{name} has a copy now.",
+    "giveProgramHint": "They get copies of its workouts too.",
+    "progressionFirst": "Week 1 is as written; later weeks add weight. Mark lighter weeks as deload weeks: they don't add weight."
   },
   "schedule": {
     "title": "Schedule",

@@ -10,7 +10,7 @@
   import { dayNames, type Group } from '../lib/tasks';
   import { equipmentLabel, type ExerciseSummary, type ExerciseView } from '../lib/exercises';
   import {
-    MAX_ITEMS, MAX_WEEKS, closestWeight, newProgram, newWorkout, targetText,
+    MAX_ITEMS, MAX_WEEKS, closestWeight, newProgram, newWorkout, step, targetText,
     type Program, type ProgramView, type Workout, type WorkoutItem, type WorkoutView,
   } from '../lib/workouts';
   import AudiencePicker from '../components/AudiencePicker.svelte';
@@ -28,6 +28,7 @@
   let programs = $state<ProgramView[] | null>(null);
   let members = $state<PersonRef[]>([]);
   let groups = $state<Group[]>([]);
+  let coaches = $state<PersonRef[]>([]);
   let error = $state('');
   let notice = $state('');
   let busy = $state(false);
@@ -41,6 +42,7 @@
   if (session.me?.isStaff) {
     api.get<PersonRef[]>('/coach/members').then((m) => (members = m)).catch(() => {});
     api.get<Group[]>('/coach/groups').then((g) => (groups = g)).catch(() => {});
+    api.get<PersonRef[]>('/coach/coaches').then((c) => (coaches = c.filter((x) => x.id !== session.me?.userId))).catch(() => {});
   }
 
   async function act<T>(fn: () => Promise<T>, done?: string): Promise<T | null> {
@@ -131,10 +133,28 @@
 
   // ---- writing a program ----
 
-  let editingP = $state<{ id: string | null; program: Program } | null>(null);
+  /** [inc]: the weekly increase in the reader's units (0: none). */
+  let editingP = $state<{ id: string | null; program: Program; inc: number | null; every: number } | null>(null);
   let weekIdx = $state(0);
-  function startNewProgram() { editingP = { id: null, program: newProgram() }; weekIdx = 0; notice = ''; }
-  function startEditProgram(v: ProgramView) { editingP = { id: v.id, program: structuredClone($state.snapshot(v.program)) as Program }; weekIdx = 0; notice = ''; }
+  function startNewProgram() { editingP = { id: null, program: newProgram(), inc: null, every: 1 }; weekIdx = 0; notice = ''; }
+  function startEditProgram(v: ProgramView) {
+    const g = v.program.progression;
+    editingP = {
+      id: v.id, program: structuredClone($state.snapshot(v.program)) as Program,
+      inc: g?.weightKg ? r1(fromKg(g.weightKg, units)) : null, every: g?.everyWeeks ?? 1,
+    };
+    weekIdx = 0; notice = '';
+  }
+  const progressionOf = (e: { inc: number | null; every: number }) => {
+    const inc = num(e.inc);
+    return inc != null && inc > 0 ? { weightKg: Math.round(toKg(inc, units) * 1000) / 1000, everyWeeks: Math.max(1, Math.min(12, Math.round(e.every) || 1)) } : null;
+  };
+  /** "+2.5 kg every week". */
+  function progressionText(g: Program['progression']): string {
+    if (!g || !(g.weightKg > 0)) return '';
+    const v = r1(fromKg(g.weightKg, units));
+    return g.everyWeeks > 1 ? t('workouts.progressionEveryN', { v, unit: wUnit, count: g.everyWeeks }) : t('workouts.progressionWeekly', { v, unit: wUnit });
+  }
   function setWeeks(count: number) {
     if (!editingP) return;
     const p = editingP.program;
@@ -143,12 +163,16 @@
     p.weeks = n <= p.weeks.length ? p.weeks.slice(0, n) : [...p.weeks, ...Array.from({ length: n - p.weeks.length }, () => ({ days: [] }))];
     weekIdx = Math.min(weekIdx, n - 1);
   }
-  const workoutOn = (p: Program, week: number, day: number) => p.weeks[week]?.days.find((d) => d.weekday === day)?.workoutId ?? '';
-  function setDay(week: number, day: number, workoutId: string) {
+  const workoutsOn = (p: Program, week: number, day: number) => p.weeks[week]?.days.filter((d) => d.weekday === day).map((d) => d.workoutId) ?? [];
+  function addToDay(week: number, day: number, workoutId: string) {
     const w = editingP!.program.weeks[week];
-    w.days = w.days.filter((d) => d.weekday !== day);
-    if (workoutId) w.days.push({ weekday: day, workoutId });
-    w.days.sort((a, b) => a.weekday - b.weekday);
+    if (!workoutId || w.days.some((d) => d.weekday === day && d.workoutId === workoutId)) return;
+    // Stable: a day's workouts keep the order they were added in.
+    w.days = [...w.days, { weekday: day, workoutId }].map((d, i) => ({ d, i })).sort((a, b) => a.d.weekday - b.d.weekday || a.i - b.i).map((x) => x.d);
+  }
+  function removeFromDay(week: number, day: number, workoutId: string) {
+    const w = editingP!.program.weeks[week];
+    w.days = w.days.filter((d) => !(d.weekday === day && d.workoutId === workoutId));
   }
   function copyWeekToAll() {
     if (!editingP) return;
@@ -161,15 +185,45 @@
     if (!editingP) return;
     const { id } = editingP;
     const p = $state.snapshot(editingP.program) as Program;
-    const body: Program = { ...p, name: p.name.trim(), description: p.description.trim(), weeks: p.weeks.map((w) => ({ ...w, note: w.note?.trim() || null })) };
+    const progression = progressionOf(editingP);
+    const body: Program = {
+      ...p, name: p.name.trim(), description: p.description.trim(), progression,
+      weeks: p.weeks.map((w) => ({ ...w, note: w.note?.trim() || null, deload: !!progression && !!w.deload })),
+    };
     if (await act(() => (id ? api.put(`/programs/${id}`, body) : api.post('/programs', body)), t('workouts.programSaved'))) editingP = null;
   }
   async function removeProgram(v: ProgramView) {
     if (!confirm(t('workouts.confirmDeleteProgram', { name: v.program.name }))) return;
     await act(() => api.del(`/programs/${v.id}`), t('workouts.deleted'));
   }
+  /** "Legs 12 → 16 kg" lines: how the weights go over the program. */
+  function weightRange(p: Program): string {
+    const last = step(p, p.weeks.length - 1);
+    if (!last || !p.progression) return '';
+    const parts: string[] = [];
+    for (const id of new Set(p.weeks.flatMap((w) => w.days.map((d) => d.workoutId)))) {
+      const w = workouts?.find((x) => x.id === id)?.workout;
+      const item = w?.items.find((i) => i.target?.weightKg);
+      if (!w || !item?.target.weightKg) continue;
+      const from = item.target.weightKg, to = Math.min(500, from + p.progression.weightKg * last);
+      parts.push(t('workouts.weightRange', { name: item.name, from: r1(fromKg(from, units)), to: r1(fromKg(to, units)), unit: wUnit }));
+    }
+    return parts.join(' · ');
+  }
   const nameOf = (id: string) => workouts?.find((w) => w.id === id)?.workout.name ?? t('workouts.missing');
   const sessions = (p: Program) => p.weeks.reduce((a, w) => a + w.days.length, 0);
+
+  // ---- giving a copy (coaches) ----
+
+  let giving = $state<{ kind: 'workout' | 'program'; id: string; to: string } | null>(null);
+  const canGive = $derived(staff && (members.length + coaches.length > 0));
+  const personName = (p: PersonRef) => p.displayName || p.email;
+  async function give() {
+    const g = giving;
+    if (!g?.to) return;
+    const who = [...members, ...coaches].find((p) => p.id === g.to);
+    if (await act(() => api.post(`/${g.kind}s/${g.id}/give`, { userId: g.to }), t('workouts.given', { name: who ? personName(who) : '' }))) giving = null;
+  }
 
   // ---- putting on Today ----
 
@@ -200,6 +254,21 @@
   const missing = (v: WorkoutView) => v.equipment.filter((k) => !myKinds.has(k));
   const needsLine = (v: WorkoutView) => (v.equipment.length ? v.equipment.map(equipmentLabel).join(', ') : t('exercises.bodyweight'));
 </script>
+
+{#snippet giveRow(kind: 'workout' | 'program', id: string)}
+  {#if giving?.kind === kind && giving.id === id}
+    <div class="row give">
+      <select bind:value={giving.to} aria-label={t('workouts.giveTo')}>
+        <option value="">{t('workouts.choosePerson')}</option>
+        {#if members.length}<optgroup label={t('workouts.yourMembers')}>{#each members as m}<option value={m.id}>{personName(m)}</option>{/each}</optgroup>{/if}
+        {#if coaches.length}<optgroup label={t('workouts.otherCoaches')}>{#each coaches as c}<option value={c.id}>{personName(c)}</option>{/each}</optgroup>{/if}
+      </select>
+      <button class="primary" disabled={busy || !giving.to} onclick={give}>{t('workouts.give')}</button>
+      <button onclick={() => (giving = null)}>{t('common.cancel')}</button>
+    </div>
+    {#if kind === 'program'}<p class="small muted">{t('workouts.giveProgramHint')}</p>{/if}
+  {/if}
+{/snippet}
 
 {#snippet assignForm(kind: 'workout' | 'program', id: string, missingKinds: string[])}
   {#if assigning && assigning.kind === kind && assigning.id === id}
@@ -322,16 +391,38 @@
     {/if}
     <div class="days">
       {#each dayNames() as d, i}
-        <label class="day"><span>{d}</span>
-          <select value={workoutOn(p, weekIdx, i + 1)} onchange={(e) => setDay(weekIdx, i + 1, (e.currentTarget as HTMLSelectElement).value)}>
-            <option value="">{t('workouts.rest_day')}</option>
-            {#each workouts ?? [] as v}<option value={v.id}>{v.workout.name}</option>{/each}
-          </select>
-        </label>
+        {@const on = workoutsOn(p, weekIdx, i + 1)}
+        <div class="day" role="group" aria-label={d}>
+          <span class="dname">{d}</span>
+          <div class="dlist">
+            {#each on as id}
+              <span class="chip">{nameOf(id)}<button type="button" class="x" aria-label={t('workouts.removeFromDay', { name: nameOf(id), day: d })} onclick={() => removeFromDay(weekIdx, i + 1, id)}>✕</button></span>
+            {:else}
+              <span class="small muted">{t('workouts.rest_day')}</span>
+            {/each}
+            {#if (workouts ?? []).some((v) => !on.includes(v.id))}
+              <select value="" aria-label={t('workouts.addOnDay', { day: d })} onchange={(e) => { const el = e.currentTarget as HTMLSelectElement; addToDay(weekIdx, i + 1, el.value); el.value = ''; }}>
+                <option value="">{t('workouts.addWorkout')}</option>
+                {#each (workouts ?? []).filter((v) => !on.includes(v.id)) as v}<option value={v.id}>{v.workout.name}</option>{/each}
+              </select>
+            {/if}
+          </div>
+        </div>
       {/each}
     </div>
     <label class="small">{t('workouts.weekNote')}<input bind:value={p.weeks[weekIdx].note} maxlength="500" /></label>
+    {#if progressionOf(editingP) && weekIdx > 0}
+      <label class="small check"><input type="checkbox" checked={!!p.weeks[weekIdx].deload} onchange={(e) => (p.weeks[weekIdx].deload = (e.currentTarget as HTMLInputElement).checked)} />{t('workouts.deload')}</label>
+    {/if}
     {#if p.weeks.length > 1}<p><button type="button" class="small-btn" onclick={copyWeekToAll}>{t('workouts.copyWeek')}</button></p>{/if}
+    <fieldset class="progress">
+      <legend>{t('workouts.progression')}</legend>
+      <div class="row">
+        <label class="small">{t('workouts.addWeight', { unit: wUnit })}<input type="number" min="0" max={units === 'IMPERIAL' ? 55 : 25} step="any" bind:value={editingP.inc} /></label>
+        <label class="small">{t('workouts.everyWeeks')}<input type="number" min="1" max="12" bind:value={editingP.every} /></label>
+      </div>
+      <p class="small muted">{progressionOf(editingP) && weekIdx === 0 ? t('workouts.progressionFirst') : progressionOf(editingP) ? t('workouts.progressionHint', { week: weekIdx + 1, v: r1((num(editingP.inc) ?? 0) * step({ ...p, progression: progressionOf(editingP) }, weekIdx)), unit: wUnit }) : t('workouts.progressionOff')}</p>
+    </fieldset>
     <p class="small muted">{t('workouts.programHint')}</p>
     <div class="row end">
       <button type="button" onclick={() => (editingP = null)}>{t('common.cancel')}</button>
@@ -362,8 +453,10 @@
             <div class="row acts">
               <button class="primary" onclick={() => startAssign('workout', v.id)}>{t('workouts.putOnToday')}</button>
               <button onclick={() => startEditWorkout(v)}>{t('common.edit')}</button>
+              {#if canGive && !(giving?.kind === 'workout' && giving.id === v.id)}<button onclick={() => (giving = { kind: 'workout', id: v.id, to: '' })}>{t('workouts.giveCopy')}</button>{/if}
               <button class="danger" disabled={busy} onclick={() => removeWorkout(v)}>{t('common.delete')}</button>
             </div>
+            {@render giveRow('workout', v.id)}
           {/if}
         </article>
       {/each}
@@ -380,12 +473,13 @@
         {@const p = v.program}
         <article class="card">
           <h2>{p.name}</h2>
-          <p class="small muted">{[t('workouts.weekCount', { count: p.weeks.length }), t('workouts.sessionCount', { count: sessions(p) })].join(' · ')}</p>
+          <p class="small muted">{[t('workouts.weekCount', { count: p.weeks.length }), t('workouts.sessionCount', { count: sessions(p) }), progressionText(p.progression)].filter(Boolean).join(' · ')}</p>
+          {#if weightRange(p)}<p class="small muted">{weightRange(p)}</p>{/if}
           {#if p.description}<p class="desc">{p.description}</p>{/if}
           <details>
             <summary class="small">{t('workouts.showWeeks')}</summary>
             {#each p.weeks as wk, i}
-              <p class="small"><strong>{t('workouts.weekN', { n: i + 1 })}:</strong>{' '}{wk.days.length ? wk.days.map((d) => `${dayNames()[d.weekday - 1]} ${nameOf(d.workoutId)}`).join(', ') : t('workouts.restWeek')}{wk.note ? ` · ${wk.note}` : ''}</p>
+              <p class="small"><strong>{t('workouts.weekN', { n: i + 1 })}:</strong>{' '}{wk.days.length ? wk.days.map((d) => `${dayNames()[d.weekday - 1]} ${nameOf(d.workoutId)}`).join(', ') : t('workouts.restWeek')}{wk.deload && p.progression ? ` · ${t('workouts.deloadShort')}` : ''}{wk.note ? ` · ${wk.note}` : ''}</p>
             {/each}
           </details>
           {@render assignForm('program', v.id, [])}
@@ -393,8 +487,10 @@
             <div class="row acts">
               <button class="primary" onclick={() => startAssign('program', v.id)}>{t('workouts.start')}</button>
               <button onclick={() => startEditProgram(v)}>{t('common.edit')}</button>
+              {#if canGive && !(giving?.kind === 'program' && giving.id === v.id)}<button onclick={() => (giving = { kind: 'program', id: v.id, to: '' })}>{t('workouts.giveCopy')}</button>{/if}
               <button class="danger" disabled={busy} onclick={() => removeProgram(v)}>{t('common.delete')}</button>
             </div>
+            {@render giveRow('program', v.id)}
           {/if}
         </article>
       {/each}
@@ -431,9 +527,18 @@
   .small-btn { padding: 3px 10px; font-size: 0.85rem; }
   .weeks { max-width: 160px; }
   .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-  .day { display: grid; gap: 2px; font-size: 0.85rem; }
+  .day { display: grid; gap: 4px; font-size: 0.85rem; align-content: start; }
+  .dname { font-weight: 600; }
+  .dlist { display: grid; gap: 4px; }
   .day select { width: 100%; min-width: 0; }
-  @container (max-width: 560px) { .days { grid-template-columns: 1fr; } .day { grid-template-columns: 4em 1fr; align-items: center; } }
+  .chip { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 6px; background: var(--surface-2); overflow-wrap: anywhere; }
+  .chip .x { border: 0; background: none; padding: 0 4px; cursor: pointer; color: var(--text-secondary); font: inherit; }
+  @container (max-width: 560px) { .days { grid-template-columns: 1fr; } .day { grid-template-columns: 4em 1fr; align-items: start; } }
+  .progress { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 0; display: grid; gap: 6px; }
+  .progress legend { font-weight: 600; padding: 0 4px; }
+  .progress label { display: grid; gap: 2px; max-width: 160px; }
+  .check { display: inline-flex !important; gap: 6px; align-items: center; }
+  .give { margin-top: 8px; }
   .assign { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
   .assign label { display: grid; gap: 2px; }
   .weekdays { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }

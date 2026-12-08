@@ -86,6 +86,50 @@ class WorkoutStore(private val ds: DataSource) {
 
     fun deleteProgram(owner: UUID, id: UUID): Boolean = delete("programs", owner, id)
 
+    /** A copy of [owner]'s workout in [to]'s account; null if [owner] has no such workout. */
+    fun giveWorkout(owner: UUID, id: UUID, to: UUID): WorkoutView? {
+        val w = workout(owner, id)?.workout ?: return null
+        return workout(to, insert("workouts", to, Workout.serializer(), w, MAX_WORKOUTS, "workouts"))
+    }
+
+    /**
+     * A copy of [owner]'s program in [to]'s account, with copies of the workouts it uses (all or
+     * nothing); null if [owner] has no such program.
+     */
+    fun giveProgram(owner: UUID, id: UUID, to: UUID): ProgramView? {
+        val p = program(owner, id)?.program ?: return null
+        val mine = workouts(owner).associateBy { it.id }
+        val used = p.workoutIds().map { mine[it] ?: throw ExerciseException("a workout in the program is gone") }
+        val newId = used.associate { it.id to UUID.randomUUID() }
+        val copy = p.copy(weeks = p.weeks.map { w -> w.copy(days = w.days.map { it.copy(workoutId = newId.getValue(it.workoutId).toString()) }) })
+        val programId = UUID.randomUUID()
+        ds.connection.use { c ->
+            c.autoCommit = false
+            try {
+                fun count(table: String) = c.prepareStatement("SELECT count(*) FROM $table WHERE owner_id = ?").use { st ->
+                    st.setObject(1, to); st.executeQuery().use { it.next(); it.getInt(1) }
+                }
+                if (count("workouts") + used.size > MAX_WORKOUTS) throw ExerciseException("they can keep $MAX_WORKOUTS workouts at most")
+                if (count("programs") >= MAX_PROGRAMS) throw ExerciseException("they can keep $MAX_PROGRAMS programs at most")
+                c.prepareStatement("INSERT INTO workouts (id, owner_id, data) VALUES (?, ?, ?::jsonb)").use { st ->
+                    for (w in used) {
+                        st.setObject(1, newId.getValue(w.id)); st.setObject(2, to); st.setString(3, json.encodeToString(Workout.serializer(), w.workout)); st.addBatch()
+                    }
+                    st.executeBatch()
+                }
+                c.prepareStatement("INSERT INTO programs (id, owner_id, data) VALUES (?, ?, ?::jsonb)").use { st ->
+                    st.setObject(1, programId); st.setObject(2, to); st.setString(3, json.encodeToString(Program.serializer(), copy)); st.executeUpdate()
+                }
+                c.commit()
+            } catch (e: Exception) {
+                c.rollback(); throw e
+            } finally {
+                c.autoCommit = true
+            }
+        }
+        return program(to, programId)
+    }
+
     private fun check(w: Workout) {
         w.validationError()?.let { throw ExerciseException(it) }
     }

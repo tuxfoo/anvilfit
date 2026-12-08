@@ -87,4 +87,48 @@ class WorkoutsTest {
         // One session: one task.
         assertEquals(listOf(ScheduledWorkout(a, start)), Programs.schedule(Program("P", weeks = listOf(ProgramWeek(listOf(ProgramDay(1, a))))), start))
     }
+
+    @Test
+    fun `progression adds weight per step, deload weeks don't count`() {
+        val week = ProgramWeek(listOf(ProgramDay(1, a), ProgramDay(3, b)))
+        val start = LocalDate(2026, 12, 7) // a Monday
+        val p = Program("P", weeks = listOf(week, week, week.copy(deload = true), week), progression = Progression(2.5))
+        assertEquals(listOf(0, 1, 1, 2), p.weeks.indices.map { p.step(it) })
+        val slow = p.copy(progression = Progression(2.5, everyWeeks = 2), weeks = List(4) { week })
+        assertEquals(listOf(0, 0, 1, 1), slow.weeks.indices.map { slow.step(it) })
+        assertEquals(0, p.copy(progression = null).step(3))
+        // A progresses: a task per step (weeks 2 and 3 share one); B doesn't, so it stays one repeating task.
+        val plan = Programs.schedule(p, start, progressing = setOf(a))
+        assertEquals(
+            listOf(
+                ScheduledWorkout(a, start, step = 0),
+                ScheduledWorkout(a, LocalDate(2026, 12, 14), LocalDate(2026, 12, 21), listOf(1), step = 1),
+                ScheduledWorkout(a, LocalDate(2026, 12, 28), step = 2),
+            ),
+            plan.filter { it.workoutId == a },
+        )
+        assertEquals(listOf(ScheduledWorkout(b, LocalDate(2026, 12, 9), LocalDate(2026, 12, 30), listOf(3))), plan.filter { it.workoutId == b })
+        // Weights go up; the rest of the target and unweighted items stay.
+        val w = Workout("A", items = listOf(
+            WorkoutItem(name = "Squat", target = ExerciseTarget(sets = 3, reps = "5", weightKg = 60.0)),
+            WorkoutItem(name = "Plank", target = ExerciseTarget(seconds = 45)),
+        ))
+        val heavier = Programs.progressed(w, p.progression, 2)
+        assertEquals(65.0, heavier.items[0].target.weightKg)
+        assertEquals("5", heavier.items[0].target.reps)
+        assertEquals(w.items[1], heavier.items[1])
+        assertEquals(w, Programs.progressed(w, p.progression, 0))
+        assertEquals(500.0, Programs.progressed(w, Progression(25.0), 30).items[0].target.weightKg, "capped")
+        assertNotNull(p.copy(progression = Progression(30.0)).validationError())
+        assertNotNull(p.copy(progression = Progression(2.5, everyWeeks = 0)).validationError())
+    }
+
+    @Test
+    fun `several workouts on one day, but not the same one twice`() {
+        val p = Program("P", weeks = listOf(ProgramWeek(listOf(ProgramDay(1, a), ProgramDay(1, b)))))
+        assertEquals(null, p.validationError())
+        assertNotNull(Program("P", weeks = listOf(ProgramWeek(listOf(ProgramDay(1, a), ProgramDay(1, a))))).validationError())
+        val start = LocalDate(2026, 12, 7)
+        assertEquals(listOf(ScheduledWorkout(a, start), ScheduledWorkout(b, start)), Programs.schedule(p, start))
+    }
 }

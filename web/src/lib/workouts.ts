@@ -11,8 +11,10 @@ export interface WorkoutItem { exerciseId?: string | null; name: string; target:
 export interface Workout { name: string; description: string; items: WorkoutItem[] }
 export interface WorkoutView { id: string; workout: Workout; equipment: string[]; updatedAt: string }
 export interface ProgramDay { weekday: number; workoutId: string }
-export interface ProgramWeek { days: ProgramDay[]; note?: string | null }
-export interface Program { name: string; description: string; weeks: ProgramWeek[] }
+export interface ProgramWeek { days: ProgramDay[]; note?: string | null; deload?: boolean }
+/** Every weighted exercise gets [weightKg] heavier each [everyWeeks] weeks; deload weeks don't count. */
+export interface Progression { weightKg: number; everyWeeks: number }
+export interface Program { name: string; description: string; weeks: ProgramWeek[]; progression?: Progression | null }
 export interface ProgramView { id: string; program: Program; updatedAt: string }
 
 export const MAX_ITEMS = 20;
@@ -59,6 +61,15 @@ export function closestWeight(have: OwnedEquipment[], kind: string, kg: number):
     }
   }
   return best;
+}
+
+/** How many increases week [index] (from 0) has had (as core Program.step). */
+export function step(p: Program, index: number): number {
+  const g = p.progression;
+  if (!g || !(g.weightKg > 0)) return 0;
+  let counted = 0;
+  for (let i = 1; i <= index; i++) if (!p.weeks[i]?.deload) counted++;
+  return Math.floor(counted / Math.max(1, g.everyWeeks));
 }
 
 export const newWorkout = (): Workout => ({ name: '', description: '', items: [] });
