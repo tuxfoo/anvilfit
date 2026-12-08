@@ -268,7 +268,9 @@
   .day-thread { margin-top: 16px; }
   .day-thread :global(.thread) { border-top: 0; padding-top: 0; }
   .head { margin-bottom: 16px; }
-  .periods { margin-bottom: 12px; flex-wrap: wrap; max-width: 100%; }
+  /* One row: on a phone it scrolls sideways rather than wrapping into a ragged second line. */
+  .periods { margin-bottom: 12px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .periods button { white-space: nowrap; flex-shrink: 0; }
   .three-col { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 16px; }
   .hero .big { font-size: 2.6rem; font-weight: 700; line-height: 1.1; }
   .hero .big.over { color: var(--danger); }
