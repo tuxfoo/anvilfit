@@ -4,6 +4,19 @@ package app.anvilfit.android.ui
 import android.text.format.DateUtils
 import androidx.compose.ui.res.pluralStringResource
 import app.anvilfit.android.R
+import java.util.Locale
+import java.time.temporal.WeekFields
+import java.time.temporal.TemporalAdjusters
+import java.time.ZoneId
+import java.time.LocalDate
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +85,7 @@ fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit
                 contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { HealthConnectCard(hc, onGrantHc) }
+                item { HealthConnectCard(hc, onGrantHc, canReadAgain = accounts.any { it.historyDone && !it.paused } && !syncing) { vm.readAgain(it) } }
                 if (accounts.isEmpty()) item {
                     Text(
                         stringResource(R.string.accounts_add_anvilfit_server_use),
@@ -86,7 +99,9 @@ fun AccountsScreen(vm: AppViewModel, onAdd: () -> Unit, onOpen: (String) -> Unit
 }
 
 @Composable
-private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit) {
+private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit, canReadAgain: Boolean, onReadAgain: (Instant) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing) ReadAgainDialog({ choosing = false }, onReadAgain)
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.accounts_health_connect), style = MaterialTheme.typography.titleMedium)
@@ -105,7 +120,10 @@ private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit) {
                         ).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    OutlinedButton(onClick = onGrant) { Text(stringResource(R.string.common_change)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onGrant) { Text(stringResource(R.string.common_change)) }
+                        OutlinedButton(onClick = { choosing = true }, enabled = canReadAgain) { Text(stringResource(R.string.hc_read_again)) }
+                    }
                 }
             }
         }
@@ -153,3 +171,38 @@ private fun status(a: Account, pending: Long): String = listOfNotNull(
 private fun ago(t: Instant): String =
     if (Duration.between(t, Instant.now()).seconds < 60) stringResource(R.string.accounts_just_now)
     else DateUtils.getRelativeTimeSpanString(t.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+
+/** How far back "Sync now" reads Health Connect again. */
+private enum class ReadAgain(val label: Int) { TODAY(R.string.hc_range_today), WEEK(R.string.hc_range_week), MONTH(R.string.hc_range_month), ALL(R.string.hc_range_all) }
+
+private fun ReadAgain.from(): Instant {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val day = when (this) {
+        ReadAgain.TODAY -> today
+        ReadAgain.WEEK -> today.with(TemporalAdjusters.previousOrSame(WeekFields.of(Locale.getDefault()).firstDayOfWeek))
+        ReadAgain.MONTH -> today.withDayOfMonth(1)
+        ReadAgain.ALL -> return Instant.EPOCH
+    }
+    return day.atStartOfDay(zone).toInstant()
+}
+
+@Composable
+private fun ReadAgainDialog(onDismiss: () -> Unit, onRead: (Instant) -> Unit) {
+    var choice by remember { mutableStateOf(ReadAgain.TODAY) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.hc_read_again_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.hc_read_again_explain), style = MaterialTheme.typography.bodyMedium)
+                for (r in ReadAgain.entries) Row(
+                    Modifier.fillMaxWidth().selectable(choice == r, role = Role.RadioButton) { choice = r }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { RadioButton(choice == r, null); Text(stringResource(r.label), Modifier.padding(start = 8.dp)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onRead(choice.from()); onDismiss() }) { Text(stringResource(R.string.hc_read_again_go)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
+    )
+}

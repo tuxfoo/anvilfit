@@ -66,6 +66,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Reads Health Connect again from [from] (Sync now with a range), then syncs. */
+    fun readAgain(from: java.time.Instant) = viewModelScope.launch {
+        if (accounts.value.isEmpty() || syncing.value) return@launch
+        syncing.value = true
+        val n = runCatching { a.engine.readAgain(from) }
+        syncing.value = false
+        n.onSuccess { message.value = a.resources.getQuantityString(R.plurals.hc_read_again_done, it, it); syncNow() }
+            .onFailure { message.value = str(R.string.sync_hc_failed, it.message ?: "") }
+    }
+
     /**
      * Signs in (or creates the account first) and adds it. Returns an error message, null, or
      * [NEEDS_CODE] when the account has two-step sign-in and [code] is needed.

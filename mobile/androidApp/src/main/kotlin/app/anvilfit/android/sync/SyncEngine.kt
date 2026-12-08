@@ -70,6 +70,23 @@ class SyncEngine(
         Report(hcRead, sent, received, errors)
     }
 
+    /**
+     * Reads everything in Health Connect from [from] until now again and queues it for every account
+     * that has had its history (the person asked: "Sync now" with a range). Records keep their ids, so
+     * what the server already has is updated rather than added twice. Without the history permission
+     * HC only gives the last 30 days.
+     */
+    suspend fun readAgain(from: Instant): Int = lock.withLock {
+        val types = hc.readableTypes()
+        val targets = accounts.accounts.value.filter { it.historyDone && !it.paused }
+        if (types.isEmpty() || targets.isEmpty()) return@withLock 0
+        val to = Instant.now()
+        val start = if (hc.canReadHistory()) from else maxOf(from, to.minus(Duration.ofDays(30)))
+        var count = 0
+        for (type in types) hc.readRange(type, start, to) { page -> count += page.size; enqueue(targets, page, emptyList()) }
+        count
+    }
+
     // ---- Health Connect → outboxes ----
 
     private suspend fun readHealthConnect(): Int {

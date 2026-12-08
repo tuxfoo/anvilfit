@@ -394,4 +394,16 @@
     <string name="notify_report">Someone reported something: have a look</string>
     <string name="notify_push_test">Notifications work on this device.</string>
     <string name="rules_default">These rules apply to everything you write here: comments, messages and announcements.\n\n- **Be respectful.** No harassment, bullying, threats or hate, and nothing that attacks anyone for who they are.\n- **Keep it suitable for a gym.** No sexual content, graphic violence, or anything illegal.\n- **No spam.** No advertising, scams or chain messages.\n- **Respect privacy.** Don\'t share other people\'s personal details or photos without their permission.\n- **Be yourself.** Don\'t pretend to be someone else.\n- **Advice here isn\'t medical advice.** If someone may be at risk of harm, contact local emergency services.\n\nIf something breaks these rules, use **Report** on it. You can block anyone at any time. The server\'s admins can remove what breaks the rules and disable the accounts that wrote it.</string>
+    <string name="hc_read_again">Sync now…</string>
+    <string name="hc_read_again_title">Read Health Connect again</string>
+    <string name="hc_read_again_explain">Reads everything in Health Connect from the start of this period and sends it to your accounts again. Entries the server already has are updated, not added twice.</string>
+    <string name="hc_range_today">Today</string>
+    <string name="hc_range_week">This week</string>
+    <string name="hc_range_month">This month</string>
+    <string name="hc_range_all">Everything (full import)</string>
+    <string name="hc_read_again_go">Read</string>
+    <plurals name="hc_read_again_done">
+        <item quantity="one">Read %1$d entry from Health Connect</item>
+        <item quantity="other">Read %1$d entries from Health Connect</item>
+    </plurals>
 </resources>
