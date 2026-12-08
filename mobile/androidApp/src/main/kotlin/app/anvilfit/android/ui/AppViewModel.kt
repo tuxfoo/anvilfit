@@ -78,6 +78,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pending(id: String): Long = a.db.pending(id)
 
+    /** Goes up with each entry made on the phone, so screens showing the phone's copy know to read it again. */
+    val localChanges = MutableStateFlow(0)
+    private fun record(id: String, change: SyncChange) { a.engine.record(id, change); localChanges.value++ }
+
     /** [quiet]: the automatic sync when the app opens says nothing; problems show on the account's status line. */
     fun syncNow(quiet: Boolean = false) = viewModelScope.launch {
         if (accounts.value.isEmpty()) return@launch
@@ -273,7 +277,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Logs food for an account now (kept on the phone until it's sent, like water). */
     fun addFood(id: String, food: Payloads.Nutrition) {
-        a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(),
+        record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Nutrition.serializer(), food)))
         message.value = food.name?.let { str(R.string.food_added, it) } ?: str(R.string.food_added_unnamed)
         syncNow()
@@ -281,7 +285,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A weigh-in now, in kg. */
     fun addWeight(id: String, kg: Double) {
-        a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), Clock.System.now(),
+        record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(MeasurementType.WEIGHT, kg))))
         message.value = str(R.string.weight_saved)
         syncNow()
@@ -289,7 +293,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** How the person feels now, 1 (awful) to 5 (great). */
     fun addMood(id: String, mood: Int) {
-        a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.MOOD, Provenance.anvilfit(), Clock.System.now(),
+        record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.MOOD, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Mood.serializer(), Payloads.Mood(mood))))
         message.value = str(R.string.mood_saved)
         syncNow()
@@ -297,7 +301,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A night (or nap) slept, entered by hand. */
     fun addSleep(id: String, start: kotlin.time.Instant, end: kotlin.time.Instant) {
-        a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.SLEEP_SESSION, Provenance.anvilfit(), start, end,
+        record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.SLEEP_SESSION, Provenance.anvilfit(), start, end,
             payload = Payloads.encode(Payloads.Sleep.serializer(), Payloads.Sleep())))
         message.value = str(R.string.sleep_saved)
         syncNow()
@@ -305,7 +309,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Logs water for an account now (sent with the next sync, which starts straight away). */
     fun addWater(id: String, ml: Int) {
-        a.engine.record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(), Clock.System.now(),
+        record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Hydration.serializer(), Payloads.Hydration(ml.toDouble()))))
         message.value = str(R.string.water_added, ml)
         syncNow()
@@ -337,6 +341,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Today's totals for an account from the phone's copy, unsent entries included (works offline). */
+    /** [today], read off the main thread. */
+    suspend fun todayAsync(id: String): Today = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { today(id) }
+
     fun today(id: String): Today {
         val d = day(id, java.time.LocalDate.now(zoneOf(id)))
         return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size)

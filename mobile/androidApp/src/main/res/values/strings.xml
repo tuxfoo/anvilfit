@@ -356,6 +356,9 @@
     <string name="notify_thing_body_measurement">a measurement</string>
     <string name="notify_thing_mood">how they feel</string>
     <string name="notify_thing_progress_photo">a progress photo</string>
+    <string name="notify_thing_meal_plan">a meal plan</string>
+    <string name="notify_thing_workout_plan">a workout</string>
+    <string name="notify_thing_program">a program</string>
     <string name="notify_thing_other">an entry</string>
     <string name="notify_message">%1$s sent you a message</string>
     <string name="notify_comment_yours">%1$s commented on your %2$s</string>

@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -129,7 +130,10 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOp
                 }
                 AccountStatus(a, vm.pending(a.id)) { onOpen(HomeTarget.ACCOUNT, a.id) }
                 if (hc.available && hc.granted == 0) HcHint(onSettings)
-                TodayCard(vm.today(a.id))
+                // Read again after a sync or an entry on the phone, not on every redraw.
+                val changes by vm.localChanges.collectAsState()
+                val today by produceState<Today?>(null, a.id, a.lastSyncAt, syncing, changes) { value = vm.todayAsync(a.id) }
+                TodayCard(today ?: Today(0, 0, 0, 0))
                 ActionGrid(a, vm, onOpen)
             }
         }

@@ -105,14 +105,10 @@ class AppPushService : PushService() {
 /** A push in the phone's language, like the website's bell; null for a type the app doesn't know (the server's English is used). */
 internal fun pushText(context: Context, n: app.anvilfit.android.net.PushFacts): String? {
     val r = context.resources
-    fun word(prefix: String, kinds: Set<String>): String {
-        val k = n.kind?.takeIf { it in kinds } ?: "other"
-        return r.getString(r.getIdentifier("${prefix}_$k", "string", context.packageName).takeIf { it != 0 } ?: return "")
-    }
     val actor = n.actor ?: r.getString(R.string.notify_someone)
     val member = n.member ?: r.getString(R.string.notify_someone)
-    val entry = word("notify_entry", setOf("exercise_session", "nutrition", "sleep_session", "task", "day", "mood", "fast"))
-    val what = word("notify_thing", setOf("exercise_session", "nutrition", "body_measurement", "mood", "progress_photo"))
+    val entry = r.getString(ENTRY_WORDS[n.kind] ?: R.string.notify_entry_other)
+    val what = r.getString(THING_WORDS[n.kind] ?: R.string.notify_thing_other)
     return when (n.type) {
         "comment" -> if (n.kind == "message") r.getString(R.string.notify_message, actor)
             else r.getString(if (n.mine) R.string.notify_comment_yours else if (n.own) R.string.notify_comment_theirs else R.string.notify_comment_members, actor, entry, member)
@@ -133,3 +129,18 @@ internal fun pushText(context: Context, n: app.anvilfit.android.net.PushFacts): 
         else -> null
     }
 }
+
+/** What a notification is about, as a noun ("comment on your workout"). */
+private val ENTRY_WORDS = mapOf(
+    "exercise_session" to R.string.notify_entry_exercise_session, "nutrition" to R.string.notify_entry_nutrition,
+    "sleep_session" to R.string.notify_entry_sleep_session, "task" to R.string.notify_entry_task, "day" to R.string.notify_entry_day,
+    "mood" to R.string.notify_entry_mood, "fast" to R.string.notify_entry_fast,
+)
+
+/** What was added or logged ("added a meal plan for you"). */
+private val THING_WORDS = mapOf(
+    "exercise_session" to R.string.notify_thing_exercise_session, "nutrition" to R.string.notify_thing_nutrition,
+    "body_measurement" to R.string.notify_thing_body_measurement, "mood" to R.string.notify_thing_mood,
+    "progress_photo" to R.string.notify_thing_progress_photo, "meal_plan" to R.string.notify_thing_meal_plan,
+    "workout_plan" to R.string.notify_thing_workout_plan, "program" to R.string.notify_thing_program,
+)
