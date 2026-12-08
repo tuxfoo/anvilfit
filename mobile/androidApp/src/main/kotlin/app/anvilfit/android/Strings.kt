@@ -18,6 +18,7 @@ fun Resources.errorText(e: Throwable, @StringRes fallback: Int): String {
         serverText(e)?.let { return it }
         if (!e.message.isNullOrBlank() && !e.message!!.startsWith("HTTP ")) return e.message!!
     }
+    if (e is app.anvilfit.android.net.CleartextException) return getString(R.string.error_cleartext)
     if (e is java.io.IOException && e !is ApiException) return getString(R.string.error_offline)
     return getString(fallback)
 }

@@ -15,7 +15,8 @@
     <string name="accounts_sync_now">Sync now</string>
     <string name="add_account_server_address">Server address</string>
     <string name="add_account_fit_example_com" translatable="false">fit.example.com</string>
-    <string name="add_account_not_encrypted_password_health">Not encrypted: your password and health data would cross the network readable by anyone on it. Use http:// only for a server on your own home network.</string>
+    <string name="add_account_not_encrypted_password_health">Not encrypted: your password and health data would cross the network readable by anyone on it. http:// works only for a server on your own network (or VPN).</string>
+    <string name="error_cleartext">This server isn\'t on your own network, so it needs https:// (http:// isn\'t encrypted).</string>
     <string name="add_account_sign">Sign in</string>
     <string name="add_account_create_account">Create account</string>
     <string name="add_account_name">Your name</string>

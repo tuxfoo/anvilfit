@@ -121,7 +121,6 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
         call<Unit>("POST", "/auth/register", null, json.encodeToString(RegisterRequest.serializer(), RegisterRequest(email.trim(), password, name, acceptRules)))
     }
 
-    /** The server's community rules (markdown). */
     /** The server's rules; when [CommunityRules.isDefault], the app shows its own translation of the default text. */
     suspend fun communityRules(): CommunityRules = call("GET", "/community-rules", CommunityRules.serializer())
 
@@ -245,11 +244,10 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     suspend fun pull(since: Long, limit: Int = 500): ChangesResponse = call("GET", "/sync/changes?since=$since&limit=$limit", ChangesResponse.serializer())
 
-    /** Streams the account's export (a zip that any AnvilFit server can import) into [out]. */
     /** A picture's bytes (a JPEG); [thumb] for the small version. */
     suspend fun photo(mediaId: String, thumb: Boolean): ByteArray = withContext(Dispatchers.IO) {
         require(Regex("[0-9a-fA-F-]{36}").matches(mediaId)) { "not a picture id" }
-        val conn = URI("$base/api/v1/media/$mediaId" + if (thumb) "?size=thumb" else "").toURL().openConnection() as HttpURLConnection
+        val conn = open("$base/api/v1/media/$mediaId" + if (thumb) "?size=thumb" else "")
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000
@@ -263,8 +261,9 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
         }
     }
 
+    /** Streams the account's export (a zip that any AnvilFit server can import) into [out]. */
     suspend fun exportTo(out: java.io.OutputStream): Long = withContext(Dispatchers.IO) {
-        val conn = URI("$base/api/v1/account/export").toURL().openConnection() as HttpURLConnection
+        val conn = open("$base/api/v1/account/export")
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 120_000
@@ -283,7 +282,7 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     }
 
     private suspend fun <T> call(method: String, path: String, out: KSerializer<T>?, body: String? = null): T = withContext(Dispatchers.IO) {
-        val conn = URI("$base/api/v1$path").toURL().openConnection() as HttpURLConnection
+        val conn = open("$base/api/v1$path")
         try {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
@@ -310,6 +309,12 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun open(url: String): HttpURLConnection {
+        val u = URI(url).toURL()
+        LocalNetwork.check(u)
+        return u.openConnection() as HttpURLConnection
     }
 
     companion object {
