@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -86,7 +87,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, ACCOUNT }
+enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -289,6 +290,13 @@ private fun ActionGrid(a: Account, vm: AppViewModel, badges: Badges, onOpen: (Ho
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(Icons.Outlined.Event, stringResource(R.string.schedule_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.SCHEDULE, a.id) }
             Action(Icons.AutoMirrored.Outlined.Chat, stringResource(R.string.messages_title), true, Modifier.weight(1f), badges.unread, R.plurals.messages_unread) { onOpen(HomeTarget.MESSAGES, a.id) }
+        }
+        // Only for accounts in a group chat.
+        badges.chatUnread?.let { n ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action(Icons.Outlined.Forum, stringResource(R.string.chat_title), true, Modifier.weight(1f), n, R.plurals.chat_new) { onOpen(HomeTarget.CHAT, a.id) }
+                Spacer(Modifier.weight(1f))
+            }
         }
     }
 }

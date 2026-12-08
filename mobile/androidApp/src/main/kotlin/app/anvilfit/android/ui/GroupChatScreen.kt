@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.anvilfit.android.R
+import app.anvilfit.android.errorText
+import app.anvilfit.android.net.ChatMessageRow
+import app.anvilfit.android.net.ChatRow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** The reactions the server takes (as on the website). */
+private val REACTIONS = listOf("👍", "💪", "🔥", "👏", "❤️")
+
+/**
+ * Group chats the account is in (from the server): the chats, then one as a feed, newest post
+ * first, with comments and reactions under each post. Text only here; pictures and voice notes show
+ * as labels and are added on the website, like editing.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+    val accounts by vm.accounts.collectAsState()
+    if (accounts.none { it.id == id }) { onBack(); return }
+    val res = LocalResources.current
+    var list by remember { mutableStateOf<List<ChatRow>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload, openId) {
+        vm.chats(id).fold({ list = it; error = null }, { error = res.errorText(it, R.string.chat_load_failed); list = list ?: emptyList() })
+    }
+    // With one chat there's nothing to choose: it opens straight away.
+    LaunchedEffect(list) { list?.singleOrNull()?.let { if (openId == null) openId = it.groupId } }
+    val open = list?.firstOrNull { it.groupId == openId }
+    val single = list?.size == 1
+    fun back() { if (openId != null && !single) openId = null else onBack() }
+    BackHandler { back() }
+
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(open?.name ?: stringResource(R.string.chat_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = { IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
+            actions = { if (open == null) IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
+        )
+    }) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+                val l = list
+                when {
+                    open != null -> Feed(vm, id, open)
+                    l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
+                    l.isEmpty() && error == null -> Text(stringResource(R.string.chat_none), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                    else -> LazyColumn {
+                        items(l, key = { it.groupId }) { c ->
+                            ListItem(
+                                headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
+                                supportingContent = { Text(listOfNotNull(c.coach?.name?.let { stringResource(R.string.schedule_with, it) }, pluralStringResource(R.plurals.chat_members, c.members, c.members)).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                trailingContent = {
+                                    if (c.unread > 0) {
+                                        val label = pluralStringResource(R.plurals.chat_new, c.unread, c.unread)
+                                        Badge(Modifier.semantics { contentDescription = label }) { Text("${c.unread}") }
+                                    }
+                                },
+                                modifier = Modifier.clickable { openId = c.groupId },
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One chat: a box to write a post, then the posts (newest first, refreshed every 20 s), older ones on request. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
+    val res = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val zone = vm.zoneOf(account)
+    var posts by remember(c.groupId) { mutableStateOf<List<ChatMessageRow>?>(null) }
+    var older by remember(c.groupId) { mutableStateOf<List<ChatMessageRow>>(emptyList()) }
+    var more by remember(c.groupId) { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    var text by rememberSaveable(c.groupId) { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<ChatMessageRow?>(null) }
+    LaunchedEffect(c.groupId, tick) {
+        while (true) {
+            vm.chat(account, c.groupId).fold({ p -> posts = p.posts; if (older.isEmpty()) more = p.more; error = null }, { error = res.errorText(it, R.string.chat_load_failed); posts = posts ?: emptyList() })
+            delay(20_000)
+        }
+    }
+    // The first page, then older pages loaded on request (a post in both shows once, as it is now).
+    val shown = posts?.let { p -> p + older.filter { o -> p.none { it.id == o.id } } }
+    fun write(post: String?, body: String, done: () -> Unit) {
+        busy = true
+        scope.launch {
+            val e = vm.writeInChat(account, c.groupId, post, body.trim())
+            busy = false
+            if (e != null) error = e else { done(); tick++ }
+        }
+    }
+    fun react(m: ChatMessageRow, emoji: String) = scope.launch {
+        val on = m.reactions.none { it.emoji == emoji && it.mine }
+        vm.react(account, c.groupId, m.id, emoji, on)?.let { error = it } ?: tick++
+    }
+
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(text, { text = it.take(4000) }, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_write, c.name)) }, maxLines = 6)
+                IconButton(enabled = text.isNotBlank() && !busy, onClick = { write(null, text) { text = "" } }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_post)) }
+            }
+        }
+        error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }
+        when {
+            shown == null -> item { CircularProgressIndicator(Modifier.size(32.dp)) }
+            shown.isEmpty() -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
+            else -> items(shown, key = { it.id }) { p ->
+                Post(p, zone, busy, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onDelete = { deleting = it },
+                    onComment = { body, done -> write(p.id, body, done) })
+            }
+        }
+        if (more) item {
+            OutlinedButton(onClick = {
+                val oldest = shown?.lastOrNull()?.createdAt ?: return@OutlinedButton
+                scope.launch {
+                    vm.chat(account, c.groupId, oldest).fold({ p -> older = older + p.posts; more = p.more }, { error = res.errorText(it, R.string.chat_load_failed) })
+                }
+            }) { Text(stringResource(R.string.chat_older)) }
+        }
+        if (shown?.any { p -> (p.comments + p).any { it.photos.isNotEmpty() || it.voice != null } } == true) item {
+            Text(stringResource(R.string.messages_open_web), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    deleting?.let { m ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            text = { Text(stringResource(R.string.chat_confirm_delete)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    scope.launch { vm.deleteChatMessage(account, c.groupId, m.id)?.let { error = it } ?: run { older = older.filter { it.id != m.id }; tick++ } }
+                }) { Text(stringResource(R.string.chat_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun Post(
+    p: ChatMessageRow, zone: java.time.ZoneId, busy: Boolean,
+    onReact: (String) -> Unit, onReactComment: (ChatMessageRow, String) -> Unit, onDelete: (ChatMessageRow) -> Unit,
+    onComment: (String, () -> Unit) -> Unit,
+) {
+    var replying by rememberSaveable(p.id) { mutableStateOf(false) }
+    var reply by rememberSaveable(p.id) { mutableStateOf("") }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MessageBody(p, zone)
+            Reactions(p, onReact) {
+                if (!replying) TextButton(onClick = { replying = true }) { Text(stringResource(R.string.chat_comment), style = MaterialTheme.typography.labelMedium) }
+                DeleteButton(p, onDelete)
+            }
+            if (p.comments.isNotEmpty()) {
+                HorizontalDivider()
+                for (m in p.comments) Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MessageBody(m, zone)
+                    Reactions(m, { onReactComment(m, it) }) { DeleteButton(m, onDelete) }
+                }
+            }
+            if (replying) Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(reply, { reply = it.take(4000) }, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) }, maxLines = 4)
+                IconButton(enabled = reply.isNotBlank() && !busy, onClick = { onComment(reply) { reply = ""; replying = false } }) {
+                    Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_comment))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageBody(m: ChatMessageRow, zone: java.time.ZoneId) {
+    val res = LocalResources.current
+    Text(
+        listOfNotNull(m.author.name + if (m.author.coach) " · " + stringResource(R.string.chat_coach) else "", res.clock(zone, m.createdAt, withDay = true)).joinToString(" · "),
+        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (plain(m.body).isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium)
+    if (m.photos.isNotEmpty()) Text(stringResource(R.string.messages_photo), style = MaterialTheme.typography.bodySmall)
+    if (m.voice != null) Text(stringResource(R.string.messages_voice), style = MaterialTheme.typography.bodySmall)
+}
+
+/** Your own messages can be deleted (editing is on the website). */
+@Composable
+private fun DeleteButton(m: ChatMessageRow, onDelete: (ChatMessageRow) -> Unit) {
+    if (m.mine) TextButton(onClick = { onDelete(m) }) { Text(stringResource(R.string.chat_delete), style = MaterialTheme.typography.labelMedium) }
+}
+
+/** Reactions in use as chips (yours selected; a tap adds or takes back yours), and "React" for the rest. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Reactions(m: ChatMessageRow, onTap: (String) -> Unit, extra: @Composable () -> Unit = {}) {
+    var choosing by remember { mutableStateOf(false) }
+    val used = m.reactions.filter { it.count > 0 }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+        for (r in used) FilterChip(selected = r.mine, onClick = { onTap(r.emoji) }, label = { Text("${r.emoji} ${r.count}") })
+        if (choosing) for (e in REACTIONS.filter { e -> used.none { it.emoji == e } }) FilterChip(selected = false, onClick = { choosing = false; onTap(e) }, label = { Text(e) })
+        else TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.chat_react), style = MaterialTheme.typography.labelMedium) }
+        extra()
+    }
+}

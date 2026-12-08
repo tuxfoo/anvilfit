@@ -126,7 +126,7 @@ private fun preview(res: android.content.res.Resources, c: ConversationRow): Str
 }
 
 /** Markdown marks off, for plain text. */
-private fun plain(md: String) = md.replace(Regex("[*_`#>]+"), "").replace(Regex("(?m)^\\s*[-+]\\s+"), "").replace(Regex("\\s+"), " ").trim()
+internal fun plain(md: String) = md.replace(Regex("[*_`#>]+"), "").replace(Regex("(?m)^\\s*[-+]\\s+"), "").replace(Regex("\\s+"), " ").trim()
 
 /** One conversation: messages oldest first (refreshed every 15 s while open) and a box to write. */
 @Composable

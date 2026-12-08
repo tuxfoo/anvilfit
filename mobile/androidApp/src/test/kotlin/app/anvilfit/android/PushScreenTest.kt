@@ -16,12 +16,12 @@ class PushScreenTest {
         assertEquals("workouts", appScreen("#/workouts?tab=programs", "coach_entry"))
         assertEquals("food", appScreen("#/meal-plans", "coach_entry"))
         assertEquals("tasks", appScreen("#/today", "task"))
+        assertEquals("groups", appScreen("#/groups", "group_chat"))
     }
 
     @Test
     fun `the rest open the website`() {
         assertNull(appScreen("#/members", "record"))
-        assertNull(appScreen("#/groups", "group_chat"))
         assertNull(appScreen("#/today", "comment"))
         assertNull(appScreen("#/account", "test"))
     }

@@ -117,7 +117,7 @@ internal fun appScreen(url: String, type: String?): String? {
 }
 
 /** Screens a notification may open, as MainActivity routes "<screen>:<account id>". */
-internal val APP_SCREENS = setOf("messages", "schedule", "records", "workouts", "tasks", "food")
+internal val APP_SCREENS = setOf("messages", "schedule", "records", "workouts", "tasks", "food", "groups")
 
 /** A push in the phone's language, like the website's bell; null for a type the app doesn't know (the server's English is used). */
 internal fun pushText(context: Context, n: app.anvilfit.android.net.PushFacts): String? {

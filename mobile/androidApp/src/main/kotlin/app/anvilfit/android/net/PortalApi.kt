@@ -73,6 +73,19 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 )
 @Serializable data class ConversationRow(val id: String, val with: app.anvilfit.core.tasks.TaskPerson, val memberId: String, val unread: Int = 0, val last: MessageRow? = null)
 @Serializable data class NewMessage(val recordId: String, val body: String)
+
+// Group chats (the server's /chats).
+@Serializable data class ChatPersonRow(val id: String, val name: String, val coach: Boolean = false)
+@Serializable data class ChatReactionRow(val emoji: String, val count: Int, val mine: Boolean)
+@Serializable data class ChatMessageRow(
+    val id: String, val author: ChatPersonRow, val mine: Boolean, val body: String, val photos: List<String> = emptyList(),
+    val createdAt: kotlin.time.Instant, val voice: String? = null, val editedAt: kotlin.time.Instant? = null,
+    val reactions: List<ChatReactionRow> = emptyList(), val comments: List<ChatMessageRow> = emptyList(),
+)
+@Serializable data class ChatRow(val groupId: String, val name: String, val coach: ChatPersonRow? = null, val isCoach: Boolean = false, val members: Int = 0, val unread: Int = 0, val lastAt: kotlin.time.Instant? = null)
+@Serializable data class ChatPageRow(val chat: ChatRow, val posts: List<ChatMessageRow>, val more: Boolean = false)
+@Serializable data class ChatInputRow(val body: String)
+@Serializable data class ChatReactionChange(val emoji: String, val on: Boolean)
 @Serializable data class UnitsOnly(val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC)
 @Serializable data class Registration(val open: Boolean = false)
 @Serializable data class PasswordOnly(val password: String)
@@ -165,6 +178,18 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     suspend fun startProgram(id: String, date: String): AssignedCount =
         call("POST", "/programs/${java.net.URLEncoder.encode(id, "UTF-8")}/assign", AssignedCount.serializer(), json.encodeToString(StartProgram.serializer(), StartProgram(date)))
+
+    suspend fun chats(): List<ChatRow> = call("GET", "/chats", ListSerializer(ChatRow.serializer()))
+    /** Newest posts first (each with its comments, oldest first); [before]: the page before that time. Reading the first page marks the chat read. */
+    suspend fun chat(id: String, before: kotlin.time.Instant? = null): ChatPageRow =
+        call("GET", "/chats/${enc(id)}${before?.let { "?before=" + enc(it.toString()) } ?: ""}", ChatPageRow.serializer())
+    suspend fun post(chat: String, body: String) = call<Unit>("POST", "/chats/${enc(chat)}/posts", null, json.encodeToString(ChatInputRow.serializer(), ChatInputRow(body)))
+    suspend fun comment(chat: String, post: String, body: String) =
+        call<Unit>("POST", "/chats/${enc(chat)}/posts/${enc(post)}/comments", null, json.encodeToString(ChatInputRow.serializer(), ChatInputRow(body)))
+    suspend fun react(chat: String, message: String, emoji: String, on: Boolean) =
+        call<Unit>("PUT", "/chats/${enc(chat)}/messages/${enc(message)}/reactions", null, json.encodeToString(ChatReactionChange.serializer(), ChatReactionChange(emoji, on)))
+    suspend fun deleteChatMessage(chat: String, message: String) = call<Unit>("DELETE", "/chats/${enc(chat)}/messages/${enc(message)}", null)
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     suspend fun conversations(): List<ConversationRow> = call("GET", "/messages", ListSerializer(ConversationRow.serializer()))
 

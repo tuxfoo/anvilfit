@@ -272,7 +272,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val api = runCatching { apiFor(id) }.getOrNull() ?: return@coroutineScope Badges(null, null)
         val unread = async { runCatching { api.conversations().sumOf { it.unread } }.getOrNull() }
         val left = async { runCatching { api.tasksDay(java.time.LocalDate.now(zoneOf(id)).toString()).count { !it.done } }.getOrNull() }
-        Badges(unread.await(), left.await())
+        val chats = async { runCatching { api.chats() }.getOrNull() }
+        Badges(unread.await(), left.await(), chats.await()?.takeIf { it.isNotEmpty() }?.sumOf { it.unread })
     }
 
     /** Who the account signs in as (cached: it doesn't change). */
@@ -284,6 +285,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { apiFor(id).messages(c, meId(id)) }
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String): String? =
         runCatching { apiFor(id).send(c, meId(id), body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+
+    suspend fun chats(id: String): Result<List<app.anvilfit.android.net.ChatRow>> = runCatching { apiFor(id).chats() }
+    suspend fun chat(id: String, chat: String, before: kotlin.time.Instant? = null): Result<app.anvilfit.android.net.ChatPageRow> = runCatching { apiFor(id).chat(chat, before) }
+    /** Writes a post, or a comment on [post]; an error to show, or null. */
+    suspend fun writeInChat(id: String, chat: String, post: String?, body: String): String? = runCatching {
+        if (post == null) apiFor(id).post(chat, body) else apiFor(id).comment(chat, post, body)
+    }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun react(id: String, chat: String, message: String, emoji: String, on: Boolean): String? =
+        runCatching { apiFor(id).react(chat, message, emoji, on) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun deleteChatMessage(id: String, chat: String, message: String): String? =
+        runCatching { apiFor(id).deleteChatMessage(chat, message) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
     /** Library exercises, kept while the app runs (they rarely change). */
     private val exerciseCache = java.util.concurrent.ConcurrentHashMap<String, app.anvilfit.core.exercises.Exercise>()
@@ -426,7 +438,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-data class Badges(val unread: Int?, val tasksLeft: Int?)
+/** [chatUnread]: new in the account's group chats; null when it's in none (no button then). */
+data class Badges(val unread: Int?, val tasksLeft: Int?, val chatUnread: Int? = null)
 
 /** [waterGoalMl]: null when the account has no goal (turned off) or hasn't synced yet. */
 data class Today(val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int, val waterGoalMl: Int? = null, val sleptMin: Long? = null)
