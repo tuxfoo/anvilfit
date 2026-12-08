@@ -353,6 +353,20 @@ private fun ResultEntry(m: Measure, current: Double?, previous: Double?, best: D
     }
 }
 
+/** Keeps the screen on while a timer runs (mid-set, the phone shouldn't lock). */
+@Composable
+private fun KeepAwake(on: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(on) {
+        if (on) awakeTimers++
+        view.keepScreenOn = awakeTimers > 0
+        onDispose { if (on) awakeTimers--; view.keepScreenOn = awakeTimers > 0 }
+    }
+}
+
+/** Timers running now (two can run at once: a rest and a plank). Composition runs on the main thread. */
+private var awakeTimers = 0
+
 /** A countdown that beeps at the end (e.g. as many squats as you can in 2 minutes). */
 @Composable
 private fun Countdown(seconds: Int, label: String? = null) {
@@ -360,6 +374,7 @@ private fun Countdown(seconds: Int, label: String? = null) {
     var running by remember { mutableStateOf(false) }
     val tone = remember { runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 80) }.getOrNull() }
     DisposableEffect(Unit) { onDispose { tone?.release() } }
+    KeepAwake(running)
     LaunchedEffect(running) {
         while (running && left > 0) { delay(1000); left-- }
         if (running && left == 0) { tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 600); running = false }
@@ -382,6 +397,7 @@ private fun Stopwatch(onUse: (Long) -> Unit) {
     LaunchedEffect(running) {
         while (running) { elapsed = (System.currentTimeMillis() - startedAt) / 1000; delay(250) }
     }
+    KeepAwake(running)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("%d:%02d".format(elapsed / 60, elapsed % 60), style = MaterialTheme.typography.headlineSmall)
         OutlinedButton(onClick = {
