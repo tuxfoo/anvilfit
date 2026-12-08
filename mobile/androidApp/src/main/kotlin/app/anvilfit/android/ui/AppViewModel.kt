@@ -402,6 +402,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncNow()
     }
 
+    /**
+     * Deletes an entry made in AnvilFit (one still waiting to be sent too). Works offline; other
+     * apps' entries are read-only and left alone.
+     */
+    fun deleteEntry(id: String, recordId: String) {
+        val stored = a.db.record(id, recordId)
+        val latest = a.db.pendingChanges(id).lastOrNull { it.id == recordId }
+        val base = latest ?: stored?.let { SyncChange(it.id, it.kind, it.provenance, it.startTime, it.endTime, it.payload, it.deleted) } ?: return
+        if (base.deleted || base.provenance.isExternal) return
+        record(id, base.copy(deleted = true, baseVersion = stored?.version?.takeIf { it > 0 }, fromSource = false))
+        message.value = str(R.string.day_deleted)
+        syncNow()
+    }
+
     /** An account's time zone (as on its website), or the phone's until the first sync. */
     fun zoneOf(id: String): java.time.ZoneId =
         accounts.value.firstOrNull { it.id == id }?.timeZone?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
@@ -414,7 +428,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * One day for an account from the phone's own copy (works offline): what the server has sent,
      * with entries still waiting to be sent laid over it.
      */
-
     fun day(id: String, date: java.time.LocalDate): DayView {
         val tz = kotlinx.datetime.TimeZone.of(zoneOf(id).id)
         val kd = kotlinx.datetime.LocalDate(date.year, date.monthValue, date.dayOfMonth)
@@ -432,10 +445,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return DayView.of(byId.values.toList(), kd, tz, now)
     }
 
-    /** Today's totals for an account from the phone's copy, unsent entries included (works offline). */
     /** [today], read off the main thread. */
     suspend fun todayAsync(id: String): Today = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { today(id) }
 
+    /** Today's totals for an account from the phone's copy, unsent entries included (works offline). */
     fun today(id: String): Today {
         val d = day(id, java.time.LocalDate.now(zoneOf(id)))
         // The server's target (follows the weight trend, as on the website) once it's been asked;

@@ -198,6 +198,10 @@
     <string name="unit_bpm">%1$d bpm</string>
     <string name="unit_kg">%1$s kg</string>
     <string name="unit_lb">%1$s lb</string>
+    <string name="day_delete_title">Delete this entry?</string>
+    <string name="day_delete_text">%1$s will be deleted here and on the server.</string>
+    <string name="day_delete_what">Delete %1$s</string>
+    <string name="day_deleted">Deleted</string>
     <string name="log_checkin">Check-in</string>
     <string name="log_checkin_hint">Weight, body fat and tape measurements, taken now or earlier (e.g. at the gym).</string>
     <string name="log_checkin_when">Taken %1$s</string>

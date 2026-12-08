@@ -41,6 +41,8 @@ class DayViewTest {
         assertTrue(night.start < Instant.parse("2026-11-04T00:00:00Z") && night.asleepMin in 300..540)
         assertNotNull(d.restingHr)
         assertNotNull(d.weightKg)
+        assertNotNull(d.weightId)
+        assertEquals(records.first { it.id == d.weightId }.provenance.origin, d.weightOrigin)
         assertTrue(DayView.of(emptyList(), date, tz, Instant.parse("2026-12-01T00:00:00Z")).isEmpty)
     }
 
@@ -54,5 +56,12 @@ class DayViewTest {
         assertEquals(listOf(done.id, running.id), DayView.of(listOf(done, running), LocalDate(2026, 11, 4), tz, now).fasts.map { it.id })
         assertEquals(emptyList(), DayView.of(listOf(done, running), LocalDate(2026, 11, 3), tz, now).fasts)
         assertNull(DayView.of(listOf(running), LocalDate(2026, 11, 5), tz, now).fasts.firstOrNull())
+    }
+
+    @Test
+    fun `only AnvilFit's own entries can be deleted`() {
+        assertTrue(DayView.own(Provenance.ORIGIN_ANVILFIT))
+        assertTrue(DayView.own(Provenance.IMPORT_PREFIX + "sparky"))
+        assertTrue(!DayView.own("com.example.scale"))
     }
 }

@@ -5,6 +5,7 @@ import app.anvilfit.core.activity.SessionMetrics
 import app.anvilfit.core.model.ExerciseType
 import app.anvilfit.core.model.MealType
 import app.anvilfit.core.model.MeasurementType
+import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncRecord
@@ -42,18 +43,24 @@ data class DayView(
     /** The latest weigh-in up to the end of the day (looked for in [DayView.WEIGHT_LOOKBACK]). */
     val weightKg: Double?,
     val weightAt: Instant?,
+    /** The weigh-in's record and where it came from (only AnvilFit's own can be deleted). */
+    val weightId: String? = null,
+    val weightOrigin: String? = null,
 ) {
     data class Night(val start: Instant, val end: Instant, val asleepMin: Long, val origin: String)
     data class Workout(val id: String, val type: ExerciseType, val title: String?, val start: Instant, val end: Instant, val distanceM: Double?, val activeKcal: Double?, val origin: String)
     data class Food(val id: String, val time: Instant, val name: String?, val kcal: Double, val origin: String)
     data class Meal(val type: MealType, val kcal: Double, val items: List<Food>)
-    data class Mood(val id: String, val time: Instant, val mood: Int, val energy: Int?, val stress: Int?, val symptoms: List<String>)
+    data class Mood(val id: String, val time: Instant, val mood: Int, val energy: Int?, val stress: Int?, val symptoms: List<String>, val origin: String = Provenance.ORIGIN_ANVILFIT)
     data class Fast(val id: String, val start: Instant, val end: Instant?, val goalHours: Double)
 
     val isEmpty: Boolean get() = steps == 0L && meals.isEmpty() && water.isEmpty() && workouts.isEmpty() && sleep == null && moods.isEmpty() && fasts.isEmpty() && restingHr == null
 
     companion object {
         val WEIGHT_LOOKBACK = 90.days
+
+        /** Entries made in AnvilFit (or imported into it) can be deleted there; other apps' are read-only. */
+        fun own(origin: String): Boolean = !Provenance(origin).isExternal
         /** Sleep that started up to this long before midnight can count for the day it ended. */
         val SLEEP_LOOKBACK = 12.hours
         val FAST_LOOKBACK = 7.days
@@ -107,7 +114,7 @@ data class DayView(
             }.sortedBy { it.type.ordinal }
 
             val moods = kind(RecordKinds.MOOD).filter(::inDay).mapNotNull { r ->
-                runCatching { Payloads.decode(Payloads.Mood.serializer(), r) }.getOrNull()?.let { Mood(r.id, r.startTime, it.mood, it.energy, it.stress, it.symptoms) }
+                runCatching { Payloads.decode(Payloads.Mood.serializer(), r) }.getOrNull()?.let { Mood(r.id, r.startTime, it.mood, it.energy, it.stress, it.symptoms, r.provenance.origin) }
             }.sortedBy { it.time }
 
             val isToday = now >= start && now < end
@@ -118,9 +125,9 @@ data class DayView(
                 .sortedBy { it.start }
 
             val weight = kind(RecordKinds.BODY_MEASUREMENT).filter { it.startTime < end }
-                .mapNotNull { runCatching { Payloads.measurement(it) }.getOrNull() }
-                .filter { it.type == MeasurementType.WEIGHT }
-                .maxByOrNull { it.time }
+                .mapNotNull { r -> runCatching { Payloads.measurement(r) }.getOrNull()?.let { it to r } }
+                .filter { it.first.type == MeasurementType.WEIGHT }
+                .maxByOrNull { it.first.time }
 
             return DayView(
                 date = date, steps = steps, distanceOnFootM = distance,
@@ -128,7 +135,8 @@ data class DayView(
                 proteinG = food.sumOf { it.second.proteinG ?: 0.0 }, carbsG = food.sumOf { it.second.carbsG ?: 0.0 }, fatG = food.sumOf { it.second.fatG ?: 0.0 },
                 waterMl = water.sumOf { it.volumeMl }, restingHr = resting.maxByOrNull { it.time }?.bpm,
                 sleep = night, workouts = workouts, meals = meals, water = water.map { it.time to it.volumeMl },
-                moods = moods, fasts = fasts, weightKg = weight?.value, weightAt = weight?.time,
+                moods = moods, fasts = fasts, weightKg = weight?.first?.value, weightAt = weight?.first?.time,
+                weightId = weight?.second?.id, weightOrigin = weight?.second?.provenance?.origin,
             )
         }
     }

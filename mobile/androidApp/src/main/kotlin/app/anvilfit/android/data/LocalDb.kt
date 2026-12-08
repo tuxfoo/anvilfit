@@ -103,6 +103,11 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
         ).use { c -> buildList { while (c.moveToNext()) add(json.decodeFromString(SyncRecord.serializer(), c.getString(0))) } }
     }
 
+    /** One pulled record by id (deleted ones too), or null. */
+    fun record(account: String, id: String): SyncRecord? =
+        readableDatabase.rawQuery("SELECT record FROM records WHERE account = ? AND id = ?", arrayOf(account, id))
+            .use { c -> if (c.moveToFirst()) runCatching { json.decodeFromString(SyncRecord.serializer(), c.getString(0)) }.getOrNull() else null }
+
     /** Every record of [kind] starting at or after [fromIso], deleted ones too (write-back deletes them from Health Connect). */
     fun recordsSince(account: String, kind: String, fromIso: String): List<SyncRecord> =
         readableDatabase.rawQuery("SELECT record FROM records WHERE account = ? AND kind = ? AND start >= ? ORDER BY start", arrayOf(account, kind, fromIso))

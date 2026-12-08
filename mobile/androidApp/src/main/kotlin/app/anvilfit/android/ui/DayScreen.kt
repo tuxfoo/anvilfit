@@ -43,7 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.AlertDialog
+import app.anvilfit.core.model.Provenance
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -73,6 +77,9 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val day = remember(dateStr, a.cursor, a.lastSyncAt, vm.pending(id), syncing) { vm.day(id, date) }
     val pending = vm.pending(id)
     val ctx = LocalResources.current
+    // An entry to delete (its id and what it's called), asked about first.
+    var deleting by remember { mutableStateOf<Pair<String, String>?>(null) }
+    fun del(id: String, origin: String, label: String): (() -> Unit)? = if (DayView.own(origin)) ({ deleting = id to label }) else null
 
     Scaffold(topBar = {
         TopAppBar(
@@ -119,19 +126,32 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     Tile(stringResource(R.string.day_water), stringResource(R.string.unit_ml_text, ctx.num(day.waterMl.toLong())))
                     day.sleep?.let { Tile(stringResource(R.string.day_sleep), ctx.hm(it.asleepMin), "${ctx.clock(zone, it.start)}–${ctx.clock(zone, it.end)}") }
                     day.restingHr?.let { Tile(stringResource(R.string.day_resting_hr), stringResource(R.string.unit_bpm, it)) }
-                    day.weightKg?.let { Tile(stringResource(R.string.day_weight), ctx.weight(it, vm.unitsOf(id)), day.weightAt?.let { t -> stringResource(R.string.day_weighed, ctx.clock(zone, t, withDay = true)) }) }
+                    day.weightKg?.let { kg ->
+                        val text = ctx.weight(kg, vm.unitsOf(id))
+                        // Deletable here only on the day it was taken (other days show the latest before them).
+                        val sameDay = day.weightAt?.let { java.time.Instant.ofEpochMilli(it.toEpochMilliseconds()).atZone(zone).toLocalDate() } == date
+                        Tile(stringResource(R.string.day_weight), text, day.weightAt?.let { t -> stringResource(R.string.day_weighed, ctx.clock(zone, t, withDay = true)) },
+                            onDelete = if (sameDay) day.weightId?.let { wid -> del(wid, day.weightOrigin.orEmpty(), stringResource(R.string.day_weight) + " " + text) } else null)
+                    }
                 }
 
                 if (day.workouts.isNotEmpty()) Section(stringResource(R.string.day_workouts)) {
-                    for (w in day.workouts) Line(
-                        w.title ?: ctx.exerciseName(w.type.name),
-                        listOfNotNull("${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { ctx.getString(R.string.unit_km, ctx.dec(it / 1000, 2)) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
-                    )
+                    for (w in day.workouts) {
+                        val title = w.title ?: ctx.exerciseName(w.type.name)
+                        Line(
+                            title,
+                            listOfNotNull("${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { ctx.getString(R.string.unit_km, ctx.dec(it / 1000, 2)) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
+                            del(w.id, w.origin, title),
+                        )
+                    }
                 }
                 if (day.meals.isNotEmpty()) Section(stringResource(R.string.day_food)) {
                     for (m in day.meals) {
                         Text("${ctx.mealLabel(m.type)} · ${stringResource(R.string.unit_kcal, ctx.num(m.kcal.toLong()))}", style = MaterialTheme.typography.titleSmall)
-                        for (f in m.items) Line(f.name ?: stringResource(R.string.day_food), "${ctx.clock(zone, f.time)} · ${stringResource(R.string.unit_kcal, ctx.num(f.kcal.toLong()))}")
+                        for (f in m.items) {
+                            val name = f.name ?: stringResource(R.string.day_food)
+                            Line(name, "${ctx.clock(zone, f.time)} · ${stringResource(R.string.unit_kcal, ctx.num(f.kcal.toLong()))}", del(f.id, f.origin, name))
+                        }
                     }
                 }
                 if (day.water.isNotEmpty()) Section(stringResource(R.string.day_water)) {
@@ -141,16 +161,19 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     for (m in day.moods) Line(
                         "${MOOD_FACES.getOrElse(m.mood - 1) { "" }} ${ctx.moodName(m.mood)}",
                         listOfNotNull(ctx.clock(zone, m.time), m.energy?.let { ctx.getString(R.string.day_energy, it) }, m.stress?.let { ctx.getString(R.string.day_stress, it) }, m.symptoms.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · "),
+                        del(m.id, m.origin, ctx.moodName(m.mood)),
                     )
                 }
                 if (day.fasts.isNotEmpty()) Section(stringResource(R.string.day_fasting)) {
                     val now = kotlin.time.Clock.System.now()
                     for (f in day.fasts) {
                         val mins = ((f.end ?: now) - f.start).inWholeMinutes
+                        val title = if (f.end == null) stringResource(R.string.day_fast_in_progress, ctx.hm(mins)) else ctx.hm(mins)
                         Line(
-                            if (f.end == null) stringResource(R.string.day_fast_in_progress, ctx.hm(mins)) else ctx.hm(mins),
+                            title,
                             stringResource(R.string.day_fast_goal, f.goalHours.let { if (it % 1.0 == 0.0) it.toInt().toString() else ctx.dec(it) }, ctx.clock(zone, f.start, withDay = true)) +
                                 if (f.end != null && mins >= f.goalHours * 60) " · " + stringResource(R.string.day_fast_reached) else "",
+                            del(f.id, Provenance.ORIGIN_ANVILFIT, stringResource(R.string.day_fasting) + " " + title),
                         )
                     }
                 }
@@ -159,17 +182,34 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             }
         }
     }
+
+    deleting?.let { (recordId, label) ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.day_delete_title)) },
+            text = { Text(stringResource(R.string.day_delete_text, label)) },
+            confirmButton = { TextButton(onClick = { vm.deleteEntry(id, recordId); deleting = null }) { Text(stringResource(R.string.chat_delete)) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
 }
 
 @Composable
-private fun Tile(label: String, value: String, note: String? = null) {
-    Card(Modifier.widthIn(min = 150.dp)) {
+private fun Tile(label: String, value: String, note: String? = null, onDelete: (() -> Unit)? = null) {
+    // A deletable tile is a button as a whole (a big target); the bin icon only shows that it is.
+    val what = stringResource(R.string.day_delete_what, "$label $value")
+    val m = Modifier.widthIn(min = 150.dp)
+    val body: @Composable () -> Unit = {
         Column(Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
+                if (onDelete != null) Icon(Icons.Outlined.Delete, null, Modifier.padding(start = 6.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
+    if (onDelete != null) Card(onClick = onDelete, modifier = m.semantics { onClick(label = what) { onDelete(); true } }) { body() } else Card(m) { body() }
 }
 
 @Composable
@@ -184,9 +224,19 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Line(title: String, detail: String) {
-    Column {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Line(title: String, detail: String, onDelete: (() -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (onDelete != null) DeleteIcon(title, onDelete)
+    }
+}
+
+@Composable
+private fun DeleteIcon(what: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(Icons.Outlined.Delete, stringResource(R.string.day_delete_what, what), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
