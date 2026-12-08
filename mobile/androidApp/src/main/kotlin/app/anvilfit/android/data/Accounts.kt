@@ -38,6 +38,11 @@ data class Account(
     val pushError: String? = null,
     /** The account's time zone from its settings (null until the first sync): its days follow it. */
     val timeZone: String? = null,
+    /** The account's water goal from its settings (null until the first sync), for "1,250 / 2,000 ml". */
+    val waterGoal: app.anvilfit.core.energy.WaterGoal? = null,
+    /** The server's water target for [waterGoalDate] (null: none, the goal is off), used offline too. */
+    val waterGoalMl: Int? = null,
+    val waterGoalDate: String? = null,
 ) {
     val token: String? get() = Secrets.decrypt(encryptedToken)
 }

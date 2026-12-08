@@ -417,7 +417,14 @@
     <string name="home_water">Water</string>
     <string name="home_eaten">Eaten</string>
     <string name="home_workouts">Workouts</string>
-    <string name="home_add_water">Water +%1$d ml</string>
+    <string name="water_of_goal">%1$s / %2$s ml</string>
+    <string name="water_left">%1$s ml to go</string>
+    <string name="water_reached">Goal reached</string>
+    <string name="water_minus">−%1$d ml</string>
+    <string name="water_plus">+%1$d ml</string>
+    <string name="water_step">%1$d ml</string>
+    <string name="water_taken_back">%1$d ml taken back</string>
+    <string name="water_nothing_to_take_back">No water logged in AnvilFit today to take back.</string>
     <string name="notify_record_yours">You set a new personal record</string>
     <string name="notify_record_member">%1$s set a new personal record</string>
     <string name="hc_write_title">Write to Health Connect</string>

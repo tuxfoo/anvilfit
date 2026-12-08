@@ -35,7 +35,10 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
 @Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
 @Serializable data class Branding(val name: String? = null)
-@Serializable data class ZoneOnly(val timeZone: String? = null)
+@Serializable data class WaterGoalOnly(val waterGoalMl: Int? = null)
+
+/** The bits of the account's settings the phone uses offline. */
+@Serializable data class PhoneSettings(val timeZone: String? = null, val water: app.anvilfit.core.energy.WaterGoal? = null)
 /** What the tasks screen needs of the settings. */
 @Serializable data class TaskSettings(
     val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC,
@@ -173,7 +176,10 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     private fun memberParam(c: ConversationRow, me: String?, sep: String) = if (c.memberId != me) "${sep}member=${java.net.URLEncoder.encode(c.memberId, "UTF-8")}" else ""
 
     /** The account's time zone (days are counted in it, as on the website). */
-    suspend fun timeZone(): String? = runCatching { call("GET", "/settings", ZoneOnly.serializer()).timeZone }.getOrNull()
+    /** The day's water target as the website shows it; null if it can't be asked. */
+    suspend fun waterGoalOn(date: String): WaterGoalOnly? = runCatching { call("GET", "/dashboard/day?date=$date", WaterGoalOnly.serializer()) }.getOrNull()
+
+    suspend fun phoneSettings(): PhoneSettings? = runCatching { call("GET", "/settings", PhoneSettings.serializer()) }.getOrNull()
 
     /** The server's VAPID public key (base64url), which signs its pushes. */
     suspend fun pushKey(): String = call("GET", "/push/key", PushKey.serializer()).publicKey

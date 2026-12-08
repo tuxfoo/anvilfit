@@ -57,6 +57,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -136,7 +141,9 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOp
                 // Read again after a sync or an entry on the phone, not on every redraw.
                 val changes by vm.localChanges.collectAsState()
                 val today by produceState<Today?>(null, a.id, a.lastSyncAt, syncing, changes) { value = vm.todayAsync(a.id) }
-                TodayCard(today ?: Today(0, 0, 0, 0))
+                val t = today ?: Today(0, 0, 0, 0)
+                TodayCard(t)
+                WaterCard(t, !a.paused, vm)
                 val badges by produceState(Badges(null, null), a.id, a.lastSyncAt) { value = vm.badges(a.id) }
                 ActionGrid(a, vm, badges, onOpen)
             }
@@ -188,11 +195,61 @@ private fun TodayCard(t: Today) {
             Text(stringResource(R.string.home_today), style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth()) {
                 Stat(Icons.AutoMirrored.Filled.DirectionsWalk, res.num(t.steps), stringResource(R.string.home_steps), Modifier.weight(1f))
-                Stat(Icons.Outlined.WaterDrop, stringResource(R.string.unit_ml_text, res.num(t.waterMl.toLong())), stringResource(R.string.home_water), Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth()) {
                 Stat(Icons.Default.LocalFireDepartment, stringResource(R.string.unit_kcal, res.num(t.kcal.toLong())), stringResource(R.string.home_eaten), Modifier.weight(1f))
-                Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier.weight(1f))
+            }
+            Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier)
+        }
+    }
+}
+
+/**
+ * Water today against the account's goal ("1,250 / 2,000 ml" and a bar), with buttons that add or
+ * take back the chosen amount, like the website's water card. Works offline.
+ */
+@Composable
+private fun WaterCard(t: Today, writable: Boolean, vm: AppViewModel) {
+    val res = LocalResources.current
+    val step by vm.waterStep.collectAsState()
+    val active by vm.active.collectAsState()
+    val id = active?.id ?: return
+    var choosing by remember { mutableStateOf(false) }
+    val goal = t.waterGoalMl
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Outlined.WaterDrop, null, tint = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.home_water), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(
+                    if (goal != null) stringResource(R.string.water_of_goal, res.num(t.waterMl.toLong()), res.num(goal.toLong()))
+                    else stringResource(R.string.unit_ml_text, res.num(t.waterMl.toLong())),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (goal != null && goal > 0) {
+                val share = (t.waterMl.toFloat() / goal).coerceIn(0f, 1f)
+                LinearProgressIndicator(progress = { share }, modifier = Modifier.fillMaxWidth().height(8.dp), drawStopIndicator = {})
+                Text(
+                    if (t.waterMl >= goal) stringResource(R.string.water_reached)
+                    else stringResource(R.string.water_left, res.num((goal - t.waterMl).toLong())),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.takeBackWater(id, step) }, enabled = writable && t.waterMl > 0, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.water_minus, step))
+                }
+                Box {
+                    TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.water_step, step)); Icon(Icons.Default.ArrowDropDown, null) }
+                    DropdownMenu(choosing, { choosing = false }) {
+                        for (ml in app.anvilfit.core.day.Water.AMOUNTS) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.unit_ml_text, res.num(ml.toLong()))) },
+                            onClick = { vm.setWaterStep(ml); choosing = false },
+                        )
+                    }
+                }
+                Button(onClick = { vm.addWater(id, step) }, enabled = writable, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.water_plus, step))
+                }
             }
         }
     }
@@ -213,10 +270,6 @@ private fun Stat(icon: ImageVector, value: String, label: String, modifier: Modi
 private fun ActionGrid(a: Account, vm: AppViewModel, badges: Badges, onOpen: (HomeTarget, String) -> Unit) {
     val writable = !a.paused
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action(Icons.Outlined.WaterDrop, stringResource(R.string.home_add_water, 250), writable, Modifier.weight(1f)) { vm.addWater(a.id, 250) }
-            Action(Icons.Outlined.WaterDrop, stringResource(R.string.home_add_water, 500), writable, Modifier.weight(1f)) { vm.addWater(a.id, 500) }
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(Icons.Outlined.Restaurant, stringResource(R.string.accounts_add_food), writable, Modifier.weight(1f)) { onOpen(HomeTarget.FOOD, a.id) }
             Action(Icons.Outlined.MonitorWeight, stringResource(R.string.accounts_weight_mood_sleep), writable, Modifier.weight(1f)) { onOpen(HomeTarget.LOG, a.id) }

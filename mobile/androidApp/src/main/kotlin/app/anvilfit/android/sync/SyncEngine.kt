@@ -193,10 +193,20 @@ class SyncEngine(
             override fun ack(seqs: List<Long>) = db.ack(seqs)
         }
         val res = SyncSession(transport, outbox, { db.store(a.id, it) }, BATCH, MAX_PAGES).run(a.cursor)
-        val zone = api.timeZone()
+        val settings = api.phoneSettings()
+        // Today's water goal as the website works it out (by weight it follows the weight trend):
+        // asked once a day, when the goal changes, or after new entries when it goes by weight.
+        val zone = (settings?.timeZone ?: a.timeZone)?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone).toString()
+        val water = settings?.water ?: a.waterGoal
+        val askGoal = water != null && (a.waterGoalDate != today || water != a.waterGoal ||
+            (water.mode == app.anvilfit.core.energy.WaterGoal.Mode.BY_WEIGHT && res.sent + res.received > 0))
+        val goal = if (askGoal) api.waterGoalOn(today) else null
         if (res.rejected.isNotEmpty()) Log.w(TAG, "${a.label}: ${res.rejected.size} changes rejected, e.g. ${res.rejected.first().reason}")
         accounts.update(a.id) {
-            it.copy(cursor = res.cursor, lastSyncAt = Clock.System.now(), lastError = null, signedOut = false, sent = it.sent + res.sent, received = it.received + res.received, timeZone = zone ?: it.timeZone)
+            it.copy(cursor = res.cursor, lastSyncAt = Clock.System.now(), lastError = null, signedOut = false, sent = it.sent + res.sent, received = it.received + res.received, timeZone = settings?.timeZone ?: it.timeZone, waterGoal = settings?.water ?: it.waterGoal).let { u ->
+                if (goal != null) u.copy(waterGoalMl = goal.waterGoalMl, waterGoalDate = today) else u
+            }
         }
         return res.sent to res.received
     }

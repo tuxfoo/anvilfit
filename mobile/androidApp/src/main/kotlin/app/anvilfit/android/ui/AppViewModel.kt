@@ -30,6 +30,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import org.unifiedpush.android.connector.UnifiedPush
+import app.anvilfit.core.day.Water
 import java.util.UUID
 import kotlin.time.Clock
 
@@ -358,6 +359,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncNow()
     }
 
+    /** How much one water tap adds or takes back (this phone's choice, for every account). */
+    val waterStep = MutableStateFlow(prefs.getInt("water_step", 250).takeIf { it in Water.AMOUNTS } ?: 250)
+    fun setWaterStep(ml: Int) { prefs.edit { putInt("water_step", ml) }; waterStep.value = ml }
+
+    /** Takes [ml] back off today's latest drink logged in AnvilFit (works offline, like adding). */
+    fun takeBackWater(id: String, ml: Int) {
+        val zone = zoneOf(id)
+        val today = java.time.LocalDate.now(zone)
+        val from = kotlin.time.Instant.fromEpochMilliseconds(today.atStartOfDay(zone).toInstant().toEpochMilli())
+        val to = kotlin.time.Instant.fromEpochMilliseconds(today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+        val byId = LinkedHashMap<String, app.anvilfit.core.sync.SyncRecord>()
+        for (r in a.db.records(id, listOf(RecordKinds.HYDRATION), from.toString(), to.toString())) byId[r.id] = r
+        val now = Clock.System.now()
+        for (c in a.db.pendingChanges(id)) {
+            if (c.kind != RecordKinds.HYDRATION || c.startTime < from || c.startTime >= to) continue
+            if (c.deleted) byId.remove(c.id)
+            else byId[c.id] = app.anvilfit.core.sync.SyncRecord(c.id, c.kind, c.provenance, c.startTime, c.endTime, c.payload, false, byId[c.id]?.version ?: 0, 0, now, "this phone")
+        }
+        val change = Water.takeBack(byId.values.toList(), ml)
+        if (change == null) { message.value = str(R.string.water_nothing_to_take_back); return }
+        record(id, change)
+        message.value = str(R.string.water_taken_back, ml)
+        syncNow()
+    }
+
     /**
      * One day for an account from the phone's own copy (works offline): what the server has sent,
      * with entries still waiting to be sent laid over it.
@@ -389,13 +415,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun today(id: String): Today {
         val d = day(id, java.time.LocalDate.now(zoneOf(id)))
-        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size)
+        // The server's target (follows the weight trend, as on the website) once it's been asked;
+        // until then worked out here from the latest weight.
+        val acc = accounts.value.firstOrNull { it.id == id }
+        val goal = if (acc?.waterGoalDate != null) acc.waterGoalMl else acc?.waterGoal?.targetMl(d.weightKg)
+        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size, goal)
     }
 }
 
 data class Badges(val unread: Int?, val tasksLeft: Int?)
 
-data class Today(val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int)
+/** [waterGoalMl]: null when the account has no goal (turned off) or hasn't synced yet. */
+data class Today(val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int, val waterGoalMl: Int? = null)
 
 /** Record kinds the day view uses (heart-rate series are left out: big, and not shown). */
 private val DAY_KINDS = listOf(
