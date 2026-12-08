@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android
 
+import app.anvilfit.android.net.ChatPageRow
+import app.anvilfit.android.net.ChatRow
 import app.anvilfit.android.net.ConversationRow
+import app.anvilfit.android.net.PhoneSettings
 import app.anvilfit.android.net.ExerciseOnly
 import app.anvilfit.android.net.MessageRow
 import app.anvilfit.android.net.PlanDayOnly
@@ -10,6 +13,8 @@ import app.anvilfit.android.net.RecordsData
 import app.anvilfit.android.net.SessionRow
 import app.anvilfit.android.net.TaskSettings
 import app.anvilfit.android.net.WorkoutRow
+import app.anvilfit.core.sync.Payloads
+import app.anvilfit.core.sync.SyncRecord
 import app.anvilfit.core.tasks.TaskDay
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -60,5 +65,24 @@ class ApiShapesTest {
         assertTrue(c.isNotEmpty() && c.all { it.with.name.isNotBlank() && it.memberId.isNotBlank() })
         val m = read("comments", ListSerializer(MessageRow.serializer()))
         assertEquals(m.sortedBy { it.createdAt }, m, "oldest first")
+    }
+
+    @Test
+    fun `group chats, a chat's posts with comments and reactions`() {
+        val chats = read("chats", ListSerializer(ChatRow.serializer()))
+        assertTrue(chats.isNotEmpty() && chats.all { it.name.isNotBlank() && it.members > 0 })
+        val page = read("chat", ChatPageRow.serializer())
+        assertEquals(chats.first().groupId, page.chat.groupId)
+        val post = page.posts.first()
+        assertTrue(post.author.name.isNotBlank() && post.reactions.isNotEmpty() && post.comments.isNotEmpty())
+        assertEquals(page.posts.sortedByDescending { it.createdAt }, page.posts, "newest first")
+    }
+
+    @Test
+    fun `favourite foods read as food entries, and the phone's settings`() {
+        val favs = read("favourites", ListSerializer(SyncRecord.serializer()))
+        assertTrue(favs.isNotEmpty() && favs.all { Payloads.decode(Payloads.Nutrition.serializer(), it).name?.isNotBlank() == true })
+        val s = read("settings", PhoneSettings.serializer())
+        assertTrue(s.timeZone != null && s.units != null && s.water != null && s.fasting != null)
     }
 }
