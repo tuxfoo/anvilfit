@@ -70,6 +70,13 @@
       ? [...own, { page: 'members' as Page, label: 'nav.members' as MessageKey }, { page: 'coaching' as Page, label: 'nav.coaching' as MessageKey },
          { page: 'admin' as Page, label: (session.me.isAdmin ? 'nav.serverAdmin' : 'nav.portal') as MessageKey }]
       : own);
+  // On phones the links are a sideways-scrolling row: keep the current page's link in view.
+  let links = $state<HTMLUListElement>();
+  $effect(() => {
+    void route.page;
+    const a = links?.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (a && links && links.scrollWidth > links.clientWidth) links.scrollLeft = a.offsetLeft - (links.clientWidth - a.offsetWidth) / 2;
+  });
   const backToMine = () => { stopViewing(); go('members'); };
   /** From a member's data to writing them a task or announcement. */
   const coachFor = (tab: string) => { const id = session.viewing!.id; stopViewing(); go('coaching', { tab, to: `m:${id}` }); };
@@ -89,7 +96,7 @@
   <div class="shell">
     <nav aria-label={t('nav.main')}>
       <div class="top"><div class="brand"><BrandMark /></div><Bell /></div>
-      <ul>
+      <ul bind:this={links}>
         {#each nav as item}
           <li><a href={`#/${item.page}`} aria-current={route.page === item.page ? 'page' : undefined}>{t(item.label)}</a></li>
         {/each}
@@ -167,20 +174,29 @@
   .who { margin-top: auto; display: grid; gap: 6px; padding: 0 8px; word-break: break-all; }
   main { padding: 24px; min-width: 0; max-width: 1400px; }
 
-  /* Phones and narrow windows: navigation becomes a scrollable bar on top. */
+  /* Phones and narrow windows: brand, bell and sign out on one row, the links on a sideways-scrolling
+     row under it that fades at the edge so it reads as "more this way". */
   @media (max-width: 760px) {
     .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-    nav { position: sticky; height: auto; flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px; z-index: 10; overflow-x: auto; }
-    ul { display: flex; }
-    ul a { white-space: nowrap; }
+    nav {
+      position: sticky; height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'top who' 'links links';
+      align-items: center; gap: 4px 8px; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 8px 4px; z-index: 10;
+    }
+    .top { grid-area: top; align-items: center; min-width: 0; }
+    ul {
+      grid-area: links; display: flex; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth;
+      mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    }
+    ul::-webkit-scrollbar { display: none; }
+    ul li:last-child { padding-right: 24px; }
+    ul a { white-space: nowrap; padding: 6px 10px; }
+    .who { grid-area: who; margin: 0; padding: 0; word-break: normal; }
     .who span { display: none; }
+    .who button { white-space: nowrap; }
+    .brand { overflow: hidden; }
     .brand :global(.powered) { display: none; }
     .brand :global(img) { max-height: 32px; }
-    .brand :global(.name) { font-size: 1rem; white-space: nowrap; }
-    nav > * { flex-shrink: 0; }
-    .top { align-items: center; }
-    .who { margin: 0 0 0 auto; padding: 0; word-break: normal; }
-    .who button { white-space: nowrap; }
+    .brand :global(.name) { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     main { padding: 16px; }
   }
 </style>
