@@ -11,6 +11,7 @@
   import WaterCard from '../components/WaterCard.svelte';
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import TodayTasks from '../components/TodayTasks.svelte';
+  import MealPlanCard from '../components/MealPlanCard.svelte';
   import Announcements from '../components/Announcements.svelte';
   import SleepDialog from '../components/SleepDialog.svelte';
   import CommentThread from '../components/CommentThread.svelte';
@@ -184,6 +185,7 @@
 
     {#if isToday}<Announcements />{/if}
     <TodayTasks {date} />
+    <MealPlanCard {date} eatenKcal={day.intakeKcal} />
     <MoodCard {date} tz={tz()} {entryTime} />
     {#if session.settings?.fasting?.enabled}
       <FastingCard {date} tz={tz()} {isToday} defaultGoal={session.settings.fasting.goalHours} />

@@ -92,6 +92,7 @@ class ImportException(message: String) : Exception(message)
  *   names and emails, as the account holder saw them). Exported for the record; not imported, since
  *   coaches' accounts don't exist on another server.
  * - `photos/<media id>.jpg`: photos the records and comments refer to, after the JSONL files
+ * - `meal-plans.json`: the account's meal plans ([app.anvilfit.server.food.MealPlanView]), for the record
  * - `voice/<media id>.webm`: voice notes stored in this account (Opus in WebM), for the record
  */
 class AccountTransfer(
@@ -101,6 +102,7 @@ class AccountTransfer(
     private val media: MediaStore,
     private val comments: Comments? = null,
     private val personalRecords: app.anvilfit.server.records.PersonalRecords? = null,
+    private val mealPlans: app.anvilfit.server.food.MealPlanStore? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -135,6 +137,12 @@ class AccountTransfer(
             personalRecords?.let { pr ->
                 zip.putNextEntry(ZipEntry("personal-records.json"))
                 zip.write(json.encodeToString(app.anvilfit.server.records.RecordsView.serializer(), pr.list(userId)).toByteArray())
+                zip.closeEntry()
+            }
+
+            mealPlans?.list(userId)?.takeIf { it.isNotEmpty() }?.let { plans ->
+                zip.putNextEntry(ZipEntry("meal-plans.json"))
+                zip.write(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(app.anvilfit.server.food.MealPlanView.serializer()), plans).toByteArray())
                 zip.closeEntry()
             }
 

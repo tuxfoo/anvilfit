@@ -236,6 +236,7 @@ fun kindLabel(kind: String?) = when (kind) {
     "progress_photo" -> "progress photo"
     "comment" -> "comment"
     "task" -> "task"
+    "meal_plan" -> "meal plan"
     else -> "entry"
 }
 
@@ -278,6 +279,7 @@ fun notificationText(type: String, kind: String?, actor: String?, member: String
 /** Where a notification opens on the website (a hash route). */
 fun notificationUrl(type: String, kind: String?, mine: Boolean): String = when {
     kind == "message" -> "#/messages"
+    kind == "meal_plan" -> "#/meal-plans"
     type == NotificationType.GROUP_CHAT -> "#/groups"
     type == NotificationType.MEMBER_ENTRY -> "#/members"
     type == NotificationType.RECORD && mine -> "#/records"

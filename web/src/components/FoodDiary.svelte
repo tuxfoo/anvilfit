@@ -9,11 +9,19 @@
   import type { ThreadCount } from '../lib/comments';
   import { MEALS, amount, energySplit, goalsFrom, mainNutrients, mealOf, moreByGroup, nutrientName, payloadOf, shortLabel, totals, type Meal } from '../lib/nutrition';
   import { ORIGIN_ANVILFIT, type MacroTargets, type SyncRecord } from '../lib/types';
+  import { totalsOf, type PlanDayView, type PlannedFood } from '../lib/mealplans';
 
-  let { entries, tz, targetKcal, macroTargets = null, onopen, onadd, counts = {} }: {
+  let { entries, tz, targetKcal, macroTargets = null, onopen, onadd, counts = {}, plan = null, onlog }: {
     entries: SyncRecord[]; tz: string; targetKcal: number | null; macroTargets?: MacroTargets | null; counts?: Record<string, ThreadCount>;
     onopen: (r: SyncRecord) => void; onadd: (meal: Meal) => void;
+    /** What the followed meal plan has for the day: shown in each meal, with a button to log each food. */
+    plan?: PlanDayView | null; onlog?: (food: PlannedFood, meal: Meal) => void;
   } = $props();
+  const plannedFor = (meal: Meal) => plan?.day.meals.filter((m) => m.meal === meal) ?? [];
+  /** "(60 g) · 225 kcal" */
+  const plannedDetail = (f: PlannedFood) => [f.amount ? `(${f.amount})` : '', f.kcal != null ? `${num(f.kcal)} kcal` : ''].filter(Boolean).join(' · ');
+  /** A planned food counts as eaten once an entry in that meal starts with its name. */
+  const eaten = (f: PlannedFood, items: SyncRecord[]) => items.some((r) => (payloadOf(r).name ?? '').toLowerCase().startsWith(f.name.toLowerCase()));
 
   const sorted = $derived([...entries].sort((a, b) => a.startTime.localeCompare(b.startTime)));
   const groups = $derived(MEALS.map((m) => {
@@ -41,6 +49,7 @@
   <div class="kcal">
     <div class="small muted">{t('food.eaten')}</div>
     <div class="big">{num(day.kcal)} <span class="unit">{t('food.kcal')}</span></div>
+    {#if plan?.totals.kcal}<div class="small muted">{t('food.diary.planned', { kcal: num(plan.totals.kcal) })}</div>{/if}
     {#if targetKcal != null && remaining != null}
       <div class="small" class:over={remaining < 0}>
         {remaining >= 0 ? t('food.diary.leftOf', { left: num(remaining), target: num(targetKcal) }) : t('food.diary.overOf', { over: num(-remaining), target: num(targetKcal) })}
@@ -95,11 +104,29 @@
 </section>
 
 {#each groups as m}
+  {@const planned = plannedFor(m.meal)}
+  {@const plannedKcal = totalsOf(planned.flatMap((p) => p.items)).kcal}
   <section class="card meal" aria-labelledby={`meal-${m.meal}`}>
     <div class="spread">
-      <h2 id={`meal-${m.meal}`}>{m.label} <span class="muted kcal-sum">{num(m.total.kcal)} kcal</span></h2>
+      <h2 id={`meal-${m.meal}`}>{m.label} <span class="muted kcal-sum">{plannedKcal ? t('food.diary.kcalOfPlanned', { kcal: num(m.total.kcal), planned: num(plannedKcal) }) : `${num(m.total.kcal)} kcal`}</span></h2>
       <button class="writes" onclick={() => onadd(m.meal)} aria-label={t('food.diary.addTo', { meal: m.label })}>{t('food.add')}</button>
     </div>
+    {#each planned as pm}
+      <div class="planned">
+        <span class="small muted label">{t('mealPlans.planned')}</span>
+        <ul>
+          {#each pm.items as f}
+            {@const done = eaten(f, m.items)}
+            <li class:done>
+              <span>{f.name}{' '}<span class="muted">{plannedDetail(f)}</span></span>
+              {#if done}<span class="small muted">✓ {t('mealPlans.logged')}</span>
+              {:else if onlog}<button class="small-btn writes" onclick={() => onlog(f, m.meal)} aria-label={t('mealPlans.logItLabel', { name: f.name })}>{t('mealPlans.logIt')}</button>{/if}
+            </li>
+          {/each}
+        </ul>
+        {#if pm.note}<p class="small muted">{pm.note}</p>{/if}
+      </div>
+    {/each}
     {#if m.items.length}
       <div class="table-wrap">
         <table>
@@ -190,6 +217,13 @@
   .meter div { height: 100%; background: var(--accent); border-radius: 3px; }
   .meter div.over { background: var(--danger); }
   .meal { margin-bottom: 12px; container-type: inline-size; }
+  .planned { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; }
+  .planned .label { text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.72rem; }
+  .planned ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+  .planned li { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 0.9rem; }
+  .planned li.done > span:first-child { color: var(--text-secondary); }
+  .planned p { margin: 4px 0 0; }
+  .small-btn { padding: 2px 10px; font-size: 0.8rem; }
   .meal h2 { margin: 0; font-size: 1.05rem; }
   .kcal-sum { font-weight: 400; font-size: 0.9rem; margin-left: 6px; }
   .table-wrap { margin-top: 8px; overflow-x: auto; }

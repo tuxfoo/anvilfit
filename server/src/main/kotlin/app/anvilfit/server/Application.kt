@@ -240,6 +240,7 @@ fun Application.anvilfit(
     val queries = RecordQueries(dataSource)
     val dashboard = DashboardService(queries, settingsRepo)
     val personalRecords = app.anvilfit.server.records.PersonalRecords(dataSource, queries)
+    val mealPlans = app.anvilfit.server.food.MealPlanStore(dataSource)
     val mediaCrypto = config.mediaKeyFile?.let(MediaCrypto::fromKeyFile)
     val media = MediaStore(dataSource, mediaCrypto)
     val twoFactor = app.anvilfit.server.auth.TwoFactor(dataSource, mediaCrypto)
@@ -399,7 +400,7 @@ fun Application.anvilfit(
         return q to DashboardService(q, settingsRepo)
     }
     val overview = app.anvilfit.server.coach.CoachOverview(queries, tasks, settingsRepo) { m, d, tz -> dayData(m, d, tz) }
-    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments, personalRecords)
+    val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments, personalRecords, mealPlans)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
     launch(Dispatchers.IO) {
         while (isActive) {
@@ -439,6 +440,7 @@ fun Application.anvilfit(
         exception<app.anvilfit.server.groupchat.ChatException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<app.anvilfit.server.moderation.ModerationException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<CommentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
+        exception<app.anvilfit.server.food.MealPlanException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error")) }
         exception<AccountException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "error", e.code, e.params)) }
         exception<AccountDisabledException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "disabled", "account_disabled")) }
         // A body cut off for being too large surfaces wrapped in a read or parse error.
@@ -850,6 +852,56 @@ fun Application.anvilfit(
                     call.response.header("X-Content-Type-Options", "nosniff")
                     call.respondBytes(img.bytes, ContentType.parse(img.contentType))
                 }
+                // Meal plans in the member's account (or the viewed member's, for their coach), and the one they follow.
+                route("/meal-plans") {
+                    fun ApplicationCall.planId() = runCatching { UUID.fromString(parameters["id"]) }.getOrNull() ?: throw MissingException("no such meal plan")
+                    get { call.respond(mealPlans.list(call.subjectId())) }
+                    post {
+                        val p = call.principal<UserPrincipal>()!!
+                        val member = call.subjectId()
+                        val made = mealPlans.create(member, p.userId, call.receive<app.anvilfit.core.food.MealPlan>())
+                        if (member != p.userId) tell("meal plan") {
+                            notifications.notify(listOf(member), NotificationType.COACH_ENTRY, member, p.userId, "meal_plan", UUID.fromString(made.id), null, "meal_plan:$member")
+                        }
+                        call.respond(HttpStatusCode.Created, made)
+                    }
+                    // What the followed plan has for a day (204: no plan for that day).
+                    get("/day") {
+                        val date = runCatching { LocalDate.parse(call.requireParam("date")) }.getOrNull() ?: throw IllegalArgumentException("bad date")
+                        val day = mealPlans.dayOf(call.subjectId(), date)
+                        if (day == null) call.respond(HttpStatusCode.NoContent) else call.respond(day)
+                    }
+                    put("/active") {
+                        val req = call.receive<app.anvilfit.server.food.ActivePlanRequest>()
+                        val id = req.planId?.let { runCatching { UUID.fromString(it) }.getOrNull() ?: throw MissingException("no such meal plan") }
+                        if (id != null && req.startDate == null) throw IllegalArgumentException("a start date is needed")
+                        mealPlans.setActive(call.subjectId(), id, req.startDate)
+                        call.respond(mealPlans.list(call.subjectId()))
+                    }
+                    get("/{id}") { call.respond(mealPlans.get(call.subjectId(), call.planId()) ?: throw MissingException("no such meal plan")) }
+                    put("/{id}") {
+                        val plan = call.receive<app.anvilfit.core.food.MealPlan>()
+                        call.respond(mealPlans.update(call.subjectId(), call.planId(), plan) ?: throw MissingException("no such meal plan"))
+                    }
+                    delete("/{id}") {
+                        if (!mealPlans.delete(call.subjectId(), call.planId())) throw MissingException("no such meal plan")
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    // A coach gives a copy of one of their own plans to a member they coach, or to another coach.
+                    post("/{id}/give") {
+                        val p = call.requireStaff()
+                        val to = runCatching { UUID.fromString(call.receive<app.anvilfit.server.food.GivePlanRequest>().userId) }.getOrNull() ?: throw MissingException("no such person")
+                        if (to == p.userId) throw IllegalArgumentException("it's already yours")
+                        val allowed = coaching.isAssigned(p.userId, to) || accounts.staff().any { it.id == to.toString() }
+                        if (!allowed) throw MissingException("no such member of yours or coach")
+                        val copy = mealPlans.copy(p.userId, call.planId(), to, p.userId) ?: throw MissingException("no such meal plan of yours")
+                        tell("meal plan") {
+                            notifications.notify(listOf(to), NotificationType.COACH_ENTRY, to, p.userId, "meal_plan", UUID.fromString(copy.id), null, "meal_plan:$to")
+                        }
+                        call.respond(HttpStatusCode.Created, copy)
+                    }
+                }
+
                 // Comment threads on a member's workouts and food: the member and their assigned
                 // coaches (?member=<id>) read and write them.
                 // A thread is on a workout or food entry, on one day of a task, or a coach-member conversation.

@@ -90,6 +90,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import app.anvilfit.core.model.MealType
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
@@ -385,6 +386,75 @@ class ServerTest {
         // Deleted with its comment: the coach can't play it any more.
         client.delete("/api/v1/comments/${comment.id}") { bearerAuth(member) }
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${voice.id}?member=$memberId") { bearerAuth(coach) }.status)
+    }
+
+    @Test
+    fun `meal plans are written by members and coaches, given as copies, and followed one at a time`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val coach2 = client.newUser("coach2@example.com")
+        val member = client.newUser("member@example.com")
+        val other = client.newUser("other@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        for (c in listOf("coach@example.com", "coach2@example.com")) client.put("/api/v1/admin/users/${ids.getValue(c)}/role") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH))
+        }
+        client.put("/api/v1/admin/assignments") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(ids.getValue("coach@example.com"), memberId))
+        }
+        val oats = app.anvilfit.core.food.PlannedFood("Oats", "60 g", kcal = 230.0, proteinG = 8.0)
+        val week = app.anvilfit.core.food.MealPlan("Cutting week", "Lower carbs on rest days", List(7) { i ->
+            app.anvilfit.core.food.PlanDay(listOf(app.anvilfit.core.food.PlannedMeal(MealType.BREAKFAST, listOf(oats.copy(kcal = 200.0 + i)))))
+        }, weekdays = true)
+        suspend fun create(token: String, plan: app.anvilfit.core.food.MealPlan, forMember: Boolean = false) = client.post("/api/v1/meal-plans${if (forMember) "?member=$memberId" else ""}") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(plan)
+        }
+        suspend fun plans(token: String, forMember: Boolean = false) = client.get("/api/v1/meal-plans${if (forMember) "?member=$memberId" else ""}") { bearerAuth(token) }.body<List<app.anvilfit.server.food.MealPlanView>>()
+
+        // Bad plans are refused; the member writes their own.
+        assertEquals(HttpStatusCode.BadRequest, create(member, week.copy(days = week.days.take(6))).status)
+        val own = create(member, app.anvilfit.core.food.MealPlan("Every day", days = listOf(week.days[0]))).body<app.anvilfit.server.food.MealPlanView>()
+        assertNull(own.createdBy)
+
+        // The coach writes one into the member's account (the member is told), and gives a copy of their own.
+        val written = create(coach, week, forMember = true).body<app.anvilfit.server.food.MealPlanView>()
+        assertEquals(ids.getValue("coach@example.com"), written.createdBy?.id)
+        val template = create(coach, week.copy(name = "Coach's template")).body<app.anvilfit.server.food.MealPlanView>()
+        suspend fun give(token: String, plan: String, to: String) = client.post("/api/v1/meal-plans/$plan/give") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.food.GivePlanRequest(to))
+        }
+        assertEquals(HttpStatusCode.Created, give(coach, template.id, memberId).status)
+        assertEquals(HttpStatusCode.Created, give(coach, template.id, ids.getValue("coach2@example.com")).status, "to another coach")
+        assertEquals(HttpStatusCode.NotFound, give(coach, template.id, ids.getValue("other@example.com")).status, "not their member")
+        assertEquals(HttpStatusCode.Forbidden, give(member, own.id, ids.getValue("coach@example.com")).status, "members don't give plans")
+        assertEquals(HttpStatusCode.NotFound, give(coach, written.id, ids.getValue("coach2@example.com")).status, "only the coach's own plans")
+        assertEquals(listOf("Coach's template"), plans(coach2).map { it.plan.name })
+        assertEquals(setOf("Every day", "Cutting week", "Coach's template"), plans(member).map { it.plan.name }.toSet())
+        assertEquals(2, client.get("/api/v1/notifications") { bearerAuth(member) }.body<NotificationList>().items.single { it.recordKind == "meal_plan" }.count)
+        // Copies are separate: changing the template doesn't change the member's.
+        client.put("/api/v1/meal-plans/${template.id}") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(week.copy(name = "Renamed")) }
+        assertTrue(plans(member).any { it.plan.name == "Coach's template" })
+        assertTrue(plans(other).isEmpty())
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/meal-plans/${own.id}") { bearerAuth(other) }.status)
+
+        // Following one plan at a time; a weekly plan's day follows the calendar.
+        suspend fun follow(id: String?, start: String?) = client.put("/api/v1/meal-plans/active") {
+            bearerAuth(member); contentType(ContentType.Application.Json)
+            setBody(app.anvilfit.server.food.ActivePlanRequest(id, start?.let { kotlinx.datetime.LocalDate.parse(it) }))
+        }
+        follow(own.id, "2026-12-01")
+        follow(written.id, "2026-12-01")
+        assertEquals(listOf(written.id), plans(member).filter { it.active }.map { it.id })
+        val wednesday = client.get("/api/v1/meal-plans/day?date=2026-12-09") { bearerAuth(member) }.body<app.anvilfit.server.food.PlanDayView>()
+        assertEquals(2, wednesday.dayIndex)
+        assertEquals(202.0, wednesday.totals.kcal)
+        assertEquals(HttpStatusCode.NoContent, client.get("/api/v1/meal-plans/day?date=2026-11-30") { bearerAuth(member) }.status, "before its start")
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/meal-plans/day?date=2026-12-09&member=$memberId") { bearerAuth(coach) }.status, "the coach sees it")
+        // Deleting the followed plan stops following it.
+        client.delete("/api/v1/meal-plans/${written.id}") { bearerAuth(member) }
+        assertEquals(HttpStatusCode.NoContent, client.get("/api/v1/meal-plans/day?date=2026-12-09") { bearerAuth(member) }.status)
     }
 
     @Test

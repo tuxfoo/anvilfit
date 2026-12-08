@@ -16,6 +16,7 @@
   import CommentBadge from '../components/CommentBadge.svelte';
   import { commentable, type ThreadCount } from '../lib/comments';
   import { MEAL_TIMES, mealForTime, type Meal } from '../lib/nutrition';
+  import { loggedName, type PlanDayView, type PlannedFood } from '../lib/mealplans';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
   let records = $state<SyncRecord[]>([]);
@@ -120,6 +121,24 @@
   }
   $effect(() => { void date; load(); });
 
+  // What the followed meal plan has for the day (none: no plan, or before it starts).
+  let plan = $state<PlanDayView | null>(null);
+  $effect(() => {
+    const d = date;
+    plan = null;
+    api.get<PlanDayView | undefined>(`/meal-plans/day?date=${d}`).then((p) => { if (d === date) plan = p ?? null; }).catch(() => {});
+  });
+  /** Logs a planned food as eaten: now, if it's today and that meal; otherwise at the meal's usual time. */
+  function logPlanned(f: PlannedFood, meal: Meal) {
+    const now = nowZoned(tz());
+    const at = date === todayIn(tz()) && mealForTime(now.slice(11, 16)) === meal ? now : `${date}T${MEAL_TIMES[meal]}`;
+    const n = (v: number | null | undefined) => v ?? undefined;
+    return save(() => api.push([{
+      id: newId(), kind: KINDS.nutrition, provenance: { origin: ORIGIN_ANVILFIT }, startTime: new Date(zonedToIso(at, tz())).toISOString(),
+      payload: { name: loggedName(f), kcal: f.kcal ?? 0, proteinG: n(f.proteinG), carbsG: n(f.carbsG), fatG: n(f.fatG), mealType: meal },
+    }]));
+  }
+
   let counts = $state<Record<string, ThreadCount>>({});
   async function loadCounts() {
     const ids = records.filter(commentable).map((r) => r.id);
@@ -179,7 +198,7 @@
   <h2>{t('log.food')}</h2>
   <button class="primary writes" onclick={() => addFood()}>{t('log.addFood')}</button>
 </div>
-<FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} {macroTargets} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} {counts} />
+<FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} {macroTargets} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} {counts} {plan} onlog={logPlanned} />
 <FoodDialog bind:this={foodDialog} onsaved={load} oncomments={loadCounts} />
 <SleepDialog bind:this={sleepDialog} tz={tz()} onchanged={load} />
 

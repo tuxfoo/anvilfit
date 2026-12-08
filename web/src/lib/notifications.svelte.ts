@@ -28,7 +28,7 @@ const name = (p: PersonRef | null) => (p ? p.displayName || p.email : t('notify.
 
 /** "a workout", "3 foods". */
 function thing(kind: string | null | undefined, count: number): string {
-  const k = ['exercise_session', 'nutrition', 'body_measurement', 'mood', 'progress_photo'].includes(kind ?? '') ? kind! : 'other';
+  const k = ['exercise_session', 'nutrition', 'body_measurement', 'mood', 'progress_photo', 'meal_plan'].includes(kind ?? '') ? kind! : 'other';
   return t(`notify.thing.${k}` as MessageKey, { count });
 }
 
@@ -80,7 +80,7 @@ export function describe(n: Notification): string {
 export function pushText(): Record<string, string | Record<string, string>> {
   const v = { actor: '{actor}', member: '{member}', entry: '{entry}', what: '{what}' };
   const entry = ['exercise_session', 'nutrition', 'sleep_session', 'task', 'day', 'mood', 'fast', 'other'];
-  const things = ['exercise_session', 'nutrition', 'body_measurement', 'mood', 'progress_photo', 'other'];
+  const things = ['exercise_session', 'nutrition', 'body_measurement', 'mood', 'progress_photo', 'meal_plan', 'other'];
   return {
     entry: Object.fromEntries(entry.map((k) => [k, t(`notify.entry.${k}` as MessageKey)])),
     thing: Object.fromEntries(things.map((k) => [k, t(`notify.thing.${k}` as MessageKey, { count: 1 })])),
@@ -114,6 +114,12 @@ export async function openNotification(n: Notification) {
   if (n.recordKind === 'message') {
     if (session.viewing) stopViewing();
     go('messages', n.recordId ? { c: n.recordId } : {});
+    return;
+  }
+  if (n.recordKind === 'meal_plan') {
+    // Given to the reader (a member or a coach): their own plans.
+    if (session.viewing) stopViewing();
+    go('meal-plans');
     return;
   }
   if (n.type === 'record') {

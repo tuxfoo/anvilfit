@@ -22,6 +22,7 @@
   import Coaching from './pages/Coaching.svelte';
   import Sleep from './pages/Sleep.svelte';
   import Records from './pages/Records.svelte';
+  import MealPlans from './pages/MealPlans.svelte';
   import Goals from './pages/Goals.svelte';
   import VerifyEmail from './pages/VerifyEmail.svelte';
   import Mood from './pages/Mood.svelte';
@@ -47,6 +48,7 @@
     { page: 'vitals', label: 'nav.vitals' },
     { page: 'energy', label: 'nav.energy' },
     { page: 'log', label: 'nav.log' },
+    { page: 'meal-plans', label: 'nav.mealPlans' },
     { page: 'checkins', label: 'nav.checkins' },
     { page: 'messages', label: 'nav.messages' },
     { page: 'groups', label: 'nav.groups' },
@@ -107,6 +109,7 @@
       {:else if route.page === 'sleep'}<Sleep />
       {:else if route.page === 'records'}<Records />
       {:else if route.page === 'goals'}<Goals />
+      {:else if route.page === 'meal-plans'}<MealPlans />
       {:else if route.page === 'mood'}<Mood />
       {:else if route.page === 'vitals'}<Vitals />
       {:else if route.page === 'energy'}<Energy />
