@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) takeOpen(intent)
         setContent {
             AnvilTheme {
                 Surface {
@@ -50,6 +51,14 @@ class MainActivity : ComponentActivity() {
                         message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); vm.message.value = null }
                     }
                     BackHandler(enabled = stack.size > 1) { back() }
+                    // A notification asked for a screen (messages:<account>): show that account, open it.
+                    val opening by vm.openRequest.collectAsState()
+                    LaunchedEffect(opening) {
+                        val o = opening ?: return@LaunchedEffect
+                        val account = o.substringAfter(':')
+                        if (vm.accounts.value.any { it.id == account }) { vm.setActive(account); stack = listOf("home", o) }
+                        vm.openRequest.value = null
+                    }
                     when {
                         screen == "add" -> AddAccountScreen(vm) { stack = listOf("home") }
                         screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { permissions.launch(vm.hcPermissions) }, onGrantWrite = { permissions.launch(setOf(it)) })
@@ -58,13 +67,14 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:"), back)
                         screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:"), back)
                         screen.startsWith("workouts:") -> screen.removePrefix("workouts:").let { id -> app.anvilfit.android.ui.WorkoutsScreen(vm, id, back) { stack = stack.dropLast(1) + "tasks:$id" } }
+                        screen.startsWith("messages:") -> app.anvilfit.android.ui.MessagesScreen(vm, screen.removePrefix("messages:"), back)
                         screen.startsWith("schedule:") -> app.anvilfit.android.ui.ScheduleScreen(vm, screen.removePrefix("schedule:"), back)
                         screen.startsWith("records:") -> app.anvilfit.android.ui.RecordsScreen(vm, screen.removePrefix("records:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }) { target, id ->
                             go(when (target) {
                                 HomeTarget.DAY -> "day:$id"; HomeTarget.FOOD -> "food:$id"; HomeTarget.LOG -> "log:$id"
-                                HomeTarget.TASKS -> "tasks:$id"; HomeTarget.WORKOUTS -> "workouts:$id"; HomeTarget.RECORDS -> "records:$id"; HomeTarget.SCHEDULE -> "schedule:$id"; HomeTarget.ACCOUNT -> "account:$id"
+                                HomeTarget.TASKS -> "tasks:$id"; HomeTarget.WORKOUTS -> "workouts:$id"; HomeTarget.RECORDS -> "records:$id"; HomeTarget.SCHEDULE -> "schedule:$id"; HomeTarget.MESSAGES -> "messages:$id"; HomeTarget.ACCOUNT -> "account:$id"
                             })
                         }
                     }
@@ -72,6 +82,19 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeOpen(intent)
+    }
+
+    private fun takeOpen(intent: android.content.Intent?) {
+        intent?.getStringExtra(EXTRA_OPEN)?.takeIf { it.startsWith("messages:") }?.let { vm.openRequest.value = it }
+        intent?.removeExtra(EXTRA_OPEN)
+    }
+
+    companion object { const val EXTRA_OPEN = "app.anvilfit.android.OPEN" }
 
     override fun onResume() {
         super.onResume()

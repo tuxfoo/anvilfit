@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Restaurant
@@ -77,7 +78,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, ACCOUNT }
+enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, ACCOUNT }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -227,7 +228,7 @@ private fun ActionGrid(a: Account, vm: AppViewModel, onOpen: (HomeTarget, String
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(Icons.Outlined.Event, stringResource(R.string.schedule_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.SCHEDULE, a.id) }
-            Spacer(Modifier.weight(1f))
+            Action(Icons.AutoMirrored.Outlined.Chat, stringResource(R.string.messages_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.MESSAGES, a.id) }
         }
     }
 }

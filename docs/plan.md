@@ -228,6 +228,7 @@ What Sparky's HR view does well, built our own way:
   - *Personal records:* a Records screen per sport and distance with pace or speed, date and how it was found; tap for the history; "Leave out" a workout (or delete a hand entry). Adding by hand stays on the website.
   - *Schedule:* sessions from the member's coaches by day, places left, Book, Cancel booking (with a confirmation; 409 says it's full), and "Add to calendar" through the phone's calendar app (an insert intent: no calendar permission, no Google).
   - *Workouts:* the member's own workouts (exercises with targets, what they need) and programs (weeks, sessions, progression, week 1) with "Do it today" / "Start today" (to their own tasks, then "Open tasks"). Timers keep the screen on while they run.
+  - *Messages:* conversations with coaches (and, for coaches, members) with unread counts; a conversation as bubbles, refreshed every 15 s while open, with a box to write. Photos and voice notes show as labels (they open on the website). A message push opens the conversation list in the app on that account; other pushes still open the website.
   - Not on the phone (website): writing workouts, programs and meal plans, the goal wizard, voice notes, coach tools.
 
 ### Lessons from Everfit (what not to do)

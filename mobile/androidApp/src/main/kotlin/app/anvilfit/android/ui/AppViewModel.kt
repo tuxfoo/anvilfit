@@ -44,6 +44,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val hcState = MutableStateFlow(HcState())
     val syncing = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
+    /** A screen a notification asked for ("messages:<account id>"), taken by the activity. */
+    val openRequest = MutableStateFlow<String?>(null)
     val hcPermissions: Set<String> get() = a.hc.wanted
 
     private fun str(id: Int, vararg args: Any): String = a.getString(id, *args)
@@ -262,6 +264,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val api = apiFor(id)
         if (workout != null) api.workoutOn(workout, today) else api.startProgram(program!!, today)
     }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+
+    /** Who the account signs in as (cached: it doesn't change). */
+    private val meCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private suspend fun meId(id: String): String = meCache[id] ?: apiFor(id).me().userId.also { meCache[id] = it }
+
+    suspend fun conversations(id: String): Result<List<app.anvilfit.android.net.ConversationRow>> = runCatching { apiFor(id).conversations() }
+    suspend fun messages(id: String, c: app.anvilfit.android.net.ConversationRow): Result<List<app.anvilfit.android.net.MessageRow>> =
+        runCatching { apiFor(id).messages(c, meId(id)) }
+    suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String): String? =
+        runCatching { apiFor(id).send(c, meId(id), body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
     /** Library exercises, kept while the app runs (they rarely change). */
     private val exerciseCache = java.util.concurrent.ConcurrentHashMap<String, app.anvilfit.core.exercises.Exercise>()

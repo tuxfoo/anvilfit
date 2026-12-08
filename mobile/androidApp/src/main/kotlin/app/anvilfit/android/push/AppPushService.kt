@@ -85,8 +85,10 @@ class AppPushService : PushService() {
         fun show(context: Context, accountId: String, serverUrl: String, push: PushPayload) {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.push_channel), NotificationManager.IMPORTANCE_DEFAULT))
-            // Opens the page on the account's website (the app has no screen for threads yet).
-            val open = Intent(Intent.ACTION_VIEW, Uri.parse(serverUrl.trimEnd('/') + "/" + push.url.trimStart('/')))
+                        // Messages open in the app; anything else on the account's website.
+            val open = if (push.url.startsWith("#/messages")) Intent(context, app.anvilfit.android.MainActivity::class.java)
+                .putExtra(app.anvilfit.android.MainActivity.EXTRA_OPEN, "messages:$accountId").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                else Intent(Intent.ACTION_VIEW, Uri.parse(serverUrl.trimEnd('/') + "/" + push.url.trimStart('/')))
             val tag = "$accountId:${push.tag ?: push.body}"
             val pi = PendingIntent.getActivity(context, tag.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val n = NotificationCompat.Builder(context, CHANNEL)

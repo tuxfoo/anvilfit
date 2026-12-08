@@ -61,6 +61,13 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class AssignToday(val date: String)
 @Serializable data class StartProgram(val startDate: String)
 @Serializable data class AssignedCount(val tasks: Int)
+/** GET /messages and /comments, what the app shows. */
+@Serializable data class MessageRow(
+    val id: String, val author: app.anvilfit.core.tasks.TaskPerson? = null, val mine: Boolean, val body: String,
+    val photos: List<String> = emptyList(), val voice: String? = null, val createdAt: kotlin.time.Instant,
+)
+@Serializable data class ConversationRow(val id: String, val with: app.anvilfit.core.tasks.TaskPerson, val memberId: String, val unread: Int = 0, val last: MessageRow? = null)
+@Serializable data class NewMessage(val recordId: String, val body: String)
 @Serializable data class UnitsOnly(val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC)
 @Serializable data class Registration(val open: Boolean = false)
 @Serializable data class PasswordOnly(val password: String)
@@ -146,6 +153,17 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     suspend fun startProgram(id: String, date: String): AssignedCount =
         call("POST", "/programs/${java.net.URLEncoder.encode(id, "UTF-8")}/assign", AssignedCount.serializer(), json.encodeToString(StartProgram.serializer(), StartProgram(date)))
+
+    suspend fun conversations(): List<ConversationRow> = call("GET", "/messages", ListSerializer(ConversationRow.serializer()))
+
+    /** A conversation's messages (oldest first); reading marks them read. [member]: whose account they're in, when it isn't the reader's. */
+    suspend fun messages(c: ConversationRow, me: String?): List<MessageRow> =
+        call("GET", "/comments?record=${java.net.URLEncoder.encode(c.id, "UTF-8")}${memberParam(c, me, "&")}", ListSerializer(MessageRow.serializer()))
+
+    suspend fun send(c: ConversationRow, me: String?, body: String) =
+        call<Unit>("POST", "/comments${memberParam(c, me, "?")}", null, json.encodeToString(NewMessage.serializer(), NewMessage(c.id, body)))
+
+    private fun memberParam(c: ConversationRow, me: String?, sep: String) = if (c.memberId != me) "${sep}member=${java.net.URLEncoder.encode(c.memberId, "UTF-8")}" else ""
 
     /** The account's time zone (days are counted in it, as on the website). */
     suspend fun timeZone(): String? = runCatching { call("GET", "/settings", ZoneOnly.serializer()).timeZone }.getOrNull()

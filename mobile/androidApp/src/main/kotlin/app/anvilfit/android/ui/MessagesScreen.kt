@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Badge
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.anvilfit.android.R
+import app.anvilfit.android.errorText
+import app.anvilfit.android.net.ConversationRow
+import app.anvilfit.android.net.MessageRow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Coach–member messages (from the server): the conversations, then one of them, read and written
+ * as text. Photos and voice notes show as labels; they open on the website.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+    val accounts by vm.accounts.collectAsState()
+    if (accounts.none { it.id == id }) { onBack(); return }
+    val res = LocalResources.current
+    var list by remember { mutableStateOf<List<ConversationRow>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload, openId) {
+        vm.conversations(id).fold({ list = it; error = null }, { error = res.errorText(it, R.string.messages_load_failed); list = list ?: emptyList() })
+    }
+    val open = list?.firstOrNull { it.id == openId }
+    BackHandler(enabled = openId != null) { openId = null }
+
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(open?.with?.name ?: stringResource(R.string.messages_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = { IconButton(onClick = { if (openId != null) openId = null else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
+            actions = { if (open == null) IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
+        )
+    }) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+                val l = list
+                when {
+                    open != null -> Thread(vm, id, open)
+                    l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
+                    l.isEmpty() && error == null -> Text(stringResource(R.string.messages_none), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                    else -> LazyColumn {
+                        items(l, key = { it.id }) { c ->
+                            ListItem(
+                                headlineContent = { Text(c.with.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
+                                supportingContent = { Text(preview(res, c), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                trailingContent = {
+                                    if (c.unread > 0) {
+                                        val label = pluralStringResource(R.plurals.messages_unread, c.unread, c.unread)
+                                        Badge(Modifier.semantics { contentDescription = label }) { Text("${c.unread}") }
+                                    }
+                                },
+                                modifier = Modifier.clickable { openId = c.id },
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun preview(res: android.content.res.Resources, c: ConversationRow): String {
+    val m = c.last ?: return ""
+    val text = plain(m.body).ifEmpty { res.getString(if (m.voice != null) R.string.messages_voice else R.string.messages_photo) }
+    return if (m.mine) res.getString(R.string.messages_you, text) else text
+}
+
+/** Markdown marks off, for plain text. */
+private fun plain(md: String) = md.replace(Regex("[*_`#>]+"), "").replace(Regex("(?m)^\\s*[-+]\\s+"), "").replace(Regex("\\s+"), " ").trim()
+
+/** One conversation: messages oldest first (refreshed every 15 s while open) and a box to write. */
+@Composable
+private fun Thread(vm: AppViewModel, account: String, c: ConversationRow) {
+    val res = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var messages by remember(c.id) { mutableStateOf<List<MessageRow>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var text by rememberSaveable(c.id) { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var tick by remember { mutableIntStateOf(0) }
+    val state = rememberLazyListState()
+    val zone = vm.zoneOf(account)
+    LaunchedEffect(c.id, tick) {
+        while (true) {
+            vm.messages(account, c).fold({ messages = it; error = null }, { error = res.errorText(it, R.string.messages_load_failed); messages = messages ?: emptyList() })
+            delay(15_000)
+        }
+    }
+    LaunchedEffect(messages?.size) { messages?.size?.takeIf { it > 0 }?.let { state.scrollToItem(it - 1) } }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+        val list = messages
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                list == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
+                list.isEmpty() -> Text(stringResource(R.string.messages_empty), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                else -> LazyColumn(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(list, key = { it.id }) { m -> Bubble(m, zone) }
+                    if (list.any { it.photos.isNotEmpty() || it.voice != null }) item {
+                        Text(stringResource(R.string.messages_open_web), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                text, { text = it.take(4000) }, modifier = Modifier.weight(1f),
+                placeholder = { Text(stringResource(R.string.messages_write, c.with.name)) }, maxLines = 5,
+            )
+            IconButton(enabled = text.isNotBlank() && !sending, onClick = {
+                sending = true
+                scope.launch {
+                    val e = vm.sendMessage(account, c, text.trim())
+                    sending = false
+                    if (e != null) error = e else { text = ""; tick++ }
+                }
+            }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.messages_send)) }
+        }
+    }
+}
+
+@Composable
+private fun Bubble(m: MessageRow, zone: java.time.ZoneId) {
+    val res = LocalResources.current
+    val mine = m.mine
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Column(
+            Modifier.widthIn(max = 320.dp)
+                .background(if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            val body = plain(m.body)
+            if (body.isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium,
+                color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+            if (m.photos.isNotEmpty()) Text(stringResource(R.string.messages_photo), style = MaterialTheme.typography.bodySmall)
+            if (m.voice != null) Text(stringResource(R.string.messages_voice), style = MaterialTheme.typography.bodySmall)
+            Text(res.clock(zone, m.createdAt, withDay = true), style = MaterialTheme.typography.labelSmall,
+                color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

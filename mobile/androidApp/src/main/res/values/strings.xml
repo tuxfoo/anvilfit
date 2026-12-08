@@ -568,4 +568,18 @@
         <item quantity="one">+%1$s a week</item>
         <item quantity="other">+%1$s every %2$d weeks</item>
     </plurals>
+    <string name="messages_title">Messages</string>
+    <string name="messages_none">No conversations yet. You can write to your coach once one is assigned to you.</string>
+    <string name="messages_load_failed">Couldn\'t load messages</string>
+    <string name="messages_empty">No messages yet. Say hello.</string>
+    <string name="messages_you">You: %1$s</string>
+    <string name="messages_photo">📷 Photo</string>
+    <string name="messages_voice">🎤 Voice note</string>
+    <string name="messages_open_web">Photos and voice notes open on the website.</string>
+    <string name="messages_write">Write to %1$s</string>
+    <string name="messages_send">Send</string>
+    <plurals name="messages_unread">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
 </resources>
