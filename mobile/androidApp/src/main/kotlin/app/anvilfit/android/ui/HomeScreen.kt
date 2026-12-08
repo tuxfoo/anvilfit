@@ -5,6 +5,7 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -377,28 +378,26 @@ private fun Stat(icon: ImageVector, value: String, label: String, modifier: Modi
 @Composable
 private fun ActionGrid(a: Account, vm: AppViewModel, badges: Badges, onOpen: (HomeTarget, String) -> Unit) {
     val writable = !a.paused
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action(Icons.Outlined.Restaurant, stringResource(R.string.accounts_add_food), writable, Modifier.weight(1f)) { onOpen(HomeTarget.FOOD, a.id) }
-            Action(Icons.Outlined.MonitorWeight, stringResource(R.string.accounts_weight_mood_sleep), writable, Modifier.weight(1f)) { onOpen(HomeTarget.LOG, a.id) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action(Icons.Outlined.CalendarToday, stringResource(R.string.accounts_day_view), true, Modifier.weight(1f)) { onOpen(HomeTarget.DAY, a.id) }
-            Action(Icons.AutoMirrored.Filled.ListAlt, stringResource(R.string.accounts_tasks), true, Modifier.weight(1f), badges.tasksLeft, R.plurals.home_tasks_left) { onOpen(HomeTarget.TASKS, a.id) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action(Icons.Default.FitnessCenter, stringResource(R.string.workouts_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.WORKOUTS, a.id) }
-            Action(Icons.Default.EmojiEvents, stringResource(R.string.home_records), true, Modifier.weight(1f)) { onOpen(HomeTarget.RECORDS, a.id) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action(Icons.Outlined.Event, stringResource(R.string.schedule_title), true, Modifier.weight(1f)) { onOpen(HomeTarget.SCHEDULE, a.id) }
-            Action(Icons.AutoMirrored.Outlined.Chat, stringResource(R.string.messages_title), true, Modifier.weight(1f), badges.unread, R.plurals.messages_unread) { onOpen(HomeTarget.MESSAGES, a.id) }
-        }
+    class Item(val icon: ImageVector, val label: String, val enabled: Boolean, val target: HomeTarget, val count: Int? = null, val words: Int = 0)
+    val items = listOfNotNull(
+        Item(Icons.Outlined.Restaurant, stringResource(R.string.accounts_add_food), writable, HomeTarget.FOOD),
+        Item(Icons.Outlined.MonitorWeight, stringResource(R.string.accounts_weight_mood_sleep), writable, HomeTarget.LOG),
+        Item(Icons.Outlined.CalendarToday, stringResource(R.string.accounts_day_view), true, HomeTarget.DAY),
+        Item(Icons.AutoMirrored.Filled.ListAlt, stringResource(R.string.accounts_tasks), true, HomeTarget.TASKS, badges.tasksLeft, R.plurals.home_tasks_left),
+        Item(Icons.Default.FitnessCenter, stringResource(R.string.workouts_title), true, HomeTarget.WORKOUTS),
+        Item(Icons.Default.EmojiEvents, stringResource(R.string.home_records), true, HomeTarget.RECORDS),
+        Item(Icons.Outlined.Event, stringResource(R.string.schedule_title), true, HomeTarget.SCHEDULE),
+        Item(Icons.AutoMirrored.Outlined.Chat, stringResource(R.string.messages_title), true, HomeTarget.MESSAGES, badges.unread, R.plurals.messages_unread),
         // Only for accounts in a group chat.
-        badges.chatUnread?.let { n ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action(Icons.Outlined.Forum, stringResource(R.string.chat_title), true, Modifier.weight(1f), n, R.plurals.chat_new) { onOpen(HomeTarget.CHAT, a.id) }
-                Spacer(Modifier.weight(1f))
+        badges.chatUnread?.let { Item(Icons.Outlined.Forum, stringResource(R.string.chat_title), true, HomeTarget.CHAT, it, R.plurals.chat_new) },
+    )
+    // Three across on a tablet or an unfolded phone, two on a phone.
+    BoxWithConstraints {
+        val columns = if (maxWidth >= 560.dp) 3 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in items.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (i in row) Action(i.icon, i.label, i.enabled, Modifier.weight(1f), i.count, i.words) { onOpen(i.target, a.id) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
