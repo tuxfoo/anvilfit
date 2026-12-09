@@ -61,6 +61,10 @@ class HcReader(private val context: Context) {
     suspend fun canReadInBackground(): Boolean = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted() &&
         client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
 
+    /** One workout by its Health Connect id, or null if it's gone. */
+    suspend fun session(id: String): androidx.health.connect.client.records.ExerciseSessionRecord? =
+        runCatching { client.readRecord(androidx.health.connect.client.records.ExerciseSessionRecord::class, id).record }.getOrNull()
+
     /** Every record of [type] in [from, to), a page at a time. */
     suspend fun readRange(type: KClass<out Record>, from: Instant, to: Instant, page: suspend (List<Record>) -> Unit) {
         var token: String? = null

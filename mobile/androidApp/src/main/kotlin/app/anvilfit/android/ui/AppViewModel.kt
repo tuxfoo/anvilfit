@@ -42,6 +42,8 @@ data class HcState(
     val write: List<app.anvilfit.android.hc.HcWriter.KindState> = emptyList(),
     /** Workouts whose route Health Connect held back from AnvilFit. */
     val routesBlocked: Int = 0,
+    /** AnvilFit may read other apps' routes (Android 15+). */
+    val routesAllowed: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -70,8 +72,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val hc = a.hc
         hcState.value = if (!hc.available) HcState()
         else HcState(true, hc.readableTypes().size, hc.supportedCount, hc.canReadHistory(), hc.canReadInBackground(), a.writer.states(),
-            routesBlocked = if (android.os.Build.VERSION.SDK_INT < 35 || hc.canReadRoutes()) 0
-                else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.engine.routesBlocked() })
+            routesBlocked = if (android.os.Build.VERSION.SDK_INT < 35) 0
+                else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.engine.routesBlocked() },
+            routesAllowed = hc.canReadRoutes())
     }
 
     /**
@@ -105,7 +108,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun syncNow(quiet: Boolean = false) = viewModelScope.launch {
         if (accounts.value.isEmpty()) return@launch
         syncing.value = true
-        val r = runCatching { a.engine.syncAll() }.getOrNull()
+        val r = runCatching { a.engine.syncAll(foreground = true) }.getOrNull()
         syncing.value = false
         if (quiet && r != null) return@launch
         message.value = when {

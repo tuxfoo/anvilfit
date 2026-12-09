@@ -48,11 +48,12 @@ class SyncEngine(
 
     data class Report(val hcRead: Int = 0, val sent: Int = 0, val received: Int = 0, val errors: List<String> = emptyList(), val hcWritten: Int = 0)
 
-    suspend fun syncAll(readHealthConnect: Boolean = true): Report = lock.withLock {
+    /** [foreground]: the app is on screen, so routes Health Connect held back in the background can be read. */
+    suspend fun syncAll(readHealthConnect: Boolean = true, foreground: Boolean = false): Report = lock.withLock {
         var hcRead = 0
         val errors = ArrayList<String>()
         if (readHealthConnect && hc.available) {
-            runCatching { hcRead = readHealthConnect() }.onFailure { Log.w(TAG, "health connect read failed", it); errors += context.getString(R.string.sync_hc_failed, it.message ?: "") }
+            runCatching { hcRead = readHealthConnect() + if (foreground) fetchHeldRoutes() else 0 }.onFailure { Log.w(TAG, "health connect read failed", it); errors += context.getString(R.string.sync_hc_failed, it.message ?: "") }
         }
         var sent = 0; var received = 0
         for (a in accounts.accounts.value.filter { !it.paused }) {
@@ -114,8 +115,31 @@ class SyncEngine(
         return count
     }
 
-    /** Workouts whose GPS route Health Connect held back (AnvilFit may not read other apps' routes). */
+    /** Workouts whose GPS route Health Connect held back, still to fetch. */
     fun routesBlocked(): Int = db.metaKeys(ROUTE_BLOCKED).size
+
+    /**
+     * Health Connect never gives another app's route to an app in the background (even with routes
+     * always allowed), and history imports and periodic syncs run in the background. So workouts read
+     * then are remembered, and read again here, while the app is on screen, for accounts that get
+     * routes. Reading them clears the mark (see [enqueue]); a workout that's gone is forgotten.
+     */
+    private suspend fun fetchHeldRoutes(): Int {
+        if (!hc.canReadRoutes()) return 0
+        val keys = db.metaKeys(ROUTE_BLOCKED).take(MAX_ROUTES_PER_RUN)
+        if (keys.isEmpty()) return 0
+        val targets = accounts.accounts.value.filter { it.share.routes && it.historyDone && !it.paused }
+        var count = 0
+        for (k in keys) {
+            val r = hc.session(k.removePrefix(ROUTE_BLOCKED))
+            if (r == null || targets.isEmpty()) { db.setMeta(k, null); continue }
+            // Still held back (not really in the foreground): try again next time.
+            if (r.exerciseRouteResult !is androidx.health.connect.client.records.ExerciseRouteResult.Data) break
+            enqueue(targets, listOf(r), emptyList())
+            count++
+        }
+        return count
+    }
 
     // ---- Health Connect → outboxes ----
 
@@ -123,13 +147,6 @@ class SyncEngine(
         val types = hc.readableTypes()
         if (types.isEmpty()) return 0
         var count = 0
-        // Route access was just allowed: workouts read before it came without their routes, so
-        // read them again for the accounts that get routes.
-        val routes = hc.canReadRoutes()
-        if (routes && db.meta(ROUTES_ALLOWED) == "0") {
-            for (a in accounts.accounts.value.filter { it.share.routes }) count += resendLocked(a.id, setOf(RecordKinds.EXERCISE_SESSION))
-        }
-        db.setMeta(ROUTES_ALLOWED, if (routes) "1" else "0")
         // History for accounts that haven't had it yet. It reaches up to now, so those accounts skip
         // this run's change list (which would only repeat it).
         val justImported = HashSet<String>()
@@ -284,7 +301,8 @@ class SyncEngine(
         private const val TAG = "AnvilFitSync"
         private const val BATCH = 500
         private const val ROUTE_BLOCKED = "route_blocked:"
-        private const val ROUTES_ALLOWED = "routes_allowed"
+        /** Routes fetched per foreground sync, so opening the app stays quick; the rest come next time. */
+        private const val MAX_ROUTES_PER_RUN = 100
         private const val MAX_PAGES = 40
         /** historyDays at or above this means "all history". */
         const val ALL_HISTORY = 36500
