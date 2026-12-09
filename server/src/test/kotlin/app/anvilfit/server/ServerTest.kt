@@ -80,6 +80,9 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import app.anvilfit.core.sync.SyncRecord
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -2272,6 +2275,35 @@ class ServerTest {
         assertEquals(hike.id, w.best.id)
         assertEquals(480.0, w.best.seconds, 0.5)
         assertEquals(app.anvilfit.core.activity.EffortSource.DISTANCE, w.best.source)
+    }
+
+    @Test
+    fun `a run re-read without its route keeps the route it had`() = testApplication {
+        val client = setup()
+        val me = client.newUser("mapper@example.com")
+        val start = Instant.parse("2026-12-02T06:00:00Z")
+        val src = Provenance("com.example.tracker", hcRecordId = "run-7")
+        val id = UUID.randomUUID().toString()
+        fun run(route: Boolean, withheld: Boolean = false) = SyncChange(id, RecordKinds.EXERCISE_SESSION, src, start, start + 20.minutes, buildJsonObject {
+            put("type", "RUNNING")
+            if (route) put("route", buildJsonArray { repeat(3) { i -> add(buildJsonObject { put("t", (start + i.minutes).toString()); put("lat", -36.8 + i * 0.001); put("lon", 174.7) }) } })
+            if (withheld) put("routeWithheld", true)
+        }, fromSource = true)
+        suspend fun stored() = client.get("/api/v1/records?kinds=exercise_session&from=2026-12-02T00:00:00Z&to=2026-12-03T00:00:00Z") { bearerAuth(me) }
+            .body<List<SyncRecord>>().single().payload
+        // First read without the route (background): stored without one, and the marker isn't kept.
+        client.push(me, run(route = false, withheld = true))
+        assertEquals(null, stored()["route"])
+        assertEquals(null, stored()["routeWithheld"])
+        // Read in the foreground: the route arrives.
+        client.push(me, run(route = true))
+        assertEquals(3, (stored()["route"] as JsonArray).size)
+        // A later background read without it leaves the route alone.
+        client.push(me, run(route = false, withheld = true))
+        assertEquals(3, (stored()["route"] as JsonArray).size)
+        // The app itself dropping the route (not withheld) is still the app's say.
+        client.push(me, run(route = false))
+        assertEquals(null, stored()["route"])
     }
 
     @Test

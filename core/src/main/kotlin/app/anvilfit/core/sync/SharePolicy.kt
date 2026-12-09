@@ -24,6 +24,8 @@ data class SharePolicy(
         if (c.kind == RecordKinds.EXERCISE_SESSION && !routes && !c.deleted) {
             val route = c.payload["route"] as? JsonArray
             if (route != null && route.isNotEmpty()) return c.copy(payload = JsonObject(c.payload - "route"))
+            // Not sharing routes: nothing asks the server to keep one either.
+            if ("routeWithheld" in c.payload) return c.copy(payload = JsonObject(c.payload - "routeWithheld"))
         }
         return c
     }

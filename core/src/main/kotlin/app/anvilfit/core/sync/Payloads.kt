@@ -58,6 +58,11 @@ object Payloads {
         val distanceM: Double? = null,
         val elevationGainM: Double? = null,
         val route: List<Point> = emptyList(),
+        /**
+         * The phone couldn't read the route this time (Health Connect withholds other apps' routes
+         * from background reads): the server keeps the route it already has rather than erasing it.
+         */
+        val routeWithheld: Boolean? = null,
         /** The member shares this workout's route with their coaches (see UserSettings.shareRoutes). */
         val shareRoute: Boolean? = null,
     )

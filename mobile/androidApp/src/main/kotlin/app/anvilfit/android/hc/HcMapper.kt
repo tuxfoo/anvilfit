@@ -131,8 +131,9 @@ object HcMapper {
                 val route = (route ?: (r.exerciseRouteResult as? ExerciseRouteResult.Data)?.exerciseRoute)?.route.orEmpty()
                     .takeIf { withRoute }.orEmpty()
                     .map { Payloads.Point(it.time.toKotlinInstant(), it.latitude, it.longitude, it.altitude?.inMeters) }
+                val withheld = route.isEmpty() && withRoute && r.exerciseRouteResult is ExerciseRouteResult.ConsentRequired
                 change(RecordKinds.EXERCISE_SESSION, r.startTime, r.endTime, Payloads.encode(Payloads.Session.serializer(),
-                    Payloads.Session(type = exerciseType(r.exerciseType), title = r.title?.take(200), route = route)))
+                    Payloads.Session(type = exerciseType(r.exerciseType), title = r.title?.take(200), route = route, routeWithheld = withheld.takeIf { it })))
             }
             is ActiveCaloriesBurnedRecord -> change(RecordKinds.ACTIVE_CALORIES, r.startTime, r.endTime, Payloads.encode(Payloads.Kcal.serializer(), Payloads.Kcal(r.energy.inKilocalories)))
             is TotalCaloriesBurnedRecord -> change(RecordKinds.TOTAL_CALORIES, r.startTime, r.endTime, Payloads.encode(Payloads.Kcal.serializer(), Payloads.Kcal(r.energy.inKilocalories)))

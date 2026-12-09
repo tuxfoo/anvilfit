@@ -92,8 +92,9 @@ class SyncRepository(private val ds: DataSource) {
             val existing = byId?.second ?: ch.provenance.hcRecordId?.let { c.findByHc(userId, ch.provenance.origin, it) }
 
             if (existing == null) {
-                val rec = c.insert(userId, id, ch, actor, userEdited = !ch.fromSource && ch.provenance.isExternal && ch.userEdited == true)
-                if (ch.fromSource) c.keepSource(id, ch)
+                val fresh = keepWithheldRoute(ch, null)
+                val rec = c.insert(userId, id, fresh, actor, userEdited = !fresh.fromSource && fresh.provenance.isExternal && fresh.userEdited == true)
+                if (fresh.fromSource) c.keepSource(id, fresh)
                 accepted += rec
                 continue
             }
@@ -111,7 +112,7 @@ class SyncRepository(private val ds: DataSource) {
                 accepted += existing; unchanged += existing.id; continue
             }
             // Provenance belongs to the record: clients can't re-label another app's data as their own.
-            val change = if (ex.isExternal) ch.copy(provenance = ex) else ch
+            val change = keepWithheldRoute(if (ex.isExternal) ch.copy(provenance = ex) else ch, existing)
             if (existing.sameContent(change)) {
                 accepted += existing; unchanged += existing.id; continue
             }
@@ -124,6 +125,20 @@ class SyncRepository(private val ds: DataSource) {
             accepted += c.update(UUID.fromString(existing.id), change, existing.version + 1, actor, userEdited)
         }
         PushResponse(accepted, rejected, stale, unchanged)
+    }
+
+    /**
+     * A workout sent without its route because the phone couldn't read it this time ("routeWithheld")
+     * keeps the route already stored; the marker itself isn't stored.
+     */
+    private fun keepWithheldRoute(ch: SyncChange, existing: SyncRecord?): SyncChange {
+        if (ch.kind != RecordKinds.EXERCISE_SESSION || ch.deleted || "routeWithheld" !in ch.payload) return ch
+        val withheld = (ch.payload["routeWithheld"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+        var p = kotlinx.serialization.json.JsonObject(ch.payload - "routeWithheld")
+        val old = existing?.payload?.get("route") as? kotlinx.serialization.json.JsonArray
+        val new = p["route"] as? kotlinx.serialization.json.JsonArray
+        if (withheld && (new == null || new.isEmpty()) && old != null && old.isNotEmpty()) p = kotlinx.serialization.json.JsonObject(p + ("route" to old))
+        return ch.copy(payload = p)
     }
 
     /** A source app's version of a record, as it sent it: see [revert]. */
