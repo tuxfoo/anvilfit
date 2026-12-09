@@ -96,21 +96,26 @@ class SyncEngine(
      * first. Used when the account starts getting something it didn't before (a newly ticked category,
      * or workout routes), so its past data arrives too and not only what's recorded from now on.
      */
-    suspend fun resend(accountId: String, kinds: Set<String>): Int = lock.withLock {
-        val a = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return@withLock 0
-        val days = a.historyDays ?: return@withLock 0
+    suspend fun resend(accountId: String, kinds: Set<String>): Int = lock.withLock { resendLocked(accountId, kinds) }
+
+    private suspend fun resendLocked(accountId: String, kinds: Set<String>): Int {
+        val a = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return 0
+        val days = a.historyDays ?: return 0
         // Before the first history import, that import picks the new choice up by itself.
-        if (!a.historyDone || a.paused || days <= 0 || kinds.isEmpty()) return@withLock 0
+        if (!a.historyDone || a.paused || days <= 0 || kinds.isEmpty()) return 0
         val types = hc.readableTypes().filter { HcMapper.TYPES[it] in kinds }
-        if (types.isEmpty()) return@withLock 0
+        if (types.isEmpty()) return 0
         val to = Instant.now()
         val from = if (days >= ALL_HISTORY) Instant.EPOCH
             else to.minus(Duration.ofDays(if (hc.canReadHistory()) days.toLong() else minOf(days.toLong(), 30)))
         var count = 0
         for ((wFrom, wTo) in HistoryWindows.newestFirst(from, to))
             for (type in types) hc.readRange(type, wFrom, wTo) { page -> count += page.size; enqueue(listOf(a), page, emptyList()) }
-        count
+        return count
     }
+
+    /** Workouts whose GPS route Health Connect held back (AnvilFit may not read other apps' routes). */
+    fun routesBlocked(): Int = db.metaKeys(ROUTE_BLOCKED).size
 
     // ---- Health Connect → outboxes ----
 
@@ -118,6 +123,13 @@ class SyncEngine(
         val types = hc.readableTypes()
         if (types.isEmpty()) return 0
         var count = 0
+        // Route access was just allowed: workouts read before it came without their routes, so
+        // read them again for the accounts that get routes.
+        val routes = hc.canReadRoutes()
+        if (routes && db.meta(ROUTES_ALLOWED) == "0") {
+            for (a in accounts.accounts.value.filter { it.share.routes }) count += resendLocked(a.id, setOf(RecordKinds.EXERCISE_SESSION))
+        }
+        db.setMeta(ROUTES_ALLOWED, if (routes) "1" else "0")
         // History for accounts that haven't had it yet. It reaches up to now, so those accounts skip
         // this run's change list (which would only repeat it).
         val justImported = HashSet<String>()
@@ -188,6 +200,12 @@ class SyncEngine(
         // What write-back put there is already in AnvilFit (our package and our client id; the debug
         // fake-data screen also writes as this package, without one, and is still read).
         val changes = records.filterNot { it.metadata.dataOrigin.packageName == context.packageName && it.metadata.clientRecordId?.startsWith(app.anvilfit.android.hc.HcWriter.CLIENT_PREFIX) == true }
+            .onEach { r ->
+                if (r !is androidx.health.connect.client.records.ExerciseSessionRecord) return@onEach
+                val key = ROUTE_BLOCKED + r.metadata.id
+                if (r.exerciseRouteResult is androidx.health.connect.client.records.ExerciseRouteResult.ConsentRequired) db.setMeta(key, "1")
+                else if (db.meta(key) != null) db.setMeta(key, null)
+            }
             .mapNotNull { r -> HcMapper.toChange(r) }
         for (c in changes) {
             val hcId = c.provenance.hcRecordId ?: continue
@@ -265,6 +283,8 @@ class SyncEngine(
     companion object {
         private const val TAG = "AnvilFitSync"
         private const val BATCH = 500
+        private const val ROUTE_BLOCKED = "route_blocked:"
+        private const val ROUTES_ALLOWED = "routes_allowed"
         private const val MAX_PAGES = 40
         /** historyDays at or above this means "all history". */
         const val ALL_HISTORY = 36500

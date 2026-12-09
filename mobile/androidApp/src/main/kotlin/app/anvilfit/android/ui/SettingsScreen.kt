@@ -137,6 +137,10 @@ private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit, canReadAgain: Bo
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(stringResource(R.string.settings_hc_all_accounts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (hc.routesBlocked > 0) {
+                        Text(pluralStringResource(R.plurals.hc_routes_blocked, hc.routesBlocked, hc.routesBlocked), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        FilledTonalButton(onClick = onGrant) { Text(stringResource(R.string.hc_routes_allow)) }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onGrant) { Text(stringResource(R.string.common_change)) }
                         OutlinedButton(onClick = { choosing = true }, enabled = canReadAgain) { Text(stringResource(R.string.hc_read_again)) }

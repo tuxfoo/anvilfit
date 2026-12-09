@@ -8,6 +8,7 @@
   import { dateTime, fromKg, nowZoned, num, originLabel, toKg, weightUnit, zonedToIso } from '../lib/format';
   import { enteredByLabel, myCoachTag, session, tz, units, type PersonRef } from '../lib/session.svelte';
   import ProgressPhotos from '../components/ProgressPhotos.svelte';
+  import VitalChart from '../components/VitalChart.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type SyncChange, type SyncRecord } from '../lib/types';
 
   const TAPE = ['NECK', 'CHEST', 'WAIST', 'HIPS', 'ARM', 'FOREARM', 'THIGH', 'CALF'] as const;
@@ -79,6 +80,36 @@
     if (p.type === 'HEIGHT' && units() === 'IMPERIAL') { const inch = Math.round(p.value / 2.54); return `${name} ${Math.floor(inch / 12)} ft ${inch % 12} in`; }
     return `${name} ${num(p.value, 1)}${p.type === 'CUSTOM' ? '' : ' cm'}`;
   }
+
+  // Trends: one measurement over time (weight is on Energy too, but body fat, bone mass, BMR, waist… only here).
+  const MASS = ['WEIGHT', 'LEAN_MASS', 'BONE_MASS', 'BODY_WATER_MASS'];
+  const TREND_DAYS = [30, 90, 365];
+  let trendDays = $state(90);
+  let trendKey = $state<string | null>(null);
+  const keyOf = (p: { type: string; customName?: string }) => (p.type === 'CUSTOM' ? `CUSTOM:${p.customName ?? ''}` : p.type);
+  const series = $derived.by(() => {
+    const map = new Map<string, SyncRecord[]>();
+    for (const r of records) {
+      const k = keyOf(r.payload as { type: string; customName?: string });
+      if (k !== 'HEIGHT') map.set(k, [...(map.get(k) ?? []), r]);
+    }
+    // Only what has at least two readings: one dot isn't a trend.
+    return [...map.entries()].filter(([, l]) => l.length >= 2);
+  });
+  const trendName = (k: string) => (k.startsWith('CUSTOM:') ? k.slice(7) || t('checkins.custom') : label(k));
+  const activeKey = $derived(trendKey && series.some(([k]) => k === trendKey) ? trendKey : (series.find(([k]) => k === 'BODY_FAT_PCT') ?? series[0])?.[0] ?? null);
+  const trendTo = $derived(Date.now());
+  const trendFrom = $derived(trendTo - trendDays * 86_400_000);
+  const trendPoints = $derived.by(() => {
+    const list = series.find(([k]) => k === activeKey)?.[1] ?? [];
+    return list.map((r) => ({ t: Date.parse(r.startTime), r }))
+      .filter((p) => p.t >= trendFrom && p.t <= trendTo)
+      .sort((a, b) => a.t - b.t)
+      .map(({ t: at, r }) => {
+        const p = r.payload as { type: string; value: number };
+        return { t: at, v: MASS.includes(p.type) ? Number(fromKg(p.value, units()).toFixed(1)) : p.value, label: show(r) };
+      });
+  });
 </script>
 
 <h1>{t('checkins.checkIns')}</h1>
@@ -116,6 +147,25 @@
   <div><button class="primary" disabled={busy}>{t('checkins.saveCheck')}</button></div>
 </form>
 
+{#if series.length}
+  <section class="card trends">
+    <div class="spread">
+      <h2>{t('checkins.trends')}</h2>
+      <div class="segmented" role="group" aria-label={t('checkins.trendPeriod')}>
+        {#each TREND_DAYS as d (d)}<button aria-pressed={trendDays === d} onclick={() => (trendDays = d)}>{t('common.days', { count: d })}</button>{/each}
+      </div>
+    </div>
+    <div class="chips" role="group" aria-label={t('checkins.trendMeasure')}>
+      {#each series as [k] (k)}<button class="chip" aria-pressed={activeKey === k} onclick={() => (trendKey = k)}>{trendName(k)}</button>{/each}
+    </div>
+    {#if trendPoints.length}
+      <VitalChart points={trendPoints} from={trendFrom} to={trendTo} tz={tz()} />
+    {:else}
+      <p class="muted small">{t('checkins.trendNone', { count: trendDays })}</p>
+    {/if}
+  </section>
+{/if}
+
 <ProgressPhotos />
 
 <div class="card history">
@@ -143,6 +193,11 @@
 </div>
 
 <style>
+  .trends { display: grid; gap: 10px; margin: 16px 0; }
+  .trends h2 { margin: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 3px 12px; font-size: 0.9rem; color: var(--text-primary); }
+  .chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); font-weight: 600; }
   .form { display: grid; gap: 14px; margin: 16px 0; }
   .when { max-width: 260px; }
   .history { display: grid; gap: 10px; }

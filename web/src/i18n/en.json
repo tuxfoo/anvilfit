@@ -1520,7 +1520,14 @@
     "confirmDelete": "Delete this measurement from AnvilFit? It stays in the app that recorded it.",
     "showMore": "Show more ({count} older)",
     "enterOne": "Enter at least one measurement.",
-    "weightUnit": "Weight ({unit})"
+    "weightUnit": "Weight ({unit})",
+    "trends": "Trends",
+    "trendPeriod": "Period",
+    "trendMeasure": "Measurement",
+    "trendNone": {
+      "one": "No readings in the last day.",
+      "other": "No readings in the last {count} days."
+    }
   },
   "progressPhotos": {
     "optionalEGStart": "optional, e.g. start of 12-week program",

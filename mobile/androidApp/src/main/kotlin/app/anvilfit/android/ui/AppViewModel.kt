@@ -40,6 +40,8 @@ data class HcState(
     val available: Boolean = false, val granted: Int = 0, val wanted: Int = 0, val history: Boolean = false, val background: Boolean = false,
     /** Write-back switches (water, food, mindfulness). */
     val write: List<app.anvilfit.android.hc.HcWriter.KindState> = emptyList(),
+    /** Workouts whose route Health Connect held back from AnvilFit. */
+    val routesBlocked: Int = 0,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -67,7 +69,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshHc() = viewModelScope.launch {
         val hc = a.hc
         hcState.value = if (!hc.available) HcState()
-        else HcState(true, hc.readableTypes().size, hc.supportedCount, hc.canReadHistory(), hc.canReadInBackground(), a.writer.states())
+        else HcState(true, hc.readableTypes().size, hc.supportedCount, hc.canReadHistory(), hc.canReadInBackground(), a.writer.states(),
+            routesBlocked = if (android.os.Build.VERSION.SDK_INT < 35 || hc.canReadRoutes()) 0
+                else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.engine.routesBlocked() })
     }
 
     /**

@@ -29,7 +29,14 @@ class HcReader(private val context: Context) {
     val wanted: Set<String> get() = supportedTypes.map { HealthPermission.getReadPermission(it) }.toSet() +
         HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY + HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND +
         // Routes recorded by other apps (Android 15+; on 14, Health Connect asks per workout instead).
-        (if (android.os.Build.VERSION.SDK_INT >= 35) setOf("android.permission.health.READ_EXERCISE_ROUTES") else emptySet())
+        (if (android.os.Build.VERSION.SDK_INT >= 35) setOf(READ_ROUTES) else emptySet())
+
+    /** True when Health Connect gives us other apps' workout routes without asking each time. */
+    suspend fun canReadRoutes(): Boolean = READ_ROUTES in granted()
+
+    companion object {
+        const val READ_ROUTES = "android.permission.health.READ_EXERCISE_ROUTES"
+    }
 
     /** The types this phone's Health Connect has (some, like skin temperature, aren't on every version). */
     private val supportedTypes: List<KClass<out Record>> by lazy {

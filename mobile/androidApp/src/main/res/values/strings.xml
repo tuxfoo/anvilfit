@@ -466,6 +466,11 @@
     <string name="hc_range_month">This month</string>
     <string name="hc_range_all">Everything (full import)</string>
     <string name="hc_read_again_go">Read</string>
+    <plurals name="hc_routes_blocked">
+        <item quantity="one">Health Connect held back the GPS route of %1$d workout. Allow \"Exercise routes\" for AnvilFit (not \"Ask every time\") and past routes are read again.</item>
+        <item quantity="other">Health Connect held back the GPS routes of %1$d workouts. Allow \"Exercise routes\" for AnvilFit (not \"Ask every time\") and past routes are read again.</item>
+    </plurals>
+    <string name="hc_routes_allow">Allow routes</string>
     <plurals name="hc_read_again_done">
         <item quantity="one">Read %1$d entry from Health Connect</item>
         <item quantity="other">Read %1$d entries from Health Connect</item>
