@@ -264,6 +264,7 @@ class DashboardService(
                 RecordKinds.EXERCISE_SESSION, RecordKinds.STEPS, RecordKinds.NUTRITION, RecordKinds.HYDRATION,
                 RecordKinds.RESTING_HEART_RATE, RecordKinds.HEART_RATE_SERIES, RecordKinds.ACTIVE_CALORIES,
                 RecordKinds.FLOORS, RecordKinds.WHEELCHAIR_PUSHES, RecordKinds.MINDFULNESS, RecordKinds.DISTANCE,
+                RecordKinds.ELEVATION_GAINED,
             ),
             dayStart, dayEnd,
         )
@@ -280,6 +281,7 @@ class DashboardService(
             dayStart, dayEnd, recs.filter { it.kind == RecordKinds.DISTANCE }.mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }, sessions,
         )
         val hr = recs.filter { it.kind == RecordKinds.HEART_RATE_SERIES }.flatMap(Payloads::heartRate)
+        val climbs = recs.filter { it.kind == RecordKinds.ELEVATION_GAINED }.mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }
         val food = recs.filter { it.kind == RecordKinds.NUTRITION && it.startTime >= dayStart }.map(Payloads::nutrition)
         val water = recs.filter { it.kind == RecordKinds.HYDRATION && it.startTime >= dayStart }.map(Payloads::hydration)
         val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE && it.startTime >= dayStart }.map(Payloads::restingHeartRate)
@@ -290,7 +292,7 @@ class DashboardService(
                 id = s.id, type = s.type, title = s.title, start = s.start, end = s.end,
                 durationMin = (s.end - s.start).inWholeMinutes,
                 activeKcal = SessionMetrics.activeKcal(s, calories).takeIf { it > 0 } ?: s.activeKcal,
-                totalKcal = s.totalKcal, distanceM = s.distanceM, elevationGainM = s.elevationGainM,
+                totalKcal = s.totalKcal, distanceM = s.distanceM, elevationGainM = SessionMetrics.elevationGain(s, climbs),
                 steps = SessionMetrics.stepsDuring(s, steps),
                 avgHr = inSession.takeIf { it.isNotEmpty() }?.map { it.bpm }?.average()?.toInt(),
                 maxHr = inSession.maxOfOrNull { it.bpm },

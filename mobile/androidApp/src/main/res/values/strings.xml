@@ -59,7 +59,7 @@
     <string name="add_account_sign_in_and_add">Sign in and add</string>
     <string name="common_open_website">Open the website</string>
     <string name="account_accounts_sign_has_ended">This account\'s sign-in has ended. Enter your password to continue syncing.</string>
-    <string name="account_changes_apply_new_data">Changes apply to new data. To send older data of a newly ticked kind, send history again.</string>
+    <string name="account_changes_apply_new_data">Ticking a kind (or turning routes on) also sends its past data, as far back as this account\'s history choice.</string>
     <string name="account_send_history_again">Send history again…</string>
     <string name="account_pause_syncing">Pause syncing</string>
     <string name="account_nothing_sent_received_until">Nothing is sent or received until you resume; new data waits on the phone.</string>
@@ -130,8 +130,8 @@
     <string name="account_remove_explain">The phone stops syncing with this account and signs out. Your data stays on the server.</string>
     <string name="account_delete_account">Delete account</string>
     <string name="common_remove">Remove</string>
-    <string name="share_routes_on">On: this account sees maps of where you went.</string>
-    <string name="share_routes_off">Off: this account gets distance, pace and heart rate, but not where you went.</string>
+    <string name="share_routes_on">On: this account sees maps of where you went, and past workouts get theirs too.</string>
+    <string name="share_routes_off">Off: this account gets distance, pace, climb and heart rate, but no maps of where you went.</string>
     <string name="share_workouts">Workouts</string>
     <string name="share_activity">Daily activity (steps, distance, calories)</string>
     <string name="share_heart">Heart rate</string>

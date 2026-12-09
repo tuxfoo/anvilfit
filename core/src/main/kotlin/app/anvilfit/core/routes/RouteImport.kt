@@ -108,8 +108,10 @@ object RouteImport {
     fun pathLength(pts: List<RawPoint>): Double = pts.zipWithNext { a, b -> metres(a, b) }.sum()
 
     /** Climb with a 3 m dead band, so GPS altitude noise doesn't add up to hills. */
-    fun elevationGain(pts: List<RawPoint>): Double? {
-        val alts = pts.mapNotNull { it.alt }
+    fun elevationGain(pts: List<RawPoint>): Double? = climb(pts.mapNotNull { it.alt })
+
+    /** Climb over a run of altitudes (metres), with the same 3 m dead band; null with fewer than two. */
+    fun climb(alts: List<Double>): Double? {
         if (alts.size < 2) return null
         var gain = 0.0
         var ref = alts.first()

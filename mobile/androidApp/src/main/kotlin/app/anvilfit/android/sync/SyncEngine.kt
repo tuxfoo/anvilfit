@@ -91,6 +91,27 @@ class SyncEngine(
         count
     }
 
+    /**
+     * Reads the Health Connect [kinds] again for one account, as far back as its history choice, newest
+     * first. Used when the account starts getting something it didn't before (a newly ticked category,
+     * or workout routes), so its past data arrives too and not only what's recorded from now on.
+     */
+    suspend fun resend(accountId: String, kinds: Set<String>): Int = lock.withLock {
+        val a = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return@withLock 0
+        val days = a.historyDays ?: return@withLock 0
+        // Before the first history import, that import picks the new choice up by itself.
+        if (!a.historyDone || a.paused || days <= 0 || kinds.isEmpty()) return@withLock 0
+        val types = hc.readableTypes().filter { HcMapper.TYPES[it] in kinds }
+        if (types.isEmpty()) return@withLock 0
+        val to = Instant.now()
+        val from = if (days >= ALL_HISTORY) Instant.EPOCH
+            else to.minus(Duration.ofDays(if (hc.canReadHistory()) days.toLong() else minOf(days.toLong(), 30)))
+        var count = 0
+        for ((wFrom, wTo) in HistoryWindows.newestFirst(from, to))
+            for (type in types) hc.readRange(type, wFrom, wTo) { page -> count += page.size; enqueue(listOf(a), page, emptyList()) }
+        count
+    }
+
     // ---- Health Connect → outboxes ----
 
     private suspend fun readHealthConnect(): Int {

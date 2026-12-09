@@ -102,4 +102,20 @@ class SessionMetricsTest {
         val full = listOf(SessionMetrics.Amount(t0, t0 + 30.minutes, 5100.0, app))
         assertEquals(5100.0, SessionMetrics.distanceBetween(t0, t0 + 1.days, full, listOf(run)).onFootM, 1.0)
     }
+
+    @Test
+    fun `climb comes from the session, then the route, then elevation records`() {
+        val run = ExerciseSession("r", t0, t0 + 60.minutes, ExerciseType.RUNNING, provenance = runner)
+        val gains = listOf(
+            SessionMetrics.Amount(t0 + 10.minutes, t0 + 20.minutes, 12.0, "watch"),
+            SessionMetrics.Amount(t0 + 2.hours, t0 + 3.hours, 50.0, "watch"), // after the run
+        )
+        assertEquals(12.0, SessionMetrics.elevationGain(run, gains))
+        assertEquals(null, SessionMetrics.elevationGain(run, emptyList()))
+        val route = listOf(100.0, 104.0, 103.0, 110.0, 101.0).mapIndexed { i, a ->
+            app.anvilfit.core.model.RoutePoint(t0 + i.minutes, 0.0, 0.0, a)
+        }
+        assertEquals(10.0, SessionMetrics.elevationGain(run.copy(route = route), gains))
+        assertEquals(42.0, SessionMetrics.elevationGain(run.copy(elevationGainM = 42.0, route = route), gains))
+    }
 }

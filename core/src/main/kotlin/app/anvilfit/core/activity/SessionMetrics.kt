@@ -106,6 +106,18 @@ object SessionMetrics {
     }
 
     /**
+     * A session's climb in metres: its own value if the app gave one, else from the route's
+     * altitudes, else from elevation-gained records within the session (one app per slice, like steps).
+     */
+    fun elevationGain(session: ExerciseSession, gains: List<Amount>): Double? {
+        session.elevationGainM?.let { return it }
+        app.anvilfit.core.routes.RouteImport.climb(session.route.mapNotNull { it.altitudeM })?.let { return Math.round(it * 10) / 10.0 }
+        val inside = gains.filter { it.end > session.start && it.start < session.end }
+        if (inside.isEmpty()) return null
+        return Math.round(sliceMax(session.start, session.end, inside) * 10) / 10.0
+    }
+
+    /**
      * A session's active calories: its own value if set, otherwise the ACTIVE calorie intervals
      * from the same app that fall within the session window.
      */

@@ -152,7 +152,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         else -> err(e, R.string.error_sign_in)
     }
 
-    fun setShare(id: String, share: SharePolicy) = a.accounts.update(id) { it.copy(share = share) }
+    /**
+     * Changes what an account gets. Anything it gets now that it didn't before (a ticked category, or
+     * workout routes) is read again from its history choice, so past workouts get their maps too.
+     */
+    fun setShare(id: String, share: SharePolicy) {
+        val before = a.accounts.get(id)?.share ?: return
+        a.accounts.update(id) { it.copy(share = share) }
+        val kinds = app.anvilfit.core.sync.SharePolicy.newlyShared(before, share)
+        if (kinds.isEmpty()) return
+        viewModelScope.launch {
+            val n = runCatching { a.engine.resend(id, kinds) }.getOrDefault(0)
+            if (n > 0) {
+                message.value = a.resources.getQuantityString(R.plurals.hc_read_again_done, n, n)
+                syncNow(quiet = true)
+            }
+        }
+    }
     fun setPaused(id: String, paused: Boolean) = a.accounts.update(id) { it.copy(paused = paused) }
 
     /** Sends Health Connect history again (e.g. after sharing a new category). */
