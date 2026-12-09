@@ -101,8 +101,11 @@ object HcMapper {
     /** Our own id for an HC record: the same on every phone and for every account. */
     fun idFor(origin: String, hcId: String): String = UUID.nameUUIDFromBytes("hc:$origin:$hcId".toByteArray()).toString()
 
-    /** One change for [r], or null if we don't import it. [withRoute] = include a session's GPS route. */
-    fun toChange(r: Record, withRoute: Boolean = true): SyncChange? {
+    /**
+     * One change for [r], or null if we don't import it. [withRoute] = include a session's GPS route;
+     * [route] = the route the person let us have for this one workout (Health Connect's "ask every time").
+     */
+    fun toChange(r: Record, withRoute: Boolean = true, route: androidx.health.connect.client.records.ExerciseRoute? = null): SyncChange? {
         val origin = r.metadata.dataOrigin.packageName
         val hcId = r.metadata.id
         if (hcId.isEmpty()) return null
@@ -125,7 +128,7 @@ object HcMapper {
             }
             is RestingHeartRateRecord -> change(RecordKinds.RESTING_HEART_RATE, r.time, null, Payloads.encode(Payloads.Bpm.serializer(), Payloads.Bpm(r.beatsPerMinute.toInt())))
             is ExerciseSessionRecord -> {
-                val route = (r.exerciseRouteResult as? ExerciseRouteResult.Data)?.exerciseRoute?.route.orEmpty()
+                val route = (route ?: (r.exerciseRouteResult as? ExerciseRouteResult.Data)?.exerciseRoute)?.route.orEmpty()
                     .takeIf { withRoute }.orEmpty()
                     .map { Payloads.Point(it.time.toKotlinInstant(), it.latitude, it.longitude, it.altitude?.inMeters) }
                 change(RecordKinds.EXERCISE_SESSION, r.startTime, r.endTime, Payloads.encode(Payloads.Session.serializer(),

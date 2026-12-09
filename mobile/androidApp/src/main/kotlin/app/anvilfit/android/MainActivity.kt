@@ -13,6 +13,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +63,13 @@ class MainActivity : ComponentActivity() {
                     val message by vm.message.collectAsState()
                     val ctx = LocalContext.current
                     val permissions = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { vm.refreshHc(); vm.syncNow() }
+                    // Health Connect's own "share this route?" screen, for routes on "ask every time".
+                    var askingRoute by remember { mutableStateOf<String?>(null) }
+                    val routeRequest = rememberLauncherForActivityResult(androidx.health.connect.client.contracts.ExerciseRouteRequestContract()) { route ->
+                        askingRoute?.let { vm.routeGiven(it, route) }; askingRoute = null
+                    }
+                    val scope = rememberCoroutineScope()
+                    val askRoute: () -> Unit = { scope.launch { vm.nextHeldRoute()?.let { askingRoute = it; routeRequest.launch(it) } } }
                     LaunchedEffect(message) {
                         message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); vm.message.value = null }
                     }
@@ -74,7 +84,7 @@ class MainActivity : ComponentActivity() {
                     }
                     when {
                         screen == "add" -> AddAccountScreen(vm) { stack = listOf("home") }
-                        screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onGrantWrite = { permissions.launch(setOf(it)) })
+                        screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = askRoute, onGrantWrite = { permissions.launch(setOf(it)) })
                         screen.startsWith("log:") -> LogScreen(vm, screen.removePrefix("log:"), back)
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
                         screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:"), back)

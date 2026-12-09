@@ -467,14 +467,14 @@
     <string name="hc_range_all">Everything (full import)</string>
     <string name="hc_read_again_go">Read</string>
     <plurals name="hc_routes_blocked">
-        <item quantity="one">AnvilFit may not read the GPS route of %1$d workout. Allow \"Exercise routes\" for AnvilFit in Health Connect.</item>
-        <item quantity="other">AnvilFit may not read the GPS routes of %1$d workouts. Allow \"Exercise routes\" for AnvilFit in Health Connect.</item>
+        <item quantity="one">Health Connect is set to ask before giving AnvilFit a workout\'s route; %1$d route is waiting. Choose \"Allow all routes\" when it asks so you\'re not asked again.</item>
+        <item quantity="other">Health Connect is set to ask before giving AnvilFit a workout\'s route; %1$d routes are waiting. Choose \"Allow all routes\" when it asks so you\'re not asked again.</item>
     </plurals>
     <plurals name="hc_routes_waiting">
         <item quantity="one">%1$d workout route to fetch. Health Connect only gives routes while AnvilFit is open, so it comes the next time you open the app.</item>
         <item quantity="other">%1$d workout routes to fetch. Health Connect only gives routes while AnvilFit is open, so they come a hundred at a time whenever you open the app.</item>
     </plurals>
-    <string name="hc_routes_allow">Allow routes</string>
+    <string name="hc_routes_allow">Get routes</string>
     <plurals name="hc_read_again_done">
         <item quantity="one">Read %1$d entry from Health Connect</item>
         <item quantity="other">Read %1$d entries from Health Connect</item>

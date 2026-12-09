@@ -115,6 +115,22 @@ class SyncEngine(
         return count
     }
 
+    /** A workout (Health Connect id) whose route is still to fetch, to ask Health Connect for. */
+    fun nextHeldRoute(): String? = db.metaKeys(ROUTE_BLOCKED).firstOrNull()?.removePrefix(ROUTE_BLOCKED)
+
+    /**
+     * The person answered Health Connect's request for workout [id]'s route: [route], or null if they
+     * said no (it stays waiting). Sends the workout with its route to the accounts that get routes.
+     */
+    suspend fun routeGiven(id: String, route: androidx.health.connect.client.records.ExerciseRoute?) = lock.withLock {
+        if (route == null) return@withLock
+        val key = ROUTE_BLOCKED + id
+        val r = hc.session(id)
+        val change = r?.let { HcMapper.toChange(it, route = route) }
+        if (change != null) for (a in accounts.accounts.value.filter { it.share.routes && it.historyDone && !it.paused }) db.enqueue(a.id, listOfNotNull(a.share.apply(change)))
+        db.setMeta(key, null)
+    }
+
     /** Workouts whose GPS route Health Connect held back, still to fetch. */
     fun routesBlocked(): Int = db.metaKeys(ROUTE_BLOCKED).size
 

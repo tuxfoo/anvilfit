@@ -104,6 +104,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val writes = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1)
     private fun entry(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) = viewModelScope.launch(writes, block = block)
 
+    /** A workout whose route Health Connect wants asked for, one at a time; null when none are waiting. */
+    suspend fun nextHeldRoute(): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.engine.nextHeldRoute() }
+
+    /** Health Connect's answer for [id]'s route; then sync (with "allow all" the rest come too). */
+    fun routeGiven(id: String, route: androidx.health.connect.client.records.ExerciseRoute?) = viewModelScope.launch {
+        runCatching { a.engine.routeGiven(id, route) }
+        refreshHc()
+        syncNow(quiet = true)
+    }
+
     /** [quiet]: the automatic sync when the app opens says nothing; problems show on the account's status line. */
     fun syncNow(quiet: Boolean = false) = viewModelScope.launch {
         if (accounts.value.isEmpty()) return@launch

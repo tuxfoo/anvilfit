@@ -62,7 +62,7 @@ import java.util.Locale
 /** The app's settings: Health Connect (shared by every account) and the accounts themselves. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onAdd: () -> Unit, onAccount: (String) -> Unit, onGrantHc: () -> Unit, onGrantWrite: (String) -> Unit) {
+fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onAdd: () -> Unit, onAccount: (String) -> Unit, onGrantHc: () -> Unit, onAskRoute: () -> Unit, onGrantWrite: (String) -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val active by vm.active.collectAsState()
     val hc by vm.hcState.collectAsState()
@@ -79,7 +79,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onAdd: () -> Unit, onAc
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp, 16.dp, 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                HealthConnectCard(hc, onGrantHc, canReadAgain = accounts.any { it.historyDone && !it.paused } && !syncing) { vm.readAgain(it) }
+                HealthConnectCard(hc, onGrantHc, onAskRoute, canReadAgain = accounts.any { it.historyDone && !it.paused } && !syncing) { vm.readAgain(it) }
                 if (hc.available && hc.write.any { it.supported }) WriteBackCard(hc) { kind, on -> vm.setWriteBack(kind, on)?.let(onGrantWrite) }
 
                 Text(stringResource(R.string.settings_accounts), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
@@ -115,7 +115,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onAdd: () -> Unit, onAc
 }
 
 @Composable
-private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit, canReadAgain: Boolean, onReadAgain: (Instant) -> Unit) {
+private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit, onAskRoute: () -> Unit, canReadAgain: Boolean, onReadAgain: (Instant) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
     if (choosing) ReadAgainDialog({ choosing = false }, onReadAgain)
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
@@ -141,7 +141,7 @@ private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit, canReadAgain: Bo
                         if (hc.routesAllowed) Text(pluralStringResource(R.plurals.hc_routes_waiting, hc.routesBlocked, hc.routesBlocked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         else {
                             Text(pluralStringResource(R.plurals.hc_routes_blocked, hc.routesBlocked, hc.routesBlocked), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                            FilledTonalButton(onClick = onGrant) { Text(stringResource(R.string.hc_routes_allow)) }
+                            FilledTonalButton(onClick = onAskRoute) { Text(stringResource(R.string.hc_routes_allow)) }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

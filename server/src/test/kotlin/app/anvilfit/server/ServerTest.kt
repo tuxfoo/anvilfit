@@ -2275,6 +2275,26 @@ class ServerTest {
     }
 
     @Test
+    fun `an imported run without a route gets its climb and distance from the app's records`() = testApplication {
+        val client = setup()
+        val me = client.newUser("runner@example.com")
+        val start = Instant.parse("2026-12-01T06:00:00Z")
+        val end = start + 30.minutes
+        val iron = Provenance("com.example.tracker", hcRecordId = "s1")
+        val run = SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, iron, start, end, buildJsonObject { put("type", "RUNNING") })
+        client.push(me,
+            run,
+            SyncChange(UUID.randomUUID().toString(), RecordKinds.ELEVATION_GAINED, Provenance("com.example.tracker", hcRecordId = "e1"), start, end, buildJsonObject { put("meters", 42.5) }),
+            SyncChange(UUID.randomUUID().toString(), RecordKinds.DISTANCE, Provenance("com.example.tracker", hcRecordId = "d1"), start, end, buildJsonObject { put("meters", 5000.0) }),
+        )
+        val day = client.get("/api/v1/dashboard/day?date=2026-12-01") { bearerAuth(me) }.body<app.anvilfit.server.dashboard.DaySummary>()
+        assertEquals(42.5, day.sessions.single().elevationGainM)
+        val detail = client.get("/api/v1/dashboard/workout?id=${run.id}") { bearerAuth(me) }.body<app.anvilfit.core.hr.WorkoutDetail>()
+        assertEquals(42.5, detail.climbM)
+        assertEquals(5000.0, detail.distanceM)
+    }
+
+    @Test
     fun `email goes only to confirmed addresses, as chosen, and resets passwords`() = testApplication {
         val sent = java.util.concurrent.CopyOnWriteArrayList<app.anvilfit.server.email.Email>()
         val fake = app.anvilfit.server.email.MailSender { _, e -> sent += e }
