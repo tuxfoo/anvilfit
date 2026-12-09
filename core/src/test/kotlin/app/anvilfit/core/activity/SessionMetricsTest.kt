@@ -104,7 +104,7 @@ class SessionMetricsTest {
     }
 
     @Test
-    fun `climb comes from the session, then the route, then elevation records`() {
+    fun `climb comes from the session, then elevation records, then the route`() {
         val run = ExerciseSession("r", t0, t0 + 60.minutes, ExerciseType.RUNNING, provenance = runner)
         val gains = listOf(
             SessionMetrics.Amount(t0 + 10.minutes, t0 + 20.minutes, 12.0, "watch"),
@@ -115,7 +115,11 @@ class SessionMetricsTest {
         val route = listOf(100.0, 104.0, 103.0, 110.0, 101.0).mapIndexed { i, a ->
             app.anvilfit.core.model.RoutePoint(t0 + i.minutes, 0.0, 0.0, a)
         }
-        assertEquals(10.0, SessionMetrics.elevationGain(run.copy(route = route), gains))
+        assertEquals(12.0, SessionMetrics.elevationGain(run.copy(route = route), gains), "the app's barometer beats GPS altitude")
+        assertEquals(10.0, SessionMetrics.elevationGain(run.copy(route = route), emptyList()))
+        // The workout app's own records win over another app's.
+        val two = gains + SessionMetrics.Amount(t0 + 10.minutes, t0 + 20.minutes, 30.0, "runner")
+        assertEquals(30.0, SessionMetrics.elevationGain(run, two))
         assertEquals(42.0, SessionMetrics.elevationGain(run.copy(elevationGainM = 42.0, route = route), gains))
     }
 }

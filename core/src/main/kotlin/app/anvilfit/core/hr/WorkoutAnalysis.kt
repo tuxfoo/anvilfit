@@ -56,6 +56,10 @@ data class WorkoutDetail(
     val maxPowerW: Int? = null,
     /** How many heart-rate readings the workout had (how complete the HR is: a watch every second, or a few). */
     val hrSamples: Int = 0,
+    /** Climb (m) from the best source (see SessionMetrics.elevationGain); null when nothing recorded it. */
+    val climbM: Double? = null,
+    /** Distance (m): the workout's own, else its route, else distance recorded during it. */
+    val distanceM: Double? = null,
 )
 
 /** Turns a workout and the heart rate and steps recorded during it into charts and zone times. */
@@ -218,7 +222,7 @@ object WorkoutAnalysis {
     }
 
     /** Great-circle distance in metres. */
-    internal fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2)
         val h = sin((p2 - p1) / 2).pow(2) + cos(p1) * cos(p2) * sin(Math.toRadians(lon2 - lon1) / 2).pow(2)
         return 2 * 6_371_008.8 * asin(sqrt(min(1.0, h)))

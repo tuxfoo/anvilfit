@@ -504,9 +504,19 @@ class DashboardService(
         val settings = settingsRepo.get(userId)
         val recs = records.inRange(
             userId, listOf(RecordKinds.HEART_RATE_SERIES, RecordKinds.STEPS, RecordKinds.RESTING_HEART_RATE,
-                RecordKinds.STEPS_CADENCE_SERIES, RecordKinds.CYCLING_CADENCE_SERIES, RecordKinds.SPEED_SERIES, RecordKinds.POWER_SERIES),
+                RecordKinds.STEPS_CADENCE_SERIES, RecordKinds.CYCLING_CADENCE_SERIES, RecordKinds.SPEED_SERIES, RecordKinds.POWER_SERIES,
+                RecordKinds.ELEVATION_GAINED, RecordKinds.DISTANCE),
             session.start - 1.days, session.end,
         )
+        fun amounts(kind: String) = recs.filter { it.kind == kind && (it.endTime ?: it.startTime) > session.start }
+            .mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }
+        val climb = SessionMetrics.elevationGain(session, amounts(RecordKinds.ELEVATION_GAINED))
+        val distance = session.distanceM
+            ?: session.route.takeIf { it.size >= 2 }?.let { r -> r.zipWithNext { a, b -> WorkoutAnalysis.metres(a.latitude, a.longitude, b.latitude, b.longitude) }.sum() }
+            ?: amounts(RecordKinds.DISTANCE).let { d ->
+                val own = d.filter { it.origin == session.provenance.origin }
+                SessionMetrics.sliceMax(session.start, session.end, own.ifEmpty { d })
+            }.takeIf { it > 0 }
         val cadRecs = recs.filter { it.kind == RecordKinds.STEPS_CADENCE_SERIES || it.kind == RecordKinds.CYCLING_CADENCE_SERIES }
         // Pedal cadence for rides, step cadence otherwise (whichever the workout has).
         val cadKind = if (session.type == app.anvilfit.core.model.ExerciseType.BIKING && cadRecs.any { it.kind == RecordKinds.CYCLING_CADENCE_SERIES })
@@ -519,7 +529,7 @@ class DashboardService(
         val zones = zonesFor(settings, resting.average().takeIf { !it.isNaN() }?.toInt())
         fun rates(kind: String) = recs.filter { it.kind == kind }.flatMap { Payloads.decode(Payloads.CadenceSeries.serializer(), it).samples }.map { it.t to it.rate }
         return WorkoutAnalysis.analyze(session, hr, steps, zones, cadence, if (cadKind == RecordKinds.CYCLING_CADENCE_SERIES) "rpm" else "spm",
-            rates(RecordKinds.SPEED_SERIES), rates(RecordKinds.POWER_SERIES))
+            rates(RecordKinds.SPEED_SERIES), rates(RecordKinds.POWER_SERIES)).copy(climbM = climb, distanceM = distance?.let { Math.round(it).toDouble() })
     }
 
     /** Plain-language feedback on the last weeks of heart rate (see HrInsights). */

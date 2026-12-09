@@ -5,8 +5,6 @@ import app.anvilfit.core.model.SHARE_CATEGORIES
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.doubleOrNull
 
 /**
  * What one account receives from a phone. Shared by every mobile client (the Android app today, an
@@ -25,19 +23,10 @@ data class SharePolicy(
         if (category !in categories) return null
         if (c.kind == RecordKinds.EXERCISE_SESSION && !routes && !c.deleted) {
             val route = c.payload["route"] as? JsonArray
-            if (route != null && route.isNotEmpty()) {
-                // The climb says nothing about where you went, so keep it when the route goes.
-                val kept = c.payload - "route"
-                val climb = if (c.payload["elevationGainM"].isNumber()) null else app.anvilfit.core.routes.RouteImport.climb(
-                    route.mapNotNull { ((it as? JsonObject)?.get("alt") as? JsonPrimitive)?.doubleOrNull },
-                )
-                return c.copy(payload = JsonObject(if (climb != null) kept + ("elevationGainM" to JsonPrimitive(Math.round(climb * 10) / 10.0)) else kept))
-            }
+            if (route != null && route.isNotEmpty()) return c.copy(payload = JsonObject(c.payload - "route"))
         }
         return c
     }
-
-    private fun kotlinx.serialization.json.JsonElement?.isNumber() = (this as? JsonPrimitive)?.doubleOrNull != null
 
     companion object {
         val DEFAULT_CATEGORIES = setOf("workouts", "food", "body", "sleep", "heart", "activity")

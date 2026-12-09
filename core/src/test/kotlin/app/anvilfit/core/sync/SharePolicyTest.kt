@@ -31,21 +31,6 @@ class SharePolicyTest {
     }
 
     @Test
-    fun `the climb survives when the route is held back`() {
-        val hilly = run.copy(payload = buildJsonObject {
-            put("type", "RUNNING")
-            put("route", buildJsonArray { listOf(10.0, 20.0, 15.0, 30.0).forEach { a -> add(buildJsonObject { put("lat", 51.5); put("lon", -0.12); put("alt", a) }) } })
-        })
-        val sent = SharePolicy().apply(hilly)!!.payload
-        assertNull(sent["route"])
-        assertEquals("25.0", sent["elevationGainM"].toString())
-        // An app's own figure wins.
-        val own = hilly.copy(payload = buildJsonObject { put("type", "RUNNING"); put("elevationGainM", 7.0); put("route", hilly.payload["route"]!!) })
-        assertEquals("7.0", SharePolicy().apply(own)!!.payload["elevationGainM"].toString())
-        assertNull(SharePolicy().apply(run)!!.payload["elevationGainM"], "no altitudes, no climb")
-    }
-
-    @Test
     fun `newly shared kinds are what gets read again`() {
         val off = SharePolicy(categories = setOf("workouts"))
         assertEquals(setOf(RecordKinds.EXERCISE_SESSION), SharePolicy.newlyShared(off, off.copy(routes = true)))

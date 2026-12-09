@@ -17,7 +17,7 @@
   interface Split { index: number; distanceM: number; seconds: number; climbM: number | null; avgHr: number | null }
   interface Detail {
     durationS: number; zones: ZoneTime[]; heartRate: SeriesPoint[]; elevation: SeriesPoint[]; speed: SeriesPoint[]; cadence: SeriesPoint[]; cadenceUnit?: 'spm' | 'rpm'; avgCadence?: number | null;
-    power?: SeriesPoint[]; avgPowerW?: number | null; maxPowerW?: number | null; hrSamples?: number;
+    power?: SeriesPoint[]; avgPowerW?: number | null; maxPowerW?: number | null; hrSamples?: number; climbM?: number | null; distanceM?: number | null;
     avgHr: number | null; maxHr: number | null; steps: number | null; maxSpeedMps: number | null; splitsKm: Split[]; splitsMi: Split[];
   }
 
@@ -43,7 +43,9 @@
   let detail = $state<Detail | null>(null);
   let detailError = $state('');
 
-  const s = $derived((record?.payload ?? {}) as unknown as Session);
+  const raw = $derived((record?.payload ?? {}) as unknown as Session);
+  // Health Connect workouts carry no distance or climb of their own: the server works them out.
+  const s = $derived({ ...raw, distanceM: raw.distanceM ?? detail?.distanceM ?? undefined, elevationGainM: raw.elevationGainM ?? detail?.climbM ?? undefined });
   const minutes = $derived(record?.endTime ? (Date.parse(record.endTime) - Date.parse(record.startTime)) / 60_000 : null);
   const pace = $derived.by(() => {
     if (!s.distanceM || !minutes || !['RUNNING', 'WALKING', 'HIKING'].includes(s.type)) return null;
