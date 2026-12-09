@@ -65,7 +65,9 @@ object BestEfforts {
         distances: List<SessionMetrics.Amount> = emptyList(),
     ): List<Effort> {
         fromMarks(sport, routeMarks(sport, route), EffortSource.ROUTE)?.let { return it }
-        fromMarks(sport, distanceMarks(start, end, distances), EffortSource.DISTANCE)?.let { return it }
+        // One distance record over the whole workout (some apps write just that) is only its average pace.
+        val marks = distanceMarks(start, end, distances)
+        fromMarks(sport, marks, if (marks.size > 2) EffortSource.DISTANCE else EffortSource.AVERAGE)?.let { return it }
         val total = totalDistanceM ?: return emptyList()
         val secs = (end - start).inWholeMilliseconds / 1000.0
         if (secs <= 0 || total <= 0) return emptyList()

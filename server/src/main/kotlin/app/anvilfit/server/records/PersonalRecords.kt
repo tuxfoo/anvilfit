@@ -62,18 +62,26 @@ class PersonalRecords(private val ds: DataSource, private val records: RecordQue
      * the first ever) and started in the last two days: old history being imported tells nobody.
      */
     fun refresh(user: UUID): List<NewRecords> = synchronized(locks.computeIfAbsent(user) { Any() }) {
-        val changed = ds.connection.use { c ->
+        val (changed, seq) = ds.connection.use { c ->
+            // Read the feed position first: anything written while scanning gets looked at next time.
+            val seq = c.prepareStatement("SELECT COALESCE(MAX(seq), 0) FROM records WHERE user_id = ?").use { st ->
+                st.setObject(1, user); st.executeQuery().use { rs -> rs.next(); rs.getLong(1) }
+            }
+            // New or changed workouts, and workouts whose distance records changed since their scan.
             c.prepareStatement(
                 """
                 SELECT r.id, r.version, r.deleted FROM records r
                 LEFT JOIN best_effort_scans s ON s.workout_id = r.id
-                WHERE r.user_id = ? AND r.kind = ? AND (s.workout_id IS NULL OR s.version <> r.version)
+                WHERE r.user_id = ? AND r.kind = ? AND (s.workout_id IS NULL OR s.version <> r.version OR (NOT r.deleted AND EXISTS (
+                    SELECT 1 FROM records d WHERE d.user_id = r.user_id AND d.kind = ? AND d.seq > s.scanned_seq
+                      AND d.start_time < r.end_time AND d.start_time > r.start_time - INTERVAL '1 day'
+                      AND COALESCE(d.end_time, d.start_time) > r.start_time)))
                 """.trimIndent(),
             ).use { st ->
-                st.setObject(1, user); st.setString(2, RecordKinds.EXERCISE_SESSION)
+                st.setObject(1, user); st.setString(2, RecordKinds.EXERCISE_SESSION); st.setString(3, RecordKinds.DISTANCE)
                 st.executeQuery().use { rs ->
                     generateSequence { if (rs.next()) Triple(rs.getObject(1, UUID::class.java), rs.getLong(2), rs.getBoolean(3)) else null }.toList()
-                }
+                } to seq
             }
         }
         if (changed.isEmpty()) return emptyList()
@@ -87,8 +95,11 @@ class PersonalRecords(private val ds: DataSource, private val records: RecordQue
                 }
                 insert(c, user, id, efforts)
                 c.prepareStatement(
-                    "INSERT INTO best_effort_scans (workout_id, user_id, version) VALUES (?, ?, ?) ON CONFLICT (workout_id) DO UPDATE SET version = EXCLUDED.version",
-                ).use { st -> st.setObject(1, id); st.setObject(2, user); st.setLong(3, version); st.executeUpdate() }
+                    """
+                    INSERT INTO best_effort_scans (workout_id, user_id, version, scanned_seq) VALUES (?, ?, ?, ?)
+                    ON CONFLICT (workout_id) DO UPDATE SET version = EXCLUDED.version, scanned_seq = EXCLUDED.scanned_seq
+                    """.trimIndent(),
+                ).use { st -> st.setObject(1, id); st.setObject(2, user); st.setLong(3, version); st.setLong(4, seq); st.executeUpdate() }
                 for ((sport, e) in efforts) if ((sport.name to e.distanceM) !in before) added += Triple(id, sport, e)
             }
         }

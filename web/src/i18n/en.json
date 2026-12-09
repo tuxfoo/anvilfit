@@ -2463,9 +2463,7 @@
     },
     "details": "Details",
     "fasterBy": "{time} faster",
-    "fromAverage": "from the workout's average pace",
-    "byHand": "entered by hand",
-    "averageExplain": "From the workout's average pace, as it had no route or distance recorded during it. The fastest stretch was at least this quick.",
+    "averageExplain": "From the workout's average pace, as it had no GPS route or distance recorded during it. The fastest stretch was at least this quick. For your real fastest stretches, turn on GPS routes for this account in the phone app: past workouts are sent again with theirs.",
     "openWorkout": "Open workout",
     "leaveOut": "Leave out",
     "confirmLeaveOut": "Leave this workout out of personal records? None of its times will count, and the records before it come back. The workout itself stays.",
@@ -2485,7 +2483,14 @@
     "h": "h",
     "m": "min",
     "s": "s",
-    "enterTime": "Enter a time."
+    "enterTime": "Enter a time.",
+    "source": "From",
+    "src": {
+      "route": "GPS route",
+      "distance": "Watch distance",
+      "average": "Average pace",
+      "manual": "Entered by hand"
+    }
   },
   "goals": {
     "title": "Set up your goal",

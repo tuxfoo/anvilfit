@@ -601,6 +601,8 @@
     <string name="records_mph">%1$s mph</string>
     <string name="records_from_average">from the workout\'s average pace</string>
     <string name="records_by_hand">entered by hand</string>
+    <string name="records_from_route">from the GPS route</string>
+    <string name="records_from_distance">from the watch\'s distance</string>
     <string name="records_history">History</string>
     <string name="records_leave_out">Leave out</string>
     <string name="records_delete">Delete</string>

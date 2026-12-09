@@ -2238,6 +2238,25 @@ class ServerTest {
         assertEquals(app.anvilfit.core.activity.EffortSource.MANUAL, RecordsView5k(records()).best.source)
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/personal-records/$typedId") { bearerAuth(member) }.status)
         assertEquals(first.id, RecordsView5k(records()).best.id)
+
+        // A hike whose distance arrives after it (a long history import): its records show up then,
+        // and the source says they came from the distance the watch recorded.
+        val hikeStart = now - 3.days
+        val hike = SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance("watch"), hikeStart, hikeStart + 30.minutes,
+            buildJsonObject { put("type", "HIKING") })
+        client.push(member, hike)
+        val walk1k = { v: app.anvilfit.server.records.RecordsView -> v.records.firstOrNull { it.sport == app.anvilfit.core.activity.RecordSport.WALK && it.distanceM == 1000 } }
+        assertEquals(null, walk1k(records()))
+        // 3 km in 30 one-minute pieces, the middle ten quicker.
+        val pieces = (0 until 30).map { m ->
+            SyncChange(UUID.randomUUID().toString(), RecordKinds.DISTANCE, Provenance("watch"), hikeStart + m.minutes, hikeStart + (m + 1).minutes,
+                buildJsonObject { put("meters", if (m in 10 until 20) 125.0 else 87.5) })
+        }
+        client.push(member, *pieces.toTypedArray())
+        val w = walk1k(records())!!
+        assertEquals(hike.id, w.best.id)
+        assertEquals(480.0, w.best.seconds, 0.5)
+        assertEquals(app.anvilfit.core.activity.EffortSource.DISTANCE, w.best.source)
     }
 
     @Test

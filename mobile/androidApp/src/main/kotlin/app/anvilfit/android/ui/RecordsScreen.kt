@@ -164,7 +164,12 @@ private fun RecordLine(r: RecordRow, units: UnitSystem, zone: java.time.ZoneId, 
 private fun effortLine(res: Resources, r: RecordRow, e: EffortRow, units: UnitSystem, zone: java.time.ZoneId): String = listOfNotNull(
     pace(res, r.sport, r.distanceM, e.seconds, units),
     res.dateText(e.achievedAt.toJavaInstant().atZone(zone).toLocalDate(), "EEEdMMMy"),
-    when (e.source) { EffortSource.AVERAGE -> res.getString(R.string.records_from_average); EffortSource.MANUAL -> res.getString(R.string.records_by_hand); else -> null },
+    res.getString(when (e.source) {
+        EffortSource.ROUTE -> R.string.records_from_route
+        EffortSource.DISTANCE -> R.string.records_from_distance
+        EffortSource.AVERAGE -> R.string.records_from_average
+        EffortSource.MANUAL -> R.string.records_by_hand
+    }),
 ).joinToString(" · ")
 
 private fun duration(seconds: Double): String {

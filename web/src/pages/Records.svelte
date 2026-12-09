@@ -49,7 +49,7 @@
     return t(imperial ? 'records.perMile' : 'records.perKm', { pace: clock(per) });
   }
   const day = (iso: string) => new Date(`${isoToZoned(iso, tz()).slice(0, 10)}T12:00:00Z`).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const sourceNote = (e: EffortView) => (e.source === 'average' ? t('records.fromAverage') : e.source === 'manual' ? t('records.byHand') : '');
+  const sourceNote = (e: EffortView) => t(`records.src.${e.source}`);
 
   function openWorkout(e: EffortView) {
     go('log', { date: isoToZoned(e.achievedAt, tz()).slice(0, 10), open: e.id });
@@ -126,14 +126,15 @@
     <section class="card block">
       <h2>{sportName(g.sport)}</h2>
       <table>
-        <thead><tr><th scope="col">{t('records.distance')}</th><th scope="col">{t('records.time')}</th><th scope="col">{g.sport === 'ride' ? t('records.speed') : t('records.pace')}</th><th scope="col">{t('records.date')}</th><th scope="col"><span class="sr-only">{t('records.history')}</span></th></tr></thead>
+        <thead><tr><th scope="col">{t('records.distance')}</th><th scope="col">{t('records.time')}</th><th scope="col">{g.sport === 'ride' ? t('records.speed') : t('records.pace')}</th><th scope="col">{t('records.date')}</th><th scope="col">{t('records.source')}</th><th scope="col"><span class="sr-only">{t('records.history')}</span></th></tr></thead>
         <tbody>
           {#each g.records as r (key(r))}
             <tr class:openrow={open === key(r)}>
               <th scope="row">{distanceName(r.distanceM)}</th>
-              <td class="num strong">{clock(r.best.seconds)}{#if sourceNote(r.best)}<span class="note" title={sourceNote(r.best)}>*</span>{/if}</td>
+              <td class="num strong">{clock(r.best.seconds)}</td>
               <td class="num">{pace(r.sport, r.distanceM, r.best.seconds)}</td>
               <td>{day(r.best.achievedAt)}</td>
+              <td class="muted">{t(`records.src.${r.best.source}`)}{#if r.best.source === 'average'}<span class="note">*</span>{/if}</td>
               <td class="end">
                 <button class="link" aria-expanded={open === key(r)} onclick={() => (open = open === key(r) ? null : key(r))}>
                   {r.history.length > 1 ? t('records.historyCount', { count: r.history.length }) : t('records.details')}
@@ -141,7 +142,7 @@
               </td>
             </tr>
             {#if open === key(r)}
-              <tr class="history"><td colspan="5">
+              <tr class="history"><td colspan="6">
                 <ol>
                   {#each r.history as e, i (e.id)}
                     <li>
