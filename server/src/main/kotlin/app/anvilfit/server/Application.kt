@@ -1609,7 +1609,7 @@ fun Application.anvilfit(
                 }
                 // ---- coaches: groups and tasks for their members ----
                 route("/coach") {
-                    get("/groups") { call.respond(tasks.groupsOf(call.requireStaff().userId)) }
+                    get("/groups") { val p = call.requireStaff(); call.respond(tasks.groupsOf(p.userId, p.isAdmin)) }
                     post("/groups") {
                         val p = call.requireStaff()
                         call.respond(HttpStatusCode.Created, tasks.createGroup(p.userId, call.receive<GroupInput>(), { coaching.isAssigned(p.userId, it) }, coaching::canCoach))
@@ -1617,12 +1617,14 @@ fun Application.anvilfit(
                     put("/groups/{id}") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
-                        call.respond(tasks.updateGroup(p.userId, id, call.receive<GroupInput>(), { coaching.isAssigned(p.userId, it) }, coaching::canCoach) ?: throw MissingException("no such group of yours"))
+                        // An admin may add any member (they assign members to coaches anyway).
+                        val mayAdd: (UUID) -> Boolean = if (p.isAdmin) { m -> accounts.emailOf(m) != null } else { m -> coaching.isAssigned(p.userId, m) }
+                        call.respond(tasks.updateGroup(p.userId, id, call.receive<GroupInput>(), mayAdd, coaching::canCoach, p.isAdmin) ?: throw MissingException("no such group of yours"))
                     }
                     delete("/groups/{id}") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
-                        if (!tasks.deleteGroup(p.userId, id)) {
+                        if (!tasks.deleteGroup(p.userId, id, p.isAdmin)) {
                             if (tasks.groupOf(p.userId, id) != null) throw ForbiddenException("only the coach who made the group can delete it; you can leave it")
                             throw MissingException("no such group of yours")
                         }
@@ -1644,8 +1646,8 @@ fun Application.anvilfit(
                     put("/groups/{id}/chat") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
-                        if (!groupChat.setEnabled(p.userId, id, call.receive<app.anvilfit.server.groupchat.ChatEnable>().enabled)) throw MissingException("no such group of yours")
-                        call.respond(tasks.groupsOf(p.userId))
+                        if (!groupChat.setEnabled(p.userId, id, call.receive<app.anvilfit.server.groupchat.ChatEnable>().enabled, p.isAdmin)) throw MissingException("no such group of yours")
+                        call.respond(tasks.groupsOf(p.userId, p.isAdmin))
                     }
                     get("/groups/{id}/posts") {
                         val p = call.requireStaff()

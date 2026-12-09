@@ -123,9 +123,9 @@ class GroupChat(private val ds: DataSource) {
     fun together(a: UUID, b: UUID): Boolean = chatsFor(a).any { access(b, UUID.fromString(it.groupId)) != null }
 
     /** Turns a group's chat on or off (any of its coaches). Off hides it; nothing is deleted. */
-    fun setEnabled(coach: UUID, group: UUID, enabled: Boolean): Boolean = ds.connection.use { c ->
-        c.prepareStatement("UPDATE member_groups SET chat_enabled = ? WHERE id = ? AND id IN (SELECT group_id FROM group_coaches WHERE coach_id = ?)").use { st ->
-            st.setBoolean(1, enabled); st.setObject(2, group); st.setObject(3, coach); st.executeUpdate() > 0
+    fun setEnabled(coach: UUID, group: UUID, enabled: Boolean, admin: Boolean = false): Boolean = ds.connection.use { c ->
+        c.prepareStatement("UPDATE member_groups SET chat_enabled = ? WHERE id = ? AND (? OR id IN (SELECT group_id FROM group_coaches WHERE coach_id = ?))").use { st ->
+            st.setBoolean(1, enabled); st.setObject(2, group); st.setBoolean(3, admin); st.setObject(4, coach); st.executeUpdate() > 0
         }
     }
 

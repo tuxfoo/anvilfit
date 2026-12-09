@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- When the account's time zone isn't this device's (a new account left on UTC, or travel), days
-     start at the wrong hour. Offers to switch with one tap, or to keep it (asked again only for
-     another zone). -->
+<!-- When the account's time zone isn't this device's, days start at the wrong hour. An account still
+     on UTC (the old default) is switched quietly; otherwise (travel) it offers to switch with one
+     tap, or to keep it (asked again only for another zone). -->
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -20,7 +20,13 @@
     try { const now = new Date(), later = new Date(Date.now() + 182 * 86_400_000); return off(a, now) === off(b, now) && off(a, later) === off(b, later); }
     catch { return a === b; }
   }
-  const show = $derived(!!device && !session.viewing && !!session.settings && kept !== `${account}|${device}` && !sameClock(account, device));
+  const differs = $derived(!!device && !session.viewing && !!session.settings && !sameClock(account, device));
+  // UTC is what accounts were left on before they took the zone of the device that made them: not a
+  // choice anyone made, so switch without asking. Another zone (travelling) is asked about.
+  const leftOnUtc = $derived(differs && sameClock(account, 'UTC'));
+  let tried = false;
+  $effect(() => { if (leftOnUtc && !tried) { tried = true; use(); } });
+  const show = $derived(differs && !leftOnUtc && kept !== `${account}|${device}`);
 
   async function use() {
     busy = true; error = '';

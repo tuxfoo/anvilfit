@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- A coach's groups of members, for giving tasks and announcements to several members at once. A group can
      have several coaches (e.g. a gym's program): any of them edits it and runs its chat; only the one who
-     made it deletes it, and the others can leave. -->
+     made it deletes it, and the others can leave. Admins see every group and can edit or delete any,
+     with any member. -->
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -17,10 +18,20 @@
   const me = () => session.me?.userId ?? '';
   const who = (p: PersonRef) => p.displayName || p.email || 'A member';
   const mine = (g: Group) => !g.createdBy || g.createdBy.id === me();
+  const isAdmin = $derived(!!session.me?.isAdmin);
+  /** Coaching it (made it, or was added): an admin can look after a group without coaching it. */
+  const coaching = (g: Group) => mine(g) || (g.coaches ?? []).some((c) => c.id === me());
+  let everyone = $state<PersonRef[]>([]);
+  /** Who can be put in a group: members assigned to me, or for an admin every member. */
+  const pickable = $derived(isAdmin && everyone.length ? everyone : members);
   async function edit(g: Group | null) {
+    if (isAdmin && !everyone.length) {
+      everyone = (await api.get<{ id: string; email: string; displayName: string; role: string; disabled?: boolean }[]>('/admin/users').catch(() => []))
+        .filter((u) => u.role === 'MEMBER' && !u.disabled).map((u) => ({ id: u.id, email: u.email, displayName: u.displayName }));
+    }
     editing = g
       ? { id: g.id, name: g.name, memberIds: g.members.map((m) => m.id), coachIds: (g.coaches ?? []).map((c) => c.id), owner: g.createdBy?.id ?? null,
-          others: g.members.filter((m) => !members.some((x) => x.id === m.id)) }
+          others: g.members.filter((m) => !pickable.some((x) => x.id === m.id)) }
       : { id: null, name: '', memberIds: [], coachIds: [], owner: me(), others: [] };
     if (!staff.length) staff = await api.get<PersonRef[]>('/coach/coaches').catch(() => []);
   }
@@ -72,12 +83,12 @@
       <label>{t('coachGroups.name')} <input bind:value={editing.name} maxlength="80" required placeholder={t('coachGroups.eG12Week')} /></label>
       <fieldset>
         <legend class="small">{t('coachGroups.members')}</legend>
-        {#if !members.length && !editing.others.length}
+        {#if !pickable.length && !editing.others.length}
           <!-- Groups hold members assigned to you: say so rather than offering nothing. -->
           <p class="small muted">{session.me?.isAdmin ? t('coachGroups.noMembersAdmin') : t('coachGroups.noMembers')}</p>
           {#if session.me?.isAdmin}<p><button type="button" class="small-btn" onclick={() => go('admin')}>{t('coachGroups.assignInAdmin')}</button></p>{/if}
         {/if}
-        {#each members as m (m.id)}
+        {#each pickable as m (m.id)}
           <label class="row small"><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> {m.displayName || m.email}</label>
         {/each}
         {#each editing.others as m (m.id)}
@@ -113,8 +124,8 @@
               <button class="small-btn" onclick={() => setChat(g, true)} title={t('coachGroups.membersCoachesGroupCan')}>{t('coachGroups.turnChat')}</button>
             {/if}
             <button class="small-btn" onclick={() => edit(g)}>{t('common.edit')}</button>
-            {#if mine(g)}<button class="small-btn danger" onclick={() => remove(g)}>{t('common.delete')}</button>
-            {:else}<button class="small-btn" onclick={() => leave(g)}>{t('coachGroups.leave')}</button>{/if}
+            {#if mine(g) || isAdmin}<button class="small-btn danger" onclick={() => remove(g)}>{t('common.delete')}</button>{/if}
+            {#if !mine(g) && coaching(g)}<button class="small-btn" onclick={() => leave(g)}>{t('coachGroups.leave')}</button>{/if}
           </span>
         </li>
       {/each}

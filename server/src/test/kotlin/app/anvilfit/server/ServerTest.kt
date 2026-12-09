@@ -1104,6 +1104,21 @@ class ServerTest {
             bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewTask("Do nothing", memberId = memberId, date = today))
         }.status)
 
+        // An admin sees every group and can look after it with any member, without coaching it.
+        val asAdmin = client.get("/api/v1/coach/groups") { bearerAuth(admin) }.body<List<GroupView>>()
+        assertTrue(group.id in asAdmin.map { it.id })
+        val adminEdit = client.put("/api/v1/coach/groups/${group.id}") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(GroupInput("Morning crew", listOf(memberId, ids.getValue("other@example.com"))))
+        }
+        assertEquals(HttpStatusCode.OK, adminEdit.status)
+        assertEquals(2, adminEdit.body<GroupView>().members.size)
+        client.put("/api/v1/coach/groups/${group.id}") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(GroupInput("Morning crew", listOf(memberId)))
+        }
+        assertEquals(HttpStatusCode.NotFound, client.put("/api/v1/coach/groups/${group.id}") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(GroupInput("Mine now", listOf(memberId)))
+        }.status.let { if (it == HttpStatusCode.Forbidden) HttpStatusCode.NotFound else it })
+
         suspend fun task(t: NewTask) = client.post("/api/v1/coach/tasks") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(t) }
         assertEquals(HttpStatusCode.Created, task(NewTask("Mobility routine", memberId = memberId, date = today)).status)
         assertEquals(HttpStatusCode.Created, task(NewTask("2,000 steps", groupId = group.id, date = today, repeat = Repeat.DAILY, auto = AutoCheck("steps", 2000))).status)
