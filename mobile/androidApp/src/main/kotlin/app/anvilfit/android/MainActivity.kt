@@ -68,26 +68,38 @@ class MainActivity : ComponentActivity() {
                     val message by vm.message.collectAsState()
                     val ctx = LocalContext.current
                     val permissions = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { vm.refreshHc(); vm.syncNow() }
-                    // Health Connect's own "share this route?" screen, for routes on "ask every time".
+                    // Health Connect's own "share this route?" prompt (routes on "ask every time"): for one
+                    // workout, or for each waiting one in turn until the person says no or allows all.
                     var askingRoute by remember { mutableStateOf<String?>(null) }
+                    var askingAll by remember { mutableStateOf(false) }
                     var askedAt by remember { mutableStateOf(0L) }
+                    val asked = remember { mutableSetOf<String>() }
+                    val scope = rememberCoroutineScope()
+                    lateinit var askNext: () -> Unit
                     val routeRequest = rememberLauncherForActivityResult(androidx.health.connect.client.contracts.ExerciseRouteRequestContract()) { route ->
                         val id = askingRoute; askingRoute = null
-                        // Some Health Connect versions close the request at once without showing it: then
-                        // the only way is AnvilFit's page in Health Connect (Exercise routes → Always allow).
-                        if (route == null && android.os.SystemClock.elapsedRealtime() - askedAt < 1500) {
-                            vm.message.value = getString(R.string.hc_routes_set_in_hc); openHcPermissions()
-                        } else if (id != null) vm.routeGiven(id, route)
-                    }
-                    val scope = rememberCoroutineScope()
-                    val askRoute: () -> Unit = {
-                        scope.launch {
-                            val id = vm.nextHeldRoute()
-                            if (id == null) { openHcPermissions(); return@launch }
-                            askingRoute = id; askedAt = android.os.SystemClock.elapsedRealtime()
-                            runCatching { routeRequest.launch(id) }.onFailure { vm.message.value = getString(R.string.hc_routes_set_in_hc); openHcPermissions() }
+                        when {
+                            // Some Health Connect versions close the request at once without showing it: then
+                            // the only way is AnvilFit's page in Health Connect.
+                            route == null && android.os.SystemClock.elapsedRealtime() - askedAt < 1500 -> {
+                                askingAll = false; vm.message.value = getString(R.string.hc_routes_set_in_hc); openHcPermissions()
+                            }
+                            route == null -> askingAll = false // "Don't allow" (or back): stop asking
+                            id != null -> scope.launch {
+                                vm.routeGiven(id, route).join()
+                                // "Allow all routes" makes the rest come with the sync; "Allow this route": next one.
+                                if (askingAll && !vm.hcState.value.routesAllowed) askNext() else askingAll = false
+                            }
                         }
                     }
+                    fun askFor(id: String) {
+                        asked += id; askingRoute = id; askedAt = android.os.SystemClock.elapsedRealtime()
+                        runCatching { routeRequest.launch(id) }.onFailure { askingAll = false; vm.message.value = getString(R.string.hc_routes_set_in_hc); openHcPermissions() }
+                    }
+                    askNext = { vm.hcState.value.heldRoutes.firstOrNull { it.id !in asked }?.let { askFor(it.id) } ?: run { askingAll = false } }
+                    val askOne: (String) -> Unit = { askingAll = false; askFor(it) }
+                    val askEach: () -> Unit = { asked.clear(); askingAll = true; askNext() }
+                    val allowAll: () -> Unit = { vm.message.value = getString(R.string.hc_routes_set_in_hc); openHcPermissions() }
                     LaunchedEffect(message) {
                         message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); vm.message.value = null }
                     }
@@ -102,10 +114,11 @@ class MainActivity : ComponentActivity() {
                     }
                     when {
                         screen == "add" -> AddAccountScreen(vm) { stack = listOf("home") }
-                        screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = askRoute, onGrantWrite = { permissions.launch(setOf(it)) })
+                        screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = { go("routes") }, onGrantWrite = { permissions.launch(setOf(it)) })
                         screen.startsWith("log:") -> LogScreen(vm, screen.removePrefix("log:"), back)
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
                         screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:"), back)
+                        screen == "routes" -> app.anvilfit.android.ui.RoutesScreen(vm, back, askOne, askEach, allowAll)
                         screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:"), back)
                         screen.startsWith("workouts:") -> screen.removePrefix("workouts:").let { id -> app.anvilfit.android.ui.WorkoutsScreen(vm, id, back) { stack = stack.dropLast(1) + "tasks:$id" } }
                         screen.startsWith("groups:") -> app.anvilfit.android.ui.GroupChatScreen(vm, screen.removePrefix("groups:"), back)
@@ -113,7 +126,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("schedule:") -> app.anvilfit.android.ui.ScheduleScreen(vm, screen.removePrefix("schedule:"), back)
                         screen.startsWith("records:") -> app.anvilfit.android.ui.RecordsScreen(vm, screen.removePrefix("records:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), back)
-                        else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onAskRoute = askRoute) { target, id ->
+                        else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }) { target, id ->
                             go(when (target) {
                                 HomeTarget.DAY -> "day:$id"; HomeTarget.FOOD -> "food:$id"; HomeTarget.LOG -> "log:$id"
                                 HomeTarget.TASKS -> "tasks:$id"; HomeTarget.WORKOUTS -> "workouts:$id"; HomeTarget.RECORDS -> "records:$id"; HomeTarget.SCHEDULE -> "schedule:$id"; HomeTarget.MESSAGES -> "messages:$id"; HomeTarget.CHAT -> "groups:$id"; HomeTarget.ACCOUNT -> "account:$id"

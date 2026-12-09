@@ -466,22 +466,26 @@
     <string name="hc_range_month">This month</string>
     <string name="hc_range_all">Everything (full import)</string>
     <string name="hc_read_again_go">Read</string>
-    <plurals name="hc_routes_blocked">
-        <item quantity="one">Health Connect is set to ask before giving AnvilFit a workout\'s route; %1$d route is waiting. Choose \"Allow all routes\" when it asks so you\'re not asked again.</item>
-        <item quantity="other">Health Connect is set to ask before giving AnvilFit a workout\'s route; %1$d routes are waiting. Choose \"Allow all routes\" when it asks so you\'re not asked again.</item>
-    </plurals>
-    <plurals name="hc_routes_waiting">
-        <item quantity="one">%1$d workout route to fetch. Health Connect only gives routes while AnvilFit is open, so it comes the next time you open the app.</item>
-        <item quantity="other">%1$d workout routes to fetch. Health Connect only gives routes while AnvilFit is open, so they come a hundred at a time whenever you open the app.</item>
-    </plurals>
-    <string name="hc_routes_allow">Allow maps</string>
     <string name="hc_routes_set_in_hc">In Health Connect, open Exercise routes and choose Always allow.</string>
     <string name="home_maps_title">Maps of your workouts</string>
     <plurals name="home_maps_body">
-        <item quantity="one">%1$d workout came without its map: Health Connect asks before sharing routes with AnvilFit. Choose \"Allow all routes\" so it doesn\'t ask for each one.</item>
-        <item quantity="other">%1$d workouts came without their maps: Health Connect asks before sharing routes with AnvilFit. Choose \"Allow all routes\" so it doesn\'t ask for each one.</item>
+        <item quantity="one">%1$d workout is waiting for its map. Health Connect asks before giving AnvilFit each route: choose which to send.</item>
+        <item quantity="other">%1$d workouts are waiting for their maps. Health Connect asks before giving AnvilFit each route: choose which to send.</item>
     </plurals>
-    <string name="home_maps_allow">Allow maps</string>
+    <string name="home_maps_choose">Choose maps</string>
+    <string name="home_maps_off">Your workouts have GPS routes, but %1$s is set not to get them, so it sees no maps.</string>
+    <string name="home_maps_turn_on">Send maps</string>
+    <string name="home_maps_keep_off">Keep off</string>
+    <string name="routes_title">Workout maps</string>
+    <string name="routes_explain">Health Connect asks before giving AnvilFit a workout\'s route. You can answer for each workout, or let it give AnvilFit every route without asking.</string>
+    <string name="routes_ask_each">Ask for each</string>
+    <string name="routes_ask_each_hint">Health Connect asks about each workout in turn. \"Don\'t allow\" stops; the rest wait here.</string>
+    <string name="routes_allow_all">Allow all routes</string>
+    <string name="routes_allow_all_hint">In Health Connect, under Exercise routes, choose Always allow. Workouts you\'ve skipped stay skipped.</string>
+    <string name="routes_ask">Ask</string>
+    <string name="routes_skip">Skip</string>
+    <string name="routes_none">No workouts are waiting for maps.</string>
+    <string name="routes_background">With \"ask every time\", new workouts synced in the background wait here too: Health Connect only gives routes while AnvilFit is open.</string>
     <string name="home_maps_later">Not now</string>
     <plurals name="hc_read_again_done">
         <item quantity="one">Read %1$d entry from Health Connect</item>

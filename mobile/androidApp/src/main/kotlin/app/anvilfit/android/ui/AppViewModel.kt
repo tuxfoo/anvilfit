@@ -40,8 +40,10 @@ data class HcState(
     val available: Boolean = false, val granted: Int = 0, val wanted: Int = 0, val history: Boolean = false, val background: Boolean = false,
     /** Write-back switches (water, food, mindfulness). */
     val write: List<app.anvilfit.android.hc.HcWriter.KindState> = emptyList(),
-    /** Workouts whose route Health Connect held back from AnvilFit. */
-    val routesBlocked: Int = 0,
+    /** Workouts whose route Health Connect held back from AnvilFit, newest first. */
+    val heldRoutes: List<app.anvilfit.android.sync.SyncEngine.HeldRoute> = emptyList(),
+    /** Health Connect has had workouts with routes (whether AnvilFit may read them or not). */
+    val routesSeen: Boolean = false,
     /** AnvilFit may read other apps' routes (Android 15+). */
     val routesAllowed: Boolean = false,
 )
@@ -72,8 +74,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val hc = a.hc
         hcState.value = if (!hc.available) HcState()
         else HcState(true, hc.readableTypes().size, hc.supportedCount, hc.canReadHistory(), hc.canReadInBackground(), a.writer.states(),
-            routesBlocked = if (android.os.Build.VERSION.SDK_INT < 35) 0
-                else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.engine.routesBlocked() },
+            heldRoutes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.engine.heldRoutes() },
+            routesSeen = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.engine.routesSeen() },
             routesAllowed = hc.canReadRoutes())
     }
 
@@ -104,13 +106,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val writes = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1)
     private fun entry(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) = viewModelScope.launch(writes, block = block)
 
-    /** A workout whose route Health Connect wants asked for, one at a time; null when none are waiting. */
-    suspend fun nextHeldRoute(): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.engine.nextHeldRoute() }
+    /** The person doesn't want [id]'s route sent: it isn't asked about again. */
+    fun skipRoute(id: String) = viewModelScope.launch {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.engine.skipRoute(id) }
+        refreshHc()
+    }
 
     /** Health Connect's answer for [id]'s route; then sync (with "allow all" the rest come too). */
     fun routeGiven(id: String, route: androidx.health.connect.client.records.ExerciseRoute?) = viewModelScope.launch {
         runCatching { a.engine.routeGiven(id, route) }
-        refreshHc()
+        refreshHc().join()
         syncNow(quiet = true)
     }
 

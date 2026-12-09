@@ -137,12 +137,9 @@ private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit, onAskRoute: () -
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(stringResource(R.string.settings_hc_all_accounts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (hc.routesBlocked > 0) {
-                        if (hc.routesAllowed) Text(pluralStringResource(R.plurals.hc_routes_waiting, hc.routesBlocked, hc.routesBlocked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else {
-                            Text(pluralStringResource(R.plurals.hc_routes_blocked, hc.routesBlocked, hc.routesBlocked), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                            FilledTonalButton(onClick = onAskRoute) { Text(stringResource(R.string.hc_routes_allow)) }
-                        }
+                    if (hc.heldRoutes.isNotEmpty()) {
+                        Text(pluralStringResource(R.plurals.home_maps_body, hc.heldRoutes.size, hc.heldRoutes.size), style = MaterialTheme.typography.bodyMedium)
+                        FilledTonalButton(onClick = onAskRoute) { Text(stringResource(R.string.home_maps_choose)) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onGrant) { Text(stringResource(R.string.common_change)) }

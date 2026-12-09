@@ -53,7 +53,9 @@ class SyncEngine(
         var hcRead = 0
         val errors = ArrayList<String>()
         if (readHealthConnect && hc.available) {
-            runCatching { hcRead = readHealthConnect() + if (foreground) fetchHeldRoutes() else 0 }.onFailure { Log.w(TAG, "health connect read failed", it); errors += context.getString(R.string.sync_hc_failed, it.message ?: "") }
+            // Withheld routes first and on their own: a failing read of the rest doesn't stop them.
+            if (foreground) runCatching { hcRead += fetchHeldRoutes() }.onFailure { Log.w(TAG, "fetching withheld routes failed", it) }
+            runCatching { hcRead += readHealthConnect() }.onFailure { Log.w(TAG, "health connect read failed", it); errors += context.getString(R.string.sync_hc_failed, it.message ?: "") }
         }
         var sent = 0; var received = 0
         for (a in accounts.accounts.value.filter { !it.paused }) {
@@ -115,8 +117,22 @@ class SyncEngine(
         return count
     }
 
-    /** A workout (Health Connect id) whose route is still to fetch, to ask Health Connect for. */
-    fun nextHeldRoute(): String? = db.metaKeys(ROUTE_BLOCKED).firstOrNull()?.removePrefix(ROUTE_BLOCKED)
+    /** A workout whose route Health Connect held back: its Health Connect id, when, and what. */
+    data class HeldRoute(val id: String, val start: java.time.Instant, val type: app.anvilfit.core.model.ExerciseType, val title: String)
+
+    /** The workouts waiting for their routes, newest first. */
+    fun heldRoutes(): List<HeldRoute> = db.metaKeys(ROUTE_BLOCKED).mapNotNull { k ->
+        val parts = db.meta(k)?.split('\t') ?: return@mapNotNull null
+        HeldRoute(k.removePrefix(ROUTE_BLOCKED), java.time.Instant.ofEpochMilli(parts.getOrNull(0)?.toLongOrNull() ?: 0),
+            runCatching { app.anvilfit.core.model.ExerciseType.valueOf(parts.getOrNull(1) ?: "") }.getOrDefault(app.anvilfit.core.model.ExerciseType.OTHER),
+            parts.getOrNull(2).orEmpty())
+    }.sortedByDescending { it.start }
+
+    /** The person doesn't want this workout's route sent: never asked about again. */
+    fun skipRoute(id: String) { db.setMeta(ROUTE_SKIPPED + id, "1"); db.setMeta(ROUTE_BLOCKED + id, null) }
+
+    /** Health Connect has had workouts with routes (shared with AnvilFit or not). */
+    fun routesSeen(): Boolean = db.meta(ROUTES_SEEN) != null
 
     /**
      * The person answered Health Connect's request for workout [id]'s route: [route], or null if they
@@ -125,14 +141,12 @@ class SyncEngine(
     suspend fun routeGiven(id: String, route: androidx.health.connect.client.records.ExerciseRoute?) = lock.withLock {
         if (route == null) return@withLock
         val key = ROUTE_BLOCKED + id
-        val r = hc.session(id)
-        val change = r?.let { HcMapper.toChange(it, route = route) }
-        if (change != null) for (a in accounts.accounts.value.filter { it.share.routes && it.historyDone && !it.paused }) db.enqueue(a.id, listOfNotNull(a.share.apply(change)))
+        val r = hc.session(id) ?: return@withLock // couldn't read it now: it stays waiting
+        val change = HcMapper.toChange(r, route = route) ?: return@withLock
+        for (a in accounts.accounts.value.filter { it.share.routes && it.historyDone && !it.paused }) db.enqueue(a.id, listOfNotNull(a.share.apply(change)))
         db.setMeta(key, null)
     }
 
-    /** Workouts whose GPS route Health Connect held back, still to fetch. */
-    fun routesBlocked(): Int = db.metaKeys(ROUTE_BLOCKED).size
 
     /**
      * Health Connect never gives another app's route to an app in the background (even with routes
@@ -142,18 +156,27 @@ class SyncEngine(
      */
     private suspend fun fetchHeldRoutes(): Int {
         if (!hc.canReadRoutes()) return 0
-        val keys = db.metaKeys(ROUTE_BLOCKED).take(MAX_ROUTES_PER_RUN)
-        if (keys.isEmpty()) return 0
+        val held = heldRoutes()
+        if (held.isEmpty()) return 0
         val targets = accounts.accounts.value.filter { it.share.routes && it.historyDone && !it.paused }
+        if (targets.isEmpty()) return 0 // nobody to send them to now: they wait
+        // A few range reads rather than one read per workout (Health Connect limits how often an app
+        // may read). A failed read throws and everything stays waiting for next time; only a workout a
+        // complete read didn't find (deleted in its app) is forgotten.
+        val ids = held.map { it.id }.toSet()
+        val from = held.minOf { it.start }.minus(Duration.ofDays(1)).let { if (it.isBefore(Instant.EPOCH)) Instant.EPOCH else it }
+        val to = maxOf(held.maxOf { it.start }.plus(Duration.ofDays(1)), Instant.now())
+        val found = HashSet<String>()
         var count = 0
-        for (k in keys) {
-            val r = hc.session(k.removePrefix(ROUTE_BLOCKED))
-            if (r == null || targets.isEmpty()) { db.setMeta(k, null); continue }
-            // Still held back (not really in the foreground): try again next time.
-            if (r.exerciseRouteResult !is androidx.health.connect.client.records.ExerciseRouteResult.Data) break
-            enqueue(targets, listOf(r), emptyList())
-            count++
+        hc.readRange(androidx.health.connect.client.records.ExerciseSessionRecord::class, from, to) { page ->
+            val mine = page.filterIsInstance<androidx.health.connect.client.records.ExerciseSessionRecord>().filter { it.metadata.id in ids }
+            found += mine.map { it.metadata.id }
+            // Still withheld (Health Connect doesn't think AnvilFit is on screen): enqueue keeps them waiting.
+            val got = mine.filter { it.exerciseRouteResult is androidx.health.connect.client.records.ExerciseRouteResult.Data }
+            if (got.isNotEmpty()) enqueue(targets, got, emptyList())
+            count += got.size
         }
+        for (id in ids - found) db.setMeta(ROUTE_BLOCKED + id, null)
         return count
     }
 
@@ -236,8 +259,13 @@ class SyncEngine(
             .onEach { r ->
                 if (r !is androidx.health.connect.client.records.ExerciseSessionRecord) return@onEach
                 val key = ROUTE_BLOCKED + r.metadata.id
-                if (r.exerciseRouteResult is androidx.health.connect.client.records.ExerciseRouteResult.ConsentRequired) db.setMeta(key, "1")
-                else if (db.meta(key) != null) db.setMeta(key, null)
+                val result = r.exerciseRouteResult
+                if (result !is androidx.health.connect.client.records.ExerciseRouteResult.NoData && db.meta(ROUTES_SEEN) == null) db.setMeta(ROUTES_SEEN, "1")
+                // Withheld: remember the workout (when, what) to ask about, unless the person skipped it.
+                if (result is androidx.health.connect.client.records.ExerciseRouteResult.ConsentRequired) {
+                    if (db.meta(ROUTE_SKIPPED + r.metadata.id) == null)
+                        db.setMeta(key, "${r.startTime.toEpochMilli()}\t${HcMapper.exerciseType(r.exerciseType).name}\t${r.title.orEmpty().replace('\t', ' ').take(100)}")
+                } else if (db.meta(key) != null) db.setMeta(key, null)
             }
             .mapNotNull { r -> HcMapper.toChange(r) }
         for (c in changes) {
@@ -317,8 +345,8 @@ class SyncEngine(
         private const val TAG = "AnvilFitSync"
         private const val BATCH = 500
         private const val ROUTE_BLOCKED = "route_blocked:"
-        /** Routes fetched per foreground sync (each is one Health Connect read). */
-        private const val MAX_ROUTES_PER_RUN = 2000
+        private const val ROUTE_SKIPPED = "route_skipped:"
+        private const val ROUTES_SEEN = "routes_seen"
         private const val MAX_PAGES = 40
         /** historyDays at or above this means "all history". */
         const val ALL_HISTORY = 36500

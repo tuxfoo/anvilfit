@@ -103,7 +103,7 @@ enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESS
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onAskRoute: () -> Unit, onOpen: (HomeTarget, String) -> Unit) {
+fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMaps: () -> Unit, onOpen: (HomeTarget, String) -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val active by vm.active.collectAsState()
     val hc by vm.hcState.collectAsState()
@@ -149,7 +149,9 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onAs
                 val pendingCounts by vm.pendingCounts.collectAsState()
                 AccountStatus(a, pendingCounts[a.id] ?: 0) { onOpen(HomeTarget.ACCOUNT, a.id) }
                 if (hc.available && hc.granted == 0) HcHint(onSettings)
-                if (hc.routesBlocked > 0 && !hc.routesAllowed && accounts.any { it.share.routes }) MapsCard(hc.routesBlocked, onAskRoute)
+                val getsWorkouts = "workouts" in a.share.categories
+                if (getsWorkouts && hc.routesSeen && !a.share.routes) MapsOffCard(a.label) { vm.setShare(a.id, a.share.copy(routes = true)) }
+                else if (getsWorkouts && a.share.routes && hc.heldRoutes.isNotEmpty()) MapsCard(hc.heldRoutes.size, onMaps)
                 // Read again after a sync or an entry on the phone, not on every redraw.
                 val changes by vm.localChanges.collectAsState()
                 val today by produceState<Today?>(null, a.id, a.lastSyncAt, syncing, changes) { value = vm.todayAsync(a.id) }
@@ -174,10 +176,10 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onAs
 
 /**
  * Health Connect's default for other apps' workout routes is "ask every time", and it never asks by
- * itself: the app has to. Shown once workouts came without their maps.
+ * itself: the app has to. Shown when workouts came without their maps; the maps screen asks.
  */
 @Composable
-private fun MapsCard(waiting: Int, onAllow: () -> Unit) {
+private fun MapsCard(waiting: Int, onOpen: () -> Unit) {
     var hidden by rememberSaveable { mutableStateOf(false) }
     if (hidden) return
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -185,8 +187,25 @@ private fun MapsCard(waiting: Int, onAllow: () -> Unit) {
             Text(stringResource(R.string.home_maps_title), style = MaterialTheme.typography.titleMedium)
             Text(pluralStringResource(R.plurals.home_maps_body, waiting, waiting), style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onAllow) { Text(stringResource(R.string.home_maps_allow)) }
+                Button(onClick = onOpen) { Text(stringResource(R.string.home_maps_choose)) }
                 TextButton(onClick = { hidden = true }) { Text(stringResource(R.string.home_maps_later)) }
+            }
+        }
+    }
+}
+
+/** Workouts have routes, but this account is set not to get them (the default): say so, once a session. */
+@Composable
+private fun MapsOffCard(account: String, onTurnOn: () -> Unit) {
+    var hidden by rememberSaveable { mutableStateOf(false) }
+    if (hidden) return
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.home_maps_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.home_maps_off, account), style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onTurnOn(); hidden = true }) { Text(stringResource(R.string.home_maps_turn_on)) }
+                TextButton(onClick = { hidden = true }) { Text(stringResource(R.string.home_maps_keep_off)) }
             }
         }
     }
