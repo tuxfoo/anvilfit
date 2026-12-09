@@ -103,7 +103,7 @@ enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESS
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOpen: (HomeTarget, String) -> Unit) {
+fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onAskRoute: () -> Unit, onOpen: (HomeTarget, String) -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val active by vm.active.collectAsState()
     val hc by vm.hcState.collectAsState()
@@ -149,6 +149,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOp
                 val pendingCounts by vm.pendingCounts.collectAsState()
                 AccountStatus(a, pendingCounts[a.id] ?: 0) { onOpen(HomeTarget.ACCOUNT, a.id) }
                 if (hc.available && hc.granted == 0) HcHint(onSettings)
+                if (hc.routesBlocked > 0 && !hc.routesAllowed && accounts.any { it.share.routes }) MapsCard(hc.routesBlocked, onAskRoute)
                 // Read again after a sync or an entry on the phone, not on every redraw.
                 val changes by vm.localChanges.collectAsState()
                 val today by produceState<Today?>(null, a.id, a.lastSyncAt, syncing, changes) { value = vm.todayAsync(a.id) }
@@ -169,6 +170,26 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOp
         onManage = { switching = false; onSettings() },
         onDismiss = { switching = false },
     )
+}
+
+/**
+ * Health Connect's default for other apps' workout routes is "ask every time", and it never asks by
+ * itself: the app has to. Shown once workouts came without their maps.
+ */
+@Composable
+private fun MapsCard(waiting: Int, onAllow: () -> Unit) {
+    var hidden by rememberSaveable { mutableStateOf(false) }
+    if (hidden) return
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.home_maps_title), style = MaterialTheme.typography.titleMedium)
+            Text(pluralStringResource(R.plurals.home_maps_body, waiting, waiting), style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onAllow) { Text(stringResource(R.string.home_maps_allow)) }
+                TextButton(onClick = { hidden = true }) { Text(stringResource(R.string.home_maps_later)) }
+            }
+        }
+    }
 }
 
 private fun host(a: Account) = a.serverUrl.removePrefix("https://").removePrefix("http://")

@@ -120,6 +120,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncing.value = true
         val r = runCatching { a.engine.syncAll(foreground = true) }.getOrNull()
         syncing.value = false
+        refreshHc() // routes waiting may have changed
         if (quiet && r != null) return@launch
         message.value = when {
             r == null -> str(R.string.sync_failed)

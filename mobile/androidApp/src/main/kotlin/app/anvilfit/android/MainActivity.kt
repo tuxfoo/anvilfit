@@ -41,6 +41,11 @@ class MainActivity : ComponentActivity() {
     private fun changeHcPermissions(request: () -> Unit) {
         val hc = vm.hcState.value
         if (hc.available && hc.granted < hc.wanted) { request(); return }
+        openHcPermissions()
+    }
+
+    /** Health Connect's page of AnvilFit's permissions (or Health Connect itself). */
+    private fun openHcPermissions() {
         val manage = android.content.Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS").putExtra(android.content.Intent.EXTRA_PACKAGE_NAME, packageName)
         val settings = android.content.Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
         for (i in listOf(manage, settings)) if (runCatching { startActivity(i) }.isSuccess) return
@@ -65,11 +70,24 @@ class MainActivity : ComponentActivity() {
                     val permissions = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { vm.refreshHc(); vm.syncNow() }
                     // Health Connect's own "share this route?" screen, for routes on "ask every time".
                     var askingRoute by remember { mutableStateOf<String?>(null) }
+                    var askedAt by remember { mutableStateOf(0L) }
                     val routeRequest = rememberLauncherForActivityResult(androidx.health.connect.client.contracts.ExerciseRouteRequestContract()) { route ->
-                        askingRoute?.let { vm.routeGiven(it, route) }; askingRoute = null
+                        val id = askingRoute; askingRoute = null
+                        // Some Health Connect versions close the request at once without showing it: then
+                        // the only way is AnvilFit's page in Health Connect (Exercise routes → Always allow).
+                        if (route == null && android.os.SystemClock.elapsedRealtime() - askedAt < 1500) {
+                            vm.message.value = getString(R.string.hc_routes_set_in_hc); openHcPermissions()
+                        } else if (id != null) vm.routeGiven(id, route)
                     }
                     val scope = rememberCoroutineScope()
-                    val askRoute: () -> Unit = { scope.launch { vm.nextHeldRoute()?.let { askingRoute = it; routeRequest.launch(it) } } }
+                    val askRoute: () -> Unit = {
+                        scope.launch {
+                            val id = vm.nextHeldRoute()
+                            if (id == null) { openHcPermissions(); return@launch }
+                            askingRoute = id; askedAt = android.os.SystemClock.elapsedRealtime()
+                            runCatching { routeRequest.launch(id) }.onFailure { vm.message.value = getString(R.string.hc_routes_set_in_hc); openHcPermissions() }
+                        }
+                    }
                     LaunchedEffect(message) {
                         message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); vm.message.value = null }
                     }
@@ -95,7 +113,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("schedule:") -> app.anvilfit.android.ui.ScheduleScreen(vm, screen.removePrefix("schedule:"), back)
                         screen.startsWith("records:") -> app.anvilfit.android.ui.RecordsScreen(vm, screen.removePrefix("records:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), back)
-                        else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }) { target, id ->
+                        else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onAskRoute = askRoute) { target, id ->
                             go(when (target) {
                                 HomeTarget.DAY -> "day:$id"; HomeTarget.FOOD -> "food:$id"; HomeTarget.LOG -> "log:$id"
                                 HomeTarget.TASKS -> "tasks:$id"; HomeTarget.WORKOUTS -> "workouts:$id"; HomeTarget.RECORDS -> "records:$id"; HomeTarget.SCHEDULE -> "schedule:$id"; HomeTarget.MESSAGES -> "messages:$id"; HomeTarget.CHAT -> "groups:$id"; HomeTarget.ACCOUNT -> "account:$id"

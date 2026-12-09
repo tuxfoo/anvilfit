@@ -317,8 +317,8 @@ class SyncEngine(
         private const val TAG = "AnvilFitSync"
         private const val BATCH = 500
         private const val ROUTE_BLOCKED = "route_blocked:"
-        /** Routes fetched per foreground sync, so opening the app stays quick; the rest come next time. */
-        private const val MAX_ROUTES_PER_RUN = 100
+        /** Routes fetched per foreground sync (each is one Health Connect read). */
+        private const val MAX_ROUTES_PER_RUN = 2000
         private const val MAX_PAGES = 40
         /** historyDays at or above this means "all history". */
         const val ALL_HISTORY = 36500

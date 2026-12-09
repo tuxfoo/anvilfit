@@ -474,7 +474,15 @@
         <item quantity="one">%1$d workout route to fetch. Health Connect only gives routes while AnvilFit is open, so it comes the next time you open the app.</item>
         <item quantity="other">%1$d workout routes to fetch. Health Connect only gives routes while AnvilFit is open, so they come a hundred at a time whenever you open the app.</item>
     </plurals>
-    <string name="hc_routes_allow">Get routes</string>
+    <string name="hc_routes_allow">Allow maps</string>
+    <string name="hc_routes_set_in_hc">In Health Connect, open Exercise routes and choose Always allow.</string>
+    <string name="home_maps_title">Maps of your workouts</string>
+    <plurals name="home_maps_body">
+        <item quantity="one">%1$d workout came without its map: Health Connect asks before sharing routes with AnvilFit. Choose \"Allow all routes\" so it doesn\'t ask for each one.</item>
+        <item quantity="other">%1$d workouts came without their maps: Health Connect asks before sharing routes with AnvilFit. Choose \"Allow all routes\" so it doesn\'t ask for each one.</item>
+    </plurals>
+    <string name="home_maps_allow">Allow maps</string>
+    <string name="home_maps_later">Not now</string>
     <plurals name="hc_read_again_done">
         <item quantity="one">Read %1$d entry from Health Connect</item>
         <item quantity="other">Read %1$d entries from Health Connect</item>

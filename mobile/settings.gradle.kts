@@ -28,3 +28,6 @@ rootProject.name = "anvilfit-mobile"
 include(":core")
 project(":core").projectDir = file("../core")
 include(":androidApp")
+
+// A development tool for testing Health Connect reads (never shipped): see testTracker/README.md.
+include(":testTracker")
