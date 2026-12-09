@@ -77,6 +77,8 @@ object DemoSeed {
     fun run(ds: DataSource, config: Config, days: Int = 90) {
         check(config.demo) { "seed-demo wipes the whole server: it only runs with ANVILFIT_DEMO=true" }
         wipe(ds)
+        // The wipe empties the bundled exercise library too; a running server only loads it at start.
+        app.anvilfit.server.exercises.ExerciseLibrary(ds).seed()
         val accounts = Accounts(ds, registrationOpen = { true }, tokenLifetime = 1.days)
         val settings = SettingsRepository(ds)
         val sync = SyncRepository(ds)

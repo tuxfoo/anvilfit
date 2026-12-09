@@ -1673,6 +1673,9 @@ class ServerTest {
         // Never on an ordinary server: it wipes everything.
         assertFailsWith<IllegalStateException> { app.anvilfit.server.tools.DemoSeed.run(db, config, 14) }
         app.anvilfit.server.tools.DemoSeed.run(db, demo, 14)
+        // The nightly reset runs beside a running server, which won't load the library again.
+        val library = db.connection.use { c -> c.createStatement().use { st -> st.executeQuery("SELECT count(*) FROM exercises WHERE seed_id IS NOT NULL").use { it.next(); it.getInt(1) } } }
+        assertTrue(library > 1000, "the exercise library is back after the wipe ($library)")
         application { anvilfit(demo, db, app.anvilfit.server.push.PushTransport { _, _, _ -> 201 }) }
         val client = createClient { install(ContentNegotiation) { json() } }
         suspend fun login(who: String) = client.post("/api/v1/auth/login") {
