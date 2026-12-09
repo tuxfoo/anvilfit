@@ -1395,6 +1395,10 @@
       "at": "At {time}",
       "hover": "Hover or touch the charts for values",
       "rowLabel": "{name} over the workout: from {min} to {max} {unit}"
+    },
+    "hrSamples": {
+      "one": "{count} reading",
+      "other": "{count} readings"
     }
   },
   "map": {

@@ -54,6 +54,8 @@ data class WorkoutDetail(
     val power: List<SeriesPoint> = emptyList(),
     val avgPowerW: Int? = null,
     val maxPowerW: Int? = null,
+    /** How many heart-rate readings the workout had (how complete the HR is: a watch every second, or a few). */
+    val hrSamples: Int = 0,
 )
 
 /** Turns a workout and the heart rate and steps recorded during it into charts and zone times. */
@@ -129,6 +131,7 @@ object WorkoutAnalysis {
 
         val hrSeries = samples.map { SeriesPoint(sec(it.time).roundToInt(), it.bpm.toDouble()) }
         return WorkoutDetail(
+            hrSamples = samples.size,
             id = session.id,
             durationS = (end - start).inWholeSeconds.toInt(),
             maxHrSetting = zones.maxHr,

@@ -17,7 +17,7 @@
   interface Split { index: number; distanceM: number; seconds: number; climbM: number | null; avgHr: number | null }
   interface Detail {
     durationS: number; zones: ZoneTime[]; heartRate: SeriesPoint[]; elevation: SeriesPoint[]; speed: SeriesPoint[]; cadence: SeriesPoint[]; cadenceUnit?: 'spm' | 'rpm'; avgCadence?: number | null;
-    power?: SeriesPoint[]; avgPowerW?: number | null; maxPowerW?: number | null;
+    power?: SeriesPoint[]; avgPowerW?: number | null; maxPowerW?: number | null; hrSamples?: number;
     avgHr: number | null; maxHr: number | null; steps: number | null; maxSpeedMps: number | null; splitsKm: Split[]; splitsMi: Split[];
   }
 
@@ -127,7 +127,8 @@
   {#if record}
     <form onsubmit={save}>
       <div class="spread">
-        <h2 id="workout-title">{s.title ?? exerciseLabel(s.type)}</h2>
+        <!-- The kind first: apps' own titles are often just a date stamp. -->
+        <h2 id="workout-title">{exerciseLabel(s.type)}{#if s.title && s.title !== exerciseLabel(s.type)} <span class="muted small">{s.title}</span>{/if}</h2>
         <div class="row">
           <button type="button" class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('workout.comments')}</button>
           <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
@@ -145,7 +146,7 @@
         {#if speed}<div><dt>{t('workout.speed')}</dt><dd>{speed}</dd></div>{/if}
         {#if s.elevationGainM != null}<div><dt>{t('workout.climb')}</dt><dd>{units() === 'IMPERIAL' ? `${num(s.elevationGainM * 3.28084)} ft` : `${num(s.elevationGainM)} m`}</dd></div>{/if}
         {#if s.activeKcal != null}<div><dt>{t('workout.activeCalories')}</dt><dd>{num(s.activeKcal)} kcal</dd></div>{/if}
-        {#if detail?.avgHr}<div><dt>{t('workout.heartRate')}</dt><dd>{detail.avgHr} <span class="sub">{t('workout.avg')}</span> · {detail.maxHr} <span class="sub">{t('workout.max')}</span></dd></div>{/if}
+        {#if detail?.avgHr}<div><dt>{t('workout.heartRate')}</dt><dd>{detail.avgHr} <span class="sub">{t('workout.avg')}</span> · {detail.maxHr} <span class="sub">{t('workout.max')}</span>{#if detail.hrSamples}<br /><span class="sub">{t('workout.hrSamples', { count: detail.hrSamples })}</span>{/if}</dd></div>{/if}
         {#if detail?.steps}<div><dt>{t('workout.steps')}</dt><dd>{num(detail.steps)}</dd></div>{/if}
         {#if detail?.avgPowerW}<div><dt>{t('workout.powerW')}</dt><dd>{detail.avgPowerW} <span class="sub">{t('workout.avg')}</span> · {detail.maxPowerW} <span class="sub">{t('workout.max')}</span></dd></div>{/if}
         {#if detail?.avgCadence}<div><dt>{t('workout.cadence')}</dt><dd>{detail.avgCadence} <span class="sub">{t('workout.dlg.avgUnit', { unit: detail.cadenceUnit === 'rpm' ? 'rpm' : 'spm' })}</span></dd></div>{/if}

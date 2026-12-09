@@ -143,10 +143,11 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
                 if (day.workouts.isNotEmpty()) Section(stringResource(R.string.day_workouts)) {
                     for (w in day.workouts) {
-                        val title = w.title ?: ctx.exerciseName(w.type.name)
+                        // The kind first: apps' own titles are often just a date stamp.
+                        val title = ctx.exerciseName(w.type.name)
                         Line(
                             title,
-                            listOfNotNull("${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { ctx.getString(R.string.unit_km, ctx.dec(it / 1000, 2)) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
+                            listOfNotNull(w.title?.takeIf { it.isNotBlank() && it != title }, "${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { ctx.getString(R.string.unit_km, ctx.dec(it / 1000, 2)) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
                             del(w.id, w.origin, title),
                         )
                     }

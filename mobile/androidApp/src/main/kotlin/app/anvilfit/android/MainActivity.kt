@@ -30,6 +30,19 @@ import app.anvilfit.android.ui.FoodScreen
 import app.anvilfit.android.ui.LogScreen
 
 class MainActivity : ComponentActivity() {
+    /**
+     * "Change" in Settings: asks for what's still missing; once everything is allowed, the request
+     * returns at once with nothing shown, so open Health Connect's own page for this app instead,
+     * where any kind can be turned off (or on again).
+     */
+    private fun changeHcPermissions(request: () -> Unit) {
+        val hc = vm.hcState.value
+        if (hc.available && hc.granted < hc.wanted) { request(); return }
+        val manage = android.content.Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS").putExtra(android.content.Intent.EXTRA_PACKAGE_NAME, packageName)
+        val settings = android.content.Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
+        for (i in listOf(manage, settings)) if (runCatching { startActivity(i) }.isSuccess) return
+    }
+
     private val vm: AppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,7 +74,7 @@ class MainActivity : ComponentActivity() {
                     }
                     when {
                         screen == "add" -> AddAccountScreen(vm) { stack = listOf("home") }
-                        screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { permissions.launch(vm.hcPermissions) }, onGrantWrite = { permissions.launch(setOf(it)) })
+                        screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onGrantWrite = { permissions.launch(setOf(it)) })
                         screen.startsWith("log:") -> LogScreen(vm, screen.removePrefix("log:"), back)
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
                         screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:"), back)

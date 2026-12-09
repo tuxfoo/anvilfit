@@ -34,6 +34,7 @@ class WorkoutAnalysisTest {
         assertEquals(300, d.zones.first { it.zone == 4 }.seconds)
         assertEquals(145, d.avgHr)
         assertEquals(170, d.maxHr)
+        assertEquals(121, d.hrSamples)
 
         assertEquals(listOf(1000.0, 1000.0), d.splitsKm.take(2).map { Math.round(it.distanceM / 10) * 10.0 })
         assertEquals(3, d.splitsKm.size, "two full kilometres and the last 0.5 km")
