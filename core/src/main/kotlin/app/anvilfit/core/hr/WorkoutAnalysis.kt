@@ -61,8 +61,16 @@ data class WorkoutDetail(
 /** Turns a workout and the heart rate and steps recorded during it into charts and zone times. */
 object WorkoutAnalysis {
     const val MAX_POINTS = 600
-    /** A gap longer than this (2 min) between HR samples isn't counted as time in a zone. */
+    /** A gap longer than this (2 min) between HR samples isn't counted as time in a zone... */
     private val HR_GAP = 120.seconds
+    /** ...unless the watch only reads every few minutes: then up to three times its usual spacing, at most 15 min. */
+    private val HR_GAP_MAX = 900.seconds
+
+    internal fun hrGap(samples: List<HeartRateSample>): kotlin.time.Duration {
+        if (samples.size < 3) return HR_GAP
+        val steps = samples.zipWithNext { a, b -> b.time - a.time }.sorted()
+        return (steps[steps.size / 2] * 3).coerceIn(HR_GAP, HR_GAP_MAX)
+    }
 
     fun analyze(
         session: ExerciseSession,
@@ -82,8 +90,9 @@ object WorkoutAnalysis {
 
         val samples = hr.filter { it.time >= start && it.time <= end }.sortedBy { it.time }.distinctBy { it.time }
         val zoneSecs = IntArray(6)
+        val gap = hrGap(samples)
         samples.zipWithNext { a, b ->
-            val d = (b.time - a.time).coerceAtMost(HR_GAP)
+            val d = (b.time - a.time).coerceAtMost(gap)
             zoneSecs[zones.zoneOf(a.bpm)] += d.inWholeSeconds.toInt()
         }
         val zoneTimes = if (samples.size < 2) emptyList() else
@@ -159,8 +168,9 @@ object WorkoutAnalysis {
         if (samples.size == 1) return samples[0].bpm
         var sum = 0.0
         var w = 0.0
+        val gap = hrGap(samples)
         samples.zipWithNext { a, b ->
-            val d = (b.time - a.time).coerceAtMost(HR_GAP).inWholeMilliseconds.toDouble()
+            val d = (b.time - a.time).coerceAtMost(gap).inWholeMilliseconds.toDouble()
             sum += a.bpm * d; w += d
         }
         return if (w > 0) (sum / w).roundToInt() else samples.map { it.bpm }.average().roundToInt()

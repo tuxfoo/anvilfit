@@ -29,9 +29,10 @@
   const points = $derived(data.points.map((p) => ({ ...p, t: Date.parse(p.time) })));
   const buckets = $derived((data.buckets ?? []).map((b) => ({ ...b, t: Date.parse(b.start) })));
   const sessionsById = $derived(new Map(data.sessions.map((s) => [s.id, s])));
-  const GAP = 5 * 60_000;
+  /** Watches often read heart rate only every 5–10 minutes outside workouts, so a line breaks only after 15. */
+  const GAP = 15 * 60_000;
 
-  /** Base line, broken where samples are missing for more than 5 minutes. */
+  /** Base line, broken where samples are missing for more than [GAP]. */
   const basePath = $derived.by(() => {
     let d = '';
     let prev = -Infinity;
@@ -41,6 +42,10 @@
     }
     return d;
   });
+
+  /** Readings with no neighbour within [GAP]: a line can't show them, so they get a dot. */
+  const lone = $derived(points.filter((p, i) =>
+    (i === 0 || p.t - points[i - 1].t > GAP) && (i === points.length - 1 || points[i + 1].t - p.t > GAP)));
 
   /** Workout segments, one path per zone. */
   const zonePaths = $derived.by(() => {
@@ -158,6 +163,9 @@
       <path d={bucketArea.avg} fill="none" stroke="var(--hr-line)" stroke-width="2" stroke-linejoin="round" />
     {:else}
       <path d={basePath} fill="none" stroke="var(--hr-line)" stroke-width="1.5" stroke-linejoin="round" />
+      {#each lone as p}
+        <circle cx={x(p.t)} cy={y(p.bpm)} r="2" fill="var(--hr-line)" />
+      {/each}
       {#each zonePaths as d, zone}
         {#if zone > 0 && d}
           <path {d} fill="none" stroke={`var(--zone-${zone})`} stroke-width="2.5" stroke-linecap="round" />

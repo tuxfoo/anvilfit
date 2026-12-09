@@ -34,11 +34,19 @@
     const pad = (hi - lo) * 0.08;
     return { lo: lo - pad, hi: hi + pad, min: Math.min(...vs), max: Math.max(...vs) };
   }
+  /**
+   * Seconds without data that break the line: 2 minutes, or three times the usual spacing for
+   * watches that only read every few minutes (otherwise their points would never join up).
+   */
+  function gapOf(pts: SeriesPoint[]) {
+    const steps = pts.slice(1).map((p, i) => p.s - pts[i].s).sort((a, b) => a - b);
+    return Math.max(120, 3 * (steps[Math.floor(steps.length / 2)] ?? 0));
+  }
   function path(pts: SeriesPoint[], y: (v: number) => number) {
+    const gap = gapOf(pts);
     let d = ''; let prev: SeriesPoint | null = null;
     for (const p of pts) {
-      // A gap of more than 2 minutes breaks the line instead of drawing across missing data.
-      d += `${prev && p.s - prev.s <= 120 ? 'L' : 'M'}${x(p.s).toFixed(1)},${y(p.v).toFixed(1)}`;
+      d += `${prev && p.s - prev.s <= gap ? 'L' : 'M'}${x(p.s).toFixed(1)},${y(p.v).toFixed(1)}`;
       prev = p;
     }
     return d;
@@ -46,7 +54,7 @@
   function at(pts: SeriesPoint[], s: number): SeriesPoint | null {
     let best: SeriesPoint | null = null;
     for (const p of pts) if (!best || Math.abs(p.s - s) < Math.abs(best.s - s)) best = p;
-    return best && Math.abs(best.s - s) <= 120 ? best : null;
+    return best && Math.abs(best.s - s) <= gapOf(pts) ? best : null;
   }
   function onMove(e: PointerEvent) {
     const r = (e.currentTarget as Element).getBoundingClientRect();

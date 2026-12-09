@@ -55,6 +55,17 @@ class WorkoutAnalysisTest {
     }
 
     @Test
+    fun `a watch that reads every few minutes still fills the zones`() {
+        // A 60-minute walk with a reading every 6 minutes, and one 30-minute drop-out.
+        val walk = ExerciseSession("w2", t0, t0 + 60.minutes, ExerciseType.WALKING, provenance = p)
+        val times = listOf(0, 6, 12, 18, 48, 54, 60)
+        val hr = times.map { HeartRateSample(t0 + it.minutes, 120, p) }
+        val d = WorkoutAnalysis.analyze(walk, hr, emptyList(), HrZones(190))
+        // Five 6-minute steps count in full; the 30-minute gap only up to 15 minutes.
+        assertEquals(5 * 360 + 900, d.zones.first { it.zone == 2 }.seconds)
+    }
+
+    @Test
     fun `thinning keeps the count bounded`() {
         val pts = (0 until 5000).map { SeriesPoint(it, it.toDouble()) }
         assertEquals(WorkoutAnalysis.MAX_POINTS, WorkoutAnalysis.thin(pts).size)
