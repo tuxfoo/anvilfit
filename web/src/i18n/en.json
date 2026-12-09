@@ -1682,7 +1682,10 @@
     "confirmChatOff": "Turn off the chat for \"{name}\"? Members won't see it any more; posts are kept if you turn it back on.",
     "couldNotChangeChat": "Could not change the chat",
     "memberList": "{members}: {names}",
-    "coaches": "Coaches: {names}"
+    "coaches": "Coaches: {names}",
+    "noMembers": "No members are assigned to you yet. Invite them (Coaching → Invites), or ask an admin to assign them to you. You can make the group now and add them later.",
+    "noMembersAdmin": "No members are assigned to you yet: a group holds members you coach. Assign members to yourself (or to a coach) in Server admin → Coach assignments. You can make the group now and add them later.",
+    "assignInAdmin": "Open Server admin"
   },
   "members": {
     "nameEmail": "Name or email",

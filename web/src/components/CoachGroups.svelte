@@ -65,13 +65,18 @@
 <section class="card">
   <div class="spread">
     <h2>{t('coachGroups.groups')}</h2>
-    {#if !editing}<button onclick={() => edit(null)} disabled={!members.length}>{t('coachGroups.newGroup')}</button>{/if}
+    {#if !editing}<button onclick={() => edit(null)}>{t('coachGroups.newGroup')}</button>{/if}
   </div>
   {#if editing}
     <form class="edit" onsubmit={save}>
       <label>{t('coachGroups.name')} <input bind:value={editing.name} maxlength="80" required placeholder={t('coachGroups.eG12Week')} /></label>
       <fieldset>
         <legend class="small">{t('coachGroups.members')}</legend>
+        {#if !members.length && !editing.others.length}
+          <!-- Groups hold members assigned to you: say so rather than offering nothing. -->
+          <p class="small muted">{session.me?.isAdmin ? t('coachGroups.noMembersAdmin') : t('coachGroups.noMembers')}</p>
+          {#if session.me?.isAdmin}<p><button type="button" class="small-btn" onclick={() => go('admin')}>{t('coachGroups.assignInAdmin')}</button></p>{/if}
+        {/if}
         {#each members as m (m.id)}
           <label class="row small"><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> {m.displayName || m.email}</label>
         {/each}
