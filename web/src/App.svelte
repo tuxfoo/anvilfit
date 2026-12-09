@@ -15,6 +15,7 @@
   import VerifyEmail from './pages/VerifyEmail.svelte';
   import Join from './pages/Join.svelte';
   import BrandMark from './components/BrandMark.svelte';
+  import ZoneBanner from './components/ZoneBanner.svelte';
   import Bell from './components/Bell.svelte';
   import { loadBranding } from './lib/branding.svelte';
 
@@ -127,6 +128,7 @@
           </span>
         </div>
       {/if}
+      <ZoneBanner />
       {#key session.viewing?.id}
       {#if shown === 'today'}<Today />
       {:else if pageModule}

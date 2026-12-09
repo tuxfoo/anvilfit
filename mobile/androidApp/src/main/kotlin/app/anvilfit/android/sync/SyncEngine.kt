@@ -13,6 +13,7 @@ import app.anvilfit.android.data.LocalDb
 import app.anvilfit.android.hc.HcMapper
 import app.anvilfit.android.hc.HcReader
 import app.anvilfit.android.net.ApiException
+import app.anvilfit.android.net.PhoneSettings
 import app.anvilfit.android.net.PortalApi
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.Outbox
@@ -105,8 +106,10 @@ class SyncEngine(
             if (days != null && days > 0) {
                 val maxDays = if (hc.canReadHistory()) days.toLong() else minOf(days.toLong(), 30)
                 val to = Instant.now()
-                val from = if (days >= ALL_HISTORY) Instant.EPOCH else to.minus(Duration.ofDays(maxDays))
-                for (type in types) hc.readRange(type, from, to) { page -> count += page.size; enqueue(listOf(a), page, emptyList()) }
+                // Newest first, every kind per window: today reaches the server before last year does.
+                val start = if (days >= ALL_HISTORY) Instant.EPOCH else to.minus(Duration.ofDays(maxDays))
+                for ((wFrom, wTo) in HistoryWindows.newestFirst(start, to))
+                    for (type in types) hc.readRange(type, wFrom, wTo) { page -> count += page.size; enqueue(listOf(a), page, emptyList()) }
             }
             accounts.update(a.id) { it.copy(historyDone = true) }
         }
@@ -193,7 +196,7 @@ class SyncEngine(
             override fun ack(seqs: List<Long>) = db.ack(seqs)
         }
         val res = SyncSession(transport, outbox, { db.store(a.id, it) }, BATCH, MAX_PAGES).run(a.cursor)
-        val settings = api.phoneSettings()
+        val settings = api.phoneSettings()?.let { s -> zoneFromPhone(a, api, s) }
         // Today's water goal as the website works it out (by weight it follows the weight trend):
         // asked once a day, when the goal changes, or after new entries when it goes by weight.
         val zone = (settings?.timeZone ?: a.timeZone)?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
@@ -209,6 +212,23 @@ class SyncEngine(
             }
         }
         return res.sent to res.received
+    }
+
+    /**
+     * An account left on the server's default (UTC) while the phone is elsewhere gets the phone's
+     * time zone, once: its days then start at the person's midnight. A zone someone chose later
+     * (or chose to keep, on the website) is never changed back.
+     */
+    private suspend fun zoneFromPhone(a: Account, api: PortalApi, s: PhoneSettings): PhoneSettings {
+        val key = "tz_from_phone:${a.id}"
+        if (db.meta(key) != null || s.timeZone != "UTC") return s
+        val phone = java.time.ZoneId.systemDefault()
+        val now = java.time.Instant.now()
+        if (phone.rules.getOffset(now).totalSeconds == 0 && phone.rules.getOffset(now.plusSeconds(182L * 86_400)).totalSeconds == 0) { db.setMeta(key, "utc"); return s }
+        val updated = runCatching { api.setTimeZone(phone.id) }.getOrNull() ?: return s
+        db.setMeta(key, phone.id)
+        Log.i(TAG, "${a.label}: time zone set to the phone's, ${phone.id}")
+        return updated
     }
 
     /** A water entry (or any change) made in the app, for one account. */

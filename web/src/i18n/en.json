@@ -3072,5 +3072,10 @@
     "confirmNewFeed": "Make a new calendar address? The old one stops working, so calendars subscribed to it stop updating.",
     "stopFeed": "Turn off",
     "confirmStopFeed": "Turn off your calendar address? Calendars subscribed to it stop updating."
+  },
+  "zone": {
+    "differs": "Your days and times are in {account}, but this device is in {device}.",
+    "use": "Use {zone}",
+    "keep": "Keep {zone}"
   }
 }

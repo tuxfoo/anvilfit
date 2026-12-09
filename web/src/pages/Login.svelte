@@ -59,7 +59,7 @@
     error = '';
     busy = true;
     try {
-      if (mode === 'register') await api.post('/auth/register', { email, password, displayName, acceptRules: agreed, ...(offer ? { invite } : {}) });
+      if (mode === 'register') await api.post('/auth/register', { email, password, displayName, acceptRules: agreed, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(offer ? { invite } : {}) });
       const res = await api.post<{ token: string }>('/auth/login', {
         email, password, deviceLabel: browserName(navigator.userAgent), ...(needCode ? { code } : {}),
       });

@@ -30,7 +30,8 @@ class ApiException(val status: Int, message: String, val code: String? = null, v
 const val TWO_FACTOR_REQUIRED = "two_factor_required"
 
 @Serializable data class LoginRequest(val email: String, val password: String, val deviceLabel: String, val code: String? = null)
-@Serializable data class RegisterRequest(val email: String, val password: String, val displayName: String = "", val acceptRules: Boolean = false)
+@Serializable data class RegisterRequest(val email: String, val password: String, val displayName: String = "", val acceptRules: Boolean = false, val timeZone: String? = null)
+@Serializable data class TimeZoneUpdate(val timeZone: String)
 @Serializable data class CommunityRules(val text: String, val isDefault: Boolean = false)
 @Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
 @Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
@@ -118,7 +119,7 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     /** [acceptRules]: the person ticked "I agree to the community rules" (needed before they can write to others). */
     suspend fun register(email: String, password: String, name: String, acceptRules: Boolean) {
-        call<Unit>("POST", "/auth/register", null, json.encodeToString(RegisterRequest.serializer(), RegisterRequest(email.trim(), password, name, acceptRules)))
+        call<Unit>("POST", "/auth/register", null, json.encodeToString(RegisterRequest.serializer(), RegisterRequest(email.trim(), password, name, acceptRules, java.time.ZoneId.systemDefault().id)))
     }
 
     /** The server's rules; when [CommunityRules.isDefault], the app shows its own translation of the default text. */
@@ -215,6 +216,9 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     /** The day's water target as the website shows it; null if it can't be asked. */
     suspend fun waterGoalOn(date: String): WaterGoalOnly? = runCatching { call("GET", "/dashboard/day?date=$date", WaterGoalOnly.serializer()) }.getOrNull()
+
+    /** Sets only the account's time zone; gives the settings as they now are. */
+    suspend fun setTimeZone(zone: String): PhoneSettings = call("PUT", "/settings/time-zone", PhoneSettings.serializer(), json.encodeToString(TimeZoneUpdate.serializer(), TimeZoneUpdate(zone)))
 
     suspend fun phoneSettings(): PhoneSettings? = runCatching { call("GET", "/settings", PhoneSettings.serializer()) }.getOrNull()
 

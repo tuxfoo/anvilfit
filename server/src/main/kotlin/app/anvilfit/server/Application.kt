@@ -139,7 +139,18 @@ import app.anvilfit.server.security.clientAddress
 import app.anvilfit.server.security.tileSource
 
 @Serializable
-data class RegisterRequest(val email: String, val password: String, val displayName: String = "", val invite: String? = null, val acceptRules: Boolean = false)
+data class RegisterRequest(
+    val email: String, val password: String, val displayName: String = "", val invite: String? = null, val acceptRules: Boolean = false,
+    /** The sign-up device's time zone (an IANA name): the account's days start there from the first sync. */
+    val timeZone: String? = null,
+)
+
+/** Just the time zone, for apps that set it from the device (`PUT /settings/time-zone`). */
+@Serializable
+data class TimeZoneUpdate(val timeZone: String)
+
+/** An IANA zone name the server knows, or null. */
+internal fun knownZone(name: String?): String? = name?.trim()?.takeIf { it.length in 1..64 && runCatching { TimeZone.of(it) }.isSuccess }
 
 @Serializable
 data class RegisterResponse(val userId: String)
@@ -534,6 +545,7 @@ fun Application.anvilfit(
                 guard(signupsByAddress.retryAfter(addr))
                 signupsByAddress.hit(addr)
                 val id = accounts.register(req.email, req.password, req.displayName, req.invite?.takeIf { it.isNotBlank() }?.let(invites::hook), req.acceptRules)
+                knownZone(req.timeZone)?.let { tz -> settingsRepo.put(id, settingsRepo.get(id).copy(timeZone = tz)) }
                 call.respond(HttpStatusCode.Created, RegisterResponse(id.toString()))
             }
             // What an invite link offers, for the sign-up page.
@@ -1879,6 +1891,14 @@ fun Application.anvilfit(
                     settings.validationError()?.let { throw IllegalArgumentException(it) }
                     settingsRepo.put(p.userId, settings)
                     call.respond(settings)
+                }
+                // Only the time zone (the app sets it from the phone's), leaving the other settings as they are.
+                put("/settings/time-zone") {
+                    val p = call.principal<UserPrincipal>()!!
+                    val tz = knownZone(call.receive<TimeZoneUpdate>().timeZone) ?: throw IllegalArgumentException("unknown time zone")
+                    val updated = settingsRepo.get(p.userId).copy(timeZone = tz)
+                    settingsRepo.put(p.userId, updated)
+                    call.respond(updated)
                 }
                 // The goal wizard: the targets these settings would give, without saving them.
                 post("/goals/preview") {
