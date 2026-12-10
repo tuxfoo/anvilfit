@@ -7,6 +7,7 @@ import app.anvilfit.server.db.transaction
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.serialization.Serializable
@@ -775,6 +776,36 @@ class Tasks(private val ds: DataSource) {
                 )
             }
         }
+    }
+
+    /**
+     * How many occurrences of [coach]'s tasks [member] had from [from] to [to], and how many were done: for the
+     * coach's overview. Reads only (unlike [day], it makes no instances) and asks the database once, so a coach
+     * with hundreds of members isn't kept waiting. A weekly task counts once a week.
+     */
+    fun doneCount(coach: UUID, member: UUID, from: LocalDate, to: LocalDate, data: (LocalDate) -> DayData): Pair<Int, Int> {
+        val tasks = query(
+            """
+            WHERE NOT t.deleted AND NOT t.personal AND t.created_by = ? AND EXISTS (SELECT 1 FROM task_audience ta WHERE ta.task_id = t.id AND
+                (ta.member_id = ? OR ta.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
+              AND $TASK_REACHES
+            """.trimIndent(), coach, member, member, member,
+        )
+        if (tasks.isEmpty()) return 0 to 0
+        val due = LinkedHashSet<Pair<TaskView, LocalDate>>()
+        var d = from
+        while (d <= to) { for (t in tasks) occurrence(t, d)?.let { due += t to it }; d = d.plus(DatePeriod(days = 1)) }
+        if (due.isEmpty()) return 0 to 0
+        val ticked = ds.connection.use { c ->
+            c.prepareStatement("SELECT task_id, day FROM task_instances WHERE member_id = ? AND task_id = ANY (?) AND day >= ? AND day <= ? AND done_at IS NOT NULL").use { st ->
+                st.setObject(1, member); st.setArray(2, c.createArrayOf("uuid", tasks.map { UUID.fromString(it.id) }.toTypedArray()))
+                st.setDate(3, Date.valueOf(due.minOf { it.second }.toString())); st.setDate(4, Date.valueOf(to.toString()))
+                st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java).toString() to LocalDate.parse(rs.getDate(2).toString()) else null }.toSet() }
+            }
+        }
+        val cache = HashMap<LocalDate, DayData>()
+        val done = due.count { (t, on) -> (t.id to on) in ticked || (t.auto != null && autoDone(t, cache.getOrPut(on) { data(on) })) }
+        return done to due.size
     }
 
     /** Whether a task records any results (itself or a part). */

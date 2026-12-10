@@ -967,6 +967,17 @@ class ServerTest {
         assertEquals(setOf(toast.id), coachSees(RecordKinds.NUTRITION))
         suspend fun overview() = client.get("/api/v1/coach/overview") { bearerAuth(coach) }.body<List<app.anvilfit.server.coach.MemberSummary>>().single()
         with(overview()) { assertEquals(1, foodDays); assertEquals(0, workouts); assertTrue(notShared.isEmpty()) }
+        // Tasks: a daily task from two days ago is 3 occurrences this week; ticking today's makes 1 done.
+        assertEquals(0, overview().tasksTotal)
+        val utcToday = kotlinx.datetime.LocalDate.parse(now.toString().take(10))
+        val stretch = client.post("/api/v1/coach/tasks") {
+            bearerAuth(coach); contentType(ContentType.Application.Json)
+            setBody(NewTask("Stretch", memberIds = listOf(memberId), date = utcToday.minus(kotlinx.datetime.DatePeriod(days = 2)).toString(), repeat = Repeat.DAILY))
+        }.body<TaskView>()
+        with(overview()) { assertEquals(0, tasksDone); assertEquals(3, tasksTotal) }
+        val todays = client.get("/api/v1/tasks/day?date=$utcToday") { bearerAuth(member) }.body<List<TaskDay>>().single { it.task.id == stretch.id }
+        client.post("/api/v1/tasks/${todays.id}/done") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(DoneRequest(true)) }
+        with(overview()) { assertEquals(1, tasksDone); assertEquals(3, tasksTotal) }
         // The member comments on their toast: it shows in the coach's inbox while food is shared.
         client.post("/api/v1/comments") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(toast.id, "Was this too much?")) }
         suspend fun inbox() = client.get("/api/v1/comments/inbox") { bearerAuth(coach) }.body<List<InboxThread>>().map { it.recordId }

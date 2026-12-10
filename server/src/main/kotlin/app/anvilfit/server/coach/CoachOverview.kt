@@ -63,15 +63,7 @@ class CoachOverview(
             id, listOf(RecordKinds.EXERCISE_SESSION, RecordKinds.NUTRITION, RecordKinds.STEPS, RecordKinds.BODY_MEASUREMENT),
             from.atStartOfDayIn(tz), today.plus(DatePeriod(days = 1)).atStartOfDayIn(tz),
         )
-        var done = 0; var total = 0
-        var d = from
-        while (d <= today) {
-            val day = d
-            for (t in tasks.day(id, day, withPersonal = false) { dayData(id, it, tz) }.filter { it.task.createdBy?.id == coach.toString() }) {
-                total++; if (t.done) done++
-            }
-            d = d.plus(DatePeriod(days = 1))
-        }
+        val (done, total) = tasks.doneCount(coach, id, from, today) { dayData(id, it, tz) }
         val shown = { kind: String -> kind !in hidden }
         val workouts = recs.filter { it.kind == RecordKinds.EXERCISE_SESSION }
         val stepRecs = recs.filter { it.kind == RecordKinds.STEPS }.map(Payloads::steps)
