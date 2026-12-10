@@ -43,7 +43,8 @@ export function setRulesNeededHandler(fn: () => void) { onRulesNeeded = fn; }
 
 async function request<T>(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<T> {
   const headers: Record<string, string> = {};
-  if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
+  const token = auth.token;
+  if (token) headers.Authorization = `Bearer ${token}`;
   // Writes for a member are explicit (`member=` in the path: check-ins and progress photos only).
   if (viewAs.memberId && method !== 'GET' && !path.startsWith('/auth') && !/[?&]member=/.test(path)) {
     throw new ApiError(403, "You're viewing a member's data, which is read-only. Go back to your own data to make changes.");
@@ -55,7 +56,8 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bo
     headers,
     body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
   });
-  if (res.status === 401 && auth.token && !path.startsWith('/auth/')) {
+  // Only the token this request used is gone: a late answer to an older request mustn't sign out a newer sign-in.
+  if (res.status === 401 && token && auth.token === token && !path.startsWith('/auth/')) {
     auth.clear();
     onUnauthorized();
   }
