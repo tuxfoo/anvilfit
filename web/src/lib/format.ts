@@ -71,6 +71,18 @@ const EXERCISES = ['RUNNING', 'WALKING', 'HIKING', 'BIKING', 'STRENGTH_TRAINING'
 export const exerciseLabel = (type: string) =>
   (EXERCISES as readonly string[]).includes(type) ? t(`exercise.${type as (typeof EXERCISES)[number]}`) : type;
 
+/**
+ * A workout's own title worth showing beside its type, or '' (same rule as core's WorkoutTitle):
+ * apps that name each workout after its start ("20261206-1054") only repeat the time shown next to it.
+ */
+export function workoutTitle(title: string | null | undefined, type?: string): string {
+  const s = (title ?? '').trim();
+  if (!s) return '';
+  if (/^[\d\s\-_:./T,]+$/.test(s) && (s.match(/\d/g)?.length ?? 0) >= 6) return '';
+  if (type && s.toLowerCase() === exerciseLabel(type).trim().toLowerCase()) return '';
+  return s;
+}
+
 /** Common Health Connect apps by package (prefix), for showing where an entry came from. */
 const APPS: [string, string][] = [
   ['app.anvilfit.android', 'AnvilFit (phone)'], ['de.dennisguse.opentracks', 'OpenTracks'], ['nodomain.freeyourgadget.gadgetbridge', 'Gadgetbridge'],

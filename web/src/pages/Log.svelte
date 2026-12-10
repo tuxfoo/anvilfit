@@ -3,7 +3,7 @@
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
-  import { addDays, dateTime, duration, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance } from '../lib/format';
+  import { addDays, dateTime, duration, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance, workoutTitle } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
   import { tz, units } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary, type MacroTargets, type SyncRecord } from '../lib/types';
@@ -53,7 +53,7 @@
         const q = new URLSearchParams({ filename: file.name, start: zonedToIso(workout.at, tz()), durationMin: String(workout.minutes ?? 30), merge: String(mergeImports) });
         const res = await api.upload<{ workout: SyncRecord; heartRateSamples: number; merged?: boolean }>(`/import/route?${q}`, file);
         const w = res.workout;
-        const name = (w.payload as any).title ?? exerciseLabel((w.payload as any).type);
+        const name = workoutTitle((w.payload as any).title, (w.payload as any).type) || exerciseLabel((w.payload as any).type);
         const when = dateTime(w.startTime, tz());
         importResults.push({ file: file.name, ok: true, record: w,
           text: ((s: string) => res.heartRateSamples ? t('log.withHr', { text: s, count: res.heartRateSamples }) : s)(t(res.merged ? 'log.addedRoute' : 'log.imported', { name, when })) });
@@ -254,7 +254,7 @@
     <ul class="entries">
       {#each byKind(KINDS.session) as r}
         <li class="spread">
-          <span><button class="entry" onclick={() => workoutDialog.open(r)}>{p(r).title ?? exerciseLabel(p(r).type)}</button><CommentBadge count={counts[r.id]} /> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
+          <span><button class="entry" onclick={() => workoutDialog.open(r)}>{workoutTitle(p(r).title, p(r).type) || exerciseLabel(p(r).type)}</button><CommentBadge count={counts[r.id]} /> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
           <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>{t('common.delete')}</button>
         </li>
       {:else}<li class="muted small">{t('log.noWorkoutsDay')}</li>{/each}

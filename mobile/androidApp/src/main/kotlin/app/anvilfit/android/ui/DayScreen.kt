@@ -147,7 +147,7 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         val title = ctx.exerciseName(w.type.name)
                         Line(
                             title,
-                            listOfNotNull(w.title?.takeIf { it.isNotBlank() && it != title }, "${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { ctx.getString(R.string.unit_km, ctx.dec(it / 1000, 2)) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
+                            listOfNotNull(app.anvilfit.core.activity.WorkoutTitle.shown(w.title, title), "${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { ctx.getString(R.string.unit_km, ctx.dec(it / 1000, 2)) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
                             del(w.id, w.origin, title),
                         )
                     }

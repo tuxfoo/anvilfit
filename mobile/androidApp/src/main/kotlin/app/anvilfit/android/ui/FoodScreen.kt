@@ -317,7 +317,8 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 OutlinedTextField(name, { name = it.take(200) }, label = { Text(stringResource(R.string.food_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (barcode != null || brand.isNotEmpty()) OutlinedTextField(brand, { brand = it.take(200) }, label = { Text(stringResource(R.string.food_brand)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (kcalLocked) OutlinedTextField(worked?.toString().orEmpty(), {}, readOnly = true, label = { Text(stringResource(R.string.food_calories_kcal)) },
+                    if (kcalLocked) OutlinedTextField(worked?.toString().orEmpty(), {}, readOnly = true, label = { Text(stringResource(R.string.food_calories), maxLines = 1) },
+                        suffix = { Text(stringResource(R.string.food_kcal_suffix)) },
                         trailingIcon = { Icon(Icons.Default.Lock, stringResource(R.string.food_kcal_locked)) }, singleLine = true, modifier = Modifier.weight(1f))
                     else NumberField(kcal, { kcal = it }, stringResource(R.string.food_calories_kcal), Modifier.weight(1f))
                     NumberField(protein, { protein = it }, stringResource(R.string.food_protein_g), Modifier.weight(1f))

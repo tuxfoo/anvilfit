@@ -338,6 +338,8 @@
     <string name="food_kcal_type_it">Enter calories myself</string>
     <string name="food_kcal_from_macros">Work out from protein, carbs and fat</string>
     <string name="food_calories_kcal">Calories (kcal)</string>
+    <string name="food_calories">Calories</string>
+    <string name="food_kcal_suffix">kcal</string>
     <string name="food_protein_g">Protein (g)</string>
     <string name="food_carbs_g">Carbs (g)</string>
     <string name="food_fat_g">Fat (g)</string>

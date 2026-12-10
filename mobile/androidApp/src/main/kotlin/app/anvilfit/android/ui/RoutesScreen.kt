@@ -79,7 +79,7 @@ fun RoutesScreen(vm: AppViewModel, onBack: () -> Unit, onAsk: (String) -> Unit, 
                             Text(res.exerciseName(w.type.name), style = MaterialTheme.typography.bodyLarge)
                             val day = w.start.takeIf { it.toEpochMilli() > 86_400_000L }?.atZone(java.time.ZoneId.systemDefault())
                             Text(
-                                listOfNotNull(day?.let { res.dateText(it.toLocalDate(), "EEEdMMMy") + " " + res.timeText(it.toLocalTime()) }, w.title.takeIf { it.isNotBlank() }).joinToString(" · "),
+                                listOfNotNull(day?.let { res.dateText(it.toLocalDate(), "EEEdMMMy") + " " + res.timeText(it.toLocalTime()) }, app.anvilfit.core.activity.WorkoutTitle.shown(w.title)).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = muted,
                             )
                         }

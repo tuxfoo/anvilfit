@@ -4,7 +4,7 @@
   import { intlLocale, t } from '../lib/i18n.svelte';
   import RevertButton from './RevertButton.svelte';
   import { api } from '../lib/api';
-  import { distance, duration, exerciseLabel, num, originLabel, time } from '../lib/format';
+  import { distance, duration, exerciseLabel, num, originLabel, time, workoutTitle } from '../lib/format';
   import { session, tz, units } from '../lib/session.svelte';
   import { ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
   import RouteMap from './RouteMap.svelte';
@@ -146,7 +146,7 @@
     <form onsubmit={save}>
       <div class="spread">
         <!-- The kind first: apps' own titles are often just a date stamp. -->
-        <h2 id="workout-title">{exerciseLabel(s.type)}{#if s.title && s.title !== exerciseLabel(s.type)}{' '}<span class="muted small">{s.title}</span>{/if}</h2>
+        <h2 id="workout-title">{exerciseLabel(s.type)}{#if workoutTitle(s.title, s.type)}{' '}<span class="muted small">{workoutTitle(s.title, s.type)}</span>{/if}</h2>
         <div class="row">
           <button type="button" class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('workout.comments')}</button>
           <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>

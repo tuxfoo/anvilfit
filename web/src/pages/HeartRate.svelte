@@ -10,7 +10,7 @@
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import SleepDialog from '../components/SleepDialog.svelte';
   import HrInsights from '../components/HrInsights.svelte';
-  import { duration, num } from '../lib/format';
+  import { duration, num, workoutTitle } from '../lib/format';
   import { exerciseLabel, dateTime, addDays, todayIn, zonedToIso } from '../lib/format';
   import { route } from '../lib/router.svelte';
   import type { HrTimelineResponse } from '../lib/types';
@@ -97,7 +97,7 @@
           {#each [...data.sessions].reverse() as s}
             <tr>
               <td>{dateTime(s.start, tz())}</td>
-              <td><button class="entry" onclick={() => openWorkout(s.id)}>{exerciseLabel(s.type)}</button>{#if s.title && s.title !== exerciseLabel(s.type)}{' '}<span class="small muted">{s.title}</span>{/if}</td>
+              <td><button class="entry" onclick={() => openWorkout(s.id)}>{exerciseLabel(s.type)}</button>{#if workoutTitle(s.title, s.type)}{' '}<span class="small muted">{workoutTitle(s.title, s.type)}</span>{/if}</td>
               <td class="num">{Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000)}</td>
             </tr>
           {/each}
