@@ -79,7 +79,8 @@ class SyncEngine(
                         e is java.io.IOException && e !is ApiException -> context.getString(R.string.sync_offline)
                         else -> context.errorText(e, R.string.sync_failed)
                     }
-                    accounts.update(a.id) { it.copy(lastError = msg, signedOut = out) }
+                    // Signed in again while this sync ran with the old token: that 401 isn't about the new one.
+                    accounts.update(a.id) { if (it.encryptedToken != a.encryptedToken) it else it.copy(lastError = msg, signedOut = out) }
                     errors += "${a.label}: $msg"
                 }
         }
