@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+const lost = () => { const a = document.activeElement; return !a || a === document.body || !document.contains(a); };
+
 /**
  * For an editor that replaces the button that opened it: that button is gone, so focus would
  * drop to the page and keyboard users start again from the top. Move it to the first field,
- * but only when focus really was lost (never take it from something the user is in).
+ * and when the editor closes (save or cancel), back to the page's main action or heading.
+ * Only acts when focus really was lost (never takes it from something the user is in).
  */
 export function focusFirstField(node: HTMLElement) {
-  const a = document.activeElement;
-  if (a && a !== document.body && document.contains(a)) return;
-  node.querySelector<HTMLElement>('input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled)')?.focus();
+  if (lost()) node.querySelector<HTMLElement>('input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled)')?.focus();
+  return {
+    destroy() {
+      requestAnimationFrame(() => {
+        if (!lost()) return;
+        const target = document.querySelector<HTMLElement>('.head button.primary:not(:disabled)') ?? document.querySelector<HTMLElement>('main h1, h1');
+        if (target && target.tagName === 'H1' && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+        target?.focus();
+      });
+    },
+  };
 }
