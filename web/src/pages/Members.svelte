@@ -119,5 +119,9 @@
   .seg button:first-child { border-radius: 6px 0 0 6px; }
   .seg button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
   .seg button.active { background: var(--surface-2); font-weight: 600; }
-  .bell[aria-pressed='false'] { color: var(--text-secondary); }
+  /* On and off differ in shape (filled vs dashed, bell vs crossed bell), not just in colour. */
+  .bell[aria-pressed='true'] { color: var(--accent-text); border-color: var(--accent); }
+  .bell[aria-pressed='false'] { color: var(--text-secondary); border-style: dashed; }
+  .bell::before { content: '🔔 '; }
+  .bell[aria-pressed='false']::before { content: '🔕 '; }
 </style>
