@@ -58,6 +58,8 @@ data class NotificationView(
     val createdAt: Instant,
     val updatedAt: Instant,
     val read: Boolean,
+    /** For a group chat notification: the group's name. */
+    val group: String? = null,
 )
 
 @Serializable
@@ -176,8 +178,9 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
             """
             SELECT n.id, n.type, m.id, m.email, m.display_name, a.id, a.email, a.display_name,
                    n.record_kind, n.record_id, n.start_time, n.count, n.created_at, n.updated_at, n.read_at IS NOT NULL,
-                   ${RELATED}
+                   ${RELATED}, g.name
             FROM notifications n JOIN users m ON m.id = n.member_id LEFT JOIN users a ON a.id = n.actor_id
+            LEFT JOIN member_groups g ON n.type = '${NotificationType.GROUP_CHAT}' AND g.id = n.record_id
             WHERE n.user_id = ? AND $visible
             ORDER BY n.read_at IS NOT NULL, n.updated_at DESC LIMIT ?
             """.trimIndent(),
@@ -201,11 +204,19 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
                         createdAt = rs.getTimestamp(13).toKotlin(),
                         updatedAt = rs.getTimestamp(14).toKotlin(),
                         read = rs.getBoolean(15),
+                        group = rs.getString(17),
                     )
                 }.toList()
             }
         }
         NotificationList(unread, items)
+    }
+
+    /** A group's name (for group chat pushes and emails). */
+    fun groupName(id: UUID): String? = ds.connection.use { c ->
+        c.prepareStatement("SELECT name FROM member_groups WHERE id = ?").use { st ->
+            st.setObject(1, id); st.executeQuery().use { if (it.next()) it.getString(1) else null }
+        }
     }
 
     fun markRead(user: UUID, req: MarkRead) {
@@ -277,7 +288,7 @@ fun notificationCategory(type: String, kind: String?): String? = when (type) {
  * The English line for a notification (pushes and emails; the website and app word their own).
  * [mine]: the reader is the member it's about ("your workout" rather than "Sam's workout").
  */
-fun notificationText(type: String, kind: String?, actor: String?, member: String?, mine: Boolean): String {
+fun notificationText(type: String, kind: String?, actor: String?, member: String?, mine: Boolean, group: String? = null): String {
     val who = actor ?: "Someone"
     val what = kindLabel(kind)
     val whose = if (mine) "your" else "${member ?: "a member"}'s"
@@ -289,7 +300,7 @@ fun notificationText(type: String, kind: String?, actor: String?, member: String
         NotificationType.TASK -> "$who set you a task"
         NotificationType.TASK_DONE -> "$who finished a task"
         NotificationType.ANNOUNCEMENT -> "$who posted an announcement"
-        NotificationType.GROUP_CHAT -> "$who wrote in a group chat"
+        NotificationType.GROUP_CHAT -> if (group != null) "$who wrote in $group" else "$who wrote in a group chat"
         NotificationType.REPORT -> "Someone reported something: have a look"
         NotificationType.RECORD -> if (mine) "You set a new personal record" else "${member ?: who} set a new personal record"
         NotificationType.BOOKING -> when (kind) {

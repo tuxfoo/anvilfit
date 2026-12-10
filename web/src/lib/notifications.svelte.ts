@@ -10,6 +10,8 @@ export interface Notification {
   id: string; type: 'comment' | 'coach_entry' | 'member_entry' | 'task' | 'task_done' | 'reaction' | 'announcement' | 'report' | 'group_chat' | 'record' | 'booking'; member: PersonRef; actor: PersonRef | null;
   recordKind?: string | null; recordId?: string | null; startTime?: string | null;
   count: number; createdAt: string; updatedAt: string; read: boolean;
+  /** A group chat's group name. */
+  group?: string | null;
 }
 
 export const bell = $state<{ unread: number; items: Notification[] }>({ unread: 0, items: [] });
@@ -62,6 +64,7 @@ export function describe(n: Notification): string {
     case 'task_done':
       return t('notify.taskDone', { member });
     case 'group_chat':
+      if (n.group) return count > 1 ? t('notify.chatManyIn', { count, group: n.group }) : t('notify.chatIn', { actor, group: n.group });
       return count > 1 ? t('notify.chatMany', { count }) : t('notify.chat', { actor });
     case 'report':
       return count > 1 ? t('notify.reports', { count }) : t('notify.report');

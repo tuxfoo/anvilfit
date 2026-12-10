@@ -304,7 +304,7 @@ class Mailer(
             if (items.isNotEmpty()) {
                 val lines = items.joinToString("\n") { n ->
                     val mine = n.member.id == p.id.toString()
-                    val text = notificationText(n.type, n.recordKind, n.actor?.let { it.displayName.ifBlank { it.email } }, n.member.displayName.ifBlank { n.member.email }, mine)
+                    val text = notificationText(n.type, n.recordKind, n.actor?.let { it.displayName.ifBlank { it.email } }, n.member.displayName.ifBlank { n.member.email }, mine, n.group)
                     "• $text" + if (n.count > 1) " (${n.count})" else ""
                 }
                 send(p.email, "${siteName()}: ${items.size} new since yesterday", "What's new:\n\n$lines\n\nOpen ${siteName()}: ${email.siteUrl}/" + footer())

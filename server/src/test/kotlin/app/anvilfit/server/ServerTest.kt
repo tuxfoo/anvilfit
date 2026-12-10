@@ -2069,7 +2069,8 @@ class ServerTest {
         assertEquals("Me! 7am?", withAll.comments.single().body)
         assertEquals(1, withAll.reactions.single().count)
         assertFalse(withAll.reactions.single().mine)
-        assertTrue(client.get("/api/v1/notifications") { bearerAuth(ann) }.body<NotificationList>().items.any { it.type == NotificationType.GROUP_CHAT })
+        assertEquals("Runners", client.get("/api/v1/notifications") { bearerAuth(ann) }.body<NotificationList>().items.first { it.type == NotificationType.GROUP_CHAT }.group)
+        assertEquals("Bob wrote in Runners", app.anvilfit.server.notify.notificationText(NotificationType.GROUP_CHAT, "group_chat", "Bob", null, false, "Runners"))
         // Members don't learn each other's addresses from notifications, even with no name set.
         client.put("/api/v1/account/name") { bearerAuth(bob); contentType(ContentType.Application.Json); setBody(NameChange("")) }
         val annSees = client.get("/api/v1/notifications") { bearerAuth(ann) }.bodyAsText()

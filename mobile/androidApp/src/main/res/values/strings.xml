@@ -460,6 +460,7 @@
     <string name="notify_task_done">%1$s ticked off a task</string>
     <string name="notify_announcement">%1$s posted an announcement</string>
     <string name="notify_chat">%1$s wrote in a group chat</string>
+    <string name="notify_chat_in">%1$s wrote in %2$s</string>
     <string name="notify_report">Someone reported something: have a look</string>
     <string name="notify_booking_booked">%1$s booked a session</string>
     <string name="notify_booking_unbooked">%1$s cancelled a booking</string>

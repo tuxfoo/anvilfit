@@ -104,7 +104,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 /** What a push is about (the server's PushFacts), so it can be worded in the phone's language. */
 @Serializable data class FavouriteRequest(val entryId: String)
 
-@Serializable data class PushFacts(val type: String, val kind: String? = null, val actor: String? = null, val member: String? = null, val mine: Boolean = false, val own: Boolean = false)
+@Serializable data class PushFacts(val type: String, val kind: String? = null, val actor: String? = null, val member: String? = null, val mine: Boolean = false, val own: Boolean = false, val group: String? = null)
 
 /**
  * The portal's REST API (the same one the web app uses). Plain HttpURLConnection: no extra

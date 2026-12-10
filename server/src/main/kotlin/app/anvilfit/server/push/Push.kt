@@ -34,7 +34,7 @@ data class PushMessage(val title: String, val body: String, val url: String = "#
  * the reader's own and [own] whether the actor acted on their own entry.
  */
 @Serializable
-data class PushFacts(val type: String, val kind: String? = null, val actor: String? = null, val member: String? = null, val mine: Boolean = false, val own: Boolean = false)
+data class PushFacts(val type: String, val kind: String? = null, val actor: String? = null, val member: String? = null, val mine: Boolean = false, val own: Boolean = false, val group: String? = null)
 
 class PushException(message: String) : Exception(message)
 

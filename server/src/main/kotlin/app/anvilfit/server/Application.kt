@@ -300,16 +300,17 @@ fun Application.anvilfit(
     notifications.listener = { to, type, member, actor, kind, groupKey ->
         val title = instance.get().branding.name?.takeIf { it.isNotBlank() } ?: "AnvilFit"
         val category = notificationCategory(type, kind)
+        val group = if (type == NotificationType.GROUP_CHAT) groupKey.removePrefix("chat:").let { runCatching { UUID.fromString(it) }.getOrNull() }?.let(notifications::groupName) else null
         val wanted = to.filter { category == null || category !in settingsRepo.get(it).pushOff }
         // The member reads "your workout"; their coaches read "Sam's workout".
         // Each recipient sees names as they may (no addresses between members of a group chat).
         for ((key, recipients) in to.groupBy { Triple(it == member, notifications.nameFor(actor, it), notifications.nameFor(member, it)) }) {
             val (mine, actorName, memberName) = key
-            val body = notificationText(type, kind, actorName, memberName, mine)
+            val body = notificationText(type, kind, actorName, memberName, mine, group)
             val url = notificationUrl(type, kind, mine)
             val pushTo = recipients.filter { it in wanted }
             if (pushTo.isNotEmpty()) {
-                val facts = PushFacts(type, kind, actorName, memberName, mine = mine, own = actor == member)
+                val facts = PushFacts(type, kind, actorName, memberName, mine = mine, own = actor == member, group = group)
                 push.send(pushTo, PushMessage(title, body, url, groupKey.take(64), facts))
             }
             mailer.notify(recipients, category, groupKey, title, body, url)
