@@ -1083,7 +1083,7 @@ fun Application.anvilfit(
                 suspend fun ApplicationCall.giveTarget(p: UserPrincipal): UUID {
                     val to = runCatching { UUID.fromString(receive<app.anvilfit.server.food.GivePlanRequest>().userId) }.getOrNull() ?: throw MissingException("no such person")
                     if (to == p.userId) throw IllegalArgumentException("it's already yours")
-                    val allowed = coaching.isAssigned(p.userId, to) || accounts.staff().any { it.id == to.toString() }
+                    val allowed = coaching.isAssigned(p.userId, to) || accounts.isStaff(to)
                     if (!allowed) throw MissingException("no such member of yours or coach")
                     return to
                 }
@@ -1229,7 +1229,7 @@ fun Application.anvilfit(
                         val p = call.requireStaff()
                         val to = runCatching { UUID.fromString(call.receive<app.anvilfit.server.food.GivePlanRequest>().userId) }.getOrNull() ?: throw MissingException("no such person")
                         if (to == p.userId) throw IllegalArgumentException("it's already yours")
-                        val allowed = coaching.isAssigned(p.userId, to) || accounts.staff().any { it.id == to.toString() }
+                        val allowed = coaching.isAssigned(p.userId, to) || accounts.isStaff(to)
                         if (!allowed) throw MissingException("no such member of yours or coach")
                         val copy = mealPlans.copy(p.userId, call.planId(), to, p.userId) ?: throw MissingException("no such meal plan of yours")
                         tell("meal plan") {

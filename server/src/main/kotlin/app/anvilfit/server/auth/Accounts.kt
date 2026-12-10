@@ -135,6 +135,14 @@ class Accounts(
         }
     }
 
+    /** Whether [id] is an enabled coach or admin. */
+    fun isStaff(id: UUID): Boolean = ds.connection.use { c ->
+        c.prepareStatement("SELECT 1 FROM users WHERE id = ? AND role <> 'member' AND NOT disabled").use { st ->
+            st.setObject(1, id)
+            st.executeQuery().use { it.next() }
+        }
+    }
+
     fun emailOf(id: UUID): String? = ds.connection.use { c ->
         c.prepareStatement("SELECT email FROM users WHERE id = ?").use { st ->
             st.setObject(1, id)

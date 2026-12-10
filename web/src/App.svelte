@@ -161,6 +161,7 @@
     position: sticky;
     top: 0;
     height: 100vh;
+    overflow-y: auto; /* short windows: the links scroll inside the sidebar */
   }
   .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
   .brand { padding: 0 8px; min-width: 0; }
@@ -176,7 +177,7 @@
   @media (max-width: 760px) {
     .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
     nav {
-      position: sticky; height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'top who' 'links links';
+      position: sticky; height: auto; overflow: visible; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'top who' 'links links';
       align-items: center; gap: 4px 8px; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 8px 4px; z-index: 10;
     }
     .top { grid-area: top; align-items: center; min-width: 0; }
