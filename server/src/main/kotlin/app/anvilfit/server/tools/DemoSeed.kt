@@ -117,7 +117,7 @@ object DemoSeed {
         members.forEach { coaching.assign(coach, it, admin) }
 
         val tasks = Tasks(ds)
-        val group = tasks.createGroup(coach, GroupInput("12-week program", listOf(riley, jordan, casey).map(UUID::toString)), { true })
+        val group = tasks.createGroup(coach, GroupInput("12-week program", listOf(riley, jordan, casey).map(UUID::toString), listOf(coach.toString())), { true }, { true })
         val inGroup = listOf(group.id)
         fun daysAgo(n: Int) = today.minus(DatePeriod(days = n))
         tasks.create(coach, NewTask("8,000 steps", groupIds = inGroup, date = daysAgo(21).toString(), repeat = Repeat.DAILY, auto = AutoCheck("steps", 8000))) { true }

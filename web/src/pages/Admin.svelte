@@ -76,9 +76,9 @@
   let assignments = $state<Assignment[]>([]);
   const coaches = $derived(users.filter((u) => u.role !== 'MEMBER'));
   // Groups for invite links (a member invited into a group gets that group's coach).
-  let adminGroups = $state<{ id: string; name: string; coachId: string }[]>([]);
-  if (session.me?.isAdmin) api.get<{ id: string; name: string; createdBy: { id: string } | null }[]>('/admin/groups')
-    .then((gs) => (adminGroups = gs.filter((g) => g.createdBy).map((g) => ({ id: g.id, name: g.name, coachId: g.createdBy!.id })))).catch(() => {});
+  let adminGroups = $state<{ id: string; name: string; coachIds: string[] }[]>([]);
+  if (session.me?.isAdmin) api.get<{ id: string; name: string; coaches: { id: string }[] }[]>('/admin/groups')
+    .then((gs) => (adminGroups = gs.map((g) => ({ id: g.id, name: g.name, coachIds: g.coaches.map((c) => c.id) })))).catch(() => {});
 
   async function load() {
     try {

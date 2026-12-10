@@ -30,7 +30,7 @@ data class CoachedMember(val id: String, val email: String, val displayName: Str
  */
 /** A group, as an admin picks it when assigning: who made it and how many are in it. */
 @Serializable
-data class GroupSummary(val id: String, val name: String, val members: Int, val createdBy: PersonRef?)
+data class GroupSummary(val id: String, val name: String, val members: Int, val coaches: List<PersonRef> = emptyList())
 
 class CoachAssignments(private val ds: DataSource) {
 
@@ -127,18 +127,20 @@ class CoachAssignments(private val ds: DataSource) {
 
     /** Every group on the server, for admins assigning a whole group. */
     fun allGroups(): List<GroupSummary> = ds.connection.use { c ->
+        val coaches = c.createStatement().use { st ->
+            st.executeQuery(
+                "SELECT gc.group_id, u.id, u.email, u.display_name FROM member_group_coaches gc JOIN users u ON u.id = gc.coach_id ORDER BY gc.created_at",
+            ).use { rs ->
+                generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) to PersonRef(rs.getObject(2, UUID::class.java).toString(), rs.getString(3), rs.getString(4)) else null }
+                    .groupBy({ it.first }, { it.second })
+            }
+        }
         c.createStatement().use { st ->
             st.executeQuery(
-                """
-                SELECT g.id, g.name, (SELECT count(*) FROM member_group_members m WHERE m.group_id = g.id), u.id, u.email, u.display_name
-                FROM member_groups g LEFT JOIN users u ON u.id = g.created_by ORDER BY lower(g.name)
-                """.trimIndent(),
+                "SELECT g.id, g.name, (SELECT count(*) FROM member_group_members m WHERE m.group_id = g.id) FROM member_groups g ORDER BY lower(g.name)",
             ).use { rs ->
                 generateSequence {
-                    if (!rs.next()) null else GroupSummary(
-                        rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getInt(3),
-                        rs.getObject(4, UUID::class.java)?.let { PersonRef(it.toString(), rs.getString(5), rs.getString(6)) },
-                    )
+                    if (!rs.next()) null else rs.getObject(1, UUID::class.java).let { id -> GroupSummary(id.toString(), rs.getString(2), rs.getInt(3), coaches[id].orEmpty()) }
                 }.toList()
             }
         }

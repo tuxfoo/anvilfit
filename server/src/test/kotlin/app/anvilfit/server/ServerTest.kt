@@ -163,6 +163,8 @@ class ServerTest {
     private suspend fun HttpClient.pull(token: String, since: Long = 0): ChangesResponse =
         get("/api/v1/sync/changes?since=$since") { bearerAuth(token) }.body()
 
+    /** [token]'s own user id. */
+    private suspend fun HttpClient.idOf(token: String): String = get("/api/v1/me") { bearerAuth(token) }.body<MeResponse>().userId
     private val t = Instant.parse("2026-12-01T08:00:00Z")
 
     private fun water(id: String = UUID.randomUUID().toString(), ml: Int = 250, baseVersion: Long? = null, deleted: Boolean = false) =
@@ -644,7 +646,7 @@ class ServerTest {
             bearerAuth(ann); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.bookings.SessionInput("Mine", startsAt = tomorrow, endsAt = tomorrow + 1.hours))
         }.status)
         val group = client.post("/api/v1/coach/groups") {
-            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Evening crew", listOf(ids.getValue("bob@example.com"))))
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Evening crew", listOf(ids.getValue("bob@example.com")), coachIds = listOf(client.idOf(coach))))
         }.body<GroupView>()
         val cls = publish(app.anvilfit.server.bookings.SessionInput("Spin", startsAt = tomorrow + 2.hours, endsAt = tomorrow + 3.hours, capacity = 8, groupId = group.id, weeks = 2))
             .body<List<app.anvilfit.server.bookings.SessionView>>()
@@ -1125,10 +1127,10 @@ class ServerTest {
 
         // Groups only take the coach's own members; members can't make groups or tasks.
         assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups") {
-            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Morning crew", listOf(ids.getValue("other@example.com"))))
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Morning crew", listOf(ids.getValue("other@example.com")), coachIds = listOf(client.idOf(coach))))
         }.status)
         val group = client.post("/api/v1/coach/groups") {
-            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Morning crew", listOf(memberId)))
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Morning crew", listOf(memberId), coachIds = listOf(client.idOf(coach))))
         }.body<GroupView>()
         assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/coach/tasks") {
             bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewTask("Do nothing", memberId = memberId, date = today))
@@ -1244,7 +1246,7 @@ class ServerTest {
         client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
         client.post("/api/v1/admin/assignments/bulk") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(BulkAssignment(coachId, listOf(annId, bobId, catId))) }
         val group = client.post("/api/v1/coach/groups") {
-            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Mornings", listOf(annId, bobId)))
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Mornings", listOf(annId, bobId), coachIds = listOf(client.idOf(coach))))
         }.body<GroupView>()
         suspend fun announce(body: String, members: List<String> = emptyList(), groups: List<String> = emptyList(), who: String = coach) =
             client.post("/api/v1/coach/announcements") { bearerAuth(who); contentType(ContentType.Application.Json); setBody(AnnouncementInput(body, members, groups)) }
@@ -1327,7 +1329,7 @@ class ServerTest {
         val coachId = ids.getValue("coach@example.com")
         client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
         client.put("/api/v1/admin/settings") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(InstanceSettings(registrationOpen = false)) }
-        val group = client.post("/api/v1/coach/groups") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Beginners")) }.body<GroupView>()
+        val group = client.post("/api/v1/coach/groups") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Beginners", coachIds = listOf(client.idOf(coach)))) }.body<GroupView>()
         suspend fun invite(who: String, i: app.anvilfit.server.auth.NewInvite) = client.post("/api/v1/invites") { bearerAuth(who); contentType(ContentType.Application.Json); setBody(i) }
         suspend fun register(email: String, token: String?) = client.post("/api/v1/auth/register") {
             contentType(ContentType.Application.Json); setBody(RegisterRequest(email, "correct horse battery", "Fake", token))
@@ -1349,6 +1351,13 @@ class ServerTest {
         assertEquals(2, client.get("/api/v1/coach/groups") { bearerAuth(coach) }.body<List<GroupView>>().single().members.size)
         assertEquals(2, client.get("/api/v1/invites") { bearerAuth(coach) }.body<List<app.anvilfit.server.auth.InviteView>>().single().uses)
 
+        // An admin's invite into the group without a coach: the group's coaches have the new member through it.
+        val toGroup = invite(admin, app.anvilfit.server.auth.NewInvite(groupId = group.id)).body<app.anvilfit.server.auth.InviteView>()
+        assertNull(toGroup.coach)
+        assertEquals(HttpStatusCode.Created, register("dan@example.com", toGroup.token).status)
+        assertEquals(3, client.get("/api/v1/coach/groups") { bearerAuth(coach) }.body<List<GroupView>>().single().members.size)
+        assertEquals(HttpStatusCode.BadRequest, invite(admin, app.anvilfit.server.auth.NewInvite(coachId = ids.getValue("admin@example.com"), groupId = group.id)).status, "a coach who doesn't coach the group")
+
         // Coaches only invite members to themselves; nobody invites admins; members can't invite.
         assertEquals(HttpStatusCode.BadRequest, invite(coach, app.anvilfit.server.auth.NewInvite(role = Role.COACH)).status)
         assertEquals(HttpStatusCode.BadRequest, invite(coach, app.anvilfit.server.auth.NewInvite(coachId = ids.getValue("admin@example.com"))).status)
@@ -1363,7 +1372,7 @@ class ServerTest {
         assertEquals(Role.COACH, client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().single { it.email == "NewCoach@example.com" }.role)
         val spare = invite(admin, app.anvilfit.server.auth.NewInvite(coachId = coachId)).body<app.anvilfit.server.auth.InviteView>()
         with(client.get("/api/v1/invites") { bearerAuth(admin) }.body<List<app.anvilfit.server.auth.InviteView>>()) {
-            assertEquals(3, size, "admins see everyone's"); assertEquals(listOf(spare.id), filter { it.usable }.map { it.id })
+            assertEquals(4, size, "admins see everyone's"); assertEquals(listOf(spare.id), filter { it.usable }.map { it.id })
         }
         assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/invites/${spare.id}") { bearerAuth(coach) }.status, "not the coach's")
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/invites/${spare.id}") { bearerAuth(admin) }.status)
@@ -1564,7 +1573,7 @@ class ServerTest {
         assertEquals(2, bulk("bulk", BulkAssignment(r1, listOf(r2, r3, r1))).changed, "the coach themselves is skipped")
         assertEquals(0, bulk("bulk", BulkAssignment(r1, listOf(r2))).changed, "already assigned")
         val coachR1 = client.post("/api/v1/auth/login") { contentType(ContentType.Application.Json); setBody(LoginRequest("runner1@example.com", "correct horse battery", "t")) }.body<IssuedToken>().token
-        val crew = client.post("/api/v1/coach/groups") { bearerAuth(coachR1); contentType(ContentType.Application.Json); setBody(GroupInput("Crew", listOf(r2, r3))) }.body<GroupView>()
+        val crew = client.post("/api/v1/coach/groups") { bearerAuth(coachR1); contentType(ContentType.Application.Json); setBody(GroupInput("Crew", listOf(r2, r3), coachIds = listOf(client.idOf(coachR1)))) }.body<GroupView>()
         assertEquals(listOf("Crew" to 2), client.get("/api/v1/admin/groups") { bearerAuth(admin) }.body<List<app.anvilfit.server.coach.GroupSummary>>().map { it.name to it.members })
         val adminId = all.getValue("admin@example.com")
         val res = bulk("bulk", BulkAssignment(adminId, groupIds = listOf(crew.id)))
@@ -1818,11 +1827,11 @@ class ServerTest {
 
         // A group with two coaches: both run it and both are in its chat.
         val group = client.post("/api/v1/coach/groups") {
-            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("12-week program", listOf(annId), coachIds = listOf(helperId)))
+            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("12-week program", listOf(annId), coachIds = listOf(leadId, helperId)))
         }.body<GroupView>()
-        assertEquals(listOf(helperId), group.coaches.map { it.id })
+        assertEquals(setOf(leadId, helperId), group.coaches.map { it.id }.toSet())
         val helperView = client.get("/api/v1/coach/groups") { bearerAuth(helper) }.body<List<GroupView>>().single()
-        assertEquals(leadId, helperView.createdBy?.id)
+        assertEquals(setOf(leadId, helperId), helperView.coaches.map { it.id }.toSet())
         assertEquals(HttpStatusCode.OK, client.put("/api/v1/coach/groups/${group.id}/chat") {
             bearerAuth(helper); contentType(ContentType.Application.Json); setBody(ChatEnable(true))
         }.status)
@@ -1899,7 +1908,7 @@ class ServerTest {
         client.put("/api/v1/admin/users/${ids.getValue("ncoach@example.com")}/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
         client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(ids.getValue("ncoach@example.com"), ids.getValue("nbo@example.com"))) }
         val group = client.post("/api/v1/coach/groups") {
-            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Fake squad", listOf(ids.getValue("nbo@example.com"))))
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Fake squad", listOf(ids.getValue("nbo@example.com")), coachIds = listOf(client.idOf(coach))))
         }.body<GroupView>()
         client.put("/api/v1/coach/groups/${group.id}/chat") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(ChatEnable(true)) }
         for ((t, body) in listOf(coach to "Fake hello", bo to "Fake hi")) client.post("/api/v1/chats/${group.id}/posts") { bearerAuth(t); contentType(ContentType.Application.Json); setBody(ChatInput(body)) }
@@ -1943,7 +1952,7 @@ class ServerTest {
 
         // Bo is assigned only to the lead; being a coach of Bo's group is enough for the pal.
         val group = client.post("/api/v1/coach/groups") {
-            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("Fake squad", listOf(boId), coachIds = listOf(palId)))
+            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("Fake squad", listOf(boId), coachIds = listOf(leadId, palId)))
         }.body<GroupView>()
         assertEquals(HttpStatusCode.OK, reads(pal))
         assertEquals("gbo@example.com", client.get("/api/v1/coach/groups") { bearerAuth(pal) }.body<List<GroupView>>().single().members.single().email)
@@ -1977,9 +1986,22 @@ class ServerTest {
             bearerAuth(admin); contentType(ContentType.Application.Json); setBody(GroupInput("Fake crew", listOf(cyId), coachIds = listOf(palId)))
         }.status)
         assertEquals(listOf(cyId), members(pal).map { it.id })
+        // Making the group didn't make the admin its coach: no access to Cy until they add themselves.
+        val crew = client.get("/api/v1/coach/groups") { bearerAuth(admin) }.body<List<GroupView>>().single { it.name == "Fake crew" }
+        assertEquals(listOf(palId), crew.coaches.map { it.id })
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/records?member=$cyId&kinds=nutrition&from=2026-01-01T00:00:00Z&to=2030-01-01T00:00:00Z") { bearerAuth(admin) }.status)
+        val adminId = client.idOf(admin)
+        client.put("/api/v1/coach/groups/${crew.id}") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(GroupInput("Fake crew", listOf(cyId), coachIds = listOf(palId, adminId)))
+        }
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/records?member=$cyId&kinds=nutrition&from=2026-01-01T00:00:00Z&to=2030-01-01T00:00:00Z") { bearerAuth(admin) }.status)
+        // A coach making a group lists themselves as a coach of it, or it's refused.
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups") {
+            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("Fake mine", listOf(boId), coachIds = listOf(palId)))
+        }.status)
         // A coach still can't put someone who isn't theirs in a new group.
         assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups") {
-            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("Fake other", listOf(cyId)))
+            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("Fake other", listOf(cyId), coachIds = listOf(leadId)))
         }.status)
         assertTrue(client.get("/api/v1/coach/groups") { bearerAuth(lead) }.body<List<GroupView>>().none { it.name == "Fake other" }, "no empty group left behind")
         assertNotNull(cy)
@@ -2000,7 +2022,7 @@ class ServerTest {
             bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, ids.getValue("$m@example.com")))
         }
         val group = client.post("/api/v1/coach/groups") {
-            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Runners", listOf("ann", "bob").map { ids.getValue("$it@example.com") }))
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Runners", listOf("ann", "bob").map { ids.getValue("$it@example.com") }, coachIds = listOf(client.idOf(coach))))
         }.body<GroupView>()
         val jpeg = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()
         suspend fun upload(t: String) = client.post("/api/v1/media") { bearerAuth(t); setBody(jpeg) }.body<app.anvilfit.server.media.StoredImage>().id

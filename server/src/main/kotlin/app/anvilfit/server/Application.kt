@@ -1635,7 +1635,7 @@ fun Application.anvilfit(
                     fun mayAdd(p: UserPrincipal): (UUID) -> Boolean = if (p.isAdmin) { m -> accounts.emailOf(m) != null } else { m -> coaching.isAssigned(p.userId, m) }
                     post("/groups") {
                         val p = call.requireStaff()
-                        call.respond(HttpStatusCode.Created, tasks.createGroup(p.userId, call.receive<GroupInput>(), mayAdd(p), coaching::canCoach))
+                        call.respond(HttpStatusCode.Created, tasks.createGroup(p.userId, call.receive<GroupInput>(), mayAdd(p), coaching::canCoach, p.isAdmin))
                     }
                     put("/groups/{id}") {
                         val p = call.requireStaff()

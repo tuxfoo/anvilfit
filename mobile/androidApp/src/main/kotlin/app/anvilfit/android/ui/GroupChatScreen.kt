@@ -114,7 +114,7 @@ fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         items(l, key = { it.groupId }) { c ->
                             ListItem(
                                 headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
-                                supportingContent = { Text(listOfNotNull(c.coach?.name?.let { stringResource(R.string.schedule_with, it) }, pluralStringResource(R.plurals.chat_members, c.members, c.members)).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                supportingContent = { Text(listOfNotNull(c.coaches.takeIf { it.isNotEmpty() }?.let { cs -> stringResource(R.string.schedule_with, cs.joinToString(", ") { it.name }) }, pluralStringResource(R.plurals.chat_members, c.members, c.members)).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 trailingContent = {
                                     if (c.unread > 0) {
                                         val label = pluralStringResource(R.plurals.chat_new, c.unread, c.unread)

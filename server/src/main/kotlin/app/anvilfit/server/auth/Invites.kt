@@ -64,7 +64,7 @@ class Invites(private val ds: DataSource, private val clock: Clock = Clock.Syste
 
     /**
      * [by] makes an invite. [isAdmin] decides what they may make; [isStaff] says whether a user may
-     * coach; [groupCoaches] gives a group's coaches (the one who made it first).
+     * coach; [groupCoaches] gives a group's coaches (null: no such group).
      */
     fun create(by: UUID, isAdmin: Boolean, input: NewInvite, isStaff: (UUID) -> Boolean, groupCoaches: (UUID) -> List<UUID>?): InviteView {
         if (input.role == Role.ADMIN) throw AccountException("invite as a member or coach; make admins by changing a role")
@@ -82,8 +82,9 @@ class Invites(private val ds: DataSource, private val clock: Clock = Clock.Syste
         if (coach != null && !isStaff(coach)) throw AccountException("that account isn't a coach")
         if (group != null) {
             val coaches = groupCoaches(group) ?: throw AccountException("no such group")
-            if (coach == null) coach = coaches.firstOrNull()
-            if (coach !in coaches) throw AccountException("the group belongs to another coach")
+            // With a coach (always, for a coach's own invite), the group must be one they coach; without
+            // one (an admin's invite), any group.
+            if (coach != null && coach !in coaches) throw AccountException(if (isAdmin) "that coach doesn't coach the group" else "you can only invite members into groups you coach")
         }
         val id = UUID.randomUUID()
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(18).also(random::nextBytes))
@@ -134,18 +135,22 @@ class Invites(private val ds: DataSource, private val clock: Clock = Clock.Syste
         }
         override fun created(c: Connection, userId: UUID) {
             val r = row ?: return
-            if (r.role != Role.MEMBER || r.coach == null) return
+            if (r.role != Role.MEMBER) return
             // The coach may have been demoted since: only a coach or admin gets the assignment.
-            val stillStaff = c.prepareStatement("SELECT role IN ('coach', 'admin') AND NOT disabled FROM users WHERE id = ?").use { st ->
+            val stillStaff = r.coach != null && c.prepareStatement("SELECT role IN ('coach', 'admin') AND NOT disabled FROM users WHERE id = ?").use { st ->
                 st.setObject(1, r.coach); st.executeQuery().use { it.next() && it.getBoolean(1) }
             }
-            if (!stillStaff) return
-            c.prepareStatement("INSERT INTO coach_assignments (coach_id, member_id, assigned_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").use { st ->
+            if (stillStaff) c.prepareStatement("INSERT INTO coach_assignments (coach_id, member_id, assigned_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").use { st ->
                 st.setObject(1, r.coach); st.setObject(2, userId); st.setObject(3, r.coach); st.executeUpdate()
             }
-            if (r.group != null) c.prepareStatement(
-                "INSERT INTO member_group_members (group_id, member_id) SELECT id, ? FROM member_groups WHERE id = ? AND created_by = ? ON CONFLICT DO NOTHING",
-            ).use { st -> st.setObject(1, userId); st.setObject(2, r.group); st.setObject(3, r.coach); st.executeUpdate() }
+            // Into the group if it's still there: invited by an admin (no coach), or by a coach who still coaches it.
+            if (r.group != null && (r.coach == null || stillStaff)) c.prepareStatement(
+                """
+                INSERT INTO member_group_members (group_id, member_id) SELECT id, ? FROM member_groups g WHERE g.id = ?
+                  AND (?::uuid IS NULL OR EXISTS (SELECT 1 FROM member_group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?))
+                ON CONFLICT DO NOTHING
+                """.trimIndent(),
+            ).use { st -> st.setObject(1, userId); st.setObject(2, r.group); st.setObject(3, r.coach); st.setObject(4, r.coach); st.executeUpdate() }
         }
     }
 

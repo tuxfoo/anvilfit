@@ -170,15 +170,14 @@ data class GroupView(
     val name: String,
     /** Everyone in the group. Email addresses only of members assigned to the reader. */
     val members: List<PersonRef>,
-    val createdBy: PersonRef?,
     val chatEnabled: Boolean = false,
-    /** Other coaches of the group, besides [createdBy]. */
+    /** Everyone coaching the group. */
     val coaches: List<PersonRef> = emptyList(),
 )
 
 /**
- * A group's name and members, and (optionally) its other coaches. A coach can add only members assigned
- * to them; members someone else added stay. [coachIds]: null leaves the coaches as they are.
+ * A group's name, members and (optionally) coaches. A coach can add only members assigned to them;
+ * members someone else added stay. [coachIds]: null leaves the coaches as they are.
  */
 @Serializable
 data class GroupInput(val name: String, val memberIds: List<String> = emptyList(), val coachIds: List<String>? = null)
@@ -271,56 +270,52 @@ class Tasks(private val ds: DataSource) {
 
     // ---- groups ----
 
-    private data class GroupRow(val id: UUID, val name: String, val by: PersonRef?, val chat: Boolean)
+    private data class GroupRow(val id: UUID, val name: String, val chat: Boolean)
 
-    /** The groups [coach] runs: those they made and those they were added to as a coach. */
-    /** [coach]'s groups; an [admin] gets every group on the server, to look after them. */
+    /** The groups [coach] is a coach of; an [admin] gets every group on the server, to manage them. */
     fun groupsOf(coach: UUID, admin: Boolean = false): List<GroupView> = ds.connection.use { c ->
         val groups = c.prepareStatement(
             """
-            SELECT g.id, g.name, u.id, u.email, u.display_name, g.chat_enabled FROM member_groups g LEFT JOIN users u ON u.id = g.created_by
+            SELECT g.id, g.name, g.chat_enabled FROM member_groups g
             WHERE ? OR g.id IN (SELECT group_id FROM group_coaches WHERE coach_id = ?) ORDER BY lower(g.name)
             """.trimIndent(),
         ).use { st ->
             st.setBoolean(1, admin); st.setObject(2, coach)
             st.executeQuery().use { rs ->
-                generateSequence {
-                    if (!rs.next()) null else GroupRow(rs.getObject(1, UUID::class.java), rs.getString(2),
-                        rs.getObject(3, UUID::class.java)?.let { PersonRef(it.toString(), rs.getString(4), rs.getString(5)) }, rs.getBoolean(6))
-                }.toList()
+                generateSequence { if (!rs.next()) null else GroupRow(rs.getObject(1, UUID::class.java), rs.getString(2), rs.getBoolean(3)) }.toList()
             }
         }
-        groups.map { (id, name, by, chat) -> GroupView(id.toString(), name, c.groupMembers(id, coach), by, chat, c.coCoaches(id)) }
+        groups.map { (id, name, chat) -> GroupView(id.toString(), name, c.groupMembers(id, coach), chat, c.coachesOf(id)) }
     }
 
     /** One of [coach]'s groups, or null. */
     fun groupOf(coach: UUID, id: UUID, admin: Boolean = false): GroupView? = groupsOf(coach, admin).firstOrNull { it.id == id.toString() }
 
-    /** Every coach of a group (the one who made it first), or null if there's no such group. */
+    /** A group's coaches (possibly none), or null if there's no such group. */
     fun groupCoaches(id: UUID): List<UUID>? = ds.connection.use { c ->
-        c.prepareStatement(
-            """
-            SELECT g.created_by, gc.coach_id FROM member_groups g LEFT JOIN member_group_coaches gc ON gc.group_id = g.id
-            WHERE g.id = ? ORDER BY gc.created_at
-            """.trimIndent(),
-        ).use { st ->
+        c.prepareStatement("SELECT gc.coach_id FROM member_groups g LEFT JOIN member_group_coaches gc ON gc.group_id = g.id WHERE g.id = ? ORDER BY gc.created_at").use { st ->
             st.setObject(1, id)
             st.executeQuery().use { rs ->
-                val rows = generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) to rs.getObject(2, UUID::class.java) else null }.toList()
-                if (rows.isEmpty()) null else (listOfNotNull(rows.first().first) + rows.mapNotNull { it.second }).distinct()
+                val rows = generateSequence { if (rs.next()) listOfNotNull(rs.getObject(1, UUID::class.java)) else null }.toList()
+                if (rows.isEmpty()) null else rows.flatten()
             }
         }
     }
 
-    private fun Connection.coCoaches(id: UUID): List<PersonRef> =
+    private fun Connection.coachesOf(id: UUID): List<PersonRef> =
         prepareStatement("SELECT u.id, u.email, u.display_name FROM member_group_coaches gc JOIN users u ON u.id = gc.coach_id WHERE gc.group_id = ? ORDER BY lower(u.display_name)").use { st ->
             st.setObject(1, id)
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) PersonRef(rs.getObject(1, UUID::class.java).toString(), rs.getString(2), rs.getString(3)) else null }.toList() }
         }
 
-    fun createGroup(coach: UUID, input: GroupInput, mayAdd: (UUID) -> Boolean, mayCoach: (UUID) -> Boolean = { false }): GroupView {
+    /**
+     * A new group with the members and coaches in [input]. Making a group doesn't make anyone its coach:
+     * a coach who isn't an [admin] must list themselves (or they couldn't see what they made).
+     */
+    fun createGroup(coach: UUID, input: GroupInput, mayAdd: (UUID) -> Boolean, mayCoach: (UUID) -> Boolean = { false }, admin: Boolean = false): GroupView {
         val name = input.name.trim()
         if (name.isEmpty() || name.length > 80) throw TaskException("group name is required (80 characters max)")
+        if (!admin && input.coachIds?.contains(coach.toString()) != true) throw TaskException("add yourself as one of the group's coaches")
         val id = UUID.randomUUID()
         ds.connection.use { c ->
             c.prepareStatement("INSERT INTO member_groups (id, name, created_by) VALUES (?, ?, ?)").use { st ->
@@ -328,15 +323,15 @@ class Tasks(private val ds: DataSource) {
             }
         }
         // Refused (a member who isn't theirs, a bad id): no empty group left behind.
-        return try { updateGroup(coach, id, input, mayAdd, mayCoach)!! } catch (e: Exception) {
+        return try { updateGroup(coach, id, input.copy(coachIds = input.coachIds ?: emptyList()), mayAdd, mayCoach, admin = true)!! } catch (e: Exception) {
             ds.connection.use { c -> c.prepareStatement("DELETE FROM member_groups WHERE id = ?").use { st -> st.setObject(1, id); st.executeUpdate() } }
             throw e
         }
     }
 
     /**
-     * Renames a group and sets its members and (if given) its other coaches: any of its coaches can. New
-     * members must be assigned to [coach]; new coaches must pass [mayCoach] (a coach or admin account).
+     * Renames a group and sets its members and (if given) its coaches: any of its coaches, or an [admin],
+     * can. New members must pass [mayAdd]; new coaches must pass [mayCoach] (a coach or admin account).
      */
     fun updateGroup(coach: UUID, id: UUID, input: GroupInput, mayAdd: (UUID) -> Boolean, mayCoach: (UUID) -> Boolean = { false }, admin: Boolean = false): GroupView? {
         val name = input.name.trim()
@@ -362,10 +357,9 @@ class Tasks(private val ds: DataSource) {
                 st.executeBatch()
             }
             if (coaches != null) {
-                val owner = c.prepareStatement("SELECT created_by FROM member_groups WHERE id = ?").use { st -> st.setObject(1, id); st.executeQuery().use { it.next(); it.getObject(1, UUID::class.java) } }
-                val wanted = coaches - setOfNotNull(owner)
-                val current = all - setOfNotNull(owner)
-                if ((wanted - current).any { !mayCoach(it) }) throw TaskException("only coach accounts can coach a group")
+                val wanted = coaches
+                val current = all
+                if ((wanted - current).any { !mayCoach(it) }) throw TaskException("only coach and admin accounts can coach a group")
                 c.prepareStatement("DELETE FROM member_group_coaches WHERE group_id = ? AND NOT (coach_id = ANY (?))").use { st ->
                     st.setObject(1, id); st.setArray(2, c.createArrayOf("uuid", wanted.toTypedArray())); st.executeUpdate()
                 }
@@ -378,7 +372,7 @@ class Tasks(private val ds: DataSource) {
         }?.let { groupOf(coach, id, admin) }
     }
 
-    /** A coach who was added to a group stops coaching it (the one who made it deletes it instead). */
+    /** A coach stops coaching a group. */
     fun leaveGroup(coach: UUID, id: UUID): Boolean = ds.connection.use { c ->
         c.prepareStatement("DELETE FROM member_group_coaches WHERE group_id = ? AND coach_id = ?").use { st ->
             st.setObject(1, id); st.setObject(2, coach); st.executeUpdate() > 0

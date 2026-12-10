@@ -40,7 +40,7 @@
 </div>
 
 {#if tab === 'invites'}
-  <InviteLinks groups={groups.map((g) => ({ id: g.id, name: g.name, coachId: session.me?.userId ?? '' }))} />
+  <InviteLinks groups={groups.map((g) => ({ id: g.id, name: g.name, coachIds: (g.coaches ?? []).map((c) => c.id) }))} />
 {:else if members == null}
   <p class="muted small">{t('common.loading')}</p>
 <!-- Admins look after every group even when they coach no one. -->

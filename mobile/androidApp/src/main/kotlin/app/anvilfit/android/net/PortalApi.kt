@@ -89,7 +89,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val createdAt: kotlin.time.Instant, val voice: String? = null, val editedAt: kotlin.time.Instant? = null,
     val reactions: List<ChatReactionRow> = emptyList(), val comments: List<ChatMessageRow> = emptyList(),
 )
-@Serializable data class ChatRow(val groupId: String, val name: String, val coach: ChatPersonRow? = null, val isCoach: Boolean = false, val members: Int = 0, val unread: Int = 0, val lastAt: kotlin.time.Instant? = null)
+@Serializable data class ChatRow(val groupId: String, val name: String, val isCoach: Boolean = false, val members: Int = 0, val unread: Int = 0, val lastAt: kotlin.time.Instant? = null, val coaches: List<ChatPersonRow> = emptyList())
 @Serializable data class ChatPageRow(val chat: ChatRow, val posts: List<ChatMessageRow>, val more: Boolean = false)
 @Serializable data class ChatInputRow(val body: String)
 @Serializable data class ChatReactionChange(val emoji: String, val on: Boolean)

@@ -106,7 +106,7 @@
   });
   /** "Sam", "Sam and Alex", "Sam, Alex and Jo". */
   const names = (l: string[]) => new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(l);
-  const coachNames = (c: ChatSummary) => (c.coaches?.length ? c.coaches : c.coach ? [c.coach] : []).map((p) => p.name);
+  const coachNames = (c: ChatSummary) => (c.coaches ?? []).map((p) => p.name);
   const preview = (c: ChatSummary) => {
     const coaches = coachNames(c);
     const who = c.isCoach ? t('groups.youCoach') : coaches.length ? t('groups.coachedBy', { count: coaches.length, names: names(coaches) }) : '';

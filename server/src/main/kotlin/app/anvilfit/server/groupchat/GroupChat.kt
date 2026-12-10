@@ -44,14 +44,12 @@ data class ChatMessage(
 data class ChatSummary(
     val groupId: String,
     val name: String,
-    /** The coach who made the group. */
-    val coach: ChatPerson?,
     /** The reader is one of the group's coaches. */
     val isCoach: Boolean,
     val members: Int,
     val unread: Int,
     val lastAt: Instant?,
-    /** Every coach of the group, the one who made it first. */
+    /** Every coach of the group, in the order they were added. */
     val coaches: List<ChatPerson> = emptyList(),
 )
 
@@ -106,15 +104,9 @@ class GroupChat(private val ds: DataSource) {
             st.executeQuery().use { rs -> if (rs.next()) Access(group, coachesOf(group), rs.getBoolean(2), rs.getString(1)) else null }
         }
 
-    /** A group's coaches, the one who made it first. */
+    /** A group's coaches, in the order they were added. */
     private fun Connection.coachesOf(group: UUID): List<UUID> =
-        prepareStatement(
-            """
-            SELECT gc.coach_id FROM group_coaches gc JOIN member_groups g ON g.id = gc.group_id
-            LEFT JOIN member_group_coaches x ON x.group_id = gc.group_id AND x.coach_id = gc.coach_id
-            WHERE gc.group_id = ? ORDER BY (gc.coach_id = g.created_by) DESC, x.created_at
-            """.trimIndent(),
-        ).use { st ->
+        prepareStatement("SELECT coach_id FROM member_group_coaches WHERE group_id = ? ORDER BY created_at").use { st ->
             st.setObject(1, group)
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toList() }
         }
@@ -133,15 +125,15 @@ class GroupChat(private val ds: DataSource) {
     fun chatsFor(user: UUID): List<ChatSummary> = ds.connection.use { c ->
         c.prepareStatement(
             """
-            SELECT g.id, g.name, u.id, u.display_name, u.email, EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?),
+            SELECT g.id, g.name, EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?),
                    (SELECT count(*) FROM member_group_members m WHERE m.group_id = g.id),
                    (SELECT count(*) FROM group_chat x WHERE x.group_id = g.id AND NOT x.deleted AND x.author_id <> ?
                         AND x.created_at > coalesce((SELECT read_at FROM group_chat_reads r WHERE r.group_id = g.id AND r.user_id = ?), '-infinity')
                         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = ? AND b.blocked_id = x.author_id)),
                    (SELECT max(x.created_at) FROM group_chat x WHERE x.group_id = g.id AND NOT x.deleted)
-            FROM member_groups g LEFT JOIN users u ON u.id = g.created_by
+            FROM member_groups g
             WHERE g.chat_enabled AND $IN_CHAT
-            ORDER BY 9 DESC NULLS LAST, lower(g.name)
+            ORDER BY 6 DESC NULLS LAST, lower(g.name)
             """.trimIndent(),
         ).use { st ->
             for (i in 1..7) st.setObject(i, user)
@@ -149,8 +141,7 @@ class GroupChat(private val ds: DataSource) {
                 generateSequence {
                     if (!rs.next()) null else ChatSummary(
                         groupId = rs.getObject(1, UUID::class.java).toString(), name = rs.getString(2),
-                        coach = rs.getObject(3, UUID::class.java)?.let { ChatPerson(it.toString(), name(rs.getString(4), rs.getString(5)), coach = true) },
-                        isCoach = rs.getBoolean(6), members = rs.getInt(7), unread = rs.getInt(8), lastAt = rs.getTimestamp(9)?.toKotlin(),
+                        isCoach = rs.getBoolean(3), members = rs.getInt(4), unread = rs.getInt(5), lastAt = rs.getTimestamp(6)?.toKotlin(),
                     )
                 }.toList()
             }
@@ -197,7 +188,7 @@ class GroupChat(private val ds: DataSource) {
     }
 
     private fun summaryOf(c: Connection, reader: UUID, a: Access): ChatSummary =
-        chatsFor(reader).firstOrNull { it.groupId == a.group.toString() } ?: ChatSummary(a.group.toString(), a.name, null, a.isCoach, 0, 0, null)
+        chatsFor(reader).firstOrNull { it.groupId == a.group.toString() } ?: ChatSummary(a.group.toString(), a.name, a.isCoach, 0, 0, null)
 
     /** A new post, or with [parent] a comment on a post. Returns its id. */
     fun add(a: Access, author: UUID, input: ChatInput, parent: UUID? = null): UUID {

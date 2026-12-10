@@ -7,7 +7,7 @@
   interface Person { id: string; email: string; displayName: string }
   interface UserSummary extends Person { role: 'MEMBER' | 'COACH' | 'ADMIN'; disabled: boolean }
   interface Assignment { coach: Person; member: Person; createdAt: string; notify?: boolean }
-  interface Group { id: string; name: string; members: number; createdBy: Person | null }
+  interface Group { id: string; name: string; members: number; coaches: Person[] }
 
   let { coaches, assignments = $bindable() }: { coaches: UserSummary[]; assignments: Assignment[] } = $props();
 
@@ -128,7 +128,7 @@
               <label class="grow">{t('assignments.wholeGroup')}
                 <select bind:value={groupId}>
                   <option value="">{t('assignments.chooseGroup')}</option>
-                  {#each groups as g (g.id)}<option value={g.id}>{((s) => g.createdBy ? t('assignments.createdBy', { text: s, name: name(g.createdBy) }) : s)(t('assignments.groupOption', { name: g.name, members: t('common.members', { count: g.members }) }))}</option>{/each}
+                  {#each groups as g (g.id)}<option value={g.id}>{((s) => g.coaches.length ? t('assignments.coachedBy', { text: s, names: g.coaches.map(name).join(', ') }) : s)(t('assignments.groupOption', { name: g.name, members: t('common.members', { count: g.members }) }))}</option>{/each}
                 </select>
               </label>
               <button disabled={busy || !groupId} onclick={addGroup}>{t('assignments.assignGroup')}</button>

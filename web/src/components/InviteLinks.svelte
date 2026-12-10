@@ -9,7 +9,7 @@
   import { branding } from '../lib/branding.svelte';
   import QrCode from './QrCode.svelte';
 
-  interface Group { id: string; name: string; coachId: string }
+  interface Group { id: string; name: string; coachIds: string[] }
   interface Invite {
     id: string; token: string; role: 'MEMBER' | 'COACH'; coach: PersonRef | null; group: { id: string; name: string } | null;
     email: string | null; note: string | null; maxUses: number; uses: number; expiresAt: string; revoked: boolean;
@@ -35,7 +35,8 @@
   function showQr(i: Invite) { qrFor = i; queueMicrotask(() => qrDialog?.showModal()); }
 
   const linkOf = (i: Invite) => `${location.origin}/#/join?invite=${encodeURIComponent(i.token)}`;
-  const coachGroups = $derived(groups.filter((g) => g.coachId === (form.coachId || session.me?.userId)));
+  // Groups the chosen coach coaches; an admin inviting without a coach can use any group.
+  const coachGroups = $derived(isAdmin && !form.coachId ? groups : groups.filter((g) => g.coachIds.includes(form.coachId || session.me?.userId || '')));
   const name = (p: PersonRef | null) => (p ? p.displayName || p.email : '');
   /** " · coach Sam · 12-week program · sam@example.com · note" */
   const details = (i: Invite) => (i.coach ? t('invites.coachPart', { name: name(i.coach) }) : '')
@@ -89,7 +90,7 @@
             </select>
           </label>
         {/if}
-        {#if coachGroups.length && (form.coachId || !isAdmin)}
+        {#if coachGroups.length}
           <label>{t('invites.groupOptional')}
             <select bind:value={form.groupId}><option value="">{t('invites.none')}</option>{#each coachGroups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select>
           </label>

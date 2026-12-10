@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- A coach's groups of members, for giving tasks and announcements to several members at once. A group can
-     have several coaches (e.g. a gym's program): each works with all its members as if assigned to them,
-     edits or deletes it and runs its chat; one added to it can leave. Admins see every group and can edit
-     or delete any, with any member. -->
+<!-- Groups of members, for giving tasks and announcements to several members at once. A group's coaches are
+     the people ticked as its coaches (who made it doesn't matter): each works with all its members as if
+     assigned to them, edits or deletes it, runs its chat, and can leave. Admins see every group and can
+     edit or delete any, with any member, without coaching it; they coach one only by adding themselves. -->
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -13,14 +13,13 @@
   let { members, groups = $bindable([]), onannounce, ontask }: {
     members: PersonRef[]; groups?: Group[]; onannounce?: (g: Group) => void; ontask?: (g: Group) => void;
   } = $props();
-  let editing = $state<{ id: string | null; name: string; memberIds: string[]; coachIds: string[]; owner: string | null; others: PersonRef[] } | null>(null);
+  let editing = $state<{ id: string | null; name: string; memberIds: string[]; coachIds: string[]; others: PersonRef[] } | null>(null);
   let staff = $state<PersonRef[]>([]);
   const me = () => session.me?.userId ?? '';
   const who = (p: PersonRef) => p.displayName || p.email || 'A member';
-  const mine = (g: Group) => !g.createdBy || g.createdBy.id === me();
   const isAdmin = $derived(!!session.me?.isAdmin);
-  /** Coaching it (made it, or was added): an admin can look after a group without coaching it. */
-  const coaching = (g: Group) => mine(g) || (g.coaches ?? []).some((c) => c.id === me());
+  /** One of its coaches: an admin can look after a group without coaching it. */
+  const coaching = (g: Group) => (g.coaches ?? []).some((c) => c.id === me());
   let everyone = $state<PersonRef[]>([]);
   /** Who can be put in a group: members assigned to me, or for an admin every member. */
   const pickable = $derived(isAdmin && everyone.length ? everyone : members);
@@ -30,9 +29,10 @@
         .filter((u) => u.role === 'MEMBER' && !u.disabled).map((u) => ({ id: u.id, email: u.email, displayName: u.displayName }));
     }
     editing = g
-      ? { id: g.id, name: g.name, memberIds: g.members.map((m) => m.id), coachIds: (g.coaches ?? []).map((c) => c.id), owner: g.createdBy?.id ?? null,
+      ? { id: g.id, name: g.name, memberIds: g.members.map((m) => m.id), coachIds: (g.coaches ?? []).map((c) => c.id),
           others: g.members.filter((m) => !pickable.some((x) => x.id === m.id)) }
-      : { id: null, name: '', memberIds: [], coachIds: [], owner: me(), others: [] };
+      // A coach making a group coaches it (the server insists); an admin chooses.
+      : { id: null, name: '', memberIds: [], coachIds: isAdmin ? [] : [me()], others: [] };
     if (!staff.length) staff = await api.get<PersonRef[]>('/coach/coaches').catch(() => []);
   }
   async function leave(g: Group) {
@@ -95,15 +95,14 @@
           <label class="row small" title={t('coachGroups.addedAnotherCoachGroup')}><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> {who(m)} <span class="muted">{t('coachGroups.anotherCoachsMember')}</span></label>
         {/each}
       </fieldset>
-      {#if staff.some((s) => s.id !== editing?.owner)}
-        <fieldset>
-          <legend class="small">{t('coachGroups.otherCoaches')}</legend>
-          <p class="small muted">{t('coachGroups.everyCoachGroupSees')}</p>
-          {#each staff.filter((s) => s.id !== editing?.owner) as s (s.id)}
-            <label class="row small"><input type="checkbox" checked={editing.coachIds.includes(s.id)} onchange={() => toggleCoach(s.id)} /> {s.displayName || s.email}{s.id === me() ? ' (you)' : ''}</label>
-          {/each}
-        </fieldset>
-      {/if}
+      <fieldset>
+        <legend class="small">{t('coachGroups.coachesLegend')}</legend>
+        <p class="small muted">{t('coachGroups.everyCoachGroupSees')}</p>
+        {#each staff as s (s.id)}
+          <!-- A coach can't make a group they don't coach: their own box stays ticked until it exists. -->
+          <label class="row small"><input type="checkbox" checked={editing.coachIds.includes(s.id)} disabled={!isAdmin && !editing.id && s.id === me()} onchange={() => toggleCoach(s.id)} /> {s.displayName || s.email}{s.id === me() ? ` (${t('common.you')})` : ''}</label>
+        {/each}
+      </fieldset>
       <div class="row"><button type="button" onclick={() => (editing = null)}>{t('common.cancel')}</button><button class="primary" disabled={busy}>{t('coachGroups.saveGroup')}</button></div>
     </form>
   {/if}
@@ -112,7 +111,7 @@
       {#each groups as g (g.id)}
         <li class="spread">
           <span><strong>{g.name}</strong> <span class="small muted">{g.members.length ? t('coachGroups.memberList', { members: t('common.members', { count: g.members.length }), names: g.members.map(who).join(', ') }) : t('common.members', { count: 0 })}</span>
-            {#if g.coaches?.length || !mine(g)}<br /><span class="small muted">{t('coachGroups.coaches', { names: [g.createdBy, ...(g.coaches ?? [])].filter((c): c is PersonRef => !!c).map((c) => c.id === me() ? t('common.you') : who(c)).join(', ') })}</span>{/if}
+            <br /><span class="small muted">{g.coaches?.length ? t('coachGroups.coaches', { names: g.coaches.map((c) => c.id === me() ? t('common.you') : who(c)).join(', ') }) : t('coachGroups.noCoaches')}</span>
           </span>
           <span class="row">
             {#if onannounce}<button class="small-btn" onclick={() => onannounce(g)}>{t('coachGroups.announce')}</button>{/if}
@@ -125,7 +124,7 @@
             {/if}
             <button class="small-btn" onclick={() => edit(g)}>{t('common.edit')}</button>
             {#if coaching(g) || isAdmin}<button class="small-btn danger" onclick={() => remove(g)}>{t('common.delete')}</button>{/if}
-            {#if !mine(g) && coaching(g)}<button class="small-btn" onclick={() => leave(g)}>{t('coachGroups.leave')}</button>{/if}
+            {#if coaching(g)}<button class="small-btn" onclick={() => leave(g)}>{t('coachGroups.leave')}</button>{/if}
           </span>
         </li>
       {/each}
