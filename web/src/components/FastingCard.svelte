@@ -2,6 +2,7 @@
 <!-- Today: fasting. A fast in progress shows how long it's been against the goal, and ends with a tap;
      otherwise start one now or from an earlier time (like your last meal). Recent fasts below. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api, newId } from '../lib/api';
@@ -34,11 +35,17 @@
   const recent = $derived(done.slice(0, 5));
   const week = $derived(fastStats(done.filter((f) => Date.parse(f.endTime!) > dayEnd - 7 * 86_400_000)));
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     const from = new Date(zonedToIso(`${addDays(date, -45)}T00:00`, tz)).toISOString();
-    fasts = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.fast}&from=${from}&to=${new Date(dayEnd).toISOString()}`).catch(() => []);
+    const got = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.fast}&from=${from}&to=${new Date(dayEnd).toISOString()}`).catch(() => []);
+    if (gate.stale(run)) return;
+    fasts = got;
     const ids = fasts.filter(commentable).slice(-100).map((f) => f.id);
-    counts = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch(() => ({})) : {};
+    const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch(() => ({})) : {};
+    if (gate.stale(run)) return;
+    counts = c;
     // ?fast=<id> (from a notification): open it.
     const want = route.params.get('fast');
     if (want) {

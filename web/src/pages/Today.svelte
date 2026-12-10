@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import Trans from '../components/Trans.svelte';
   import { t, tx } from '../lib/i18n.svelte';
   import { mealForTime } from '../lib/nutrition';
@@ -56,10 +57,14 @@
   }
   const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : t('today.openWorkoutFailed')));
 
+  const dayLoad = latestOnly();
   async function load() {
+    const run = dayLoad.start();
     error = '';
-    try { day = await api.get<DaySummary>(`/dashboard/day?date=${date}`); }
-    catch (e) { error = e instanceof Error ? e.message : t('today.loadFailed'); }
+    try {
+      const d = await api.get<DaySummary>(`/dashboard/day?date=${date}`);
+      if (!dayLoad.stale(run)) day = d;
+    } catch (e) { if (!dayLoad.stale(run)) error = e instanceof Error ? e.message : t('today.loadFailed'); }
   }
   $effect(() => { void date; if (!period) load(); });
 

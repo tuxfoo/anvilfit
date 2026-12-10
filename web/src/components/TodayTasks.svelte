@@ -3,6 +3,7 @@
      in two minutes) with an optional timer, see how earlier attempts went, and talk about them. Coaches
      viewing a member see the coaches' tasks read-only (and can comment); a member's own tasks are theirs alone. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
   import { t as tr } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
@@ -32,12 +33,16 @@
   let loaded = $state(false);
   const viewing = $derived(session.viewing);
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     try {
-      items = await api.get<TaskDay[]>(`/tasks/day?date=${date}`);
+      const got = await api.get<TaskDay[]>(`/tasks/day?date=${date}`);
+      if (gate.stale(run)) return;
+      items = got;
       loaded = true;
       loadCounts();
-    } catch (e) { error = e instanceof Error ? e.message : tr('tasks.today.couldNotLoad'); }
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : tr('tasks.today.couldNotLoad'); }
   }
   async function loadCounts() {
     counts = items.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${items.map((i) => i.id).join(',')}`).catch(() => ({})) : {};

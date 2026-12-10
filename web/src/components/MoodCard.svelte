@@ -2,6 +2,7 @@
 <!-- Today: how you're feeling. Tap a face to check in (then add energy, stress, symptoms); the day's
      check-ins and the last week at a glance. Coaches viewing a member see it and can comment. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
@@ -27,12 +28,19 @@
     return { d, avg };
   }));
 
+  const gate = latestOnly();
   async function load() {
-    const from = new Date(zonedToIso(`${addDays(date, -6)}T00:00`, tz)).toISOString();
-    const to = new Date(zonedToIso(`${addDays(date, 1)}T00:00`, tz)).toISOString();
-    records = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.mood}&from=${from}&to=${to}`).catch(() => []);
-    const ids = records.filter((r) => commentable(r) && dayOf(r.startTime) === date).map((r) => r.id);
-    counts = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch(() => ({})) : {};
+    const run = gate.start();
+    const d = date;
+    const from = new Date(zonedToIso(`${addDays(d, -6)}T00:00`, tz)).toISOString();
+    const to = new Date(zonedToIso(`${addDays(d, 1)}T00:00`, tz)).toISOString();
+    const got = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.mood}&from=${from}&to=${to}`).catch(() => []);
+    if (gate.stale(run)) return;
+    records = got;
+    const ids = records.filter((r) => commentable(r) && dayOf(r.startTime) === d).map((r) => r.id);
+    const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch(() => ({})) : {};
+    if (gate.stale(run)) return;
+    counts = c;
     // ?mood=<id> (from a notification): open that check-in.
     const want = route.params.get('mood');
     if (want) {
