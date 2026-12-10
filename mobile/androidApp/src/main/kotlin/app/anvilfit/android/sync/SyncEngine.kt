@@ -42,7 +42,11 @@ class SyncEngine(
     private val db: LocalDb,
     private val hc: HcReader,
     private val writer: app.anvilfit.android.hc.HcWriter? = null,
-    private val deviceLabel: String = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+    // "Google Pixel 8": the maker left out when unknown or already in the model name.
+    private val deviceLabel: String = Build.MANUFACTURER.orEmpty().trim().let { maker ->
+        val model = Build.MODEL.orEmpty().trim()
+        if (maker.isEmpty() || maker.equals("unknown", true) || model.startsWith(maker, true)) model else "$maker $model"
+    }.ifEmpty { "Android" },
 ) {
     private val lock = Mutex()
 
