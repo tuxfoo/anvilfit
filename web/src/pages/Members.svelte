@@ -111,7 +111,7 @@
   .search { display: block; max-width: 320px; margin-bottom: 8px; }
   .top { margin-bottom: 4px; align-items: end; }
   .who { display: grid; gap: 2px; flex: 1 1 16rem; min-width: 0; }
-  li > .row { flex: 0 0 auto; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  li > .row { flex: 0 1 auto; min-width: 0; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
   .facts { color: var(--text-secondary); }
   .more { margin-top: 12px; }
   .seg { display: flex; gap: 0; }

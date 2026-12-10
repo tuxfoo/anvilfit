@@ -445,7 +445,7 @@
   .reset { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 10px; }
   .reset input { flex: 1; min-width: 0; font-family: monospace; font-size: 0.8rem; }
   .mapform p { margin: 0; }
-  .full { display: grid; gap: 16px; margin-top: 16px; }
+  .full { display: grid; gap: 16px; margin-top: 16px; grid-template-columns: minmax(0, 1fr); }
   .stack { display: grid; gap: 16px; align-content: start; min-width: 0; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); }
   .logo-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
