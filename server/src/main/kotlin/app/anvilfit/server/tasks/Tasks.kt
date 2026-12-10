@@ -597,6 +597,7 @@ class Tasks(private val ds: DataSource) {
         val start = runCatching { LocalDate.parse(t.date) }.getOrNull() ?: throw TaskException("bad date")
         val until = t.until?.let { runCatching { LocalDate.parse(it) }.getOrNull() ?: throw TaskException("bad end date") }
         if (until != null && until < start) throw TaskException("end date is before the start")
+        if (start !in SANE_DATES || (until != null && until !in SANE_DATES)) throw TaskException("pick a date between 2000 and 2100")
         val weekdays = if (t.repeat == Repeat.DAYS) {
             val d = t.weekdays.toSortedSet()
             if (d.isEmpty() || d.any { it !in 1..7 }) throw TaskException("choose the days of the week")
@@ -975,6 +976,8 @@ class Tasks(private val ds: DataSource) {
 
     companion object {
         const val MAX_PHOTOS = 4
+        /** Task dates outside this are typos or junk. */
+        val SANE_DATES = LocalDate(2000, 1, 1)..LocalDate(2100, 12, 31)
 
         /** Whether [t] comes round on [day] (for weekly tasks, only the day of the week it started on). */
         fun occursOn(t: TaskView, day: LocalDate): Boolean {
