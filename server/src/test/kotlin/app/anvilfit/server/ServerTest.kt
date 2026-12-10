@@ -2044,6 +2044,11 @@ class ServerTest {
         assertEquals(1, withAll.reactions.single().count)
         assertFalse(withAll.reactions.single().mine)
         assertTrue(client.get("/api/v1/notifications") { bearerAuth(ann) }.body<NotificationList>().items.any { it.type == NotificationType.GROUP_CHAT })
+        // Members don't learn each other's addresses from notifications, even with no name set.
+        client.put("/api/v1/account/name") { bearerAuth(bob); contentType(ContentType.Application.Json); setBody(NameChange("")) }
+        val annSees = client.get("/api/v1/notifications") { bearerAuth(ann) }.bodyAsText()
+        assertFalse("bob@example.com" in annSees, annSees)
+        assertTrue("A member" in annSees)
 
         // Only authors (and the coach) delete; members can report and block each other.
         val comment = withAll.comments.single().id

@@ -302,10 +302,9 @@ fun Application.anvilfit(
         val category = notificationCategory(type, kind)
         val wanted = to.filter { category == null || category !in settingsRepo.get(it).pushOff }
         // The member reads "your workout"; their coaches read "Sam's workout".
-        val actorName = notifications.nameOf(actor)
-        val memberName = notifications.nameOf(member)
-        for ((recipients, mine) in to.partition { it == member }.let { (a, b) -> listOf(a to true, b to false) }) {
-            if (recipients.isEmpty()) continue
+        // Each recipient sees names as they may (no addresses between members of a group chat).
+        for ((key, recipients) in to.groupBy { Triple(it == member, notifications.nameFor(actor, it), notifications.nameFor(member, it)) }) {
+            val (mine, actorName, memberName) = key
             val body = notificationText(type, kind, actorName, memberName, mine)
             val url = notificationUrl(type, kind, mine)
             val pushTo = recipients.filter { it in wanted }

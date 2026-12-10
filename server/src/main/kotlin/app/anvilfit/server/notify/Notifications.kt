@@ -117,10 +117,16 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
     }
 
     /** "Name" for a user id (display name, else email), for push texts. */
-    fun nameOf(user: UUID?): String? = user?.let { u ->
+    /**
+     * [user]'s name as [viewer] may see it. Email addresses are for people who work together (coach and member,
+     * either way), the person themselves and admins; anyone else (another member of a group chat) gets the name,
+     * or "A member" when there's no name but the address.
+     */
+    fun nameFor(user: UUID?, viewer: UUID): String? = user?.let { u ->
         ds.connection.use { c ->
-            c.prepareStatement("SELECT coalesce(nullif(display_name, ''), email) FROM users WHERE id = ?").use { st ->
-                st.setObject(1, u); st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+            c.prepareStatement("SELECT display_name, email, $RELATED FROM users a WHERE a.id = ?").use { st ->
+                st.setObject(1, viewer); st.setObject(2, viewer); st.setObject(3, viewer); st.setObject(4, viewer); st.setObject(5, u)
+                st.executeQuery().use { rs -> if (rs.next()) shownName(rs.getString(1), rs.getString(2), rs.getBoolean(3)) else null }
             }
         }
     }
@@ -169,20 +175,25 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
         val items = c.prepareStatement(
             """
             SELECT n.id, n.type, m.id, m.email, m.display_name, a.id, a.email, a.display_name,
-                   n.record_kind, n.record_id, n.start_time, n.count, n.created_at, n.updated_at, n.read_at IS NOT NULL
+                   n.record_kind, n.record_id, n.start_time, n.count, n.created_at, n.updated_at, n.read_at IS NOT NULL,
+                   ${RELATED}
             FROM notifications n JOIN users m ON m.id = n.member_id LEFT JOIN users a ON a.id = n.actor_id
             WHERE n.user_id = ? AND $visible
             ORDER BY n.read_at IS NOT NULL, n.updated_at DESC LIMIT ?
             """.trimIndent(),
         ).use { st ->
-            st.setObject(1, user); st.setInt(2, limit)
+            for (i in 1..4) st.setObject(i, user)
+            st.setObject(5, user); st.setInt(6, limit)
             st.executeQuery().use { rs ->
                 generateSequence {
                     if (!rs.next()) null else NotificationView(
                         id = rs.getObject(1, UUID::class.java).toString(),
                         type = rs.getString(2),
                         member = PersonRef(rs.getObject(3, UUID::class.java).toString(), rs.getString(4), rs.getString(5)),
-                        actor = rs.getObject(6, UUID::class.java)?.let { PersonRef(it.toString(), rs.getString(7), rs.getString(8)) },
+                        actor = rs.getObject(6, UUID::class.java)?.let {
+                            if (rs.getBoolean(16)) PersonRef(it.toString(), rs.getString(7), rs.getString(8))
+                            else PersonRef(it.toString(), "", shownName(rs.getString(8), rs.getString(7), false))
+                        },
                         recordKind = rs.getString(9),
                         recordId = rs.getObject(10, UUID::class.java)?.toString(),
                         startTime = rs.getTimestamp(11)?.toKotlin(),
@@ -306,3 +317,16 @@ fun notificationUrl(type: String, kind: String?, mine: Boolean): String = when {
     else -> "#/today"
 }
 
+/**
+ * Whether the viewer (bound 4 times) may see user `a`'s email: themselves, an admin, or coach and member either way.
+ * `a` must be the users row in the query.
+ */
+private const val RELATED = """(a.id = ? OR EXISTS (SELECT 1 FROM users v WHERE v.id = ? AND v.role = 'admin')
+    OR EXISTS (SELECT 1 FROM coach_access ca WHERE (ca.coach_id = ? AND ca.member_id = a.id) OR (ca.coach_id = a.id AND ca.member_id = ?)))"""
+
+/** A name for someone the viewer mayn't know the address of: their name, or "A member" if all there is is the address. */
+internal fun shownName(displayName: String?, email: String?, related: Boolean): String = when {
+    related -> displayName?.takeIf { it.isNotBlank() } ?: email.orEmpty()
+    displayName.isNullOrBlank() || displayName == email || '@' in displayName -> "A member"
+    else -> displayName
+}
