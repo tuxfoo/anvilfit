@@ -6,7 +6,7 @@
   import { intlLocale, t, type MessageKey } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { isoToZoned, todayIn, zonedToIso } from '../lib/format';
-  import { go } from '../lib/router.svelte';
+  import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import { session, tz, units } from '../lib/session.svelte';
   import { RECORD_DISTANCES, type EffortView, type RecordSport, type RecordView, type RecordsView } from '../lib/types';
 
@@ -51,9 +51,12 @@
   const day = (iso: string) => new Date(`${isoToZoned(iso, tz()).slice(0, 10)}T12:00:00Z`).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const sourceNote = (e: EffortView) => t(`records.src.${e.source}`);
 
+  // Opened here, so closing it comes back to the records.
+  let workoutDialog: WorkoutDialog;
   function openWorkout(e: EffortView) {
-    go('log', { date: isoToZoned(e.achievedAt, tz()).slice(0, 10), open: e.id });
+    workoutDialog.openById(e.id).catch((err) => (error = err instanceof Error ? err.message : t('records.couldNotOpen')));
   }
+  const SOURCES = ['route', 'distance', 'average', 'manual'] as const;
 
   async function remove(e: EffortView) {
     if (!confirm(e.source === 'manual' ? t('records.confirmDeleteManual') : t('records.confirmLeaveOut'))) return;
@@ -165,6 +168,13 @@
   {#if data.records.some((r) => r.best.source === 'average')}
     <p class="small muted foot">* {t('records.averageExplain')}</p>
   {/if}
+  <details class="card block how">
+    <summary>{t('records.howTitle')}</summary>
+    <dl>
+      {#each SOURCES as s (s)}<dt>{t(`records.src.${s}`)}</dt><dd>{t(`records.how.${s}`)}</dd>{/each}
+    </dl>
+    <p class="small muted">{t('records.howIntro')}</p>
+  </details>
 {/if}
 
 {#if data?.excluded.length}
@@ -182,7 +192,14 @@
   </section>
 {/if}
 
+<WorkoutDialog bind:this={workoutDialog} onsaved={load} />
+
 <style>
+  .how summary { cursor: pointer; font-weight: 600; }
+  .how dl { margin: 10px 0 4px; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; }
+  .how dt { font-weight: 600; }
+  .how dd { margin: 0; color: var(--text-secondary); }
+  @media (max-width: 560px) { .how dl { grid-template-columns: 1fr; } .how dd { margin-bottom: 6px; } }
   .head { margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
   .block { margin-top: 16px; }
   h2 { margin: 0 0 8px; font-size: 1.1rem; }

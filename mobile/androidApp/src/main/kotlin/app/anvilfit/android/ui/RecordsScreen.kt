@@ -113,6 +113,7 @@ fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         }
                     }
                 }
+                if (!data.isNullOrEmpty()) HowWorkedOut()
                 Text(stringResource(R.string.records_add_on_website), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -131,6 +132,33 @@ fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
+    }
+}
+
+/** What "from the GPS route", "from the watch's distance"… mean, most reliable first. */
+@Composable
+private fun HowWorkedOut() {
+    var open by remember { mutableStateOf(false) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.records_how_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+            }
+            if (open) {
+                for ((name, body) in listOf(
+                    R.string.records_how_route_name to R.string.records_how_route,
+                    R.string.records_how_distance_name to R.string.records_how_distance,
+                    R.string.records_how_average_name to R.string.records_how_average,
+                    R.string.records_how_manual_name to R.string.records_how_manual,
+                )) Column {
+                    Text(stringResource(name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(body), style = MaterialTheme.typography.bodySmall, color = muted)
+                }
+                Text(stringResource(R.string.records_how_intro), style = MaterialTheme.typography.bodySmall, color = muted)
+            }
+        }
     }
 }
 
