@@ -180,7 +180,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
             shown == null -> item { CircularProgressIndicator(Modifier.size(32.dp)) }
             shown.isEmpty() -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
             else -> items(shown, key = { it.id }) { p ->
-                Post(p, zone, busy, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onDelete = { deleting = it },
+                Post(p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onDelete = { deleting = it },
                     onComment = { body, done -> write(p.id, body, done) })
             }
         }
@@ -214,7 +214,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
 
 @Composable
 private fun Post(
-    p: ChatMessageRow, zone: java.time.ZoneId, busy: Boolean,
+    p: ChatMessageRow, zone: java.time.ZoneId, busy: Boolean, coach: Boolean,
     onReact: (String) -> Unit, onReactComment: (ChatMessageRow, String) -> Unit, onDelete: (ChatMessageRow) -> Unit,
     onComment: (String, () -> Unit) -> Unit,
 ) {
@@ -225,13 +225,13 @@ private fun Post(
             MessageBody(p, zone)
             Reactions(p, onReact) {
                 if (!replying) TextButton(onClick = { replying = true }) { Text(stringResource(R.string.chat_comment), style = MaterialTheme.typography.labelMedium) }
-                DeleteButton(p, onDelete)
+                DeleteButton(p, coach, onDelete)
             }
             if (p.comments.isNotEmpty()) {
                 HorizontalDivider()
                 for (m in p.comments) Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MessageBody(m, zone)
-                    Reactions(m, { onReactComment(m, it) }) { DeleteButton(m, onDelete) }
+                    Reactions(m, { onReactComment(m, it) }) { DeleteButton(m, coach, onDelete) }
                 }
             }
             if (replying) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -256,10 +256,10 @@ private fun MessageBody(m: ChatMessageRow, zone: java.time.ZoneId) {
     if (m.voice != null) Text(stringResource(R.string.messages_voice), style = MaterialTheme.typography.bodySmall)
 }
 
-/** Your own messages can be deleted (editing is on the website). */
+/** Your own messages can be deleted, and a group's coaches can delete any (editing is on the website). */
 @Composable
-private fun DeleteButton(m: ChatMessageRow, onDelete: (ChatMessageRow) -> Unit) {
-    if (m.mine) TextButton(onClick = { onDelete(m) }) { Text(stringResource(R.string.chat_delete), style = MaterialTheme.typography.labelMedium) }
+private fun DeleteButton(m: ChatMessageRow, coach: Boolean, onDelete: (ChatMessageRow) -> Unit) {
+    if (m.mine || coach) TextButton(onClick = { onDelete(m) }) { Text(stringResource(R.string.chat_delete), style = MaterialTheme.typography.labelMedium) }
 }
 
 /** Reactions in use as chips (yours selected; a tap adds or takes back yours), and "React" for the rest. */
