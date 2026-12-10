@@ -151,7 +151,7 @@
     <div class="banner"><Trans key="today.noProfileWizard">{#snippet link(text: string)}<a href="#/goals">{text}</a>{/snippet}</Trans></div>
   {/if}
 
-  <section class="grid">
+  <section class="grid day">
     {#if day.energy}
       <div class="card hero">
         {#if day.energy.remainingKcal >= 0}
@@ -271,7 +271,11 @@
   /* One row: on a phone it scrolls sideways rather than wrapping into a ragged second line. */
   .periods { margin-bottom: 12px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .periods button { white-space: nowrap; flex-shrink: 0; }
-  .three-col { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 16px; }
+  /* Phones: the periods scroll sideways; the fade shows there are more. */
+  @media (max-width: 480px) { .periods { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; } }
+  .day { gap: 16px; }
+  .banner { margin-bottom: 16px; }
+  .three-col { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
   .hero .big { font-size: 2.6rem; font-weight: 700; line-height: 1.1; }
   .hero .big.over { color: var(--danger); }
   .meter { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 10px 0; }

@@ -159,7 +159,7 @@
 <FastDialog bind:this={dialog} {tz} onchanged={load} />
 
 <style>
-  .fasting { margin-top: 16px; display: grid; gap: 10px; --ring: #2370cd; --ring-done: #2e7d32; }
+  .fasting { display: grid; gap: 10px; --ring: #2370cd; --ring-done: #2e7d32; }
   @media (prefers-color-scheme: dark) { .fasting { --ring: #519ced; --ring-done: #5fb865; } }
   h2 { margin: 0; }
   h3 { font-size: 0.8rem; margin: 4px 0 0; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }

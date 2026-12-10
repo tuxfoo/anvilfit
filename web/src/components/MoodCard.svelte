@@ -88,7 +88,7 @@
 <MoodDialog bind:this={dialog} {tz} onchanged={load} />
 
 <style>
-  .mood { margin-top: 16px; display: grid; gap: 10px; }
+  .mood { display: grid; gap: 10px; }
   h2 { margin: 0; }
   .week { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0; }
   .week li { display: grid; justify-items: center; min-width: 22px; }

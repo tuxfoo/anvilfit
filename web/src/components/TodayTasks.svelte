@@ -325,7 +325,7 @@
 {/if}
 
 <style>
-  .tasks { margin: 16px 0; }
+  .tasks { margin: 0; }
   ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; }
   li { border-top: 1px solid var(--border); padding: 10px 0 6px; display: grid; gap: 4px; }
   .check { display: flex; gap: 10px; align-items: center; cursor: pointer; color: var(--text-primary); font-size: 1rem; }

@@ -169,6 +169,8 @@
   ul a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text-primary); text-decoration: none; }
   ul a:hover { background: var(--surface-2); }
   ul a[aria-current='page'] { background: var(--surface-2); font-weight: 600; }
+  /* Shorter screens: tighter links so staff's longer menu still fits with Sign out showing. */
+  @media (min-width: 761px) and (max-height: 1000px) { ul a { padding: 5px 10px; } nav { gap: 10px; } }
   .who { margin-top: auto; display: grid; gap: 6px; padding: 0 8px; word-break: break-all; }
   main { padding: 24px; min-width: 0; max-width: 1400px; }
 

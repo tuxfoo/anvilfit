@@ -39,7 +39,7 @@
 <ReportDialog bind:this={reportDialog} onblocked={load} />
 
 <style>
-  .ann { margin: 16px 0 0; display: grid; gap: 10px; }
+  .ann { margin: 0; display: grid; gap: 10px; }
   .ann h2 { margin: 0; }
   article { border-top: 1px solid var(--border); padding-top: 8px; display: grid; gap: 2px; }
   .acts { display: flex; gap: 14px; }
