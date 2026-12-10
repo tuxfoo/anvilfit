@@ -1853,6 +1853,18 @@ class ServerTest {
     }
 
     @Test
+    fun `sync refuses times far in the future or before 1900`() = testApplication {
+        val client = setup()
+        val token = client.newUser()
+        fun water(at: kotlin.time.Instant) = SyncChange(UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(), at,
+            payload = buildJsonObject { put("volumeMl", 250) })
+        val now = kotlin.time.Clock.System.now()
+        val res = client.push(token, water(kotlin.time.Instant.parse("2999-12-10T05:00:00Z")), water(kotlin.time.Instant.parse("1850-01-01T00:00:00Z")), water(now + kotlin.time.Duration.parse("30d")))
+        assertEquals(listOf("time out of range", "time out of range"), res.rejected.map { it.reason })
+        assertEquals(1, res.accepted.size)
+    }
+
+    @Test
     fun `members can set their name, and a coach without one shows in group chats by email`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("nadmin@example.com")

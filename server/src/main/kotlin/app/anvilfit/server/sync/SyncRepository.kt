@@ -18,6 +18,7 @@ import java.sql.Connection
 import java.sql.ResultSet
 import java.util.UUID
 import javax.sql.DataSource
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 /**
@@ -66,6 +67,7 @@ class SyncRepository(private val ds: DataSource) {
         val rejected = ArrayList<Rejection>()
         val stale = ArrayList<String>()
         val unchanged = ArrayList<String>()
+        val now = kotlin.time.Clock.System.now()
         for (ch in changes) {
             if (ch.kind !in RecordKinds.ALL) {
                 rejected += Rejection(ch.id, "unknown kind '${ch.kind}'"); continue
@@ -80,6 +82,11 @@ class SyncRepository(private val ds: DataSource) {
             }
             if (ch.endTime != null && ch.endTime!! < ch.startTime) {
                 rejected += Rejection(ch.id, "endTime before startTime"); continue
+            }
+            // A far-future or prehistoric time is a bug or junk; one would stay "latest" (weight, sleep) for good.
+            // Up to a year ahead is fine: people plan meals and sessions.
+            if (!ch.deleted && (ch.startTime < EARLIEST || ch.startTime > now + LATEST_AHEAD || (ch.endTime ?: ch.startTime) > now + LATEST_AHEAD + 31.days)) {
+                rejected += Rejection(ch.id, "time out of range"); continue
             }
             if (ch.kind == RecordKinds.SLEEP_SESSION && !ch.deleted && (ch.endTime == null || ch.endTime == ch.startTime)) {
                 rejected += Rejection(ch.id, "sleep needs an end time"); continue
@@ -256,6 +263,8 @@ class SyncRepository(private val ds: DataSource) {
 
     companion object {
         const val MAX_PAGE = 1000
+        val EARLIEST: Instant = Instant.parse("1900-01-01T00:00:00Z")
+        val LATEST_AHEAD = 366.days
         private const val COLUMNS =
             "id, kind, origin, hc_record_id, client_record_id, start_time, end_time, payload, deleted, version, seq, updated_at, updated_by, user_edited"
         private val json = Json
