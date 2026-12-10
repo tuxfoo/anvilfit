@@ -20,6 +20,8 @@ data class Config(
      * Null = images stored unencrypted (development and tests).
      */
     val mediaKeyFile: String? = null,
+    /** Start even though the media key doesn't match the stored data (the old key is lost for good). */
+    val mediaKeyLost: Boolean = false,
     /** Key pair file for Web Push (VAPID), created on first start. Null = a new key each start (development). */
     val pushKeyFile: String? = null,
     /** Contact push services can reach about this server (VAPID `sub`): a mailto: or https: URL. */
@@ -54,6 +56,7 @@ data class Config(
             registrationOpen = env["ANVILFIT_REGISTRATION_OPEN"]?.toBooleanStrict() ?: false,
             webDir = env["ANVILFIT_WEB_DIR"] ?: "web/dist",
             mediaKeyFile = env["ANVILFIT_MEDIA_KEY_FILE"]?.takeIf { it.isNotBlank() },
+            mediaKeyLost = env["ANVILFIT_MEDIA_KEY_LOST"]?.toBooleanStrict() ?: false,
             pushKeyFile = env["ANVILFIT_PUSH_KEY_FILE"]?.takeIf { it.isNotBlank() },
             pushContact = env["ANVILFIT_PUSH_CONTACT"]?.takeIf { it.isNotBlank() } ?: "mailto:admin@example.com",
             pushAllowPrivate = env["ANVILFIT_PUSH_ALLOW_PRIVATE"]?.toBooleanStrict() ?: false,

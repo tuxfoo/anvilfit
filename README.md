@@ -54,6 +54,14 @@ photos can't be read at all.
 docker compose cp server:/var/lib/anvilfit/media.key ./media.key   # store this safely
 ```
 
+The same key protects two-step sign-in secrets and the email (SMTP) password. If the server starts
+with the key missing or a different one (say the volume was recreated), it refuses to start rather
+than make a new key, and its log says so: copy your backup back with
+`docker compose cp ./media.key server:/var/lib/anvilfit/media.key` and start it again. Only if the
+key is gone for good, set `ANVILFIT_MEDIA_KEY_LOST=true` to start anyway: photos and two-step sign-in
+set up before then are lost (members turn two-step sign-in on again, and the admin re-enters the
+email password).
+
 **Push notifications** (Account → Notifications on your devices) use Web Push, which browsers
 support natively and the Android app will get through UnifiedPush. The server signs pushes with a
 key it creates in the same volume (`/var/lib/anvilfit/push.key`). If you lose it, devices just have

@@ -94,4 +94,49 @@ class MediaCryptoTest {
         assertContentEquals(oldBytes, store.getOwned(oldId, owner)!!.bytes)
         assertEquals(0, store.encryptExisting())
     }
+
+    @Test
+    fun `a missing or wrong media key stops the server instead of orphaning stored photos`() {
+        EmbeddedPostgres.start().use { own ->
+            val ds = own.postgresDatabase
+            Database.migrate(ds)
+            val dir = Files.createTempDirectory("anvilfit-key")
+            val path = dir.resolve("media.key").toString()
+            val warnings = mutableListOf<String>()
+            // Empty database: the key is simply made.
+            val first = app.anvilfit.server.media.loadMediaKey(ds, path, keyLost = false) { warnings += it }
+            val owner = UUID.randomUUID()
+            ds.connection.use { c ->
+                c.prepareStatement("INSERT INTO users (id, email, display_name, password_hash, role) VALUES (?, ?, 'x', 'x', 'member')").use {
+                    it.setObject(1, owner); it.setString(2, "$owner@example.com"); it.executeUpdate()
+                }
+            }
+            val photo = UUID.fromString(MediaStore(ds, first).putImage(owner, ByteArrayInputStream(jpeg()), ImageKind.PHOTO).id)
+            // Same key again: fine.
+            app.anvilfit.server.media.loadMediaKey(ds, path, keyLost = false) { warnings += it }
+            assertTrue(warnings.isEmpty())
+
+            // The key file is lost: refuse, and don't write a new one.
+            val kept = java.io.File(path).readText()
+            java.io.File(path).delete()
+            val missing = assertFailsWith<app.anvilfit.server.media.MediaKeyException> { app.anvilfit.server.media.loadMediaKey(ds, path, keyLost = false) {} }
+            assertTrue("missing" in missing.message!!)
+            assertFalse(java.io.File(path).exists(), "no new key made over existing data")
+
+            // A different key: refuse.
+            java.io.File(path).writeText(java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 9 }))
+            val wrong = assertFailsWith<app.anvilfit.server.media.MediaKeyException> { app.anvilfit.server.media.loadMediaKey(ds, path, keyLost = false) {} }
+            assertTrue("doesn't open" in wrong.message!!)
+
+            // The admin says the old key is gone: start, warn, and the photo reads as missing (not a crash).
+            val other = app.anvilfit.server.media.loadMediaKey(ds, path, keyLost = true) { warnings += it }
+            assertEquals(1, warnings.size)
+            assertEquals(null, MediaStore(ds, other).getOwned(photo, owner))
+
+            // The right key restored: the photo is back.
+            java.io.File(path).writeText(kept)
+            val back = app.anvilfit.server.media.loadMediaKey(ds, path, keyLost = false) {}
+            assertEquals(0xFF.toByte(), MediaStore(ds, back).getOwned(photo, owner)!!.bytes[0])
+        }
+    }
 }

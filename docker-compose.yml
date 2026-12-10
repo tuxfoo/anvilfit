@@ -33,6 +33,8 @@ services:
       ANVILFIT_FOOD_DB_URL: ${ANVILFIT_FOOD_DB_URL:-https://world.openfoodfacts.org}
       # A public demo with made-up data (see docs/demo-server.md). Never on a real server.
       ANVILFIT_DEMO: ${ANVILFIT_DEMO:-false}
+      # Only if media.key is lost for good (see README): start anyway, old photos stay unreadable.
+      ANVILFIT_MEDIA_KEY_LOST: ${ANVILFIT_MEDIA_KEY_LOST:-false}
     volumes:
       # Holds the photo encryption key (media.key) and the push signing key (push.key). Kept apart
       # from the database so a database backup alone can't show anyone's photos. Back it up too:

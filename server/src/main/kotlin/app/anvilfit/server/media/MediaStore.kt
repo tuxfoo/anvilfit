@@ -43,6 +43,7 @@ enum class ImageKind(val maxSide: Int, val format: String, val contentType: Stri
  * Accepted input: PNG, JPEG, GIF, BMP (what the JDK decodes). SVG is refused (it can carry scripts).
  */
 class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = null) {
+    private val log = org.slf4j.LoggerFactory.getLogger(MediaStore::class.java)
 
     /** Stores an image. With [id], does nothing if that id already exists (imports are idempotent). */
     fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID()): StoredImage {
@@ -258,8 +259,11 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                 val useThumb = thumb && rs.getBytes(3) != null
                 val blob = if (useThumb) rs.getBytes(3) else rs.getBytes(2)
                 val plain = if (rs.getBoolean(4)) {
-                    (crypto ?: error("media is encrypted but no media key is configured (ANVILFIT_MEDIA_KEY_FILE)"))
-                        .decrypt(id, if (useThumb) "thumb" else "full", blob)
+                    val key = crypto ?: error("media is encrypted but no media key is configured (ANVILFIT_MEDIA_KEY_FILE)")
+                    // Wrong key (only possible with ANVILFIT_MEDIA_KEY_LOST) or a damaged blob: missing, not a crash.
+                    runCatching { key.decrypt(id, if (useThumb) "thumb" else "full", blob) }
+                        .onFailure { log.warn("photo $id can't be decrypted: ${it.javaClass.simpleName}") }
+                        .getOrNull() ?: return@use null
                 } else blob
                 MediaBytes(rs.getString(1), plain)
             }

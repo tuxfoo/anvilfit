@@ -11,7 +11,6 @@ import app.anvilfit.server.auth.Role
 import app.anvilfit.server.media.ImageKind
 import app.anvilfit.server.media.MediaException
 import app.anvilfit.server.media.MediaStore
-import app.anvilfit.server.media.MediaCrypto
 import io.ktor.http.CacheControl
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.delete
@@ -272,7 +271,7 @@ fun Application.anvilfit(
     runCatching { exercises.seed() }
         .onSuccess { if (it > 0) log.info("loaded $it exercises into the library") }
         .onFailure { log.error("loading the exercise library failed", it) }
-    val mediaCrypto = config.mediaKeyFile?.let(MediaCrypto::fromKeyFile)
+    val mediaCrypto = config.mediaKeyFile?.let { app.anvilfit.server.media.loadMediaKey(dataSource, it, config.mediaKeyLost) { m -> log.error(m) } }
     val media = MediaStore(dataSource, mediaCrypto)
     val twoFactor = app.anvilfit.server.auth.TwoFactor(dataSource, mediaCrypto)
     val passkeys = app.anvilfit.server.auth.Passkeys(dataSource)
