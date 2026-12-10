@@ -682,7 +682,7 @@
         <item quantity="one">%1$d new</item>
         <item quantity="other">%1$d new</item>
     </plurals>
-    <string name="schedule_free">Free</string>
+    <string name="schedule_free">Available</string>
     <string name="schedule_full_short">Full</string>
     <string name="schedule_cancelled">Cancelled by the coach</string>
     <plurals name="schedule_places_left">
