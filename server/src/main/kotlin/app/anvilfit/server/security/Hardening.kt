@@ -42,6 +42,13 @@ val SecurityHeaders = createApplicationPlugin("SecurityHeaders", ::SecurityHeade
         // The policy matters for pages and scripts; API JSON and images don't need it.
         if (!call.request.path().startsWith("/api/")) h.append("Content-Security-Policy", contentSecurityPolicy(imgSources()))
     }
+    // API answers are personal (health data, messages): keep them out of browser and proxy caches,
+    // unless the route chose its own caching (photos, the calendar feed, the logo).
+    onCallRespond { call, _ ->
+        if (call.request.path().startsWith("/api/") && call.response.headers[HttpHeaders.CacheControl] == null) {
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+        }
+    }
 }
 
 /**

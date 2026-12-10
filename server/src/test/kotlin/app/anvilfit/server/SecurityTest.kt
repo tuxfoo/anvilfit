@@ -89,6 +89,10 @@ class SecurityTest {
             assertEquals("DENY", r.headers["X-Frame-Options"])
             assertNotNull(r.headers["Referrer-Policy"])
         }
+        assertEquals("no-store", api.headers["Cache-Control"], "API answers stay out of caches")
+        assertEquals(1, api.headers.getAll("Cache-Control")?.size)
+        assertEquals(401, client.get("/api/v1/me").status.value)
+        assertEquals("no-store", client.get("/api/v1/me").headers["Cache-Control"], "errors too")
     }
 
     @Test
