@@ -1735,7 +1735,7 @@
     "notifyOff": "Notifications off",
     "notifyOn": "Notifications on",
     "more": "Announcements, tasks and groups are on <link>Coaching</link>.",
-    "intro": "Members an admin has assigned to you. You can view their data, read-only; you can't see anyone else's. When several coaches share a member, only those with notifications on are told about their new entries and comments.",
+    "intro": "Members assigned to you, and members of groups you coach. You can view their data, read-only; you can't see anyone else's. When several coaches share a member, only those with notifications on are told about their new entries and comments.",
     "introAdmin": "As an admin you need an assignment too (Server admin → Coach assignments).",
     "notShared": "Not shared with coaches: {list}"
   },
