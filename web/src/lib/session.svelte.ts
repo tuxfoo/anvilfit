@@ -21,6 +21,21 @@ export const session = $state<{
 
 let ownSettings: UserSettings | null = null;
 
+// Which member this tab is viewing survives a reload (this tab only, and only for the same coach).
+const VIEWING_KEY = 'anvilfit.viewing';
+function rememberViewing(m: PersonRef | null) {
+  try {
+    if (m && session.me) sessionStorage.setItem(VIEWING_KEY, JSON.stringify({ by: session.me.userId, m }));
+    else sessionStorage.removeItem(VIEWING_KEY);
+  } catch { /* storage off: not remembered */ }
+}
+function rememberedViewing(by: string): PersonRef | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(VIEWING_KEY) ?? 'null');
+    return v?.by === by && typeof v.m?.id === 'string' ? (v.m as PersonRef) : null;
+  } catch { return null; }
+}
+
 /** Shows a member's data instead of your own (coaches, for members assigned to them). */
 export async function viewMember(m: PersonRef) {
   if (!session.viewing) ownSettings = session.settings;
@@ -28,6 +43,7 @@ export async function viewMember(m: PersonRef) {
   try {
     session.settings = await api.get<UserSettings>('/settings'); // their time zone, units, zones
     session.viewing = m;
+    rememberViewing(m);
   } catch (e) {
     viewAs.memberId = session.viewing?.id ?? null;
     throw e;
@@ -52,6 +68,7 @@ export function enteredByLabel(enteredBy: string | undefined, coaches: PersonRef
 }
 
 export function stopViewing() {
+  rememberViewing(null);
   viewAs.memberId = null;
   session.viewing = null;
   if (ownSettings) session.settings = ownSettings;
@@ -70,6 +87,9 @@ export async function loadSession() {
     // The account's language wins over this browser's (and is remembered here for the sign-in page).
     if (settings.language) await setLanguage(settings.language);
     session.nutrients = nutrients;
+    // Back to the member this tab was viewing, unless that's no longer allowed.
+    const was = rememberedViewing(me.userId);
+    if (was) await viewMember(was).catch(() => rememberViewing(null));
   } catch {
     auth.clear();
     session.me = null;
