@@ -1,4 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Heart rate over a period: the last 24 h / 3 / 7 / 30 days, moved back and forth with the arrows.
+     ?date=YYYY-MM-DD starts on that day (from Today's "See heart rate"). -->
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -9,7 +11,8 @@
   import SleepDialog from '../components/SleepDialog.svelte';
   import HrInsights from '../components/HrInsights.svelte';
   import { duration, num } from '../lib/format';
-  import { exerciseLabel, dateTime } from '../lib/format';
+  import { exerciseLabel, dateTime, addDays, todayIn, zonedToIso } from '../lib/format';
+  import { route } from '../lib/router.svelte';
   import type { HrTimelineResponse } from '../lib/types';
 
   const ranges = [
@@ -18,7 +21,15 @@
     { key: '7D', hours: 168 },
     { key: '30D', hours: 720 },
   ];
-  let range = $state('3D');
+  const startDay = route.params.get('date');
+  let range = $state(startDay ? '24H' : '3D');
+  /** The end of the period, or null for now. A day from Today: the whole of that day. */
+  let endMs = $state<number | null>(startDay && startDay < todayIn(tz()) ? Date.parse(zonedToIso(`${addDays(startDay, 1)}T00:00`, tz())) : null);
+  const hoursOf = (k: string) => ranges.find((r) => r.key === k)!.hours;
+  function shift(dir: -1 | 1) {
+    const next = (endMs ?? Date.now()) + dir * hoursOf(range) * 3_600_000;
+    endMs = next >= Date.now() ? null : next;
+  }
   let data = $state<HrTimelineResponse | null>(null);
   let error = $state('');
   let workoutDialog: WorkoutDialog;
@@ -27,8 +38,8 @@
 
   async function load() {
     error = '';
-    const hours = ranges.find((r) => r.key === range)!.hours;
-    const to = new Date();
+    const hours = hoursOf(range);
+    const to = new Date(endMs ?? Date.now());
     const from = new Date(to.getTime() - hours * 3_600_000);
     try {
       data = await api.get<HrTimelineResponse>(`/hr/timeline?from=${from.toISOString()}&to=${to.toISOString()}`);
@@ -36,7 +47,8 @@
       error = e instanceof Error ? e.message : t('heart.page.couldNotLoad');
     }
   }
-  $effect(() => { void range; load(); });
+  $effect(() => { void range; void endMs; load(); });
+  const periodLabel = $derived(endMs == null ? '' : `${dateTime(new Date(endMs - hoursOf(range) * 3_600_000).toISOString(), tz())} – ${dateTime(new Date(endMs).toISOString(), tz())}`);
 </script>
 
 <div class="spread head">
@@ -44,12 +56,20 @@
     <h1>{t('heart.heartRate')}</h1>
     <p class="muted">{t('heart.continuousHeartRateWorkouts')}</p>
   </div>
-  <div class="segmented" role="group" aria-label={t('heart.timeRange')}>
-    {#each ranges as r}
-      <button aria-pressed={range === r.key} onclick={() => (range = r.key)}>{r.key}</button>
-    {/each}
+  <div class="controls">
+    <div class="segmented" role="group" aria-label={t('heart.timeRange')}>
+      {#each ranges as r}
+        <button aria-pressed={range === r.key} onclick={() => (range = r.key)}>{r.key}</button>
+      {/each}
+    </div>
+    <div class="row">
+      <button aria-label={t('heart.earlier')} onclick={() => shift(-1)}>‹</button>
+      <button aria-label={t('heart.later')} disabled={endMs == null} onclick={() => shift(1)}>›</button>
+      <button disabled={endMs == null} onclick={() => (endMs = null)}>{t('heart.now')}</button>
+    </div>
   </div>
 </div>
+{#if periodLabel}<p class="small muted period">{periodLabel}</p>{/if}
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -77,7 +97,7 @@
           {#each [...data.sessions].reverse() as s}
             <tr>
               <td>{dateTime(s.start, tz())}</td>
-              <td><button class="entry" onclick={() => openWorkout(s.id)}>{s.title ?? exerciseLabel(s.type)}</button></td>
+              <td><button class="entry" onclick={() => openWorkout(s.id)}>{exerciseLabel(s.type)}</button>{#if s.title && s.title !== exerciseLabel(s.type)}{' '}<span class="small muted">{s.title}</span>{/if}</td>
               <td class="num">{Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000)}</td>
             </tr>
           {/each}
@@ -112,7 +132,10 @@
 <style>
   .entry { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; cursor: pointer; text-align: left; }
   .entry:hover { text-decoration: underline; }
-  .head { margin-bottom: 16px; }
+  .head { margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .controls .row { display: flex; gap: 4px; }
+  .period { margin: -8px 0 12px; }
   .chart-card { margin: 16px 0; }
   .card + .card { margin-top: 16px; }
 </style>

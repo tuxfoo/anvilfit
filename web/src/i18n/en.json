@@ -2102,7 +2102,10 @@
       "FEMALE_46_55": "women aged 46–55",
       "FEMALE_56_65": "women aged 56–65",
       "FEMALE_over_65": "women over 65"
-    }
+    },
+    "earlier": "Earlier",
+    "later": "Later",
+    "now": "Now"
   },
   "vitals": {
     "period": "Period",

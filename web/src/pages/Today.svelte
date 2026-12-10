@@ -193,7 +193,7 @@
 
     <div class="tiles">
       <StatTile label={t('today.tiles.eaten')} value={t('today.kcal', { v: num(day.intakeKcal) })} note={macroNote(day)} />
-      <StatTile label={t('today.tiles.active')} value={t('today.kcal', { v: num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0)) })} note={t('today.workouts', { count: day.sessions.length })} />
+      <StatTile label={t('today.tiles.active')} value={day.sessions.some((s) => s.activeKcal != null) ? t('today.kcal', { v: num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0)) }) : '—'} note={t('today.workouts', { count: day.sessions.length })} />
       <StatTile label={t('today.tiles.steps')} value={num(day.steps)} />
       <StatTile label={t('today.tiles.onFoot')} value={day.distanceOnFootM ? distance(day.distanceOnFootM, units()) : '—'} note={distanceNote(day)} />
       <StatTile label={t('today.tiles.restingHr')} value={day.restingHr ? t('today.bpm', { v: day.restingHr }) : '—'} />
@@ -244,7 +244,7 @@
             {/each}
           </ul>
         {/if}
-        <a class="small" href={`#/heart`}>{t('today.seeHeart')}</a>
+        <a class="small" href={date === todayIn(tz()) ? '#/heart' : `#/heart?date=${date}`}>{t('today.seeHeart')}</a>
       </div>
     </div>
   </section>
