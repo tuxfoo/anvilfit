@@ -146,7 +146,7 @@
     <form onsubmit={save}>
       <div class="spread">
         <!-- The kind first: apps' own titles are often just a date stamp. -->
-        <h2 id="workout-title">{exerciseLabel(s.type)}{#if s.title && s.title !== exerciseLabel(s.type)} <span class="muted small">{s.title}</span>{/if}</h2>
+        <h2 id="workout-title">{exerciseLabel(s.type)}{#if s.title && s.title !== exerciseLabel(s.type)}{' '}<span class="muted small">{s.title}</span>{/if}</h2>
         <div class="row">
           <button type="button" class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('workout.comments')}</button>
           <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
@@ -191,7 +191,7 @@
               </li>
             {/each}
           </ul>
-          <p class="small muted">{t('workout.zonesFromMaxHeart')}</p>
+          <p class="small muted">{session.viewing ? t('workout.zonesFromMaxHeartThey', { name: session.viewing.displayName || t('workout.dlg.theMember') }) : t('workout.zonesFromMaxHeart')}</p>
         </section>
       {/if}
       {#if rows.length}

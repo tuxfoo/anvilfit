@@ -1898,6 +1898,20 @@ class ServerTest {
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/coach/groups/${group.id}") { bearerAuth(pal) }.status)
         assertEquals(HttpStatusCode.Forbidden, reads(pal))
         assertEquals(HttpStatusCode.OK, reads(lead))
+
+        // An admin who coaches no one makes a group with a member nobody is assigned to, for the pal to run.
+        val cy = client.newUser("gcy@example.com")
+        val cyId = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().single { it.email == "gcy@example.com" }.id
+        assertEquals(HttpStatusCode.Created, client.post("/api/v1/coach/groups") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(GroupInput("Fake crew", listOf(cyId), coachIds = listOf(palId)))
+        }.status)
+        assertEquals(listOf(cyId), members(pal).map { it.id })
+        // A coach still can't put someone who isn't theirs in a new group.
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups") {
+            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("Fake other", listOf(cyId)))
+        }.status)
+        assertTrue(client.get("/api/v1/coach/groups") { bearerAuth(lead) }.body<List<GroupView>>().none { it.name == "Fake other" }, "no empty group left behind")
+        assertNotNull(cy)
     }
 
     @Test

@@ -326,7 +326,11 @@ class Tasks(private val ds: DataSource) {
                 st.setObject(1, id); st.setString(2, name); st.setObject(3, coach); st.executeUpdate()
             }
         }
-        return updateGroup(coach, id, input, mayAdd, mayCoach)!!
+        // Refused (a member who isn't theirs, a bad id): no empty group left behind.
+        return try { updateGroup(coach, id, input, mayAdd, mayCoach)!! } catch (e: Exception) {
+            ds.connection.use { c -> c.prepareStatement("DELETE FROM member_groups WHERE id = ?").use { st -> st.setObject(1, id); st.executeUpdate() } }
+            throw e
+        }
     }
 
     /**

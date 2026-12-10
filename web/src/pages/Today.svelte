@@ -229,7 +229,7 @@
             {#each day.sessions as s}
               <li>
                 <div class="spread">
-                  <span><button class="entry" onclick={() => openWorkout(s.id)}>{exerciseLabel(s.type)}</button>{#if s.title && s.title !== exerciseLabel(s.type)} <span class="small muted">{s.title}</span>{/if}</span>
+                  <span><button class="entry" onclick={() => openWorkout(s.id)}>{exerciseLabel(s.type)}</button>{#if s.title && s.title !== exerciseLabel(s.type)}{' '}<span class="small muted">{s.title}</span>{/if}</span>
                   <span class="small muted">{time(s.start, tz())} · {duration(s.durationMin)}</span>
                 </div>
                 <div class="small row stats">

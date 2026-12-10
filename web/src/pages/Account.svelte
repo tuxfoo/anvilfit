@@ -370,7 +370,7 @@
     {#each allSessions ? sessions : sessions.slice(0, 8) as s (s.id)}
       <li>
         <div>
-          <strong>{deviceLabel(s.label)}</strong>{#if s.current} <span class="badge">{t('account.browser')}</span>{/if}
+          <strong>{deviceLabel(s.label)}</strong>{#if s.current}{' '}<span class="badge">{t('account.browser')}</span>{/if}
           <div class="small muted">{t('account.signedIn', { date: new Date(s.createdAt).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' }), when: s.lastUsed ? relativeTime(s.lastUsed) : t('account.never') })}</div>
         </div>
         {#if !s.current}<button onclick={() => signOutDevice(s)}>{t('common.signOut')}</button>{/if}

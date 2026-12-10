@@ -54,7 +54,7 @@
     {#each open as r (r.id)}
       <li>
         <div class="small muted"><Trans key="reports.openLine" values={{ kind: kindOf(r.kind), author: who(r.author), reporter: who(r.reporter), when: dateTime(r.createdAt, tz()) }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></div>
-        <div><strong>{reasonOf(r.reason)}</strong>{#if r.reason === 'self-harm'} <span class="small warn">{t('reports.reachOutThemDirectly')}</span>{/if}</div>
+        <div><strong>{reasonOf(r.reason)}</strong>{#if r.reason === 'self-harm'}{' '}<span class="small warn">{t('reports.reachOutThemDirectly')}</span>{/if}</div>
         {#if r.details}<p class="small">"{r.details}"</p>{/if}
         {#if r.snapshot}<blockquote class="small">{r.snapshot}</blockquote>{/if}
         <div class="row">

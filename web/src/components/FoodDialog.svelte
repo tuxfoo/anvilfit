@@ -414,16 +414,16 @@
         </div>
       </div>
       <div class="grid">
-        <div class="kcal">
-          <label>{t('food.caloriesKcal')} <input type="number" min="0" max="20000" step="any" bind:value={kcal} required readonly={kcalLocked} class:locked={kcalLocked}
-            title={kcalLocked ? t('food.kcalWorkedOut') : undefined} /></label>
-          <button type="button" class="link small" aria-pressed={!kcalLocked} onclick={() => (kcalLocked = !kcalLocked)}>{kcalLocked ? t('food.kcalTypeIt') : t('food.kcalFromMacros')}</button>
-        </div>
+        <label>{t('food.caloriesKcal')} <input type="number" min="0" max="20000" step="any" bind:value={kcal} required readonly={kcalLocked} class:locked={kcalLocked}
+          title={kcalLocked ? t('food.kcalWorkedOut') : undefined} /></label>
         {#each mainNutrients() as n}
           <label>{shortLabel(n)} ({n.unit}) <input type="number" min="0" step="any" bind:value={values[n.key]} /></label>
         {/each}
       </div>
-      {#if kcalLocked}<p class="small muted base">{fromMacros == null ? t('food.kcalEnterMacros') : t('food.kcalWorkedOut')}</p>{/if}
+      <p class="small muted base">
+        {#if kcalLocked}{fromMacros == null ? t('food.kcalEnterMacros') : t('food.kcalWorkedOut')}{' '}{/if}
+        <button type="button" class="link" onclick={() => (kcalLocked = !kcalLocked)}>{kcalLocked ? t('food.kcalTypeIt') : t('food.kcalFromMacros')}</button>
+      </p>
       {#if perServing && servings !== 1}
         <p class="small muted base">{servingSize ? t('food.perServingSize', { size: servingSize, values: perServing }) : t('food.perServing', { values: perServing })}</p>
       {/if}
@@ -492,8 +492,6 @@
 <BarcodeScanner bind:this={scanner} onresult={onBarcode} />
 
 <style>
-  .kcal { display: grid; gap: 2px; align-content: start; }
-  .kcal .link { justify-self: start; }
   input.locked { background: var(--surface-2); color: var(--text-secondary); }
   dialog > :global(.thread) { margin-top: 14px; }
   .recent { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

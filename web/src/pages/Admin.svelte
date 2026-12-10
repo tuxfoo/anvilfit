@@ -385,7 +385,7 @@
           <tbody>
             {#each tpage?.users ?? [] as u (u.id + u.role + u.disabled)}
               <tr>
-                <td>{u.email}{#if u.disabled} <span class="badge">{t('admin.disabled')}</span>{/if}</td><td>{u.displayName}</td>
+                <td>{u.email}{#if u.disabled}{' '}<span class="badge">{t('admin.disabled')}</span>{/if}</td><td>{u.displayName}</td>
                 <td>
                   <select value={u.role} disabled={busy} aria-label={t('admin.roleOf', { email: u.email })}
                     onchange={(e) => setRole(u, e.currentTarget.value as Role)}>

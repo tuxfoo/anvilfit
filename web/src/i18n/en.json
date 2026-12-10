@@ -1364,6 +1364,7 @@
     "downloadGpx": "Download GPX",
     "heartRateZones": "Heart-rate zones",
     "zonesFromMaxHeart": "Zones from your max heart rate (Settings). Every reading counts until the next one; if readings stop for more than 2 minutes (strap lost contact, paused), only 2 minutes of the gap count.",
+    "zonesFromMaxHeartThey": "Zones from {name}'s max heart rate (their Settings). Every reading counts until the next one; if readings stop for more than 2 minutes (strap lost contact, paused), only 2 minutes of the gap count.",
     "overWorkout": "Over the workout",
     "noHeartRateRoute": "No heart rate, route or step data was recorded during this workout.",
     "splits": "Splits",
@@ -1860,7 +1861,8 @@
   },
   "coaching": {
     "coaching": "Coaching",
-    "announcementsTasksGroupsMembers": "Announcements, tasks and groups for the members assigned to you.",
+    "announcementsTasksGroupsMembers": "Announcements, tasks and groups for the members you coach.",
+    "introAdmin": "Announcements, tasks and groups for the members you coach. As an admin you can also look after every group on the server.",
     "noMembersAreAssigned": "No members are assigned to you yet. Invite some (Invite members), or ask your server's admin to assign them.",
     "tab": {
       "announcements": "Announcements",

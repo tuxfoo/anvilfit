@@ -30,7 +30,7 @@
 </script>
 
 <h1>{t('coaching.coaching')}</h1>
-<p class="muted">{t('coaching.announcementsTasksGroupsMembers')}</p>
+<p class="muted">{session.me?.isAdmin ? t('coaching.introAdmin') : t('coaching.announcementsTasksGroupsMembers')}</p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <div class="tabs" role="tablist" aria-label={t('coaching.coaching')}>
