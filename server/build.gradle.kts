@@ -29,6 +29,7 @@ dependencies {
     implementation(libs.ktor.server.status.pages)
     implementation(libs.ktor.server.call.logging)
     implementation(libs.ktor.server.caching.headers)
+    implementation(libs.ktor.server.compression)
     implementation(libs.ktor.serialization.json)
     implementation(libs.postgresql)
     implementation(libs.hikari)

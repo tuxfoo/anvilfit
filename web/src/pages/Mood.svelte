@@ -38,7 +38,7 @@
     const from = new Date(zonedToIso(`${addDays(first, -1)}T12:00`, zone)).toISOString();
     const to = new Date(zonedToIso(`${addDays(last, 1)}T00:00`, zone)).toISOString();
     try {
-      const recs = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.mood},${KINDS.sleep},${KINDS.session}&from=${from}&to=${to}`);
+      const recs = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.mood},${KINDS.sleep},${KINDS.session}&from=${from}&to=${to}&routes=0`);
       records = recs.filter((r) => r.kind === KINDS.mood && dayOf(r.startTime) >= first);
       const ds = moodDays(records, zone);
       const slept = new Map(nights(recs.filter((r) => r.kind === KINDS.sleep), zone).map((n) => [n.date, n.asleepMin]));

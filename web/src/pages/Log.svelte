@@ -100,7 +100,7 @@
     sleep = { bed: `${addDays(date, -1)}T23:00`, wake: `${date}T07:00` };
     try {
       const [recs, day] = await Promise.all([
-        api.get<SyncRecord[]>(`/records?kinds=${KINDS.nutrition},${KINDS.hydration},${KINDS.session},${KINDS.sleep}&from=${from}&to=${to}`),
+        api.get<SyncRecord[]>(`/records?kinds=${KINDS.nutrition},${KINDS.hydration},${KINDS.session},${KINDS.sleep}&from=${from}&to=${to}&routes=0`),
         api.get<DaySummary>(`/dashboard/day?date=${date}`),
       ]);
       records = recs;
@@ -111,7 +111,7 @@
         // Not on this day's list (sleep counts for the day you woke up): fetch it.
         const r = recs.find((x) => x.id === want) ?? await api.get<SyncRecord>(`/records/${encodeURIComponent(want)}`).catch(() => undefined);
         history.replaceState(null, '', location.hash.replace(/[?&]open=[^&]*/, '').replace(/#\/log&/, '#/log?'));
-        if (r?.kind === KINDS.session) workoutDialog.open(r);
+        if (r?.kind === KINDS.session) workoutDialog.openById(r.id); // the list has no routes
         else if (r?.kind === KINDS.nutrition) foodDialog.open(r);
         else if (r?.kind === KINDS.sleep) openSleep(r);
       }
@@ -254,7 +254,7 @@
     <ul class="entries">
       {#each byKind(KINDS.session) as r}
         <li class="spread">
-          <span><button class="entry" onclick={() => workoutDialog.open(r)}>{workoutTitle(p(r).title, p(r).type) || exerciseLabel(p(r).type)}</button><CommentBadge count={counts[r.id]} /> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
+          <span><button class="entry" onclick={() => workoutDialog.openById(r.id)}>{workoutTitle(p(r).title, p(r).type) || exerciseLabel(p(r).type)}</button><CommentBadge count={counts[r.id]} /> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
           <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>{t('common.delete')}</button>
         </li>
       {:else}<li class="muted small">{t('log.noWorkoutsDay')}</li>{/each}

@@ -123,6 +123,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.hours
 import io.ktor.server.http.content.staticFiles
+import io.ktor.server.plugins.compression.gzip
+import io.ktor.server.plugins.compression.matchContentType
+import io.ktor.server.plugins.compression.minimumSize
 import java.io.File
 import kotlin.time.Instant
 import io.ktor.server.routing.route
@@ -474,6 +477,14 @@ fun Application.anvilfit(
     }
     install(BodyLimit) { limitFor = ::bodyLimitFor }
     install(io.ktor.server.plugins.cachingheaders.CachingHeaders)
+    // Text only (pages, scripts, JSON): photos, voice notes and exports are compressed already.
+    install(io.ktor.server.plugins.compression.Compression) {
+        gzip {
+            minimumSize(1024)
+            matchContentType(ContentType.Text.Any, ContentType.Application.Json, ContentType.Application.JavaScript,
+                ContentType.Image.SVG, ContentType("application", "wasm"), ContentType("application", "manifest+json"))
+        }
+    }
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
     }
@@ -1993,6 +2004,12 @@ fun Application.anvilfit(
                         recs = recs.filter { it.kind != RecordKinds.PROGRESS_PHOTO || (it.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content == tag }
                     }
                     if (uid != me) { val s = settingsRepo.get(uid); val seed = accounts.routeZoneSeed(uid); recs = recs.map { it.routeFor(s, seed) } }
+                    // ?routes=0: workouts without their GPS routes (~100 KB each), for lists and trends that
+                    // only need times; GET /records/{id} still has the whole workout.
+                    if (call.request.queryParameters["routes"] == "0") recs = recs.map { r ->
+                        if (r.kind == RecordKinds.EXERCISE_SESSION && ("route" in r.payload || "routeZones" in r.payload))
+                            r.copy(payload = JsonObject(r.payload - "route" - "routeZones")) else r
+                    }
                     call.respond(recs)
                 }
                 // Another app's record the member edited: the app's own latest version, and undoing the edit.

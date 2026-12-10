@@ -841,6 +841,10 @@ class ServerTest {
         suspend fun coachSees() = client.get("/api/v1/records/${routed.id}?member=$memberId") { bearerAuth(coach) }.body<app.anvilfit.core.sync.SyncRecord>().payload
         assertTrue("route" !in coachSees() && coachSees()["routeHidden"] != null)
         assertTrue("route" in client.get("/api/v1/records/${routed.id}") { bearerAuth(member) }.body<app.anvilfit.core.sync.SyncRecord>().payload)
+        // Lists can leave routes out (?routes=0); the workout itself still has its route.
+        val light = client.get("/api/v1/records?kinds=${RecordKinds.EXERCISE_SESSION}&from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&routes=0") { bearerAuth(member) }
+            .body<List<app.anvilfit.core.sync.SyncRecord>>().single { it.id == routed.id }
+        assertTrue("route" !in light.payload && light.payload["type"] != null)
         val listed = client.get("/api/v1/records?kinds=${RecordKinds.EXERCISE_SESSION}&from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&member=$memberId") { bearerAuth(coach) }
             .body<List<app.anvilfit.core.sync.SyncRecord>>()
         assertTrue(listed.none { "route" in it.payload })
