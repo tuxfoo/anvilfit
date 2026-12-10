@@ -18,9 +18,8 @@ export function setBranding(b: Branding) {
   applyBranding(b);
 }
 
-/** Sets the page title and the accent colour (with a readable text colour on top of it). */
+/** Sets the accent colour (with a readable text colour on top of it). App sets the tab title. */
 export function applyBranding(b: Branding) {
-  document.title = b.name ? `${b.name} · AnvilFit` : 'AnvilFit';
   const root = document.documentElement.style;
   if (b.accentColor && /^#[0-9a-f]{6}$/i.test(b.accentColor)) {
     root.setProperty('--accent', b.accentColor);

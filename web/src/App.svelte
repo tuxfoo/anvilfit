@@ -17,7 +17,7 @@
   import BrandMark from './components/BrandMark.svelte';
   import ZoneBanner from './components/ZoneBanner.svelte';
   import Bell from './components/Bell.svelte';
-  import { loadBranding } from './lib/branding.svelte';
+  import { brandName, loadBranding } from './lib/branding.svelte';
 
   setUnauthorizedHandler(signOut);
   setRulesNeededHandler(() => { if (session.me) session.me.mustAcceptRules = true; rulesPrompt.open = true; });
@@ -92,6 +92,11 @@
     void route.page;
     const a = links?.querySelector<HTMLElement>('a[aria-current="page"]');
     if (a && links && links.scrollWidth > links.clientWidth) links.scrollLeft = a.offsetLeft - (links.clientWidth - a.offsetWidth) / 2;
+  });
+  // The tab title names the page (history, bookmarks, screen readers): "Sleep · Gym name".
+  $effect(() => {
+    const label = session.me ? (route.page === 'goals' ? 'goals.title' as MessageKey : nav.find((n) => n.page === route.page)?.label) : undefined;
+    document.title = label ? `${t(label)} · ${brandName()}` : brandName();
   });
   const backToMine = () => { stopViewing(); go('members'); };
   /** From a member's data to writing them a task or announcement. */
