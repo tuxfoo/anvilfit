@@ -65,13 +65,19 @@
 
   // The night's sleep score: judged against the week before, so that week's sleep is needed too.
   let sleepScore = $state<SleepScore | null>(null);
-  async function loadScore(d: string) {
-    const from = new Date(zonedToIso(`${addDays(d, -8)}T12:00`, tz())).toISOString();
-    const to = new Date(zonedToIso(`${addDays(d, 1)}T00:00`, tz())).toISOString();
+  async function loadScore(d: string, zone: string): Promise<SleepScore | null> {
+    const from = new Date(zonedToIso(`${addDays(d, -8)}T12:00`, zone)).toISOString();
+    const to = new Date(zonedToIso(`${addDays(d, 1)}T00:00`, zone)).toISOString();
     const recs = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.sleep}&from=${from}&to=${to}`).catch(() => []);
-    if (d === date) sleepScore = scoreNights(nights(recs, tz()), tz()).get(d) ?? null;
+    return scoreNights(nights(recs, zone), zone).get(d) ?? null;
   }
-  $effect(() => { sleepScore = null; loadScore(date); });
+  // A late answer for another day, or for a page already gone (switching member), is dropped.
+  $effect(() => {
+    let live = true;
+    sleepScore = null;
+    loadScore(date, tz()).then((s) => { if (live) sleepScore = s; });
+    return () => { live = false; };
+  });
 
   // The comment thread on this whole day (food, activity, check-ins): for a coach's notes on the day.
   // Only when there's a coach to talk to: a member on their own has no use for it.
