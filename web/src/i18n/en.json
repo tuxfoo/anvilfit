@@ -3046,7 +3046,7 @@
     "confirmUnbook": "Cancel your booking for \"{title}\"? Your coach is told.",
     "available": "Sessions you can book",
     "noneAvailable": "No sessions to book in the next 60 days. Your coach publishes them here.",
-    "free": "Free",
+    "free": "Available",
     "placesLeft": {
       "one": "{count} place left",
       "other": "{count} places left"
