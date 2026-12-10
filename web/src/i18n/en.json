@@ -32,8 +32,9 @@
     },
     "tileLabel": "{label}: {value}. Open details",
     "tileLabelNote": "{label}: {value}, {note}. Open details",
-    "updated": "This page couldn’t load, usually because AnvilFit was just updated.",
-    "reload": "Reload"
+    "updated": "This page couldn’t load: AnvilFit may have just been updated, or the connection dropped.",
+    "reload": "Reload",
+    "offline": "Can’t reach the server. Check your connection, then try again."
   },
   "nav": {
     "main": "Main",

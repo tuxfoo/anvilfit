@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { PushResponse, SyncChange, SyncRecord } from './types';
-import { tx } from './i18n.svelte';
+import { t, tx } from './i18n.svelte';
 
 const TOKEN_KEY = 'anvilfit.token';
 
@@ -23,6 +23,16 @@ export const viewAs: { memberId: string | null } = { memberId: null };
 const OWN_ONLY = ['/comments/inbox', '/me', '/meta', '/branding', '/coach', '/admin', '/auth', '/sync', '/account', '/push', '/exercises', '/workouts', '/programs'];
 
 /** Adds `member=` to a read path while viewing a member. */
+/** fetch, but a request that never reached the server (offline, server down) says so in words. */
+async function reach(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new ApiError(0, t('common.offline'), 'offline');
+  }
+}
+
 export function withMember(path: string): string {
   if (!viewAs.memberId || OWN_ONLY.some((p) => path.startsWith(p))) return path;
   return `${path}${path.includes('?') ? '&' : '?'}member=${encodeURIComponent(viewAs.memberId)}`;
@@ -51,7 +61,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bo
   }
   if (method === 'GET') path = withMember(path);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await reach(`/api/v1${path}`, {
     method,
     headers,
     body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
@@ -69,6 +79,8 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bo
     if (code === 'rules_not_accepted') onRulesNeeded();
     // Messages with a code are shown in the reader's language (src/i18n "server"); others as the server wrote them.
     if (code) msg = tx(`server.${code}`, msg, params);
+    // A proxy in front with the server down (restarting, being updated) answers 502-504 in HTML.
+    else if (res.status >= 502 && res.status <= 504) msg = t('common.offline');
     throw new ApiError(res.status, msg, code);
   }
   if (res.status === 204) return undefined as T;
@@ -97,7 +109,7 @@ export const api = {
   },
 
   async download(path: string, fallbackName: string): Promise<void> {
-    const res = await fetch(`/api/v1${withMember(path)}`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    const res = await reach(`/api/v1${withMember(path)}`, { headers: { Authorization: `Bearer ${auth.token}` } });
     if (!res.ok) throw new ApiError(res.status, 'download failed');
     const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
     const url = URL.createObjectURL(await res.blob());
