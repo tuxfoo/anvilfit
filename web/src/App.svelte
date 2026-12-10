@@ -49,7 +49,10 @@
   };
   // Coach-only pages aren't shown while viewing a member's data.
   const ownOnly: Page[] = ['exercises', 'workouts', 'admin', 'members', 'coaching', 'account', 'messages', 'groups', 'schedule'];
-  const shown = $derived(session.viewing && ownOnly.includes(route.page) ? null : route.page);
+  // Staff pages for a member (an old link, a bookmark): their Today instead of a server error.
+  const staffOnly: Page[] = ['members', 'coaching'];
+  const shown = $derived(session.viewing && ownOnly.includes(route.page) ? null
+    : staffOnly.includes(route.page) && session.me && !session.me.isStaff ? 'today' : route.page);
   /** Pages that show one kind of data only: when the member keeps it from coaches, say so instead of an empty page. */
   const ONE_KIND: Partial<Record<Page, (typeof SHARE_CATEGORIES)[number]>> = { sleep: 'sleep', heart: 'heart', vitals: 'vitals', mood: 'mood' };
   const hiddenPage = $derived(shown && ONE_KIND[shown] && notSharedWithMe(ONE_KIND[shown]!) ? ONE_KIND[shown]! : null);
