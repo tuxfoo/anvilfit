@@ -350,6 +350,11 @@ class Tasks(private val ds: DataSource) {
                 st.setObject(1, id); st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
             }
             if ((members - before).any { !mayAdd(it) }) throw TaskException("you can only add members assigned to you")
+            // Groups are picked by name (invites, assignments, tasks), so two can't share one.
+            val taken = c.prepareStatement("SELECT 1 FROM member_groups WHERE lower(name) = lower(?) AND id <> ?").use { st ->
+                st.setString(1, name); st.setObject(2, id); st.executeQuery().use { it.next() }
+            }
+            if (taken) throw TaskException("there's already a group called \"$name\"")
             c.prepareStatement("UPDATE member_groups SET name = ? WHERE id = ?").use { st -> st.setString(1, name); st.setObject(2, id); st.executeUpdate() }
             c.prepareStatement("DELETE FROM member_group_members WHERE group_id = ? AND NOT (member_id = ANY (?))").use { st ->
                 st.setObject(1, id); st.setArray(2, c.createArrayOf("uuid", members.toTypedArray())); st.executeUpdate()

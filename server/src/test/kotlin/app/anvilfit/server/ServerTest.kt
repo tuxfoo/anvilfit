@@ -2003,6 +2003,10 @@ class ServerTest {
             bearerAuth(lead); contentType(ContentType.Application.Json)
             setBody(NewTask("\u200B", memberId = boId, date = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()))
         }.status)
+        // Two groups can't share a name.
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(GroupInput("fake CREW", listOf(cyId)))
+        }.status)
         // A coach making a group lists themselves as a coach of it, or it's refused.
         assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups") {
             bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("Fake mine", listOf(boId), coachIds = listOf(palId)))
