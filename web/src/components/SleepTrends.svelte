@@ -12,7 +12,7 @@
 
   let width = $state(800);
   let showTable = $state(false);
-  const m = { l: 48, r: 30, t: 12, b: 26 };
+  const m = { l: 66, r: 30, t: 12, b: 26 }; // room for "10:00 PM" on the clock axis
   const H1 = 240, H2 = 180;
   const innerW = $derived(Math.max(100, width - m.l - m.r));
   const n = $derived(Math.max(1, nights.length));
@@ -26,7 +26,7 @@
   // Bottom to top. Nights without stages are one neutral bar ("asleep, no stages").
   const STACK: StageKey[] = ['deep', 'light', 'asleep', 'rem', 'awake'];
   const label = (k: StageKey) => STAGE_ROWS.find((r) => r.key === k)!.label;
-  const hasStages = (x: Night) => Object.keys(x.minutes).length > 0;
+  const hasStages = (x: Night) => Object.values(x.minutes).some((v) => (v ?? 0) > 0);
   const segs = (x: Night): { key: StageKey | 'none'; min: number }[] =>
     hasStages(x) ? STACK.filter((k) => (x.minutes[k] ?? 0) > 0).map((k) => ({ key: k, min: x.minutes[k]! })) : [{ key: 'none', min: x.asleepMin }];
   const total = (x: Night) => segs(x).reduce((a, s) => a + s.min, 0);

@@ -71,7 +71,7 @@ data class DayView(
             val end = r.endTime ?: r.startTime
             val stages = runCatching { Payloads.decode(Payloads.Sleep.serializer(), r).stages }.getOrDefault(emptyList())
             val asleep = if (stages.isEmpty()) listOf(r.startTime to end) else stages.filter { it.stage !in AWAKE }.map { it.start to it.end }
-            return SleepNights.Piece(r.startTime, end, asleep, r.provenance.origin, r.id)
+            return SleepNights.Piece(r.startTime, end, asleep, r.provenance.origin, r.id, staged = stages.isNotEmpty())
         }
 
         /** The time range of records [of] needs: from the earliest lookback to the end of the day. */

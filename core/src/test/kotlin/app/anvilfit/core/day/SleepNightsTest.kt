@@ -45,4 +45,15 @@ class SleepNightsTest {
         val p = SleepNights.Piece(bed, bed + 8.hours, listOf(bed to bed + 3.hours, bed + 3.hours + 20.minutes to bed + 8.hours), "watch")
         assertEquals(8 * 60L - 20, SleepNights.main(listOf(p))!!.asleepMin)
     }
+
+    @Test
+    fun `where a piece with stages overlaps one without, the stages say when you were awake`() {
+        // A phone app's 8 h without stages, and the watch's same 8 h with 30 min awake in the middle.
+        val plain = piece(bed, bed + 8.hours)
+        val watch = SleepNights.Piece(bed, bed + 8.hours, listOf(bed to bed + 4.hours, bed + 4.5.hours to bed + 8.hours), "watch", staged = true)
+        assertEquals(7 * 60L + 30, SleepNights.main(listOf(plain, watch))!!.asleepMin)
+        // Outside the watch's span the plain piece still counts: it went to bed an hour earlier.
+        val early = piece(bed - 1.hours, bed + 8.hours)
+        assertEquals(8 * 60L + 30, SleepNights.main(listOf(early, watch))!!.asleepMin)
+    }
 }

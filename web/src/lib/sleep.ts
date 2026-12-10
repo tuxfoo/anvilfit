@@ -80,7 +80,10 @@ export function nights(records: SleepRecordLike[], tz: string): Night[] {
   }
   const out: Night[] = [];
   for (const [date, recs] of byDate) {
-    recs.sort((x, y) => Date.parse(x.startTime) - Date.parse(y.startTime));
+    // Earliest first; of copies starting together (two apps, or one written twice), the one with stages
+    // first, so the overlap is counted from it rather than from a copy without them.
+    const staged = (r: SleepRecordLike) => Object.values(summarize(r.startTime, r.endTime!, r.payload).minutes).some((v) => (v ?? 0) > 0);
+    recs.sort((x, y) => Date.parse(x.startTime) - Date.parse(y.startTime) || Number(staged(y)) - Number(staged(x)));
     const n: Night = { date, start: '', end: '', inBedMin: 0, asleepMin: 0, minutes: {}, periods: [] };
     // Time already counted, as merged [start, end] spans.
     const covered: [number, number][] = [];
@@ -96,7 +99,7 @@ export function nights(records: SleepRecordLike[], tz: string): Night[] {
       const share = newShare(a, b);
       const s = summarize(r.startTime, r.endTime!, r.payload);
       n.inBedMin += s.totalMin * share; n.asleepMin += s.asleepMin * share;
-      for (const [k, v] of Object.entries(s.minutes)) n.minutes[k as StageKey] = (n.minutes[k as StageKey] ?? 0) + (v ?? 0) * share;
+      for (const [k, v] of Object.entries(s.minutes)) if ((v ?? 0) * share > 0) n.minutes[k as StageKey] = (n.minutes[k as StageKey] ?? 0) + v! * share;
       n.periods.push({ id: r.id, start: r.startTime, end: r.endTime!, origin: r.provenance.origin });
       const last = covered[covered.length - 1];
       if (last && a <= last[1]) last[1] = Math.max(last[1], b); else covered.push([a, b]);
