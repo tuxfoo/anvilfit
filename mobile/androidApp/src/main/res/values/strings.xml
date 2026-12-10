@@ -330,6 +330,7 @@
     <string name="food_allergens">Allergens: %1$s</string>
     <string name="food_kcal_worked_out">Calories are worked out from protein, carbs and fat: 4 kcal per gram of protein and carbs, 9 per gram of fat.</string>
     <string name="food_kcal_enter_macros">Enter protein, carbs and fat, and the calories are worked out for you.</string>
+    <string name="food_kcal_locked">Worked out from protein, carbs and fat</string>
     <string name="food_kcal_type_it">Enter calories myself</string>
     <string name="food_kcal_from_macros">Work out from protein, carbs and fat</string>
     <string name="food_calories_kcal">Calories (kcal)</string>
@@ -488,6 +489,7 @@
     <string name="routes_allow_all_hint">In Health Connect, under Exercise routes, choose Always allow. Workouts you\'ve skipped stay skipped.</string>
     <string name="routes_ask">Ask</string>
     <string name="routes_skip">Skip</string>
+    <string name="routes_allowed">Routes are allowed: AnvilFit gets them without asking. Health Connect only gives them while AnvilFit is open, so workouts synced in the background get their maps the next time you open it.</string>
     <string name="routes_none">No workouts are waiting for maps.</string>
     <string name="routes_background">With \"ask every time\", new workouts synced in the background wait here too: Health Connect only gives routes while AnvilFit is open.</string>
     <string name="home_maps_later">Not now</string>

@@ -57,15 +57,19 @@ fun RoutesScreen(vm: AppViewModel, onBack: () -> Unit, onAsk: (String) -> Unit, 
             LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                        Text(stringResource(R.string.routes_explain), style = MaterialTheme.typography.bodyMedium)
+                        if (!hc.routesAllowed) Text(stringResource(R.string.routes_explain), style = MaterialTheme.typography.bodyMedium)
                         if (hc.heldRoutes.isEmpty()) Text(stringResource(R.string.routes_none), style = MaterialTheme.typography.bodyMedium)
                         else {
                             Button(onClick = onAskEach) { Text(stringResource(R.string.routes_ask_each)) }
                             Text(stringResource(R.string.routes_ask_each_hint), style = MaterialTheme.typography.bodySmall, color = muted)
                         }
-                        OutlinedButton(onClick = onAllowAll) { Text(stringResource(R.string.routes_allow_all)) }
-                        Text(stringResource(R.string.routes_allow_all_hint), style = MaterialTheme.typography.bodySmall, color = muted)
-                        Text(stringResource(R.string.routes_background), style = MaterialTheme.typography.bodySmall, color = muted)
+                        // Already allowed: nothing to switch on, just how background syncs behave.
+                        if (hc.routesAllowed) Text(stringResource(R.string.routes_allowed), style = MaterialTheme.typography.bodySmall, color = muted)
+                        else {
+                            OutlinedButton(onClick = onAllowAll) { Text(stringResource(R.string.routes_allow_all)) }
+                            Text(stringResource(R.string.routes_allow_all_hint), style = MaterialTheme.typography.bodySmall, color = muted)
+                            Text(stringResource(R.string.routes_background), style = MaterialTheme.typography.bodySmall, color = muted)
+                        }
                         HorizontalDivider()
                     }
                 }
