@@ -477,6 +477,8 @@ fun Application.anvilfit(
     }
     install(BodyLimit) { limitFor = ::bodyLimitFor }
     install(io.ktor.server.plugins.cachingheaders.CachingHeaders)
+    // HEAD works wherever GET does (uptime checks, link previews).
+    install(io.ktor.server.plugins.autohead.AutoHeadResponse)
     // Text only (pages, scripts, JSON): photos, voice notes and exports are compressed already.
     install(io.ktor.server.plugins.compression.Compression) {
         gzip {

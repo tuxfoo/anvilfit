@@ -69,6 +69,7 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
+import io.ktor.client.request.head
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -174,6 +175,7 @@ class ServerTest {
     fun `health and auth`() = testApplication {
         val client = setup()
         assertEquals(HttpStatusCode.OK, client.get("/health").status)
+        assertEquals(HttpStatusCode.OK, client.head("/health").status)
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me").status)
         val token = client.newUser()
         val me = client.get("/api/v1/me") { bearerAuth(token) }.body<MeResponse>()

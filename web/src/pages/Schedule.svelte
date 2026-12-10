@@ -2,9 +2,10 @@
 <!-- Scheduling: book your coaches' sessions and keep them in your calendar; coaches publish sessions
      (a class, or open one-to-one slots), see who booked, and move or cancel them. -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { isoToZoned, longDate, num, time, todayIn, zonedToIso } from '../lib/format';
+  import { addDays, isoToZoned, longDate, nowZoned, num, time, todayIn, zonedToIso } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
   import { session, tz, type PersonRef } from '../lib/session.svelte';
   import { downloadIcs, feedUrls, type BookableSession, type SessionInput } from '../lib/bookings';
@@ -34,7 +35,12 @@
   async function act(fn: () => Promise<unknown>, done?: string) {
     busy = true; error = ''; notice = '';
     try { await fn(); await load(); if (done) notice = done; return true; }
-    catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); return false; }
+    catch (e) {
+      error = e instanceof Error ? e.message : t('common.somethingWrong');
+      // The message shows at the top; on a phone the button pressed is far below it.
+      await tick(); document.querySelector('.schedule-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return false;
+    }
     finally { busy = false; }
   }
 
@@ -84,7 +90,9 @@
 
   // ---- coaches ----
 
-  const blank = () => ({ title: '', description: '', location: '', date: todayIn(tz()), start: '18:00', end: '19:00', capacity: 1, groupId: '', slots: false, slotMinutes: 30, weeks: 1 });
+  /** Today, unless 18:00 has passed: the form shouldn't start on a time that can't be published. */
+  const firstDate = () => (nowZoned(tz()).slice(11) < '18:00' ? todayIn(tz()) : addDays(todayIn(tz()), 1));
+  const blank = () => ({ title: '', description: '', location: '', date: firstDate(), start: '18:00', end: '19:00', capacity: 1, groupId: '', slots: false, slotMinutes: 30, weeks: 1 });
   let form = $state(blank());
   let editing = $state<{ id: string; title: string; location: string; description: string; date: string; start: string; end: string; capacity: number } | null>(null);
 
@@ -133,7 +141,7 @@
     <button role="tab" aria-selected={tab === 'run'} class:active={tab === 'run'} onclick={() => go('schedule', { tab: 'run' })}>{t('schedule.tabRun')}</button>
   </div>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error schedule-error" role="alert">{error}</p>{/if}
 {#if notice}<p class="ok" role="status">{notice}</p>{/if}
 
 {#if tab === 'book'}
