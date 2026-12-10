@@ -48,8 +48,15 @@ class SyncEngine(
 
     data class Report(val hcRead: Int = 0, val sent: Int = 0, val received: Int = 0, val errors: List<String> = emptyList(), val hcWritten: Int = 0)
 
+    /**
+     * Runs [block] under the engine's lock on a background thread: mapping and storing thousands of route
+     * points (or a long history) on the main thread makes Android say "AnvilFit isn't responding".
+     */
+    private suspend fun <T> offMain(block: suspend () -> T): T =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lock.withLock { block() } }
+
     /** [foreground]: the app is on screen, so routes Health Connect held back in the background can be read. */
-    suspend fun syncAll(readHealthConnect: Boolean = true, foreground: Boolean = false): Report = lock.withLock {
+    suspend fun syncAll(readHealthConnect: Boolean = true, foreground: Boolean = false): Report = offMain {
         var hcRead = 0
         val errors = ArrayList<String>()
         if (readHealthConnect && hc.available) {
@@ -83,10 +90,10 @@ class SyncEngine(
      * what the server already has is updated rather than added twice. Without the history permission
      * HC only gives the last 30 days.
      */
-    suspend fun readAgain(from: Instant): Int = lock.withLock {
+    suspend fun readAgain(from: Instant): Int = offMain {
         val types = hc.readableTypes()
         val targets = accounts.accounts.value.filter { it.historyDone && !it.paused }
-        if (types.isEmpty() || targets.isEmpty()) return@withLock 0
+        if (types.isEmpty() || targets.isEmpty()) return@offMain 0
         val to = Instant.now()
         val start = if (hc.canReadHistory()) from else maxOf(from, to.minus(Duration.ofDays(30)))
         var count = 0
@@ -99,7 +106,7 @@ class SyncEngine(
      * first. Used when the account starts getting something it didn't before (a newly ticked category,
      * or workout routes), so its past data arrives too and not only what's recorded from now on.
      */
-    suspend fun resend(accountId: String, kinds: Set<String>): Int = lock.withLock { resendLocked(accountId, kinds) }
+    suspend fun resend(accountId: String, kinds: Set<String>): Int = offMain { resendLocked(accountId, kinds) }
 
     private suspend fun resendLocked(accountId: String, kinds: Set<String>): Int {
         val a = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return 0
@@ -138,11 +145,11 @@ class SyncEngine(
      * The person answered Health Connect's request for workout [id]'s route: [route], or null if they
      * said no (it stays waiting). Sends the workout with its route to the accounts that get routes.
      */
-    suspend fun routeGiven(id: String, route: androidx.health.connect.client.records.ExerciseRoute?) = lock.withLock {
-        if (route == null) return@withLock
+    suspend fun routeGiven(id: String, route: androidx.health.connect.client.records.ExerciseRoute?): Unit = offMain {
+        if (route == null) return@offMain
         val key = ROUTE_BLOCKED + id
-        val r = hc.session(id) ?: return@withLock // couldn't read it now: it stays waiting
-        val change = HcMapper.toChange(r, route = route) ?: return@withLock
+        val r = hc.session(id) ?: return@offMain // couldn't read it now: it stays waiting
+        val change = HcMapper.toChange(r, route = route) ?: return@offMain
         for (a in accounts.accounts.value.filter { it.share.routes && it.historyDone && !it.paused }) db.enqueue(a.id, listOfNotNull(a.share.apply(change)))
         db.setMeta(key, null)
     }
