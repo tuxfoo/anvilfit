@@ -2,6 +2,7 @@
 <!-- Meal plans: write them (members, and coaches for their members), follow one at a time, and, for
      coaches, give a copy of one of their own to a member or another coach. -->
 <script lang="ts">
+  import { focusFirstField } from '../lib/focus';
   import { t } from '../lib/i18n.svelte';
   import { api, forMember } from '../lib/api';
   import { longDate, num, todayIn } from '../lib/format';
@@ -148,7 +149,7 @@
 {#if editing}
   {@const p = editing.plan}
   {@const d = p.days[dayIdx]}
-  <form class="card editor" onsubmit={save}>
+  <form class="card editor" onsubmit={save} use:focusFirstField>
     <h2>{editing.id ? t('mealPlans.editTitle') : t('mealPlans.newTitle')}</h2>
     <label>{t('mealPlans.name')}<input bind:value={p.name} maxlength="100" required /></label>
     <label>{t('mealPlans.description')}<textarea bind:value={p.description} rows="2" maxlength="2000" placeholder={t('mealPlans.descriptionHint')}></textarea></label>

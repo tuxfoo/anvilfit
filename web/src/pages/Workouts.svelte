@@ -2,6 +2,7 @@
 <!-- Workouts (library exercises with sets, reps, weights…) and programs (workouts over weeks). Put
      them on Today as tasks: for yourself, or (coaches) for members and groups. -->
 <script lang="ts">
+  import { focusFirstField } from '../lib/focus';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { fromKg, toKg, todayIn, weightUnit } from '../lib/format';
@@ -330,7 +331,7 @@
 
 {#if editingW}
   {@const w = editingW}
-  <form class="card editor" onsubmit={saveWorkout}>
+  <form class="card editor" onsubmit={saveWorkout} use:focusFirstField>
     <h2>{w.id ? t('workouts.editWorkout') : t('workouts.newWorkout')}</h2>
     <label>{t('workouts.name')}<input bind:value={w.name} maxlength="100" required /></label>
     <label>{t('workouts.description')}<textarea bind:value={w.description} rows="2" maxlength="2000" placeholder={t('workouts.descriptionHint')}></textarea></label>
@@ -375,7 +376,7 @@
   </form>
 {:else if editingP}
   {@const p = editingP.program}
-  <form class="card editor" onsubmit={saveProgram}>
+  <form class="card editor" onsubmit={saveProgram} use:focusFirstField>
     <h2>{editingP.id ? t('workouts.editProgram') : t('workouts.newProgram')}</h2>
     <label>{t('workouts.name')}<input bind:value={p.name} maxlength="100" required /></label>
     <label>{t('workouts.description')}<textarea bind:value={p.description} rows="2" maxlength="2000"></textarea></label>

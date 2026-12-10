@@ -2,6 +2,7 @@
 <!-- The exercise library: search and read it; coaches add their own, copy and adapt bundled ones,
      and choose which ones members see. -->
 <script lang="ts">
+  import { focusFirstField } from '../lib/focus';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { num } from '../lib/format';
@@ -196,7 +197,7 @@
   <EquipmentEditor onsaved={() => search()} />
 {:else if editing}
   {@const ex = editing.ex}
-  <form class="card editor" onsubmit={save}>
+  <form class="card editor" onsubmit={save} use:focusFirstField>
     <h2>{editing.id ? t('exercises.editTitle') : t('exercises.newTitle')}</h2>
     {#if openError}<p class="error" role="alert">{openError}</p>{/if}
     <label>{t('exercises.name')}<input bind:value={ex.name} maxlength="120" required /></label>
