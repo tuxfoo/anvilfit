@@ -6,7 +6,7 @@
   import { api, newId } from '../lib/api';
   import { addDays, distance, duration, exerciseLabel, longDate, num, originLabel, stepLabel, time, todayIn, weight, zonedToIso, isoToZoned, workoutTitle } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
-  import { session, tz, units } from '../lib/session.svelte';
+  import { notSharedWithMe, session, tz, units } from '../lib/session.svelte';
   import StatTile from '../components/StatTile.svelte';
   import WaterCard from '../components/WaterCard.svelte';
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
@@ -188,28 +188,28 @@
     {#if isToday}<Announcements />{/if}
     <TodayTasks {date} />
     <MealPlanCard {date} eatenKcal={day.intakeKcal} />
-    <MoodCard {date} tz={tz()} {entryTime} />
+    {#if !notSharedWithMe('mood')}<MoodCard {date} tz={tz()} {entryTime} />{/if}
     {#if session.settings?.fasting?.enabled}
       <FastingCard {date} tz={tz()} {isToday} defaultGoal={session.settings.fasting.goalHours} />
     {/if}
 
     <div class="tiles">
-      <StatTile label={t('today.tiles.eaten')} value={t('today.kcal', { v: num(day.intakeKcal) })} note={macroNote(day)} />
-      <StatTile label={t('today.tiles.active')} value={day.sessions.some((s) => s.activeKcal != null) ? t('today.kcal', { v: num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0)) }) : '—'} note={t('today.workouts', { count: day.sessions.length })} />
-      <StatTile label={t('today.tiles.steps')} value={num(day.steps)} />
-      <StatTile label={t('today.tiles.onFoot')} value={day.distanceOnFootM ? distance(day.distanceOnFootM, units()) : '—'} note={distanceNote(day)} />
-      <StatTile label={t('today.tiles.restingHr')} value={day.restingHr ? t('today.bpm', { v: day.restingHr }) : '—'} />
-      <StatTile label={t('today.tiles.sleep')} value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}${sleepScore ? t('today.sleepScore', { score: sleepScore.score, label: scoreLabel(sleepScore.score).toLocaleLowerCase() }) : ''}` : t('today.sleepNone')}
-        onclick={day.sleep ? () => openSleep(day!.sleep!) : () => go('log', { date })} />
-      <StatTile label={t('today.tiles.weight')} value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? t('today.trend', { w: weight(day.weightTrendKg, units()) }) : ''} />
-      <StatTile label={t('today.tiles.bodyFat')} value={day.latestBodyFatPct ? t('today.pct', { v: num(day.latestBodyFatPct, 1) }) : '—'} />
+      {#if notSharedWithMe('food')}<StatTile label={t('today.tiles.eaten')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.eaten')} value={t('today.kcal', { v: num(day.intakeKcal) })} note={macroNote(day)} />{/if}
+      {#if notSharedWithMe('activity')}<StatTile label={t('today.tiles.active')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.active')} value={day.sessions.some((s) => s.activeKcal != null) ? t('today.kcal', { v: num(day.energy?.activeKcal ?? day.sessions.reduce((a, s) => a + (s.activeKcal ?? 0), 0)) }) : '—'} note={t('today.workouts', { count: day.sessions.length })} />{/if}
+      {#if notSharedWithMe('activity')}<StatTile label={t('today.tiles.steps')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.steps')} value={num(day.steps)} />{/if}
+      {#if notSharedWithMe('activity')}<StatTile label={t('today.tiles.onFoot')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.onFoot')} value={day.distanceOnFootM ? distance(day.distanceOnFootM, units()) : '—'} note={distanceNote(day)} />{/if}
+      {#if notSharedWithMe('heart')}<StatTile label={t('today.tiles.restingHr')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.restingHr')} value={day.restingHr ? t('today.bpm', { v: day.restingHr }) : '—'} />{/if}
+      {#if notSharedWithMe('sleep')}<StatTile label={t('today.tiles.sleep')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.sleep')} value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}${sleepScore ? t('today.sleepScore', { score: sleepScore.score, label: scoreLabel(sleepScore.score).toLocaleLowerCase() }) : ''}` : t('today.sleepNone')}
+        onclick={day.sleep ? () => openSleep(day!.sleep!) : () => go('log', { date })} />{/if}
+      {#if notSharedWithMe('body')}<StatTile label={t('today.tiles.weight')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.weight')} value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? t('today.trend', { w: weight(day.weightTrendKg, units()) }) : ''} />{/if}
+      {#if notSharedWithMe('body')}<StatTile label={t('today.tiles.bodyFat')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.bodyFat')} value={day.latestBodyFatPct ? t('today.pct', { v: num(day.latestBodyFatPct, 1) }) : '—'} />{/if}
       {#if day.floors}<StatTile label={t('today.tiles.floors')} value={num(day.floors)} />{/if}
       {#if day.wheelchairPushes}<StatTile label={t('today.tiles.pushes')} value={num(day.wheelchairPushes)} />{/if}
       {#if day.mindfulSessions}<StatTile label={t('today.tiles.mindfulness')} value={t('today.min', { v: day.mindfulMinutes ?? 0 })} note={t('today.sessions', { count: day.mindfulSessions })} />{/if}
     </div>
 
     <div class="three-col">
-      <WaterCard {date} tz={tz()} totalMl={day.hydrationMl} goalMl={day.waterGoalMl} {entryTime} onchange={load} />
+      {#if !notSharedWithMe('food')}<WaterCard {date} tz={tz()} totalMl={day.hydrationMl} goalMl={day.waterGoalMl} {entryTime} onchange={load} />{/if}
       <div class="card writes">
         <h2>{t('today.quickAdd')}</h2>
         <div class="grid">

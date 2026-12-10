@@ -4,7 +4,7 @@
   import { intlLocale } from './lib/i18n.svelte';
   import { setRulesNeededHandler, setUnauthorizedHandler } from './lib/api';
   import { route, type Page } from './lib/router.svelte';
-  import { loadSession, rulesPrompt, session, SHARE_CATEGORIES, shareLabel, signOut, stopViewing } from './lib/session.svelte';
+  import { loadSession, notSharedWithMe, rulesPrompt, session, SHARE_CATEGORIES, shareLabel, signOut, stopViewing } from './lib/session.svelte';
   import { t, type MessageKey } from './lib/i18n.svelte';
   import Trans from './components/Trans.svelte';
   import RulesDialog from './components/RulesDialog.svelte';
@@ -50,6 +50,9 @@
   // Coach-only pages aren't shown while viewing a member's data.
   const ownOnly: Page[] = ['exercises', 'workouts', 'admin', 'members', 'coaching', 'account', 'messages', 'groups', 'schedule'];
   const shown = $derived(session.viewing && ownOnly.includes(route.page) ? null : route.page);
+  /** Pages that show one kind of data only: when the member keeps it from coaches, say so instead of an empty page. */
+  const ONE_KIND: Partial<Record<Page, (typeof SHARE_CATEGORIES)[number]>> = { sleep: 'sleep', heart: 'heart', vitals: 'vitals', mood: 'mood' };
+  const hiddenPage = $derived(shown && ONE_KIND[shown] && notSharedWithMe(ONE_KIND[shown]!) ? ONE_KIND[shown]! : null);
   const pageModule = $derived(shown && shown !== 'today' ? pageLoaders[shown]?.() ?? null : null);
 
   const baseNav: { page: Page; label: MessageKey }[] = [
@@ -130,7 +133,8 @@
       {/if}
       <ZoneBanner />
       {#key session.viewing?.id}
-      {#if shown === 'today'}<Today />
+      {#if hiddenPage}<p class="banner">{t('viewing.pageNotShared', { name: session.viewing?.displayName || session.viewing?.email || ''})}</p>
+      {:else if shown === 'today'}<Today />
       {:else if pageModule}
         {#await pageModule then m}<m.default />
         {:catch}

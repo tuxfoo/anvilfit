@@ -66,7 +66,9 @@
     "giveTask": "Give a task",
     "announce": "Send an announcement",
     "notSharedHere": "Not shared with you.",
-    "foodNotShared": "Food isn't shared with you, so what they ate is left out here."
+    "foodNotShared": "Food isn't shared with you, so what they ate is left out here.",
+    "pageNotShared": "{name} doesn't share this with their coaches, so there's nothing to show here.",
+    "tileNotShared": "Not shared"
   },
   "share": {
     "workouts": "Workouts",
