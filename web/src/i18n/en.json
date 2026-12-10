@@ -1297,7 +1297,11 @@
     "favouriteFoods": "Favourite foods",
     "favourite": "Add to favourites",
     "unfavourite": "Remove from favourites",
-    "inFavourites": "In favourites"
+    "inFavourites": "In favourites",
+    "kcalWorkedOut": "Calories are worked out from protein, carbs and fat: 4 kcal per gram of protein and carbs, 9 per gram of fat.",
+    "kcalEnterMacros": "Enter protein, carbs and fat, and the calories are worked out for you.",
+    "kcalTypeIt": "Enter calories myself",
+    "kcalFromMacros": "Work out from protein, carbs and fat"
   },
   "log": {
     "previousDay": "Previous day",
@@ -1406,7 +1410,8 @@
     "zoomOut": "Zoom out",
     "start": "Start",
     "finish": "Finish",
-    "mapTilesAreOff": "Map tiles are off on this server"
+    "mapTilesAreOff": "Map tiles are off on this server",
+    "privacyZone": "Privacy zone"
   },
   "invites": {
     "nameExampleCom": "name@example.com",
@@ -2497,7 +2502,16 @@
       "distance": "Watch distance",
       "average": "Average pace",
       "manual": "Entered by hand"
-    }
+    },
+    "howTitle": "How each “From” is worked out",
+    "howIntro": "When a workout has more than one of these, the most reliable is used.",
+    "how": {
+      "route": "The most reliable. The fastest stretch of exactly this distance anywhere along the workout's GPS route, timed from the route's own points.",
+      "distance": "The fastest stretch of the distance your watch or phone counted during the workout. Close to GPS, but it only knows the distance every so often, so the time can be a few seconds out.",
+      "average": "The workout had no route and only its total distance, so this is that distance at the workout's average pace. Your real fastest stretch was at least this quick.",
+      "manual": "A time you typed in, such as from a race's results. It isn't checked against a workout."
+    },
+    "couldNotOpen": "Couldn't open the workout"
   },
   "goals": {
     "title": "Set up your goal",
@@ -3096,5 +3110,13 @@
     "differs": "Your days and times are in {account}, but this device is in {device}.",
     "use": "Use {zone}",
     "keep": "Keep {zone}"
+  },
+  "routePrivacy": {
+    "saved": "Saved",
+    "hint": "For every route you share. Coaches see a shaded circle there, not where you went inside it; you still see your whole route.",
+    "memberNote": "Shaded: your privacy zones. Your coaches don't see the route inside them; you do.",
+    "coachNote": "Shaded: {name}'s privacy zones. The route inside them isn't shared, and they aren't centred on where it started or ended.",
+    "allShared": "You share all your routes with your coaches (Account → Sharing).",
+    "unsaved": "Not saved yet"
   }
 }

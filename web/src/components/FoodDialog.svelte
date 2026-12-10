@@ -39,6 +39,8 @@
   let viewing = $state<string | null>(null);
   let notePreview = $state(false);
   let kcal = $state<number | null>(null);
+  /** Calories worked out from protein, carbs and fat (the default for typing an entry in); unlocked, typed. */
+  let kcalLocked = $state(true);
   let values = $state<Record<string, number | null>>({});
   let servings = $state(1);
   let servingSize = $state('');
@@ -90,6 +92,15 @@
 
   const external = $derived(record != null && record.provenance.origin !== ORIGIN_ANVILFIT);
   const round = (v: number) => Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 2));
+  /** 4 kcal per gram of protein and carbs, 9 per gram of fat; null until one of them is filled in. */
+  const fromMacros = $derived.by(() => {
+    const p = values.proteinG, c = values.carbsG, f = values.fatG;
+    if (p == null && c == null && f == null) return null;
+    return Math.round((p ?? 0) * 4 + (c ?? 0) * 4 + (f ?? 0) * 9);
+  });
+  $effect(() => { if (kcalLocked) kcal = fromMacros; });
+  /** A listed or stored calorie count is kept as it is unless it's what the macros come to anyway. */
+  const lockIfMatches = (k: number | null) => { kcalLocked = k == null || (fromMacros != null && Math.abs(fromMacros - k) <= 1); };
 
   /** Opens the dialog for a new entry. */
   export function add(defaultMeal: Meal, defaultAt: string) {
@@ -98,6 +109,7 @@
     photos = []; viewing = null; notePreview = false;
     servings = 1; servingSize = '';
     values = Object.fromEntries(allNutrients().map((n) => [n.key, null]));
+    kcalLocked = true;
     showMore = false;
     barcode = null; brand = ''; product = null; scanMsg = ''; photoCredits = {}; recentFrom = null;
     dialog.showModal();
@@ -139,6 +151,7 @@
     servings = p.servings ?? 1; servingSize = p.servingSize ?? '';
     values = Object.fromEntries(allNutrients().map((n) => { const v = p[n.key] as number | undefined; return [n.key, v == null ? null : round(v)]; }));
     showMore = moreByGroup().some((g) => g.items.some((n) => values[n.key] != null));
+    lockIfMatches(kcal);
   }
 
   /** The database's values for one serving or 100 g/ml (servings then scales them). */
@@ -151,6 +164,7 @@
     servings = 1;
     servingSize = basis === 'serving' && p.servingAmount ? (p.servingSize ?? `${p.servingAmount} ${p.unit}`) : `100 ${p.unit}`;
     showMore = moreByGroup().some((g) => g.items.some((n) => values[n.key] != null));
+    lockIfMatches(p.per100.kcal != null ? kcal : null);
   }
 
   function per100Summary(p: FoodProduct): string {
@@ -188,6 +202,7 @@
       return [n.key, v == null ? null : round(v)];
     }));
     showMore = moreByGroup().some((g) => g.items.some((n) => values[n.key] != null)) || Object.keys(other).length > 0;
+    lockIfMatches(kcal);
     dialog.showModal();
     loadFavourites();
   }
@@ -399,11 +414,16 @@
         </div>
       </div>
       <div class="grid">
-        <label>{t('food.caloriesKcal')} <input type="number" min="0" max="20000" step="any" bind:value={kcal} required /></label>
+        <div class="kcal">
+          <label>{t('food.caloriesKcal')} <input type="number" min="0" max="20000" step="any" bind:value={kcal} required readonly={kcalLocked} class:locked={kcalLocked}
+            title={kcalLocked ? t('food.kcalWorkedOut') : undefined} /></label>
+          <button type="button" class="link small" aria-pressed={!kcalLocked} onclick={() => (kcalLocked = !kcalLocked)}>{kcalLocked ? t('food.kcalTypeIt') : t('food.kcalFromMacros')}</button>
+        </div>
         {#each mainNutrients() as n}
           <label>{shortLabel(n)} ({n.unit}) <input type="number" min="0" step="any" bind:value={values[n.key]} /></label>
         {/each}
       </div>
+      {#if kcalLocked}<p class="small muted base">{fromMacros == null ? t('food.kcalEnterMacros') : t('food.kcalWorkedOut')}</p>{/if}
       {#if perServing && servings !== 1}
         <p class="small muted base">{servingSize ? t('food.perServingSize', { size: servingSize, values: perServing }) : t('food.perServing', { values: perServing })}</p>
       {/if}
@@ -472,6 +492,9 @@
 <BarcodeScanner bind:this={scanner} onresult={onBarcode} />
 
 <style>
+  .kcal { display: grid; gap: 2px; align-content: start; }
+  .kcal .link { justify-self: start; }
+  input.locked { background: var(--surface-2); color: var(--text-secondary); }
   dialog > :global(.thread) { margin-top: 14px; }
   .recent { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .chip { border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 0.85rem; background: var(--surface-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

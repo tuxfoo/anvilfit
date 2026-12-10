@@ -107,6 +107,8 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     var protein by remember { mutableStateOf("") }
     var carbs by remember { mutableStateOf("") }
     var fat by remember { mutableStateOf("") }
+    // Calories worked out from protein, carbs and fat unless the person enters them (or a label lists others).
+    var kcalLocked by remember { mutableStateOf(true) }
     // What the form started from (a product, a recent food): keeps its other nutrients and serving.
     var base by remember { mutableStateOf<Payloads.Nutrition?>(null) }
     var barcode by remember { mutableStateOf<String?>(null) }
@@ -139,6 +141,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
         base = n.copy(photos = emptyList(), photoCredits = emptyMap())
         name = n.name.orEmpty(); brand = n.brand.orEmpty()
         kcal = fmt(Math.round(n.kcal).toDouble()); protein = fmt(n.proteinG); carbs = fmt(n.carbsG); fat = fmt(n.fatG)
+        kcalLocked = app.anvilfit.core.food.Macros.matches(n.kcal, n.proteinG, n.carbsG, n.fatG)
     }
 
     // [servings] is a number of servings, or grams (ml) eaten when going by weight.
@@ -195,7 +198,8 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
         else cameraPermission.launch(Manifest.permission.CAMERA)
     }
 
-    val kcalValue = num(kcal)
+    val worked = app.anvilfit.core.food.Macros.kcal(num(protein), num(carbs), num(fat))
+    val kcalValue = if (kcalLocked) worked?.toDouble() else num(kcal)
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.accounts_add_food)) }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
     }) { pad ->
@@ -312,12 +316,19 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 OutlinedTextField(name, { name = it.take(200) }, label = { Text(stringResource(R.string.food_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (barcode != null || brand.isNotEmpty()) OutlinedTextField(brand, { brand = it.take(200) }, label = { Text(stringResource(R.string.food_brand)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField(kcal, { kcal = it }, stringResource(R.string.food_calories_kcal), Modifier.weight(1f))
+                    if (kcalLocked) OutlinedTextField(worked?.toString().orEmpty(), {}, readOnly = true, label = { Text(stringResource(R.string.food_calories_kcal)) },
+                        singleLine = true, modifier = Modifier.weight(1f))
+                    else NumberField(kcal, { kcal = it }, stringResource(R.string.food_calories_kcal), Modifier.weight(1f))
                     NumberField(protein, { protein = it }, stringResource(R.string.food_protein_g), Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NumberField(carbs, { carbs = it }, stringResource(R.string.food_carbs_g), Modifier.weight(1f))
                     NumberField(fat, { fat = it }, stringResource(R.string.food_fat_g), Modifier.weight(1f))
+                }
+                if (kcalLocked) Text(stringResource(if (worked == null) R.string.food_kcal_enter_macros else R.string.food_kcal_worked_out),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { if (kcalLocked) kcal = worked?.toString().orEmpty(); kcalLocked = !kcalLocked }) {
+                    Text(stringResource(if (kcalLocked) R.string.food_kcal_type_it else R.string.food_kcal_from_macros))
                 }
                 Button(
                     onClick = {

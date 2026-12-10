@@ -328,6 +328,10 @@
     <string name="food_servings">Servings</string>
     <string name="food_amount">Amount (%1$s)</string>
     <string name="food_allergens">Allergens: %1$s</string>
+    <string name="food_kcal_worked_out">Calories are worked out from protein, carbs and fat: 4 kcal per gram of protein and carbs, 9 per gram of fat.</string>
+    <string name="food_kcal_enter_macros">Enter protein, carbs and fat, and the calories are worked out for you.</string>
+    <string name="food_kcal_type_it">Enter calories myself</string>
+    <string name="food_kcal_from_macros">Work out from protein, carbs and fat</string>
     <string name="food_calories_kcal">Calories (kcal)</string>
     <string name="food_protein_g">Protein (g)</string>
     <string name="food_carbs_g">Carbs (g)</string>
@@ -625,6 +629,16 @@
     <string name="records_from_route">from the GPS route</string>
     <string name="records_from_distance">from the watch\'s distance</string>
     <string name="records_history">History</string>
+    <string name="records_how_title">How each time is worked out</string>
+    <string name="records_how_intro">When a workout has more than one of these, the most reliable is used.</string>
+    <string name="records_how_route_name">GPS route</string>
+    <string name="records_how_route">The most reliable. The fastest stretch of exactly this distance anywhere along the workout\'s GPS route, timed from the route\'s own points.</string>
+    <string name="records_how_distance_name">Watch distance</string>
+    <string name="records_how_distance">The fastest stretch of the distance your watch or phone counted during the workout. Close to GPS, but it only knows the distance every so often, so the time can be a few seconds out.</string>
+    <string name="records_how_average_name">Average pace</string>
+    <string name="records_how_average">The workout had no route and only its total distance, so this is that distance at the workout\'s average pace. Your real fastest stretch was at least this quick.</string>
+    <string name="records_how_manual_name">Entered by hand</string>
+    <string name="records_how_manual">A time you typed in, such as from a race\'s results. It isn\'t checked against a workout.</string>
     <string name="records_leave_out">Leave out</string>
     <string name="records_delete">Delete</string>
     <string name="records_confirm_leave_out">Leave this workout out of personal records? None of its times will count, and the records before it come back. The workout itself stays.</string>
