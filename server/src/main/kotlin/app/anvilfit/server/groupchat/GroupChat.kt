@@ -149,7 +149,7 @@ class GroupChat(private val ds: DataSource) {
                 generateSequence {
                     if (!rs.next()) null else ChatSummary(
                         groupId = rs.getObject(1, UUID::class.java).toString(), name = rs.getString(2),
-                        coach = rs.getObject(3, UUID::class.java)?.let { ChatPerson(it.toString(), name(rs.getString(4)), coach = true) },
+                        coach = rs.getObject(3, UUID::class.java)?.let { ChatPerson(it.toString(), name(rs.getString(4), rs.getString(5)), coach = true) },
                         isCoach = rs.getBoolean(6), members = rs.getInt(7), unread = rs.getInt(8), lastAt = rs.getTimestamp(9)?.toKotlin(),
                     )
                 }.toList()
@@ -160,11 +160,11 @@ class GroupChat(private val ds: DataSource) {
     private fun Connection.coachPeople(group: UUID): List<ChatPerson> {
         val ids = coachesOf(group)
         if (ids.isEmpty()) return emptyList()
-        val names = prepareStatement("SELECT id, display_name FROM users WHERE id = ANY (?)").use { st ->
+        val names = prepareStatement("SELECT id, display_name, email FROM users WHERE id = ANY (?)").use { st ->
             st.setArray(1, createArrayOf("uuid", ids.toTypedArray()))
-            st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) to rs.getString(2) else null }.toMap() }
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) to name(rs.getString(2), rs.getString(3)) else null }.toMap() }
         }
-        return ids.mapNotNull { id -> names[id]?.let { ChatPerson(id.toString(), name(it), coach = true) } }
+        return ids.mapNotNull { id -> names[id]?.let { ChatPerson(id.toString(), it, coach = true) } }
     }
 
     /**
@@ -307,7 +307,7 @@ class GroupChat(private val ds: DataSource) {
     private fun Connection.messages(where: String, args: List<Any>, reader: UUID, coaches: List<UUID>): List<ChatMessage> =
         prepareStatement(
             """
-            SELECT m.id, u.id, u.display_name, m.body, m.photos, m.created_at, m.edited_at, m.voice
+            SELECT m.id, u.id, u.display_name, m.body, m.photos, m.created_at, m.edited_at, m.voice, u.email
             FROM group_chat m JOIN users u ON u.id = m.author_id
             WHERE $where
             """.trimIndent(),
@@ -319,7 +319,7 @@ class GroupChat(private val ds: DataSource) {
                         val author = rs.getObject(2, UUID::class.java)
                         ChatMessage(
                             id = rs.getObject(1, UUID::class.java).toString(),
-                            author = ChatPerson(author.toString(), name(rs.getString(3)), coach = author in coaches),
+                            author = (author in coaches).let { coach -> ChatPerson(author.toString(), name(rs.getString(3), rs.getString(9).takeIf { coach }), coach = coach) },
                             mine = author == reader,
                             body = rs.getString(4),
                             photos = json.decodeFromString(ListSerializer(String.serializer()), rs.getString(5)),
@@ -353,8 +353,11 @@ class GroupChat(private val ds: DataSource) {
         const val MAX_BODY = 5_000
         const val MAX_PHOTOS = 4
 
-        /** A display name, never an email address. */
-        fun name(displayName: String?): String =
-            displayName?.trim()?.takeIf { it.isNotEmpty() && '@' !in it } ?: "A member"
+        /**
+         * A display name, never a member's email address. A coach without a name shows as their email
+         * ([coachEmail]): their members already see it on tasks, announcements and messages.
+         */
+        fun name(displayName: String?, coachEmail: String? = null): String =
+            displayName?.trim()?.takeIf { it.isNotEmpty() && '@' !in it } ?: coachEmail ?: "A member"
     }
 }

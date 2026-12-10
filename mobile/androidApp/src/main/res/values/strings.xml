@@ -104,6 +104,10 @@
     <string name="error_download_copy">Could not download a copy</string>
     <string name="account_deleted">%1$s deleted</string>
     <string name="error_delete">Could not delete it</string>
+    <string name="error_save_name">Could not save the name</string>
+    <string name="account_name">Your name</string>
+    <string name="account_name_hint">Shown to your coaches and in group chats. Without a name you show as “A member” in group chats; your email is never shown there.</string>
+    <string name="account_name_saved">Name saved.</string>
     <string name="error_save">Could not save it</string>
     <string name="push_need_distributor">Notifications need a UnifiedPush distributor app, such as ntfy (on F-Droid). Install one, then try again.</string>
     <string name="push_no_distributor">No distributor was chosen</string>

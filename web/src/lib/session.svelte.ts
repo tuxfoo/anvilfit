@@ -5,7 +5,7 @@ import { api, auth, viewAs } from './api';
 import type { Nutrient, UserSettings } from './types';
 
 export type Role = 'MEMBER' | 'COACH' | 'ADMIN';
-export interface Me { userId: string; email: string; role: Role; isAdmin: boolean; isStaff: boolean; mustAcceptRules?: boolean; bookings?: boolean }
+export interface Me { userId: string; email: string; role: Role; isAdmin: boolean; isStaff: boolean; mustAcceptRules?: boolean; bookings?: boolean; displayName?: string }
 
 /** Whether the community-rules dialog is showing (see RulesDialog). */
 export const rulesPrompt = $state({ open: false });

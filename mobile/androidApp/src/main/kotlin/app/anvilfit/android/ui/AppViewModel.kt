@@ -208,7 +208,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         a.accounts.remove(id)
     }
 
-    /** Deletes the account on its server, then removes it here. Returns an error message, or null. */
     /** Saves the account's export to [uri] (from the system's "save as"); null when done, else what went wrong. */
     suspend fun exportTo(id: String, uri: android.net.Uri): String? = runCatching {
         val acc = a.accounts.get(id) ?: return str(R.string.error_no_account)
@@ -218,6 +217,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         null
     }.getOrElse { err(it, R.string.error_download_copy) }
 
+    /** The name the account shows to others ("" for none), or null when it can't be read now. */
+    suspend fun displayName(id: String): String? = runCatching {
+        val acc = a.accounts.get(id) ?: return null
+        PortalApi(acc.serverUrl, acc.token ?: return null).me().displayName
+    }.getOrNull()
+
+    /** Sets the account's name on its server; null when saved, else what went wrong. */
+    suspend fun setDisplayName(id: String, name: String): String? = runCatching {
+        val acc = a.accounts.get(id) ?: return str(R.string.error_no_account)
+        PortalApi(acc.serverUrl, acc.token ?: return str(R.string.error_sign_in_again)).setName(name.trim())
+        null
+    }.getOrElse { err(it, R.string.error_save_name) }
+
+    /** Deletes the account on its server, then removes it here. Returns an error message, or null. */
     suspend fun deleteOnServer(id: String, password: String): String? = runCatching {
         val acc = a.accounts.get(id) ?: return null
         val token = acc.token ?: return str(R.string.error_sign_in_again)

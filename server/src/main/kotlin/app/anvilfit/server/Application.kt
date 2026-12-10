@@ -188,6 +188,8 @@ data class MeResponse(
     val userId: String, val email: String, val role: Role, val isAdmin: Boolean, val isStaff: Boolean, val mustAcceptRules: Boolean = false,
     /** Scheduling and bookings are on for this server. */
     val bookings: Boolean = true,
+    /** The name shown to others; "" when none was chosen. */
+    val displayName: String = "",
 )
 
 @Serializable
@@ -195,6 +197,9 @@ data class RoleRequest(val role: Role)
 
 @Serializable
 data class PasswordChange(val current: String, val new: String)
+
+@Serializable
+data class NameChange(val displayName: String)
 
 @Serializable
 data class DeleteAccountRequest(val password: String)
@@ -1760,6 +1765,12 @@ fun Application.anvilfit(
                 }
                 // Who can see my data.
                 get("/me/coaches") { call.respond(coaching.coachesOf(call.principal<UserPrincipal>()!!.userId)) }
+                put("/account/name") {
+                    val p = call.principal<UserPrincipal>()!!
+                    demoLocked(p.userId)
+                    accounts.setDisplayName(p.userId, call.receive<NameChange>().displayName)
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 post("/account/password") {
                     val p = call.principal<UserPrincipal>()!!
                     demoLocked(p.userId)
@@ -1859,7 +1870,7 @@ fun Application.anvilfit(
                 }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
-                    call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff, !rulesCurrent(p.userId), instance.get().bookings))
+                    call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff, !rulesCurrent(p.userId), instance.get().bookings, accounts.displayName(p.userId)))
                 }
                 // Email: whether the address is confirmed, and sending the confirmation link.
                 get("/account/email") { call.respond(mailer.status(call.principal<UserPrincipal>()!!.userId)) }

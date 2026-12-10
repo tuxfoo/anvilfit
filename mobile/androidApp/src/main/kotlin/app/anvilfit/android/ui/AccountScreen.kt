@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -64,6 +65,12 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var needCode by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    // The name others see (coaches, group chats); null until read from the server.
+    var savedName by remember(id) { mutableStateOf<String?>(null) }
+    var name by remember(id) { mutableStateOf("") }
+    var nameMsg by remember(id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(id, a.token) { vm.displayName(id)?.let { savedName = it; name = it } }
+    val nameSaved = stringResource(R.string.account_name_saved)
     val codeWrong = stringResource(R.string.code_wrong)
     val uri = LocalUriHandler.current
     val activity = LocalActivity.current
@@ -83,6 +90,20 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 Text("${a.email}\n${a.serverUrl}", style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.account_counts, a.sent, a.received, pendingCounts[a.id] ?: 0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { uri.openUri(a.serverUrl) }) { Text(stringResource(R.string.common_open_website)) }
+                if (savedName != null) {
+                    HorizontalDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(name, { name = it.take(60); nameMsg = null }, label = { Text(stringResource(R.string.account_name)) }, singleLine = true, modifier = Modifier.weight(1f))
+                        Button(enabled = name.trim() != savedName, onClick = {
+                            scope.launch {
+                                val e = vm.setDisplayName(id, name)
+                                if (e == null) { savedName = name.trim(); name = name.trim() }
+                                nameMsg = e ?: nameSaved
+                            }
+                        }) { Text(stringResource(R.string.common_save)) }
+                    }
+                    Text(nameMsg ?: stringResource(R.string.account_name_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
 
                 if (a.signedOut || a.lastError?.startsWith("Signed out") == true) {
                     Text(stringResource(R.string.account_accounts_sign_has_ended), color = MaterialTheme.colorScheme.error)

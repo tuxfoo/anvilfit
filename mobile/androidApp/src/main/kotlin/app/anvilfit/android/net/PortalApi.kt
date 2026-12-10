@@ -34,7 +34,8 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class TimeZoneUpdate(val timeZone: String)
 @Serializable data class CommunityRules(val text: String, val isDefault: Boolean = false)
 @Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
-@Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false)
+@Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false, val displayName: String = "")
+@Serializable data class NameChange(val displayName: String)
 @Serializable data class Branding(val name: String? = null)
 @Serializable data class ProductPhoto(val id: String, val credit: String)
 
@@ -237,6 +238,9 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun deleteAccount(password: String) {
         call<Unit>("POST", "/account/delete", null, json.encodeToString(PasswordOnly.serializer(), PasswordOnly(password)))
     }
+
+    /** Sets the name others see; "" clears it. */
+    suspend fun setName(name: String) = call<Unit>("PUT", "/account/name", null, json.encodeToString(NameChange.serializer(), NameChange(name)))
 
     suspend fun logout() { runCatching { call<Unit>("POST", "/auth/logout", null) } }
 

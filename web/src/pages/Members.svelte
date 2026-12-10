@@ -79,7 +79,7 @@
       {#each shown as m (m.id)}
         <li class="spread">
           <span class="who">
-            <span><strong>{m.displayName || m.email}</strong>{#if m.displayName}<span class="small muted">{` · ${m.email}`}</span>{/if}</span>
+            <span><strong>{m.displayName || m.email}</strong>{#if m.displayName && m.displayName !== m.email}<span class="small muted">{` · ${m.email}`}</span>{/if}</span>
             {#if summaries[m.id]}
               <span class="small facts">{facts(summaries[m.id]).join(' · ')}</span>
               {#if summaries[m.id].notShared.length}<span class="small muted">{t('members.notShared', { list: summaries[m.id].notShared.join(', ') })}</span>{/if}

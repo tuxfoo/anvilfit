@@ -104,7 +104,7 @@ class Accounts(
         ).use { st ->
             st.setObject(1, id)
             st.setString(2, normalized)
-            st.setString(3, displayName.trim().ifEmpty { normalized })
+            st.setString(3, checkName(displayName).ifEmpty { normalized })
             st.setString(4, BCrypt.withDefaults().hashToString(12, password.toCharArray()))
             st.setString(5, if (isFirst) Role.ADMIN.db else (invitedAs ?: Role.MEMBER).db)
             st.setBoolean(6, acceptRules)
@@ -143,6 +143,30 @@ class Accounts(
     }
 
     /** Shifts the circles over the hidden ends of [id]'s shared routes: never sent to anyone. */
+    /** The name the account chose, or "" when it has none (sign-up without a name stores the email). */
+    fun displayName(id: UUID): String = ds.connection.use { c ->
+        c.prepareStatement("SELECT display_name FROM users WHERE id = ?").use { st ->
+            st.setObject(1, id)
+            st.executeQuery().use { if (it.next()) it.getString(1)?.trim()?.takeIf { n -> '@' !in n }.orEmpty() else "" }
+        }
+    }
+
+    private fun checkName(name: String): String = name.trim().also { n ->
+        if (n.length > MAX_NAME) throw AccountException("that name is too long ($MAX_NAME characters max)", "name_too_long")
+        if (n.any { it.isISOControl() }) throw AccountException("that name has characters it can't use", "name_bad")
+    }
+
+    /** Sets the shown name; "" clears it (back to the email, as at sign-up without one). */
+    fun setDisplayName(id: UUID, name: String) {
+        val n = checkName(name)
+        if ('@' in n) throw AccountException("use a name, not an email address", "name_is_email")
+        ds.connection.use { c ->
+            c.prepareStatement("UPDATE users SET display_name = CASE WHEN ? = '' THEN email ELSE ? END WHERE id = ?").use { st ->
+                st.setString(1, n); st.setString(2, n); st.setObject(3, id); st.executeUpdate()
+            }
+        }
+    }
+
     fun routeZoneSeed(id: UUID): Long = ds.connection.use { c ->
         c.prepareStatement("SELECT route_zone_seed FROM users WHERE id = ?").use { st ->
             st.setObject(1, id)
@@ -493,6 +517,7 @@ class Accounts(
         const val MIN_PASSWORD = 10
         /** bcrypt only reads this much. */
         const val MAX_PASSWORD_BYTES = 72
+        const val MAX_NAME = 60
         private val LAST_USED_STEP = kotlin.time.Duration.parse("5m")
         val RESET_LIFETIME = kotlin.time.Duration.parse("24h")
         private val DUMMY_HASH = BCrypt.withDefaults().hashToString(12, "not-a-real-password".toCharArray())

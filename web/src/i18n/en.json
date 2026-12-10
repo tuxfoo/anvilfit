@@ -907,6 +907,11 @@
   "account": {
     "exportFile": "Export file",
     "account": "Account",
+    "yourName": "Your name",
+    "name": "Name",
+    "namePlaceholder": "e.g. Sam",
+    "nameHint": "Shown to your coaches and in group chats. Without a name you show as “A member” in group chats, and your email is never shown there.",
+    "nameSaved": "Name saved.",
     "communityRules": "Community rules",
     "readAgree": "Read and agree",
     "readThem": "Read them",
@@ -1619,7 +1624,8 @@
     "react": "React {emoji}",
     "noneCoach": "No group chats yet. Turn one on for any of your groups on the Coaching page (Groups → Turn on chat).",
     "noneMember": "No group chats yet. When your coach turns on a chat for a group you're in, it shows up here.",
-    "commentOn": "Comment on {name}'s post"
+    "commentOn": "Comment on {name}'s post",
+    "noNameHint": "You show as “A member” here. <link>Add your name</link> so the group knows who you are."
   },
   "twoFactor": {
     "twoStepSign": "Two-step sign-in",

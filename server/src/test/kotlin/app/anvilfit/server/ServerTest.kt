@@ -1853,6 +1853,41 @@ class ServerTest {
     }
 
     @Test
+    fun `members can set their name, and a coach without one shows in group chats by email`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("nadmin@example.com")
+        suspend fun nameless(email: String): String {
+            client.post("/api/v1/auth/register") { contentType(ContentType.Application.Json); setBody(RegisterRequest(email, "correct horse battery", "", acceptRules = true)) }
+            return client.post("/api/v1/auth/login") { contentType(ContentType.Application.Json); setBody(LoginRequest(email, "correct horse battery", "t")) }.body<IssuedToken>().token
+        }
+        val coach = nameless("ncoach@example.com")
+        val bo = nameless("nbo@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        client.put("/api/v1/admin/users/${ids.getValue("ncoach@example.com")}/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(ids.getValue("ncoach@example.com"), ids.getValue("nbo@example.com"))) }
+        val group = client.post("/api/v1/coach/groups") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(GroupInput("Fake squad", listOf(ids.getValue("nbo@example.com"))))
+        }.body<GroupView>()
+        client.put("/api/v1/coach/groups/${group.id}/chat") { bearerAuth(coach); contentType(ContentType.Application.Json); setBody(ChatEnable(true)) }
+        for ((t, body) in listOf(coach to "Fake hello", bo to "Fake hi")) client.post("/api/v1/chats/${group.id}/posts") { bearerAuth(t); contentType(ContentType.Application.Json); setBody(ChatInput(body)) }
+        suspend fun authors() = client.get("/api/v1/chats/${group.id}") { bearerAuth(bo) }.body<ChatPage>().posts.associate { it.body to it.author.name }
+        assertEquals(mapOf("Fake hello" to "ncoach@example.com", "Fake hi" to "A member"), authors())
+        assertEquals(listOf("ncoach@example.com"), client.get("/api/v1/chats") { bearerAuth(bo) }.body<List<ChatSummary>>().single().coaches.map { it.name })
+
+        suspend fun me() = client.get("/api/v1/me") { bearerAuth(bo) }.body<MeResponse>().displayName
+        suspend fun rename(n: String) = client.put("/api/v1/account/name") { bearerAuth(bo); contentType(ContentType.Application.Json); setBody(NameChange(n)) }.status
+        assertEquals("", me())
+        assertEquals(HttpStatusCode.NoContent, rename("  Fake Bo "))
+        assertEquals("Fake Bo", me())
+        assertEquals("Fake Bo", authors()["Fake hi"])
+        assertEquals(HttpStatusCode.BadRequest, rename("bo@example.com"))
+        assertEquals(HttpStatusCode.BadRequest, rename("x".repeat(61)))
+        assertEquals(HttpStatusCode.NoContent, rename(""))
+        assertEquals("", me())
+        assertEquals("A member", authors()["Fake hi"])
+    }
+
+    @Test
     fun `every coach of a group works with all its members, as if assigned`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("gadmin@example.com")

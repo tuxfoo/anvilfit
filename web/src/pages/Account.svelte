@@ -117,6 +117,18 @@
 
   // Password and account deletion.
   let pw = $state({ current: '', next: '', repeat: '' });
+  let name = $state(session.me?.displayName ?? '');
+  let nameMsg = $state(''); let nameError = $state(''); let nameBusy = $state(false);
+  async function saveName(e: SubmitEvent) {
+    e.preventDefault();
+    nameBusy = true; nameMsg = ''; nameError = '';
+    try {
+      await api.put('/account/name', { displayName: name.trim() });
+      if (session.me) session.me.displayName = name.trim();
+      nameMsg = t('account.nameSaved');
+    } catch (err) { nameError = err instanceof Error ? err.message : t('common.couldNotSave'); }
+    finally { nameBusy = false; }
+  }
   let pwMsg = $state(''); let pwError = $state(''); let pwBusy = $state(false);
   async function changePassword(e: SubmitEvent) {
     e.preventDefault();
@@ -200,6 +212,17 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <section class="card section">
+  <h2>{t('account.yourName')}</h2>
+  <form class="name-row" onsubmit={saveName}>
+    <label>{t('account.name')} <input bind:value={name} maxlength="60" autocomplete="name" placeholder={t('account.namePlaceholder')} /></label>
+    <button class="primary" disabled={nameBusy || name.trim() === (session.me?.displayName ?? '')}>{t('common.save')}</button>
+  </form>
+  <p class="small muted">{t('account.nameHint')}</p>
+  {#if nameError}<p class="error small" role="alert">{nameError}</p>{/if}
+  {#if nameMsg}<p class="small" role="status">{nameMsg}</p>{/if}
+</section>
+
+<section class="card section">
   <h2>{t('account.communityRules')}</h2>
   {#if session.me?.mustAcceptRules}
     <p class="small">{rules?.changedAt ? t('account.notAgreedChanged') : t('account.notAgreed')}</p>
@@ -226,7 +249,7 @@
   {:else if !coaches.length}<p class="small">{t('account.onlyNoCoachAssigned')}</p>
   {:else}
     <p class="small">{t('account.theseCoachesCanView')}</p>
-    <ul class="coaches">{#each coaches as c (c.id)}<li><strong>{c.displayName || c.email}</strong>{#if c.displayName}<span class="muted small email">{c.email}</span>{/if}</li>{/each}</ul>
+    <ul class="coaches">{#each coaches as c (c.id)}<li><strong>{c.displayName || c.email}</strong>{#if c.displayName && c.displayName !== c.email}<span class="muted small email">{c.email}</span>{/if}</li>{/each}</ul>
     {#if session.settings}
       <fieldset class="share">
         <legend class="small">{t('account.whatMyCoachesCan')}</legend>
@@ -425,6 +448,8 @@
 </div>
 
 <style>
+  .name-row { display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap; }
+  .name-row label { flex: 1; min-width: 14rem; max-width: 24rem; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .backup { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; justify-items: start; }
   .backup p { margin: 0; }

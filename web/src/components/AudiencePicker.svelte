@@ -65,7 +65,7 @@
         </div>
         {#each shownMembers as m (m.id)}
           <label class="opt"><input type="checkbox" checked={memberIds.includes(m.id)} onchange={() => (memberIds = toggle(memberIds, m.id))} />
-            <span>{name(m)}{#if m.displayName}<span class="small muted"> · {m.email}</span>{/if}</span></label>
+            <span>{name(m)}{#if m.displayName && m.displayName !== m.email}<span class="small muted"> · {m.email}</span>{/if}</span></label>
         {:else}<p class="small muted">{t('audience.noMembersMatch')}</p>{/each}
       </div>
       <div class="done"><button type="button" class="small-btn" onclick={() => (open = false)}>{t('audience.done')}</button></div>

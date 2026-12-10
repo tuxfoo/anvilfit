@@ -16,6 +16,7 @@
   import VoiceRecorder from '../components/VoiceRecorder.svelte';
   import PhotoGallery from '../components/PhotoGallery.svelte';
   import ReportDialog from '../components/ReportDialog.svelte';
+  import Trans from '../components/Trans.svelte';
 
   let chats = $state<ChatSummary[] | null>(null);
   let page = $state<ChatPage | null>(null);
@@ -169,6 +170,9 @@
         <div class="card top">
           <div class="spread"><h2>{page.chat.name}</h2><button class="back" onclick={() => go('groups')}>{t('groups.allGroups')}</button></div>
           <p class="small muted">{t('groups.everyoneGroupCoachesCan')}</p>
+          {#if session.me && !session.me.displayName && !page.chat.isCoach}
+            <p class="banner small"><Trans key="groups.noNameHint">{#snippet link(s: string)}<a href="#/account">{s}</a>{/snippet}</Trans></p>
+          {/if}
           <form class="compose" onsubmit={post}>
             <textarea bind:value={draft} rows="3" maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} aria-label={t('groups.newPost')}></textarea>
             <div class="spread">
