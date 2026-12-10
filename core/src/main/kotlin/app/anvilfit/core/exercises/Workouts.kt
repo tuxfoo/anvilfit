@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.exercises
 
+import app.anvilfit.core.text.Labels
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
@@ -65,7 +66,7 @@ data class Workout(
     val items: List<WorkoutItem> = emptyList(),
 ) {
     fun validationError(): String? = when {
-        name.isBlank() || name.length > 100 -> "give the workout a name (100 characters max)"
+        Labels.isBlank(name) || name.length > 100 || Labels.hasHidden(name) -> "give the workout a name (100 characters max)"
         description.length > 2000 -> "the description is too long (2,000 characters max)"
         items.isEmpty() -> "add at least one exercise"
         items.size > MAX_ITEMS -> "$MAX_ITEMS exercises at most"
@@ -118,7 +119,7 @@ data class Program(
     val progression: Progression? = null,
 ) {
     fun validationError(): String? = when {
-        name.isBlank() || name.length > 100 -> "give the program a name (100 characters max)"
+        Labels.isBlank(name) || name.length > 100 || Labels.hasHidden(name) -> "give the program a name (100 characters max)"
         description.length > 2000 -> "the description is too long (2,000 characters max)"
         weeks.isEmpty() || weeks.size > MAX_WEEKS -> "a program is 1–$MAX_WEEKS weeks"
         weeks.any { w -> w.days.size > 14 || w.days.any { it.weekday !in 1..7 || !UUID_LIKE.matches(it.workoutId) } } -> "each day needs a day of the week and a workout"

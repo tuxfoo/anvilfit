@@ -163,7 +163,7 @@ class Accounts(
         if (n.length > MAX_NAME) throw AccountException("that name is too long ($MAX_NAME characters max)", "name_too_long")
         // Control and invisible formatting characters (zero-width spaces, right-to-left overrides) could blank a
         // name or make it read differently in chats; the zero-width joiner stays for emoji like 👩‍💻.
-        if (n.any { it.isISOControl() || (Character.getType(it) == Character.FORMAT.toInt() && it != '\u200D') }) {
+        if (app.anvilfit.core.text.Labels.hasHidden(n)) {
             throw AccountException("that name has characters it can't use", "name_bad")
         }
     }

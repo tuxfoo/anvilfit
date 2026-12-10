@@ -1995,6 +1995,14 @@ class ServerTest {
             bearerAuth(admin); contentType(ContentType.Application.Json); setBody(GroupInput("Fake crew", listOf(cyId), coachIds = listOf(palId, adminId)))
         }
         assertEquals(HttpStatusCode.OK, client.get("/api/v1/records?member=$cyId&kinds=nutrition&from=2026-01-01T00:00:00Z&to=2030-01-01T00:00:00Z") { bearerAuth(admin) }.status)
+        // Group names and task titles can't be invisible or hide control characters.
+        for (bad in listOf("\u200B\u200B", "Crew\u202E")) assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups") {
+            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput(bad, listOf(boId), coachIds = listOf(leadId)))
+        }.status, bad)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/tasks") {
+            bearerAuth(lead); contentType(ContentType.Application.Json)
+            setBody(NewTask("\u200B", memberId = boId, date = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()))
+        }.status)
         // A coach making a group lists themselves as a coach of it, or it's refused.
         assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups") {
             bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("Fake mine", listOf(boId), coachIds = listOf(palId)))

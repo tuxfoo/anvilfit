@@ -291,7 +291,8 @@ class Bookings(private val ds: DataSource, private val clock: Clock = Clock.Syst
     private fun hash(token: String) = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun check(title: String, description: String, location: String, start: Instant, end: Instant, capacity: Int) {
-        if (title.isBlank()) throw BookingException("give the session a title")
+        if (app.anvilfit.core.text.Labels.isBlank(title)) throw BookingException("give the session a title")
+        if (app.anvilfit.core.text.Labels.hasHidden(title) || app.anvilfit.core.text.Labels.hasHidden(location)) throw BookingException("the title or place has characters it can't use")
         if (title.length > 120) throw BookingException("the title is too long (120 characters max)")
         if (description.length > 2_000) throw BookingException("the description is too long (2,000 characters max)")
         if (location.length > 200) throw BookingException("the place is too long (200 characters max)")

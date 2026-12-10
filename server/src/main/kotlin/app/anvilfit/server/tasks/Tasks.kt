@@ -314,7 +314,8 @@ class Tasks(private val ds: DataSource) {
      */
     fun createGroup(coach: UUID, input: GroupInput, mayAdd: (UUID) -> Boolean, mayCoach: (UUID) -> Boolean = { false }, admin: Boolean = false): GroupView {
         val name = input.name.trim()
-        if (name.isEmpty() || name.length > 80) throw TaskException("group name is required (80 characters max)")
+        if (app.anvilfit.core.text.Labels.isBlank(name) || name.length > 80) throw TaskException("group name is required (80 characters max)")
+        if (app.anvilfit.core.text.Labels.hasHidden(name)) throw TaskException("the group name has characters it can't use")
         if (!admin && input.coachIds?.contains(coach.toString()) != true) throw TaskException("add yourself as one of the group's coaches")
         val id = UUID.randomUUID()
         ds.connection.use { c ->
@@ -335,7 +336,8 @@ class Tasks(private val ds: DataSource) {
      */
     fun updateGroup(coach: UUID, id: UUID, input: GroupInput, mayAdd: (UUID) -> Boolean, mayCoach: (UUID) -> Boolean = { false }, admin: Boolean = false): GroupView? {
         val name = input.name.trim()
-        if (name.isEmpty() || name.length > 80) throw TaskException("group name is required (80 characters max)")
+        if (app.anvilfit.core.text.Labels.isBlank(name) || name.length > 80) throw TaskException("group name is required (80 characters max)")
+        if (app.anvilfit.core.text.Labels.hasHidden(name)) throw TaskException("the group name has characters it can't use")
         val members = input.memberIds.map { runCatching { UUID.fromString(it) }.getOrNull() ?: throw TaskException("bad member id") }.toSet()
         val coaches = input.coachIds?.map { runCatching { UUID.fromString(it) }.getOrNull() ?: throw TaskException("bad coach id") }?.toSet()
         if (members.size > 5000 || (coaches?.size ?: 0) > 100) throw TaskException("too many at once")
@@ -586,7 +588,8 @@ class Tasks(private val ds: DataSource) {
 
     private fun check(t: NewTask): Checked {
         val title = t.title.trim()
-        if (title.isEmpty() || title.length > 120) throw TaskException("title is required (120 characters max)")
+        if (app.anvilfit.core.text.Labels.isBlank(title) || title.length > 120) throw TaskException("title is required (120 characters max)")
+        if (app.anvilfit.core.text.Labels.hasHidden(title)) throw TaskException("the title has characters it can't use")
         if ((t.details?.length ?: 0) > 10_000) throw TaskException("details are too long (10,000 characters max)")
         t.auto?.validationError()?.let { throw TaskException(it) }
         val start = runCatching { LocalDate.parse(t.date) }.getOrNull() ?: throw TaskException("bad date")
@@ -602,7 +605,7 @@ class Tasks(private val ds: DataSource) {
         if (t.parts.size > 20) throw TaskException("20 parts at most")
         val parts = t.parts.map { p ->
             val pt = p.title.trim()
-            if (pt.isEmpty() || pt.length > 120) throw TaskException("each part needs a name (120 characters max)")
+            if (app.anvilfit.core.text.Labels.isBlank(pt) || pt.length > 120 || app.anvilfit.core.text.Labels.hasHidden(pt)) throw TaskException("each part needs a name (120 characters max, no hidden characters)")
             if ((p.details?.length ?: 0) > 2_000) throw TaskException("a part's details are too long (2,000 characters max)")
             p.measure?.validationError()?.let { throw TaskException("${p.title}: $it") }
             val id = p.id.takeIf { it.matches(Regex("[A-Za-z0-9-]{1,40}")) } ?: UUID.randomUUID().toString().take(8)
