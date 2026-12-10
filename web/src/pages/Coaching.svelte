@@ -43,7 +43,8 @@
   <InviteLinks groups={groups.map((g) => ({ id: g.id, name: g.name, coachId: session.me?.userId ?? '' }))} />
 {:else if members == null}
   <p class="muted small">{t('common.loading')}</p>
-{:else if !members.length}
+<!-- Admins look after every group even when they coach no one. -->
+{:else if !members.length && !session.me?.isAdmin}
   <section class="card"><p class="muted">{t('coaching.noMembersAreAssigned')}</p></section>
 {:else}
   <!-- Keyed on the preset so following a "Give a task" link starts with those people chosen. -->

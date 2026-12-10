@@ -161,7 +161,7 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
     fun list(user: UUID, limit: Int = 30): NotificationList = ds.connection.use { c ->
         val visible = """
             (n.member_id = n.user_id OR EXISTS (
-                SELECT 1 FROM coach_assignments a WHERE a.coach_id = n.user_id AND a.member_id = n.member_id))
+                SELECT 1 FROM coach_access a WHERE a.coach_id = n.user_id AND a.member_id = n.member_id))
         """.trimIndent()
         val unread = c.prepareStatement("SELECT coalesce(sum(1), 0) FROM notifications n WHERE n.user_id = ? AND n.read_at IS NULL AND $visible").use { st ->
             st.setObject(1, user); st.executeQuery().use { it.next(); it.getInt(1) }

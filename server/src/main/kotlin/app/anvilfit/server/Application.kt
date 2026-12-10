@@ -1624,10 +1624,7 @@ fun Application.anvilfit(
                     delete("/groups/{id}") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
-                        if (!tasks.deleteGroup(p.userId, id, p.isAdmin)) {
-                            if (tasks.groupOf(p.userId, id) != null) throw ForbiddenException("only the coach who made the group can delete it; you can leave it")
-                            throw MissingException("no such group of yours")
-                        }
+                        if (!tasks.deleteGroup(p.userId, id, p.isAdmin)) throw MissingException("no such group of yours")
                         call.respond(HttpStatusCode.NoContent)
                     }
                     // A coach who was added to a group stops coaching it.

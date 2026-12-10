@@ -82,7 +82,7 @@ class ChatException(message: String) : Exception(message)
 private val IN_CHAT = """
     (EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?) OR (
         EXISTS (SELECT 1 FROM member_group_members m WHERE m.group_id = g.id AND m.member_id = ?)
-        AND EXISTS (SELECT 1 FROM coach_assignments a JOIN group_coaches gc ON gc.coach_id = a.coach_id
+        AND EXISTS (SELECT 1 FROM coach_access a JOIN group_coaches gc ON gc.coach_id = a.coach_id
                     WHERE gc.group_id = g.id AND a.member_id = ?)))
 """.trimIndent()
 
@@ -274,7 +274,7 @@ class GroupChat(private val ds: DataSource) {
         c.prepareStatement(
             """
             SELECT m.member_id FROM member_group_members m
-            WHERE m.group_id = ? AND EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = ANY (?) AND a.member_id = m.member_id)
+            WHERE m.group_id = ? AND EXISTS (SELECT 1 FROM coach_access a WHERE a.coach_id = ANY (?) AND a.member_id = m.member_id)
             """.trimIndent(),
         ).use { st ->
             st.setObject(1, a.group); st.setArray(2, c.createArrayOf("uuid", a.coaches.toTypedArray()))

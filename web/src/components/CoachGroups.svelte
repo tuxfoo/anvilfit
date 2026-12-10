@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- A coach's groups of members, for giving tasks and announcements to several members at once. A group can
-     have several coaches (e.g. a gym's program): any of them edits it and runs its chat; only the one who
-     made it deletes it, and the others can leave. Admins see every group and can edit or delete any,
-     with any member. -->
+     have several coaches (e.g. a gym's program): each works with all its members as if assigned to them,
+     edits or deletes it and runs its chat; one added to it can leave. Admins see every group and can edit
+     or delete any, with any member. -->
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -124,7 +124,7 @@
               <button class="small-btn" onclick={() => setChat(g, true)} title={t('coachGroups.membersCoachesGroupCan')}>{t('coachGroups.turnChat')}</button>
             {/if}
             <button class="small-btn" onclick={() => edit(g)}>{t('common.edit')}</button>
-            {#if mine(g) || isAdmin}<button class="small-btn danger" onclick={() => remove(g)}>{t('common.delete')}</button>{/if}
+            {#if coaching(g) || isAdmin}<button class="small-btn danger" onclick={() => remove(g)}>{t('common.delete')}</button>{/if}
             {#if !mine(g) && coaching(g)}<button class="small-btn" onclick={() => leave(g)}>{t('coachGroups.leave')}</button>{/if}
           </span>
         </li>

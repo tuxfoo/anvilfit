@@ -1195,8 +1195,10 @@ class ServerTest {
         }.status)
         assertEquals(1, client.get("/api/v1/comments?record=${mobility.id}&member=$memberId") { bearerAuth(coach) }.body<List<CommentView>>().size)
 
-        // Unassigned: the coach's tasks no longer show.
+        // Unassigned but still in the coach's group: still theirs. Out of the group too: the coach's tasks no longer show.
         client.delete("/api/v1/admin/assignments?coachId=$coachId&memberId=$memberId") { bearerAuth(admin) }
+        assertTrue(client.get("/api/v1/tasks/day") { bearerAuth(member) }.body<List<TaskDay>>().isNotEmpty())
+        client.delete("/api/v1/coach/groups/${group.id}") { bearerAuth(coach) }
         assertTrue(client.get("/api/v1/tasks/day") { bearerAuth(member) }.body<List<TaskDay>>().isEmpty())
     }
 
@@ -1787,7 +1789,7 @@ class ServerTest {
         client.push(ann, food("Fake soup"))
         assertTrue(bell(helper).items.any { it.type == NotificationType.MEMBER_ENTRY })
 
-        // A group with two coaches: both run it, both are in its chat; only the one who made it deletes it.
+        // A group with two coaches: both run it and both are in its chat.
         val group = client.post("/api/v1/coach/groups") {
             bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("12-week program", listOf(annId), coachIds = listOf(helperId)))
         }.body<GroupView>()
@@ -1838,11 +1840,58 @@ class ServerTest {
         assertTrue(bell(helper).items.any { it.type == NotificationType.TASK_DONE })
         client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(leadId, annId)) }
 
-        assertEquals(HttpStatusCode.Forbidden, client.delete("/api/v1/coach/groups/${group.id}") { bearerAuth(helper) }.status)
         assertTrue(client.post("/api/v1/coach/groups/${group.id}/leave") { bearerAuth(helper) }.body<List<GroupView>>().isEmpty())
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/chats/${group.id}") { bearerAuth(helper) }.status)
         assertEquals(listOf(leadId), client.get("/api/v1/chats") { bearerAuth(ann) }.body<List<ChatSummary>>().single().coaches.map { it.id })
         assertNotNull(outsider)
+    }
+
+    @Test
+    fun `every coach of a group works with all its members, as if assigned`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("gadmin@example.com")
+        val lead = client.newUser("glead@example.com")
+        val pal = client.newUser("gpal@example.com")
+        val bo = client.newUser("gbo@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val (leadId, palId, boId) = listOf("glead", "gpal", "gbo").map { ids.getValue("$it@example.com") }
+        for (c in listOf(leadId, palId)) client.put("/api/v1/admin/users/$c/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(leadId, boId)) }
+        suspend fun reads(t: String) = client.get("/api/v1/records?member=$boId&kinds=nutrition&from=2026-01-01T00:00:00Z&to=2030-01-01T00:00:00Z") { bearerAuth(t) }.status
+        suspend fun members(t: String) = client.get("/api/v1/coach/members") { bearerAuth(t) }.body<List<app.anvilfit.server.coach.CoachedMember>>()
+        suspend fun entries(t: String) = client.get("/api/v1/notifications") { bearerAuth(t) }.body<NotificationList>().items.count { it.type == NotificationType.MEMBER_ENTRY }
+        fun food(name: String) = SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), kotlin.time.Clock.System.now(),
+            payload = buildJsonObject { put("name", name); put("kcal", 200) })
+        assertEquals(HttpStatusCode.Forbidden, reads(pal))
+
+        // Bo is assigned only to the lead; being a coach of Bo's group is enough for the pal.
+        val group = client.post("/api/v1/coach/groups") {
+            bearerAuth(lead); contentType(ContentType.Application.Json); setBody(GroupInput("Fake squad", listOf(boId), coachIds = listOf(palId)))
+        }.body<GroupView>()
+        assertEquals(HttpStatusCode.OK, reads(pal))
+        assertEquals("gbo@example.com", client.get("/api/v1/coach/groups") { bearerAuth(pal) }.body<List<GroupView>>().single().members.single().email)
+        assertEquals(listOf(boId to false), members(pal).map { it.id to it.notify })
+        assertTrue(client.get("/api/v1/me/coaches") { bearerAuth(bo) }.body<List<app.anvilfit.server.coach.PersonRef>>().any { it.id == palId })
+        // Only notifications differ: off for the pal until they turn them on.
+        client.push(bo, food("Fake toast"))
+        assertEquals(0, entries(pal))
+        assertTrue(client.put("/api/v1/coach/members/$boId/notify") {
+            bearerAuth(pal); contentType(ContentType.Application.Json); setBody(NotifyRequest(true))
+        }.body<List<app.anvilfit.server.coach.CoachedMember>>().single().notify)
+        client.push(bo, food("Fake soup"))
+        assertEquals(1, entries(pal))
+
+        // Leaving the group ends it; any coach of the group may delete it, and so may an admin who coaches no one.
+        client.post("/api/v1/coach/groups/${group.id}/leave") { bearerAuth(pal) }
+        assertEquals(HttpStatusCode.Forbidden, reads(pal))
+        assertTrue(members(pal).isEmpty())
+        val again = client.put("/api/v1/coach/groups/${group.id}") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(GroupInput("Fake squad", listOf(boId), coachIds = listOf(palId)))
+        }
+        assertEquals(HttpStatusCode.OK, again.status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/coach/groups/${group.id}") { bearerAuth(pal) }.status)
+        assertEquals(HttpStatusCode.Forbidden, reads(pal))
+        assertEquals(HttpStatusCode.OK, reads(lead))
     }
 
     @Test

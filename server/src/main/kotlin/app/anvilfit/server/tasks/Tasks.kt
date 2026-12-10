@@ -241,14 +241,14 @@ data class DayData(val steps: Long, val workouts: Int)
  * coaches covers for the one who set them.
  */
 internal const val TASK_REACHES = """
-    EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.member_id = ? AND (ca.coach_id = t.created_by OR ca.coach_id IN (
+    EXISTS (SELECT 1 FROM coach_access ca WHERE ca.member_id = ? AND (ca.coach_id = t.created_by OR ca.coach_id IN (
         SELECT gc.coach_id FROM task_audience ta JOIN group_coaches gc ON gc.group_id = ta.group_id
         JOIN member_group_members gm ON gm.group_id = ta.group_id AND gm.member_id = ca.member_id WHERE ta.task_id = t.id)))
 """
 
 /** As [TASK_REACHES], for announcement `p`. */
 internal const val POST_REACHES = """
-    EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.member_id = ? AND (ca.coach_id = p.author_id OR ca.coach_id IN (
+    EXISTS (SELECT 1 FROM coach_access ca WHERE ca.member_id = ? AND (ca.coach_id = p.author_id OR ca.coach_id IN (
         SELECT gc.coach_id FROM post_audience pa JOIN group_coaches gc ON gc.group_id = pa.group_id
         JOIN member_group_members gm ON gm.group_id = pa.group_id AND gm.member_id = ca.member_id WHERE pa.post_id = p.id)))
 """
@@ -380,18 +380,18 @@ class Tasks(private val ds: DataSource) {
         }
     }
 
-    /** Deletes a group (the coach who made it, or an [admin]). */
+    /** Deletes a group (any of its coaches, or an [admin]). */
     fun deleteGroup(coach: UUID, id: UUID, admin: Boolean = false): Boolean = ds.connection.use { c ->
-        c.prepareStatement("DELETE FROM member_groups WHERE id = ? AND (created_by = ? OR ?)").use { st ->
+        c.prepareStatement("DELETE FROM member_groups WHERE id = ? AND (id IN (SELECT group_id FROM group_coaches WHERE coach_id = ?) OR ?)").use { st ->
             st.setObject(1, id); st.setObject(2, coach); st.setBoolean(3, admin); st.executeUpdate() > 0
         }
     }
 
-    /** A group's members as [viewer] sees them: email addresses only of members assigned to the viewer. */
+    /** A group's members as [viewer] sees them: email addresses only of members the viewer coaches. */
     private fun Connection.groupMembers(id: UUID, viewer: UUID): List<PersonRef> =
         prepareStatement(
             """
-            SELECT u.id, CASE WHEN EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = ? AND a.member_id = u.id) THEN u.email ELSE '' END, u.display_name
+            SELECT u.id, CASE WHEN EXISTS (SELECT 1 FROM coach_access a WHERE a.coach_id = ? AND a.member_id = u.id) THEN u.email ELSE '' END, u.display_name
             FROM member_group_members gm JOIN users u ON u.id = gm.member_id WHERE gm.group_id = ? ORDER BY lower(u.display_name)
             """.trimIndent(),
         ).use { st ->

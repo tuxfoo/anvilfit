@@ -352,7 +352,7 @@ class Bookings(private val ds: DataSource, private val clock: Clock = Clock.Syst
             FROM bookable_sessions s JOIN users u ON u.id = s.coach_id LEFT JOIN member_groups g ON g.id = s.group_id"""
 
         /** A session [member] may book: their coach's, and for a group's session, they're in the group. Two parameters: the member twice. */
-        private const val VISIBLE = """(EXISTS (SELECT 1 FROM coach_assignments ca WHERE ca.coach_id = s.coach_id AND ca.member_id = ?)
+        private const val VISIBLE = """(EXISTS (SELECT 1 FROM coach_access ca WHERE ca.coach_id = s.coach_id AND ca.member_id = ?)
                    AND (s.group_id IS NULL OR EXISTS (SELECT 1 FROM member_group_members gm WHERE gm.group_id = s.group_id AND gm.member_id = ?)))"""
     }
 }

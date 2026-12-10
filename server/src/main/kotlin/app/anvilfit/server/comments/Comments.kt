@@ -167,7 +167,7 @@ class Comments(private val ds: DataSource) {
             """
             WITH visible AS (
                 SELECT ?::uuid AS member_id, TRUE AS follows
-                UNION SELECT member_id, a.notify FROM coach_assignments a JOIN users u ON u.id = a.coach_id
+                UNION SELECT member_id, a.notify FROM coach_access a JOIN users u ON u.id = a.coach_id
                       WHERE a.coach_id = ? AND u.role <> 'member'
             ), unread AS (
                 SELECT c.member_id, c.record_id, count(*) AS n, max(c.created_at) AS latest

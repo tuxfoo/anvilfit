@@ -1678,7 +1678,7 @@
     "members": "Members",
     "anotherCoachsMember": "(another coach's member)",
     "otherCoaches": "Other coaches",
-    "everyCoachGroupSees": "Every coach of the group sees, edits and follows the progress of its tasks and announcements, edits the group and runs its chat, so one can cover for another. They work with the members assigned to them.",
+    "everyCoachGroupSees": "Every coach of the group works with all of its members, as if each were assigned to them. Each coach chooses on the Members page whose new entries they're told about.",
     "saveGroup": "Save group",
     "announce": "Announce",
     "giveTask": "Give a task",
@@ -1687,7 +1687,7 @@
     "turnChat": "Turn on chat",
     "leave": "Leave",
     "groupMembersGiveThem": "Group members to give them tasks and announcements together, or to give them a group chat.",
-    "confirmLeave": "Stop coaching \"{name}\"? You won't see it or its chat any more; your members stay assigned to you.",
+    "confirmLeave": "Stop coaching \"{name}\"? You won't see it, its chat, or members you coach only through it any more.",
     "couldNotLeave": "Could not leave",
     "confirmDelete": "Delete the group \"{name}\"? Its tasks are deleted too.",
     "confirmChatOff": "Turn off the chat for \"{name}\"? Members won't see it any more; posts are kept if you turn it back on.",
@@ -1695,7 +1695,7 @@
     "memberList": "{members}: {names}",
     "coaches": "Coaches: {names}",
     "noMembers": "No members are assigned to you yet. Invite them (Coaching → Invites), or ask an admin to assign them to you. You can make the group now and add them later.",
-    "noMembersAdmin": "No members are assigned to you yet: a group holds members you coach. Assign members to yourself (or to a coach) in Server admin → Coach assignments. You can make the group now and add them later.",
+    "noMembersAdmin": "There are no members on the server yet. You can make the group now and add them later.",
     "assignInAdmin": "Open Server admin"
   },
   "members": {

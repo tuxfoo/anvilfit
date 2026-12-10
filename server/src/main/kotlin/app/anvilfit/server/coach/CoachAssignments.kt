@@ -21,11 +21,12 @@ data class CoachedMember(val id: String, val email: String, val displayName: Str
 
 /**
  * Coach ↔ member assignments. A coach (or admin acting as one) can read a member's data only while
- * assigned to them; admins assign. Demoting a coach to member removes their assignments.
+ * assigned to them or coaching a group they're in (the `coach_access` view); admins assign. Demoting a
+ * coach to member ends both.
  *
- * Several coaches can share a member (e.g. every coach of a program does the first check-in). Only those
- * with [Assignment.notify] are told about the member's new entries and comments; the rest have the same
- * access without the notifications. Admins choose when assigning; each coach can change it for themselves.
+ * Several coaches can share a member (e.g. every coach of a program). All have the same access; only those
+ * with [Assignment.notify] are told about the member's new entries and comments. Admins choose when
+ * assigning; each coach can change it for themselves (for members they have through a group, it starts off).
  */
 /** A group, as an admin picks it when assigning: who made it and how many are in it. */
 @Serializable
@@ -34,7 +35,7 @@ data class GroupSummary(val id: String, val name: String, val members: Int, val 
 class CoachAssignments(private val ds: DataSource) {
 
     fun isAssigned(coach: UUID, member: UUID): Boolean = ds.connection.use { c ->
-        c.prepareStatement("SELECT 1 FROM coach_assignments WHERE coach_id = ? AND member_id = ?").use { st ->
+        c.prepareStatement("SELECT 1 FROM coach_access WHERE coach_id = ? AND member_id = ? LIMIT 1").use { st ->
             st.setObject(1, coach); st.setObject(2, member)
             st.executeQuery().use { it.next() }
         }
@@ -93,12 +94,27 @@ class CoachAssignments(private val ds: DataSource) {
         }
     }
 
-    /** Whether [coach] is told about [members]' entries (only members already assigned). Returns how many changed. */
-    fun setNotify(coach: UUID, members: Collection<UUID>, notify: Boolean): Int = ds.connection.use { c ->
-        c.prepareStatement("UPDATE coach_assignments SET notify = ? WHERE coach_id = ? AND member_id = ANY (?) AND notify <> ?").use { st ->
-            st.setBoolean(1, notify); st.setObject(2, coach); st.setArray(3, c.createArrayOf("uuid", members.toTypedArray())); st.setBoolean(4, notify)
+    /** Whether [coach] is told about [members]' entries (only members they coach). Returns how many changed. */
+    fun setNotify(coach: UUID, members: Collection<UUID>, notify: Boolean): Int = ds.transaction { c ->
+        val ids = c.createArrayOf("uuid", members.toTypedArray())
+        val assigned = c.prepareStatement("UPDATE coach_assignments SET notify = ? WHERE coach_id = ? AND member_id = ANY (?) AND notify <> ?").use { st ->
+            st.setBoolean(1, notify); st.setObject(2, coach); st.setArray(3, ids); st.setBoolean(4, notify)
             st.executeUpdate()
         }
+        // Members they have through a group only.
+        val viaGroup = c.prepareStatement(
+            """
+            INSERT INTO coach_notify (coach_id, member_id, notify)
+            SELECT coach_id, member_id, ? FROM coach_access x
+            WHERE x.coach_id = ? AND x.member_id = ANY (?) AND x.notify <> ?
+              AND NOT EXISTS (SELECT 1 FROM coach_assignments a WHERE a.coach_id = x.coach_id AND a.member_id = x.member_id)
+            ON CONFLICT (coach_id, member_id) DO UPDATE SET notify = EXCLUDED.notify
+            """.trimIndent(),
+        ).use { st ->
+            st.setBoolean(1, notify); st.setObject(2, coach); st.setArray(3, ids); st.setBoolean(4, notify)
+            st.executeUpdate()
+        }
+        assigned + viaGroup
     }
 
     /** Removes many members from [coach]. Returns how many were removed. */
@@ -136,19 +152,21 @@ class CoachAssignments(private val ds: DataSource) {
         }
     }
 
-    fun all(): List<Assignment> = query("", null)
+    /** The assignments admins made (not those through groups). */
+    fun all(): List<Assignment> = query("", null, "coach_assignments")
     fun membersOf(coach: UUID): List<PersonRef> = query("WHERE a.coach_id = ?", coach).map { it.member }
+    /** Everyone who coaches [member]: assigned, or a coach of a group they're in. */
     fun coachesOf(member: UUID): List<PersonRef> = query("WHERE a.member_id = ?", member).map { it.coach }
     /** The coach's members, with whether the coach is told about each one's entries. */
     fun coachedBy(coach: UUID): List<CoachedMember> = query("WHERE a.coach_id = ?", coach).map { CoachedMember(it.member.id, it.member.email, it.member.displayName, it.notify) }
     /** Coaches told about [member]'s new entries and comment threads. */
     fun notifiedCoachesOf(member: UUID): List<UUID> = query("WHERE a.member_id = ? AND a.notify", member).map { UUID.fromString(it.coach.id) }
 
-    private fun query(where: String, id: UUID?): List<Assignment> = ds.connection.use { c ->
+    private fun query(where: String, id: UUID?, from: String = "coach_access"): List<Assignment> = ds.connection.use { c ->
         c.prepareStatement(
             """
             SELECT co.id, co.email, co.display_name, m.id, m.email, m.display_name, a.created_at, a.notify
-            FROM coach_assignments a JOIN users co ON co.id = a.coach_id JOIN users m ON m.id = a.member_id
+            FROM $from a JOIN users co ON co.id = a.coach_id JOIN users m ON m.id = a.member_id
             $where ORDER BY co.email, m.email
             """.trimIndent(),
         ).use { st ->

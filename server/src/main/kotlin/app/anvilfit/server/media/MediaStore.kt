@@ -131,7 +131,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
             WHERE NOT x.deleted AND g.chat_enabled AND (x.photos @> jsonb_build_array(?::text) OR x.voice = ?::text)
               AND (EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?) OR (
                   EXISTS (SELECT 1 FROM member_group_members gm WHERE gm.group_id = g.id AND gm.member_id = ?)
-                  AND EXISTS (SELECT 1 FROM coach_assignments ca JOIN group_coaches gc ON gc.coach_id = ca.coach_id
+                  AND EXISTS (SELECT 1 FROM coach_access ca JOIN group_coaches gc ON gc.coach_id = ca.coach_id
                               WHERE gc.group_id = g.id AND ca.member_id = ?)))
             LIMIT 1
             """.trimIndent(),
