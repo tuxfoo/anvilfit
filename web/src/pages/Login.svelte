@@ -122,7 +122,8 @@
       <p class="invite small" role="status">
         {offer.role === 'COACH' ? t('login.invitedCoach')
           : offer.coach && offer.group ? t('login.invitedByGroup', { coach: offer.coach, group: offer.group })
-          : offer.coach ? t('login.invitedBy', { coach: offer.coach }) : t('login.invitedMember')}
+          : offer.coach ? t('login.invitedBy', { coach: offer.coach })
+          : offer.group ? t('login.invitedToGroup', { group: offer.group }) : t('login.invitedMember')}
       </p>
     {:else if inviteError}<p class="error small" role="alert">{inviteError}</p>{/if}
     <p class="muted small">

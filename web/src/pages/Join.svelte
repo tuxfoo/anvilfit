@@ -9,9 +9,13 @@
   import Login from './Login.svelte';
 
   const invite = route.params.get('invite') ?? '';
+  // Signed in on arrival: ask what they meant. Signed in here (just used the invite, or chose
+  // "I already have an account"): carry on into the app rather than offer the invite again.
+  const arrivedSignedIn = !!session.me;
+  $effect(() => { if (session.me && !arrivedSignedIn) go('today'); });
 </script>
 
-{#if session.me}
+{#if session.me && arrivedSignedIn}
   <div class="wrap">
     <div class="card box">
       <BrandMark size="login" />
