@@ -79,7 +79,7 @@ class TrackerActivity : Activity() {
             }.orEmpty()
             batch += ExerciseSessionRecord(
                 startTime = start, startZoneOffset = off, endTime = end, endZoneOffset = off,
-                exerciseType = w.optInt("type", ExerciseSessionRecord.EXERCISE_TYPE_RUNNING),
+                exerciseType = jetpackType(w.optInt("type", -1)),
                 title = w.optString("title").takeIf { it.isNotEmpty() },
                 metadata = Metadata.manualEntry(clientRecordId = "s-$id"),
                 exerciseRoute = pts.takeIf { it.isNotEmpty() }?.let { ExerciseRoute(it) },
@@ -97,4 +97,16 @@ class TrackerActivity : Activity() {
         flush()
         return "Wrote $sessions workouts ($routes with routes)"
     }
+}
+
+/**
+ * A Health Connect export stores the platform's exercise type numbers, which aren't Jetpack's (Running is
+ * 33 there, 56 here): matched by name, unknown ones as "other workout".
+ */
+private val PLATFORM_TYPES: Map<Int, String> = mapOf(1 to "BADMINTON", 2 to "BASEBALL", 3 to "BASKETBALL", 4 to "BIKING", 5 to "BIKING_STATIONARY", 6 to "BOOT_CAMP", 7 to "BOXING", 8 to "CALISTHENICS", 9 to "CRICKET", 10 to "DANCING", 60 to "ELLIPTICAL", 11 to "EXERCISE_CLASS", 12 to "FENCING", 13 to "FOOTBALL_AMERICAN", 14 to "FOOTBALL_AUSTRALIAN", 15 to "FRISBEE_DISC", 16 to "GOLF", 17 to "GUIDED_BREATHING", 18 to "GYMNASTICS", 19 to "HANDBALL", 20 to "HIGH_INTENSITY_INTERVAL_TRAINING", 21 to "HIKING", 22 to "ICE_HOCKEY", 23 to "ICE_SKATING", 24 to "MARTIAL_ARTS", 58 to "OTHER_WORKOUT", 25 to "PADDLING", 26 to "PARAGLIDING", 27 to "PILATES", 28 to "RACQUETBALL", 29 to "ROCK_CLIMBING", 30 to "ROLLER_HOCKEY", 31 to "ROWING", 61 to "ROWING_MACHINE", 32 to "RUGBY", 33 to "RUNNING", 34 to "RUNNING_TREADMILL", 35 to "SAILING", 36 to "SCUBA_DIVING", 37 to "SKATING", 38 to "SKIING", 39 to "SNOWBOARDING", 40 to "SNOWSHOEING", 41 to "SOCCER", 42 to "SOFTBALL", 43 to "SQUASH", 44 to "STAIR_CLIMBING", 59 to "STAIR_CLIMBING_MACHINE", 45 to "STRENGTH_TRAINING", 46 to "STRETCHING", 47 to "SURFING", 48 to "SWIMMING_OPEN_WATER", 49 to "SWIMMING_POOL", 50 to "TABLE_TENNIS", 51 to "TENNIS", 0 to "UNKNOWN", 52 to "VOLLEYBALL", 53 to "WALKING", 54 to "WATER_POLO", 55 to "WEIGHTLIFTING", 56 to "WHEELCHAIR", 57 to "YOGA")
+
+private fun jetpackType(platform: Int): Int {
+    val name = PLATFORM_TYPES[platform] ?: return ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
+    return runCatching { ExerciseSessionRecord::class.java.getField("EXERCISE_TYPE_$name").getInt(null) }
+        .getOrDefault(ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT)
 }
