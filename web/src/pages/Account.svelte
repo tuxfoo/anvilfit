@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import RoutePrivacySelect from '../components/RoutePrivacySelect.svelte';
   import EmailNotifications from '../components/EmailNotifications.svelte';
   import Trans from '../components/Trans.svelte';
   import { intlLocale, t, tx } from '../lib/i18n.svelte';
@@ -53,13 +54,6 @@
     if (shared) hidden.delete(category); else hidden.add(category);
     sharingBusy = true; error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, hiddenFromCoaches: [...hidden] }); }
-    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
-    finally { sharingBusy = false; }
-  }
-  async function setPrivacy(m: number) {
-    if (!session.settings) return;
-    sharingBusy = true; error = '';
-    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, routePrivacyM: m }); }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { sharingBusy = false; }
   }
@@ -251,11 +245,7 @@
         {t('account.letMyCoachesSee2')}
       </label>
       <p class="small muted">{t('account.offCoachesSeeWorkouts')}</p>
-      <label class="privacy small">{t('account.hideStartEndShared')}
-        <select value={String(session.settings.routePrivacyM ?? 200)} disabled={sharingBusy} onchange={(e) => setPrivacy(+e.currentTarget.value)}>
-          <option value="0">{t('account.dontHide')}</option><option value="200">200 m</option><option value="500">500 m</option><option value="1000">{t('account.n1Km')}</option>
-        </select>
-      </label>
+      <RoutePrivacySelect disabled={sharingBusy} hint />
     {/if}
   {/if}
 </section>
@@ -448,7 +438,6 @@
   .share { border: 0; padding: 0; margin: 8px 0; display: grid; gap: 2px; }
   .usage { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; margin-bottom: 10px; }
   .usage span { display: block; height: 100%; background: var(--accent); }
-  .privacy { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
   .coaches { margin: 8px 0; padding-left: 18px; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); }
   .section { margin-top: 16px; }

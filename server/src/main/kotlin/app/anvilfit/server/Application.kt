@@ -61,6 +61,8 @@ import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.Rejection
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.days
 import io.ktor.server.response.respondText
@@ -1979,7 +1981,7 @@ fun Application.anvilfit(
                         val tag = Payloads.coachTag(me.toString())
                         recs = recs.filter { it.kind != RecordKinds.PROGRESS_PHOTO || (it.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content == tag }
                     }
-                    if (uid != me) { val s = settingsRepo.get(uid); recs = recs.map { it.routeFor(s) } }
+                    if (uid != me) { val s = settingsRepo.get(uid); val seed = accounts.routeZoneSeed(uid); recs = recs.map { it.routeFor(s, seed) } }
                     call.respond(recs)
                 }
                 // Another app's record the member edited: the app's own latest version, and undoing the edit.
@@ -2003,7 +2005,7 @@ fun Application.anvilfit(
                     val hidden = rec != null && uid != me && rec.kind == RecordKinds.PROGRESS_PHOTO && !settingsRepo.get(uid).shareProgressPhotos &&
                         (rec.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content != Payloads.coachTag(me.toString())
                     if (rec == null || hidden) throw MissingException("no such entry")
-                    call.respond(if (uid != me) rec.routeFor(settingsRepo.get(uid)) else rec)
+                    call.respond(if (uid != me) rec.routeFor(settingsRepo.get(uid), accounts.routeZoneSeed(uid)) else rec)
                 }
                 // A workout's route as a GPX file (with heart rate when there is some). Coaches get only what they may see.
                 get("/records/{id}/gpx") {
@@ -2012,7 +2014,7 @@ fun Application.anvilfit(
                     val (view, _) = call.recordsView()
                     var rec = view.byId(uid, call.parameters["id"].orEmpty())?.takeIf { it.kind == RecordKinds.EXERCISE_SESSION }
                         ?: throw MissingException("no such workout")
-                    if (uid != me) rec = rec.routeFor(settingsRepo.get(uid))
+                    if (uid != me) rec = rec.routeFor(settingsRepo.get(uid), accounts.routeZoneSeed(uid))
                     val session = Payloads.decode(Payloads.Session.serializer(), rec)
                     if (session.route.isEmpty()) throw MissingException("this workout has no route")
                     val end = rec.endTime ?: session.route.last().t
@@ -2157,9 +2159,10 @@ private fun noonUtc(day: LocalDate): Instant = LocalDateTime(day, LocalTime(12, 
 /**
  * A member's workout as a coach sees it: without the GPS route unless the member shares routes (all, or
  * this one with `"shareRoute": true`), and then without the part around its start and end
- * (`routePrivacyM`). `"routeHidden": true` tells the app there was one.
+ * (`routePrivacyM`), with `"routeZones"`: circles to draw where it was hidden, shifted by the member's
+ * [seed] so they don't point at the places. `"routeHidden": true` tells the app there was a route.
  */
-private fun app.anvilfit.core.sync.SyncRecord.routeFor(settings: app.anvilfit.core.model.UserSettings): app.anvilfit.core.sync.SyncRecord {
+private fun app.anvilfit.core.sync.SyncRecord.routeFor(settings: app.anvilfit.core.model.UserSettings, seed: Long): app.anvilfit.core.sync.SyncRecord {
     if (kind != RecordKinds.EXERCISE_SESSION || "route" !in payload) return this
     if (!settings.shareRoutes && (payload["shareRoute"] as? JsonPrimitive)?.content != "true") {
         return copy(payload = JsonObject(payload - "route" + ("routeHidden" to JsonPrimitive(true))))
@@ -2168,7 +2171,12 @@ private fun app.anvilfit.core.sync.SyncRecord.routeFor(settings: app.anvilfit.co
     val route = (payload["route"] as? kotlinx.serialization.json.JsonArray) ?: return this
     fun num(p: kotlinx.serialization.json.JsonElement, k: String) = ((p as? JsonObject)?.get(k) as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0
     val trimmed = app.anvilfit.core.routes.RoutePrivacy.trim(route, settings.routePrivacyM, { num(it, "lat") }, { num(it, "lon") })
-    return copy(payload = JsonObject(payload + ("route" to kotlinx.serialization.json.JsonArray(trimmed))))
+    val zones = app.anvilfit.core.routes.RoutePrivacy.zones(route, settings.routePrivacyM, seed, { num(it, "lat") }, { num(it, "lon") }).map { z ->
+        // About a metre is plenty for drawing a circle.
+        buildJsonObject { put("lat", Math.round(z.lat * 1e5) / 1e5); put("lon", Math.round(z.lon * 1e5) / 1e5); put("radiusM", z.radiusM) }
+    }
+    return copy(payload = JsonObject(payload + ("route" to kotlinx.serialization.json.JsonArray(trimmed)) +
+        (if (zones.isEmpty()) emptyMap() else mapOf("routeZones" to kotlinx.serialization.json.JsonArray(zones)))))
 }
 
 /** Words for record kinds in push texts. */

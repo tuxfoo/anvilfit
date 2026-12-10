@@ -1,13 +1,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!--
   A route on a map: tiles from the server's configured tile server, the route as an SVG line,
-  start and finish markers. Drag to move, +/− to zoom. With maps turned off, just the route's shape.
+  start and finish markers, and shaded privacy zones (where a shared route's start and end are hidden).
+  Drag to move, +/− to zoom. With maps turned off, just the route's shape.
 -->
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { TILE, fitZoom, mapSettings, project, tileSrc, type MapSettings } from '../lib/map';
 
-  let { points, height = 320, label }: { points: { lat: number; lon: number }[]; height?: number; label: string } = $props();
+  type Zone = { lat: number; lon: number; radiusM: number };
+  let { points, height = 320, label, zones = [] }: { points: { lat: number; lon: number }[]; height?: number; label: string; zones?: Zone[] } = $props();
 
   let width = $state(600);
   let cfg = $state<MapSettings | null>(null);
@@ -21,9 +23,13 @@
   let fitted = $state(false);
   $effect(() => {
     if (fitted || !points.length || !cfg || width < 50) return;
-    const lats = points.map((p) => p.lat);
-    const lons = points.map((p) => p.lon);
-    zoom = fitZoom(points, width, height, cfg.maxZoom);
+    // The zones in view too: their north, south, east and west edges.
+    const edges = zones.flatMap((z) => { const dLat = z.radiusM / 111_320, dLon = dLat / Math.max(0.01, Math.cos((z.lat * Math.PI) / 180));
+      return [{ lat: z.lat + dLat, lon: z.lon }, { lat: z.lat - dLat, lon: z.lon }, { lat: z.lat, lon: z.lon + dLon }, { lat: z.lat, lon: z.lon - dLon }]; });
+    const all = [...points, ...edges];
+    const lats = all.map((p) => p.lat);
+    const lons = all.map((p) => p.lon);
+    zoom = fitZoom(all, width, height, cfg.maxZoom);
     center = [(Math.min(...lats) + Math.max(...lats)) / 2, (Math.min(...lons) + Math.max(...lons)) / 2];
     fitted = true;
   });
@@ -62,6 +68,12 @@
     center = [lat, lon];
   }
   const up = () => (drag = null);
+  /** A zone on screen: centre and radius in pixels (metres per pixel shrink with latitude). */
+  const circles = $derived(zones.map((z) => {
+    const [x, y] = xy(z);
+    const mpp = (40_075_016.686 * Math.cos((z.lat * Math.PI) / 180)) / (TILE * 2 ** zoom);
+    return { x, y, r: z.radiusM / mpp };
+  }));
   const start = $derived(points.length ? xy(points[0]) : null);
   const finish = $derived(points.length ? xy(points[points.length - 1]) : null);
 </script>
@@ -72,6 +84,9 @@
       <img src={t.src} alt="" draggable="false" style:left={`${t.left}px`} style:top={`${t.top}px`} referrerpolicy="strict-origin-when-cross-origin" />
     {/each}
     <svg {width} {height}>
+      {#each circles as c, i (i)}
+        <circle cx={c.x} cy={c.y} r={c.r} fill="var(--text-secondary)" fill-opacity="0.18" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="5 4" />
+      {/each}
       <path d={path} fill="none" stroke="var(--surface-1)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" />
       <path d={path} fill="none" stroke="var(--series-1)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
       {#if start}<circle cx={start[0]} cy={start[1]} r="6" fill="var(--good-text)" stroke="var(--surface-1)" stroke-width="2" />{/if}
@@ -82,7 +97,7 @@
     <button type="button" aria-label={t('map.zoom')} onclick={() => setZoom(zoom + 1)}>+</button>
     <button type="button" aria-label={t('map.zoomOut')} onclick={() => setZoom(zoom - 1)}>−</button>
   </div>
-  <div class="legend small"><span class="dot start"></span>{t('map.start')} <span class="dot end"></span>{t('map.finish')}</div>
+  <div class="legend small"><span class="dot start"></span>{t('map.start')} <span class="dot end"></span>{t('map.finish')}{#if zones.length}<span class="dot zone"></span>{t('map.privacyZone')}{/if}</div>
   {#if cfg?.enabled}<div class="attr">{cfg.attribution}</div>
   {:else if cfg}<div class="attr">{t('map.mapTilesAreOff')}</div>{/if}
 </div>
@@ -99,5 +114,6 @@
   .dot { width: 10px; height: 10px; border-radius: 999px; display: inline-block; }
   .dot.start { background: var(--good-text); }
   .dot.end { background: var(--text-primary); margin-left: 6px; }
+  .dot.zone { background: color-mix(in srgb, var(--text-secondary) 30%, transparent); border: 1.5px dashed var(--text-secondary); margin-left: 6px; }
   .attr { position: absolute; right: 0; bottom: 0; font-size: 0.7rem; background: var(--surface-1); color: var(--text-secondary); padding: 1px 6px; opacity: 0.9; }
 </style>

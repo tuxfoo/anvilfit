@@ -847,6 +847,12 @@ class ServerTest {
         val stored = client.pull(member).records.single { it.id == routed.id }
         client.push(member, routed.copy(payload = JsonObject(routed.payload + ("shareRoute" to JsonPrimitive(true))), baseVersion = stored.version))
         assertTrue((coachSees()["route"] as JsonArray).isEmpty(), "shared, but a one-point route is all inside the privacy zone")
+        // The coach sees where the zone is, but it isn't centred on where the run started.
+        val zone = (coachSees()["routeZones"] as JsonArray).single() as JsonObject
+        val (zLat, zLon) = listOf("lat", "lon").map { (zone[it] as JsonPrimitive).content.toDouble() }
+        val off = app.anvilfit.core.routes.RoutePrivacy.metres(zLat, zLon, 48.85, 2.35)
+        assertTrue(off > 30 && off < (zone["radiusM"] as JsonPrimitive).content.toInt(), "off by $off m")
+        assertTrue("routeZones" !in client.get("/api/v1/records/${routed.id}") { bearerAuth(member) }.body<app.anvilfit.core.sync.SyncRecord>().payload)
 
         // Reactions: on the entry (the member is told) and on a comment (its author is told).
         suspend fun react(token: String, target: String, emoji: String, asMember: Boolean = false, on: Boolean = true) =

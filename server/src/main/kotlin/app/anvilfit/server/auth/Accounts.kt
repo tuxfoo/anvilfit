@@ -142,6 +142,14 @@ class Accounts(
         }
     }
 
+    /** Shifts the circles over the hidden ends of [id]'s shared routes: never sent to anyone. */
+    fun routeZoneSeed(id: UUID): Long = ds.connection.use { c ->
+        c.prepareStatement("SELECT route_zone_seed FROM users WHERE id = ?").use { st ->
+            st.setObject(1, id)
+            st.executeQuery().use { if (it.next()) it.getLong(1) else 0L }
+        }
+    }
+
     /** True until the first account (the admin) exists. */
     fun noUsersYet(): Boolean = ds.connection.use { c ->
         c.createStatement().use { st -> st.executeQuery("SELECT NOT EXISTS (SELECT 1 FROM users)").use { it.next(); it.getBoolean(1) } }

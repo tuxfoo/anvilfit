@@ -8,6 +8,7 @@
   import { session, tz, units } from '../lib/session.svelte';
   import { ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
   import RouteMap from './RouteMap.svelte';
+  import RoutePrivacySelect from './RoutePrivacySelect.svelte';
   import CommentThread from './CommentThread.svelte';
   import WorkoutCharts, { type Row, type SeriesPoint } from './WorkoutCharts.svelte';
 
@@ -30,6 +31,8 @@
     shareRoute?: boolean;
     /** A coach is looking and the member hasn't shared this route. */
     routeHidden?: boolean;
+    /** A coach is looking: where the start and end were hidden (not centred on them). */
+    routeZones?: { lat: number; lon: number; radiusM: number }[];
   }
 
   let dialog: HTMLDialogElement;
@@ -85,6 +88,19 @@
 
   // Members with coaches can share one route; routes are private to coaches unless shared.
   let coachCount = $state(0);
+  /** Shared with coaches (all routes, or this one ticked). */
+  const routeShared = $derived(!session.viewing && coachCount > 0 && (!!session.settings?.shareRoutes || shareRoute));
+  /** The privacy zones: as the coach was sent them, or for the member, around their own start and end. */
+  const zones = $derived.by(() => {
+    if (session.viewing) return s.routeZones ?? [];
+    const r = s.route ?? [], m = session.settings?.routePrivacyM ?? 200;
+    if (!routeShared || !r.length || m <= 0) return [];
+    const a = r[0], b = r[r.length - 1];
+    const apart = Math.hypot((a.lat - b.lat) * 111_320, (a.lon - b.lon) * 111_320 * Math.cos((a.lat * Math.PI) / 180));
+    return apart <= m ? [{ lat: a.lat, lon: a.lon, radiusM: m + apart }] : [{ lat: a.lat, lon: a.lon, radiusM: m }, { lat: b.lat, lon: b.lon, radiusM: m }];
+  });
+  /** Something to save: said next to the button, so a ticked "Share this route" isn't lost. */
+  const unsaved = $derived(!!record && (shareRoute !== !!raw.shareRoute || type !== raw.type || title.trim() !== (raw.title ?? '')));
   if (!session.viewing) api.get<unknown[]>('/me/coaches').then((c) => (coachCount = c.length)).catch(() => {});
 
   const imperial = $derived(units() === 'IMPERIAL');
@@ -157,7 +173,8 @@
         <p class="small muted">{t('workout.dlg.routeNotShared', { name: session.viewing?.displayName || t('workout.dlg.theMember') })}</p>
       {/if}
       {#if s.route?.length}
-        <RouteMap points={s.route} label={t('workout.dlg.routeOf', { name: s.title ?? exerciseLabel(s.type), distance: distance(s.distanceM, units()) })} />
+        <RouteMap points={s.route} {zones} label={t('workout.dlg.routeOf', { name: s.title ?? exerciseLabel(s.type), distance: distance(s.distanceM, units()) })} />
+        {#if zones.length}<p class="small muted">{session.viewing ? t('routePrivacy.coachNote', { name: session.viewing.displayName || t('workout.dlg.theMember') }) : t('routePrivacy.memberNote')}</p>{/if}
         <button class="link small gpx" onclick={() => record && api.download(`/records/${record.id}/gpx`, 'workout.gpx').catch((e) => (detailError = e instanceof Error ? e.message : t('workout.dlg.couldNotDownload')))}>{t('workout.downloadGpx')}</button>
       {/if}
       {#if detailError}<p class="small error">{detailError}</p>{/if}
@@ -208,8 +225,13 @@
       <fieldset class="writes" disabled={busy}>
         <label>{t('workout.type')} <select bind:value={type}>{#each types.includes(type) ? types : [...types, type] as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select></label>
         <label>{t('workout.title')} <input bind:value={title} maxlength="200" placeholder={exerciseLabel(type)} /></label>
-        {#if s.route?.length && coachCount > 0 && !session.settings?.shareRoutes}
-          <label class="share"><input type="checkbox" bind:checked={shareRoute} /> {t('workout.shareRouteMyCoaches')}</label>
+        {#if s.route?.length && coachCount > 0}
+          {#if !session.settings?.shareRoutes}
+            <label class="share"><input type="checkbox" bind:checked={shareRoute} /> {t('workout.shareRouteMyCoaches')}</label>
+          {:else}
+            <p class="small muted">{t('routePrivacy.allShared')}</p>
+          {/if}
+          {#if routeShared}<RoutePrivacySelect />{/if}
         {/if}
       </fieldset>
       {#if record.provenance.origin !== ORIGIN_ANVILFIT && !record.provenance.origin.startsWith('import:')}
@@ -219,6 +241,7 @@
       <div class="spread actions writes">
         <button type="button" class="danger" disabled={busy} onclick={remove}>{t('common.delete')}</button>
         <div class="row">
+          {#if unsaved}<span class="unsaved small" role="status">{t('routePrivacy.unsaved')}</span>{/if}
           <button type="button" onclick={() => dialog.close()}>{t('common.cancel')}</button>
           <button class="primary" disabled={busy}>{t('workout.saveChanges')}</button>
         </div>
@@ -230,6 +253,7 @@
 
 <style>
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }
+  .unsaved { color: var(--warning-text); font-weight: 600; }
   .row { display: flex; gap: 6px; align-items: center; }
   .gpx { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; justify-self: start; }
   dialog {
