@@ -136,6 +136,8 @@ Set `ANVILFIT_TRUST_PROXY` only when a proxy really is in front. Without a proxy
 pick their own address. If your proxy limits upload sizes (nginx allows 1 MB unless told
 otherwise), allow at least 64 MB for photos and route files, or 1 GB to restore account exports
 (nginx: `client_max_body_size 1g;`).
+The server already gzips text responses (pages, scripts, JSON) over 1 KB, so the proxy doesn't
+need to compress them again.
 
 What the server does on its own:
 
