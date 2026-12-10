@@ -307,7 +307,12 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
 
                 HorizontalDivider()
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    MEALS.forEachIndexed { i, (m, label) -> SegmentedButton(meal == m, { meal = m }, SegmentedButtonDefaults.itemShape(i, MEALS.size)) { Text(stringResource(label)) } }
+                    // Four across: no tick (the fill shows the choice), and words shrink rather than break on small screens or large text.
+                    MEALS.forEachIndexed { i, (m, label) ->
+                        SegmentedButton(meal == m, { meal = m }, SegmentedButtonDefaults.itemShape(i, MEALS.size), icon = {}) {
+                            FitText(stringResource(label))
+                        }
+                    }
                 }
                 plan?.let { p ->
                     PlanCard(p, meal, eatenToday, writable = accounts.firstOrNull { it.id == accountId }?.paused != true) { f ->

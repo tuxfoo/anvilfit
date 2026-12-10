@@ -290,8 +290,8 @@ private fun WaterCard(t: Today, writable: Boolean, vm: AppViewModel) {
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.takeBackWater(id, step) }, enabled = writable && t.waterMl > 0, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.water_minus, step))
+                OutlinedButton(onClick = { vm.takeBackWater(id, step) }, enabled = writable && t.waterMl > 0, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    FitText(stringResource(R.string.water_minus, step))
                 }
                 Box {
                     TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.water_step, step)); Icon(Icons.Default.ArrowDropDown, null) }
@@ -302,8 +302,8 @@ private fun WaterCard(t: Today, writable: Boolean, vm: AppViewModel) {
                         )
                     }
                 }
-                Button(onClick = { vm.addWater(id, step) }, enabled = writable, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.water_plus, step))
+                Button(onClick = { vm.addWater(id, step) }, enabled = writable, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    FitText(stringResource(R.string.water_plus, step))
                 }
             }
         }
