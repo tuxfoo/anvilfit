@@ -8,6 +8,7 @@
   import { isoToZoned, todayIn, zonedToIso } from '../lib/format';
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import { session, tz, units } from '../lib/session.svelte';
+  import { latestOnly } from '../lib/latest';
   import { RECORD_DISTANCES, type EffortView, type RecordSport, type RecordView, type RecordsView } from '../lib/types';
 
   const SPORTS: RecordSport[] = ['run', 'walk', 'ride'];
@@ -15,9 +16,14 @@
   let error = $state('');
   let open = $state<string | null>(null);
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     error = '';
-    try { data = await api.get<RecordsView>('/personal-records'); } catch (e) { error = e instanceof Error ? e.message : t('records.couldNotLoad'); }
+    try {
+      const d = await api.get<RecordsView>('/personal-records');
+      if (!gate.stale(run)) data = d; // a coach may have switched member meanwhile
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('records.couldNotLoad'); }
   }
   $effect(() => { void session.viewing; load(); });
 
