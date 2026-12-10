@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import app.anvilfit.android.R
 import app.anvilfit.android.errorText
+import app.anvilfit.android.isServerUnreachable
 import android.util.Log
 import androidx.health.connect.client.records.Record
 import app.anvilfit.android.data.Account
@@ -76,7 +77,7 @@ class SyncEngine(
                     val out = e is ApiException && e.status == 401
                     val msg = when {
                         out -> context.getString(R.string.sync_signed_out)
-                        e is java.io.IOException && e !is ApiException -> context.getString(R.string.sync_offline)
+                        e.isServerUnreachable() -> context.getString(R.string.sync_offline)
                         else -> context.errorText(e, R.string.sync_failed)
                     }
                     // Signed in again while this sync ran with the old token: that 401 isn't about the new one.

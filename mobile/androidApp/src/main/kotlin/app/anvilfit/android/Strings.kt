@@ -14,6 +14,8 @@ fun Context.errorText(e: Throwable, @StringRes fallback: Int): String = resource
 
 fun Resources.errorText(e: Throwable, @StringRes fallback: Int): String {
     if (e is AppError) return getString(e.res)
+    // A proxy in front with the server down (restarting, being updated) answers 502-504 without our JSON.
+    if (e.isServerUnreachable()) return getString(R.string.error_offline)
     if (e is ApiException) {
         serverText(e)?.let { return it }
         if (!e.message.isNullOrBlank() && !e.message!!.startsWith("HTTP ")) return e.message!!
@@ -46,3 +48,8 @@ private fun Resources.serverText(e: ApiException): String? {
 
 /** A failure the app itself describes, with a string from its resources. */
 class AppError(@StringRes val res: Int) : Exception()
+
+/** No answer from the server itself: offline, or a proxy saying the server is down (502-504). */
+fun Throwable.isServerUnreachable(): Boolean =
+    (this is java.io.IOException && this !is ApiException && this !is app.anvilfit.android.net.CleartextException) ||
+        (this is ApiException && code == null && status in 502..504)
