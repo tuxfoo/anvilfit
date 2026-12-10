@@ -167,7 +167,8 @@ private fun RecordLine(r: RecordRow, units: UnitSystem, zone: java.time.ZoneId, 
     val res = LocalResources.current
     var open by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.records_history)) { open = !open }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.records_history)) { open = !open }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
             Text(res.distanceName(r.distanceM), style = MaterialTheme.typography.bodyMedium)
             Text(effortLine(res, r, r.best, units, zone), style = MaterialTheme.typography.bodySmall, color = muted)
