@@ -2,6 +2,7 @@
 <!-- Heart rate over a period: the last 24 h / 3 / 7 / 30 days, moved back and forth with the arrows.
      ?date=YYYY-MM-DD starts on that day (from Today's "See heart rate"). -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { tz } from '../lib/session.svelte';
@@ -36,15 +37,18 @@
   let sleepDialog: SleepDialog;
   const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : t('heart.page.couldNotOpenWorkout')));
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     error = '';
     const hours = hoursOf(range);
     const to = new Date(endMs ?? Date.now());
     const from = new Date(to.getTime() - hours * 3_600_000);
     try {
-      data = await api.get<HrTimelineResponse>(`/hr/timeline?from=${from.toISOString()}&to=${to.toISOString()}`);
+      const got = await api.get<HrTimelineResponse>(`/hr/timeline?from=${from.toISOString()}&to=${to.toISOString()}`);
+      if (!gate.stale(run)) data = got;
     } catch (e) {
-      error = e instanceof Error ? e.message : t('heart.page.couldNotLoad');
+      if (!gate.stale(run)) error = e instanceof Error ? e.message : t('heart.page.couldNotLoad');
     }
   }
   $effect(() => { void range; void endMs; load(); });

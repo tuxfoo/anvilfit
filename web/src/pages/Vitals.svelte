@@ -3,6 +3,7 @@
      oxygen, breathing rate and temperatures. Each has its latest reading, the period's average and
      range, a chart, and the readings. Numbers only: no judgements of what's healthy. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import Trans from '../components/Trans.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -21,10 +22,14 @@
   const to = $derived(Date.parse(zonedToIso(`${addDays(todayIn(tz()), 1)}T00:00`, tz())));
   const from = $derived(Date.parse(zonedToIso(`${addDays(todayIn(tz()), -range + 1)}T00:00`, tz())));
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     error = '';
-    try { records = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.vital}&from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}`); }
-    catch (e) { error = e instanceof Error ? e.message : t('vitals.page.couldNotLoad'); }
+    try {
+      const got = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.vital}&from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}`);
+      if (!gate.stale(run)) records = got;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('vitals.page.couldNotLoad'); }
   }
   $effect(() => { void range; load(); });
 

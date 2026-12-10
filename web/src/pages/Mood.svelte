@@ -2,6 +2,7 @@
 <!-- Mood over the last weeks: the daily average, energy and stress, the symptoms that come up most,
      and how mood compares after short and long nights and on workout and rest days. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, num, time, todayIn, zonedToIso } from '../lib/format';
@@ -30,7 +31,9 @@
   const last = $derived(todayIn(tz()));
   const first = $derived(addDays(last, -range + 1));
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     error = '';
     const zone = tz();
     const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(iso));
@@ -39,6 +42,7 @@
     const to = new Date(zonedToIso(`${addDays(last, 1)}T00:00`, zone)).toISOString();
     try {
       const recs = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.mood},${KINDS.sleep},${KINDS.session}&from=${from}&to=${to}&routes=0`);
+      if (gate.stale(run)) return;
       records = recs.filter((r) => r.kind === KINDS.mood && dayOf(r.startTime) >= first);
       const ds = moodDays(records, zone);
       const slept = new Map(nights(recs.filter((r) => r.kind === KINDS.sleep), zone).map((n) => [n.date, n.asleepMin]));
@@ -48,8 +52,9 @@
       days = ds;
       if (!selected || !ds.some((d) => d.date === selected)) selected = ds.at(-1)?.date ?? null;
       const ids = records.filter(commentable).map((r) => r.id);
-      counts = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.slice(-300).join(',')}`).catch(() => ({})) : {};
-    } catch (e) { error = e instanceof Error ? e.message : t('mood.page.couldNotLoad'); }
+      const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.slice(-300).join(',')}`).catch(() => ({})) : {};
+      if (!gate.stale(run)) counts = c;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('mood.page.couldNotLoad'); }
   }
   $effect(() => { void range; load(); });
 

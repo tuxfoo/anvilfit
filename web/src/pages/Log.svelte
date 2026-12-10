@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Food diary (by meal), water, workouts and sleep for any day. Everything syncs to the phone like any other change. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { addDays, dateTime, duration, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance, workoutTitle } from '../lib/format';
@@ -91,7 +92,9 @@
   let workout = $state({ type: 'RUNNING', title: '', at: '', minutes: 30 as number | null, activeKcal: null as number | null, distanceKm: null as number | null });
   const types = ['RUNNING', 'WALKING', 'HIKING', 'BIKING', 'STRENGTH_TRAINING', 'HIIT', 'YOGA', 'PILATES', 'GROUP_FITNESS', 'SWIMMING', 'ROWING', 'ELLIPTICAL', 'OTHER'];
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     error = '';
     water.at = workout.at = defaultTime();
     const from = zonedToIso(`${date}T00:00`, tz());
@@ -103,6 +106,7 @@
         api.get<SyncRecord[]>(`/records?kinds=${KINDS.nutrition},${KINDS.hydration},${KINDS.session},${KINDS.sleep}&from=${from}&to=${to}&routes=0`),
         api.get<DaySummary>(`/dashboard/day?date=${date}`),
       ]);
+      if (gate.stale(run)) return; // another day picked meanwhile
       records = recs;
       loadCounts();
       // ?open=<id> (from a notification or another page): show that entry.
@@ -117,7 +121,7 @@
       }
       targetKcal = day.energy?.target.targetKcal ?? null;
       macroTargets = day.energy?.macroTargets ?? null;
-    } catch (e) { error = e instanceof Error ? e.message : t('log.couldNotLoad'); }
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('log.couldNotLoad'); }
   }
   $effect(() => { void date; load(); });
 
@@ -141,9 +145,12 @@
   }
 
   let counts = $state<Record<string, ThreadCount>>({});
+  const countsGate = latestOnly();
   async function loadCounts() {
+    const run = countsGate.start();
     const ids = records.filter(commentable).map((r) => r.id);
-    counts = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch(() => ({})) : {};
+    const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch(() => ({})) : {};
+    if (!countsGate.stale(run)) counts = c;
   }
 
   async function save(fn: () => Promise<unknown>) {

@@ -2,6 +2,7 @@
 <!-- Sleep over the last weeks: how long, which stages, how regular bed and wake times are, and each
      night to open. A night counts for the day you woke up; naps that day are added to it. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import Trans from '../components/Trans.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -21,7 +22,9 @@
   let error = $state('');
   let sleepDialog: SleepDialog;
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     error = '';
     const today = todayIn(tz());
     // From noon the day before the first night, so a bedtime the evening before counts; 7 more
@@ -30,11 +33,12 @@
     const to = new Date(zonedToIso(`${addDays(today, 1)}T00:00`, tz())).toISOString();
     try {
       const recs = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.sleep}&from=${from}&to=${to}`);
+      if (gate.stale(run)) return;
       const first = addDays(today, -days + 1);
       const all = toNights(recs, tz());
       scores = scoreNights(all, tz());
       list = all.filter((n) => n.date >= first && n.date <= today);
-    } catch (e) { error = e instanceof Error ? e.message : t('sleep.page.couldNotLoad'); }
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('sleep.page.couldNotLoad'); }
   }
   $effect(() => { void days; load(); });
 

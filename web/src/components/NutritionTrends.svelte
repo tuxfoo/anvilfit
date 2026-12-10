@@ -4,6 +4,7 @@
   with the current goal or limit as a dashed line. Days with nothing logged are gaps, not zeros.
 -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, isoToZoned, num, todayIn, zonedToIso } from '../lib/format';
@@ -19,16 +20,19 @@
   const end = $derived(todayIn(tz));
   const dates = $derived(Array.from({ length: days }, (_, i) => addDays(end, i - days + 1)));
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     error = '';
     try {
       const from = zonedToIso(`${dates[0]}T00:00`, tz);
       const to = zonedToIso(`${addDays(end, 1)}T00:00`, tz);
-      [records, today] = await Promise.all([
+      const got = await Promise.all([
         api.get<SyncRecord[]>(`/records?kinds=${KINDS.nutrition}&from=${from}&to=${to}`),
         api.get<DaySummary>(`/dashboard/day?date=${end}`),
       ]);
-    } catch (e) { error = e instanceof Error ? e.message : t('food.trends.couldNotLoad'); }
+      if (!gate.stale(run)) [records, today] = got;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('food.trends.couldNotLoad'); }
   }
   $effect(() => { void days; void tz; load(); });
 

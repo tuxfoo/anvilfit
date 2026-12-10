@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, num, todayIn, weight } from '../lib/format';
@@ -14,11 +15,15 @@
   let days = $state<EnergyDay[]>([]);
   let error = $state('');
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     error = '';
     const to = todayIn(tz());
-    try { days = await api.get<EnergyDay[]>(`/energy/days?from=${addDays(to, -(range - 1))}&to=${to}`); }
-    catch (e) { error = e instanceof Error ? e.message : t('energy.page.couldNotLoad'); }
+    try {
+      const got = await api.get<EnergyDay[]>(`/energy/days?from=${addDays(to, -(range - 1))}&to=${to}`);
+      if (!gate.stale(run)) days = got;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('energy.page.couldNotLoad'); }
   }
   $effect(() => { void range; load(); });
 

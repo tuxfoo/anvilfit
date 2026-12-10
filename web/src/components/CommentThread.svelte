@@ -2,6 +2,7 @@
 <!-- The comment thread on one entry (workout or food): the member and their coaches talk about it.
      Coaches viewing a member can comment too; comments are saved on the member's entry. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api, forMember } from '../lib/api';
@@ -40,15 +41,22 @@
   const viewing = $derived(session.viewing);
   const ownEntry = $derived(memberId ? memberId === session.me?.userId : !viewing);
 
+  // Another thread opened (or the dialog closed) before this answered: drop it.
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     try {
-      comments = await api.get<Comment[]>(at(`/comments?record=${encodeURIComponent(recordId)}`));
-      const ids = [recordId, ...comments.map((c) => c.id)].join(',');
-      reactions = await api.get<Record<string, ReactionCount[]>>(at(`/reactions?targets=${ids}`)).catch(() => ({}));
+      const got = await api.get<Comment[]>(at(`/comments?record=${encodeURIComponent(recordId)}`));
+      if (gate.stale(run)) return;
+      comments = got;
+      const ids = [recordId, ...got.map((c) => c.id)].join(',');
+      const r = await api.get<Record<string, ReactionCount[]>>(at(`/reactions?targets=${ids}`)).catch(() => ({}));
+      if (gate.stale(run)) return;
+      reactions = r;
       onchange?.();
     }
-    catch (e) { error = e instanceof Error ? e.message : t('comments.couldNotLoad'); }
-    finally { loading = false; }
+    catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('comments.couldNotLoad'); }
+    finally { if (!gate.stale(run)) loading = false; }
   }
   // Reload only when the thread changes. A prop passed as an expression re-runs effects whenever the
   // parent's source changes, even to the same value; $derived only notifies on a real change.

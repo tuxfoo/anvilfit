@@ -2,6 +2,7 @@
 <!-- Group chats: for each group whose coach turned it on, its coaches and members post (with pictures),
      comment on posts and react. Members see each other's names only. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api';
@@ -38,10 +39,14 @@
       if (!selectedId && chats.length === 1 && window.matchMedia('(min-width: 761px)').matches) go('groups', { g: chats[0].groupId });
     } catch (e) { error = e instanceof Error ? e.message : t('groups.couldNotLoadChats'); }
   }
+  // Another chat picked before this one answered: drop it.
+  const gate = latestOnly();
   async function loadPage(keepOlder = false) {
+    const run = gate.start();
     if (!selectedId) { page = null; return; }
     try {
       const fresh = await api.get<ChatPage>(base(selectedId));
+      if (gate.stale(run)) return;
       // Keep posts already loaded with "Show older" (refreshing the newest page only).
       if (keepOlder && page && page.chat.groupId === fresh.chat.groupId) {
         const ids = new Set(fresh.posts.map((p) => p.id));
@@ -51,7 +56,7 @@
       page = fresh;
       if (chats) chats = chats.map((c) => (c.groupId === selectedId ? { ...c, unread: 0 } : c));
       refreshBell();
-    } catch (e) { error = e instanceof Error ? e.message : t('groups.couldNotLoadChat'); page = null; }
+    } catch (e) { if (!gate.stale(run)) { error = e instanceof Error ? e.message : t('groups.couldNotLoadChat'); page = null; } }
   }
   async function older() {
     if (!page || !selectedId) return;
