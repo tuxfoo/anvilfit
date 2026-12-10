@@ -449,6 +449,10 @@ class ServerTest {
         val now = search(ann, "q=crunch&limit=200").items.map { it.id }
         assertTrue(copy.id in now); assertTrue(pick.id !in now)
         assertEquals(HttpStatusCode.NotFound, one(ann, pick.id).status)
+        // The coach has no display name: members don't get their email address as the credit.
+        val seen = one(ann, copy.id).bodyAsText()
+        assertTrue(!seen.contains("@example.com"), seen)
+        assertTrue(one(coach, copy.id).bodyAsText().contains("@example.com"))
         assertEquals(listOf(pick.id), search(coach, "q=crunch&hidden=only&limit=200").items.map { it.id })
         assertEquals(listOf(copy.id), search(coach, "custom=true").items.map { it.id })
 

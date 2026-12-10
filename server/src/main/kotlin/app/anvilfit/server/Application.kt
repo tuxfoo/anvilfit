@@ -1041,7 +1041,9 @@ fun Application.anvilfit(
                     }
                     get("/{id}") {
                         val p = call.principal<UserPrincipal>()!!
-                        call.respond(exercises.get(call.exerciseId(), includeHidden = p.isStaff) ?: throw MissingException("no such exercise"))
+                        val ex = exercises.get(call.exerciseId(), includeHidden = p.isStaff) ?: throw MissingException("no such exercise")
+                        // Members see who wrote it by display name only, never the writer's email address.
+                        call.respond(if (p.isStaff) ex else ex.copy(createdBy = ex.createdBy?.displayName?.trim()?.takeIf { it.isNotEmpty() && '@' !in it }?.let { ex.createdBy.copy(email = "", displayName = it) }))
                     }
                     put("/{id}") {
                         call.requireStaff()
