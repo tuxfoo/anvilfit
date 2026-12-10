@@ -3,7 +3,7 @@
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, num, todayIn, weight } from '../lib/format';
-  import { session, tz, units } from '../lib/session.svelte';
+  import { notSharedWithMe, session, tz, units } from '../lib/session.svelte';
   import EnergyChart from '../components/EnergyChart.svelte';
   import WeightChart from '../components/WeightChart.svelte';
   import StatTile from '../components/StatTile.svelte';
@@ -42,6 +42,7 @@
 </div>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if notSharedWithMe('food')}<p class="banner">{t('viewing.foodNotShared')}</p>{/if}
 
 <div class="tiles">
   <StatTile label={t('energy.page.avgEaten')} value={avgIntake != null ? t('energy.page.kcal', { value: num(avgIntake) }) : '—'} note={t('energy.page.loggedDays', { count: logged.length })} />

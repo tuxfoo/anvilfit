@@ -5,7 +5,7 @@
   import { api, newId } from '../lib/api';
   import { addDays, dateTime, duration, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance, workoutTitle } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
-  import { tz, units } from '../lib/session.svelte';
+  import { notSharedWithMe, tz, units } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary, type MacroTargets, type SyncRecord } from '../lib/types';
   import FoodDiary from '../components/FoodDiary.svelte';
   import FoodDialog from '../components/FoodDialog.svelte';
@@ -198,13 +198,14 @@
   <h2>{t('log.food')}</h2>
   <button class="primary writes" onclick={() => addFood()}>{t('log.addFood')}</button>
 </div>
-<FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} {macroTargets} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} {counts} {plan} onlog={logPlanned} />
+{#if notSharedWithMe('food')}<p class="muted small">{t('viewing.notSharedHere')}</p>{:else}<FoodDiary entries={byKind(KINDS.nutrition)} tz={tz()} {targetKcal} {macroTargets} onopen={(r) => foodDialog.open(r)} onadd={(m) => addFood(m)} {counts} {plan} onlog={logPlanned} />{/if}
 <FoodDialog bind:this={foodDialog} onsaved={load} oncomments={loadCounts} />
 <SleepDialog bind:this={sleepDialog} tz={tz()} onchanged={load} />
 
 <div class="two-col lower">
   <section class="card">
     <h2>{t('log.water')}</h2>
+    {#if notSharedWithMe('food')}<p class="muted small">{t('viewing.notSharedHere')}</p>{:else}
     <form class="form-grid writes" onsubmit={addWater}>
       <label>{t('log.amountMl')} <input type="number" min="1" max="5000" bind:value={water.ml} required /></label>
       <label>{t('log.when')} <input type="datetime-local" bind:value={water.at} required /></label>
@@ -218,10 +219,12 @@
         </li>
       {:else}<li class="muted small">{t('log.noWaterLoggedDay')}</li>{/each}
     </ul>
+    {/if}
   </section>
 
   <section class="card">
     <h2>{t('log.workout')}</h2>
+    {#if notSharedWithMe('workouts')}<p class="muted small">{t('viewing.notSharedHere')}</p>{:else}
     <form class="form-grid writes" onsubmit={addWorkout}>
       <label>{t('log.type')}
         <select bind:value={workout.type}>{#each types as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select>
@@ -251,6 +254,7 @@
         {/each}
       </ul>
     {/if}
+    {/if}
     <ul class="entries">
       {#each byKind(KINDS.session) as r}
         <li class="spread">
@@ -273,6 +277,7 @@
     </div>
   </form>
   <p class="small muted">{t('log.nightsNapsPhoneWatch')}</p>
+  {#if notSharedWithMe('sleep')}<p class="muted small">{t('viewing.notSharedHere')}</p>{:else}
   {#each sleeps as r (r.id)}
     {@const sum = summarize(r.startTime, r.endTime!, r.payload)}
     <article class="night">
@@ -292,6 +297,7 @@
       {#if sum.segments.length}<SleepStages summary={sum} start={r.startTime} end={r.endTime!} tz={tz()} />{/if}
     </article>
   {:else}<p class="muted small">{t('log.noSleepLoggedDay')}</p>{/each}
+  {/if}
 </section>
 
 <WorkoutDialog bind:this={workoutDialog} onsaved={load} oncomments={loadCounts} {types} />

@@ -37,6 +37,8 @@ export async function viewMember(m: PersonRef) {
 /** Data categories a member can keep from their coaches (server: SHARE_CATEGORIES). */
 export const SHARE_CATEGORIES = ['workouts', 'food', 'body', 'sleep', 'heart', 'activity', 'mood', 'fasting', 'vitals', 'mindfulness'] as const;
 export const shareLabel = (c: (typeof SHARE_CATEGORIES)[number]) => t(`share.${c}`);
+/** True while a coach views a member who keeps [c] from their coaches: show "not shared", not an empty list. */
+export const notSharedWithMe = (c: (typeof SHARE_CATEGORIES)[number]) => !!session.viewing && !!session.settings?.hiddenFromCoaches?.includes(c);
 
 /** How the server marks entries a coach made: `coach:<their user id>`. */
 export const myCoachTag = () => `coach:${session.me?.userId ?? ''}`;

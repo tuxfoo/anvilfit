@@ -64,7 +64,9 @@
     "notShared": "Not shared with you: {list}.",
     "back": "Back to my data",
     "giveTask": "Give a task",
-    "announce": "Send an announcement"
+    "announce": "Send an announcement",
+    "notSharedHere": "Not shared with you.",
+    "foodNotShared": "Food isn't shared with you, so what they ate is left out here."
   },
   "share": {
     "workouts": "Workouts",
@@ -424,7 +426,8 @@
     "commentsDay": "Comments on this day",
     "threadCoach": "Comment on {name}'s day as a whole: their food, activity, how it went. They'll see it here.",
     "threadMember": "Your coaches can comment on your day as a whole here, and you can reply.",
-    "noProfileWizard": "<link>Set up your goal</link> to get a calorie target: a few questions about you and what you want."
+    "noProfileWizard": "<link>Set up your goal</link> to get a calorie target: a few questions about you and what you want.",
+    "noProfileCoach": "No calorie target yet: {name} hasn't set up their goal."
   },
   "bmrMethod": {
     "MIFFLIN_ST_JEOR": "Mifflin-St Jeor",

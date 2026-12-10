@@ -147,7 +147,9 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if day}
-  {#if !day.profileComplete}
+  {#if !day.profileComplete && session.viewing}
+    <div class="banner">{t('today.noProfileCoach', { name: session.viewing.displayName || session.viewing.email })}</div>
+  {:else if !day.profileComplete}
     <div class="banner"><Trans key="today.noProfileWizard">{#snippet link(text: string)}<a href="#/goals">{text}</a>{/snippet}</Trans></div>
   {/if}
 

@@ -48,7 +48,7 @@
     'workouts': () => import('./pages/Workouts.svelte'),
   };
   // Coach-only pages aren't shown while viewing a member's data.
-  const ownOnly: Page[] = ['exercises', 'workouts', 'admin', 'members', 'coaching', 'account', 'messages', 'groups'];
+  const ownOnly: Page[] = ['exercises', 'workouts', 'admin', 'members', 'coaching', 'account', 'messages', 'groups', 'schedule'];
   const shown = $derived(session.viewing && ownOnly.includes(route.page) ? null : route.page);
   const pageModule = $derived(shown && shown !== 'today' ? pageLoaders[shown]?.() ?? null : null);
 
