@@ -59,8 +59,9 @@
 <style>
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 12px 0 16px; overflow-x: auto; scrollbar-width: none; }
   .tabs button { white-space: nowrap; flex-shrink: 0; }
-  @media (max-width: 480px) { .tabs { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); } .tabs button { padding: 8px 10px; } .tabs button:last-child { margin-right: 20px; } }
   .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 14px; color: var(--text-secondary); font-weight: 500; }
   .tabs button.active { color: var(--text-primary); border-bottom-color: var(--accent); }
   .tabs button:hover { color: var(--text-primary); }
+  /* after the rules above, so the tighter padding wins on narrow screens */
+  @media (max-width: 480px) { .tabs { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); } .tabs button { padding: 8px 10px; } .tabs button:last-child { margin-right: 20px; } }
 </style>
