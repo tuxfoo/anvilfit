@@ -25,8 +25,9 @@ export function applyBranding(b: Branding) {
   if (b.accentColor && /^#[0-9a-f]{6}$/i.test(b.accentColor)) {
     root.setProperty('--accent', b.accentColor);
     root.setProperty('--accent-ink', inkFor(b.accentColor));
-    root.setProperty('--brand-text-light', readableOn(b.accentColor, '#ffffff', 0));
-    root.setProperty('--brand-text-dark', readableOn(b.accentColor, '#191919', 255));
+    // Checked against each theme's lowest-contrast surface (cards and banners), not just the page.
+    root.setProperty('--brand-text-light', readableOn(b.accentColor, '#f0f2f5', 0));
+    root.setProperty('--brand-text-dark', readableOn(b.accentColor, '#222326', 255));
   } else {
     for (const v of ['--accent', '--accent-ink', '--brand-text-light', '--brand-text-dark']) root.removeProperty(v);
   }

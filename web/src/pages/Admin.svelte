@@ -26,7 +26,7 @@
   interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean; twoFactor?: boolean }
 
   const ROLES: Role[] = ['MEMBER', 'COACH', 'ADMIN'];
-  const DEFAULT_ACCENT = '#257de0';
+  const DEFAULT_ACCENT = '#1f6fc9';
 
   let settings = $state<InstanceSettings | null>(null);
   let users = $state<UserSummary[]>([]);
