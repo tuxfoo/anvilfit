@@ -161,7 +161,11 @@ class Accounts(
 
     private fun checkName(name: String): String = name.trim().also { n ->
         if (n.length > MAX_NAME) throw AccountException("that name is too long ($MAX_NAME characters max)", "name_too_long")
-        if (n.any { it.isISOControl() }) throw AccountException("that name has characters it can't use", "name_bad")
+        // Control and invisible formatting characters (zero-width spaces, right-to-left overrides) could blank a
+        // name or make it read differently in chats; the zero-width joiner stays for emoji like 👩‍💻.
+        if (n.any { it.isISOControl() || (Character.getType(it) == Character.FORMAT.toInt() && it != '\u200D') }) {
+            throw AccountException("that name has characters it can't use", "name_bad")
+        }
     }
 
     /** Sets the shown name; "" clears it (back to the email, as at sign-up without one). */
