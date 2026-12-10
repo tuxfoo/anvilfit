@@ -186,6 +186,7 @@
   "settings": {
     "title": "Settings",
     "saved": "Settings saved.",
+    "unsaved": "Changes not saved yet",
     "couldNotSave": "Could not save",
     "save": "Save settings",
     "activity": {

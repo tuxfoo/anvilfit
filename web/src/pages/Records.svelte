@@ -232,5 +232,9 @@
   .excluded li { display: flex; gap: 12px; justify-content: space-between; }
   @media (max-width: 560px) {
     th:nth-child(4), td:nth-child(4) { display: none; }
+    /* Phones: numbers and the history link on one line each; only "From" may wrap. */
+    table { font-size: 0.9rem; }
+    th, td { padding: 8px 4px; vertical-align: middle; }
+    .num, .end, tbody th { white-space: nowrap; }
   }
 </style>

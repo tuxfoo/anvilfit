@@ -37,6 +37,8 @@
   let goalWeight = $state(s.goalWeightKg != null ? Number(fromKg(s.goalWeightKg, s.units).toFixed(1)) : null);
   let message = $state('');
   let error = $state('');
+  // Any edit since the last save: the Save button then stays in view at the bottom of the window.
+  let dirty = $state(false);
 
   // Chromium's list omits plain "UTC"; always offer it and whatever zone is saved.
   const zones = [...new Set(['UTC', s.timeZone, ...(Intl.supportedValuesOf?.('timeZone') ?? [])])].sort();
@@ -70,13 +72,14 @@
     try {
       session.settings = await api.put<UserSettings>('/settings', next);
       message = t('settings.saved');
+      dirty = false;
     } catch (err) { error = err instanceof Error ? err.message : t('settings.couldNotSave'); }
   }
 </script>
 
 <h1>{t('settings.title')}</h1>
 {#if !session.viewing}<LanguagePicker />{/if}
-<form class="grid" onsubmit={save}>
+<form class="grid" onsubmit={save} oninput={() => { dirty = true; message = ''; }} onchange={() => { dirty = true; message = ''; }}>
   <fieldset class="card">
     <legend>{t('settings.profile.title')}</legend>
     <label class="check"><input type="checkbox" bind:checked={hasProfile} /> {t('settings.profile.use')}</label>
@@ -233,12 +236,15 @@
         <select bind:value={s.units}><option value="METRIC">{t('settings.display.metric')}</option><option value="IMPERIAL">{t('settings.display.imperial')}</option></select>
       </label>
     </div>
-    <button type="button" class="small-btn" onclick={() => (s.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone)}>{t('settings.display.browserZone')}</button>
+    <button type="button" class="small-btn" onclick={() => { s.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; dirty = true; }}>{t('settings.display.browserZone')}</button>
   </fieldset>
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
-  <div class="writes"><button class="primary">{t('settings.save')}</button></div>
+  <div class="writes" class:dirty>
+    <button class="primary">{t('settings.save')}</button>
+    {#if dirty}<span class="small">{t('settings.unsaved')}</span>{/if}
+  </div>
 </form>
 
 <style>
@@ -251,5 +257,10 @@
   table.goals th { text-align: left; font-size: 0.75rem; font-weight: 500; color: var(--text-secondary); padding: 4px; }
   table.goals td { padding: 3px 4px; }
   table.goals input { width: 100%; max-width: 140px; }
+  .writes { display: flex; gap: 12px; align-items: center; }
+  .writes.dirty {
+    position: sticky; bottom: 0; z-index: 5; background: var(--surface-1); border: 1px solid var(--accent);
+    border-radius: var(--radius); padding: 10px 14px; box-shadow: 0 -2px 10px rgb(0 0 0 / 0.08);
+  }
   .small-btn { margin-top: 10px; padding: 4px 10px; font-size: 0.85rem; }
 </style>
