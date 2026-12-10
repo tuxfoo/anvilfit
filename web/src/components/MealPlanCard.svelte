@@ -10,9 +10,10 @@
   let { date, eatenKcal }: { date: string; eatenKcal: number } = $props();
   let plan = $state<PlanDayView | null>(null);
   $effect(() => {
-    const d = date;
+    let live = true; // a late answer for another day, or a page already gone, is dropped
     plan = null;
-    api.get<PlanDayView | undefined>(`/meal-plans/day?date=${d}`).then((p) => { if (d === date) plan = p ?? null; }).catch(() => {});
+    api.get<PlanDayView | undefined>(`/meal-plans/day?date=${date}`).then((p) => { if (live) plan = p ?? null; }).catch(() => {});
+    return () => { live = false; };
   });
   const mealLabel = (m: string) => MEALS.find((x) => x.meal === m)?.label ?? m;
 </script>

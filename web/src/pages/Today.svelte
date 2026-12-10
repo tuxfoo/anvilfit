@@ -86,15 +86,16 @@
   let hasCoach = $state(!!session.viewing);
   if (!session.viewing) api.get<unknown[]>('/me/coaches').then((c) => (hasCoach = c.length > 0)).catch(() => {});
   $effect(() => {
-    const d = date;
     dayThread = null;
     if (!hasCoach) return;
-    api.get<{ id: string }>(`/days/thread?date=${d}`).then((t) => {
-      if (d !== date) return;
+    let live = true;
+    api.get<{ id: string }>(`/days/thread?date=${date}`).then((t) => {
+      if (!live) return;
       dayThread = t.id;
       // ?thread=1 (from a notification): scroll to it once it's there.
       if (route.params.get('thread')) setTimeout(() => dayCard?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
     }).catch(() => {});
+    return () => { live = false; };
   });
 
   /** An instant on the viewed day: now if it's today, otherwise midday. */
