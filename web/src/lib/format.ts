@@ -71,9 +71,20 @@ const EXERCISES = ['RUNNING', 'WALKING', 'HIKING', 'BIKING', 'STRENGTH_TRAINING'
 export const exerciseLabel = (type: string) =>
   (EXERCISES as readonly string[]).includes(type) ? t(`exercise.${type as (typeof EXERCISES)[number]}`) : type;
 
-/** Friendly name for a data origin (HC package name). */
+/** Common Health Connect apps by package (prefix), for showing where an entry came from. */
+const APPS: [string, string][] = [
+  ['app.anvilfit.android', 'AnvilFit (phone)'], ['de.dennisguse.opentracks', 'OpenTracks'], ['nodomain.freeyourgadget.gadgetbridge', 'Gadgetbridge'],
+  ['com.google.android.apps.fitness', 'Google Fit'], ['com.google.android.apps.healthdata', 'Health Connect'],
+  ['com.sec.android.app.shealth', 'Samsung Health'], ['com.samsung.android.wear.shealth', 'Samsung Health'], ['com.fitbit.FitbitMobile', 'Fitbit'],
+  ['com.garmin.android.apps.connectmobile', 'Garmin Connect'], ['com.ouraring.oura', 'Oura'], ['com.withings.wiscale2', 'Withings'],
+  ['com.strava', 'Strava'], ['fi.polar.polarflow', 'Polar Flow'], ['com.huawei.health', 'Huawei Health'], ['com.mi.health', 'Mi Fitness'],
+  ['com.xiaomi.wearable', 'Mi Fitness'], ['com.zepp', 'Zepp'], ['com.myfitnesspal.android', 'MyFitnessPal'], ['com.whoop.android', 'WHOOP'],
+  ['com.suunto', 'Suunto'], ['com.coros', 'COROS'], ['com.urbandroid.sleep', 'Sleep as Android'],
+];
+/** Friendly name for a data origin (HC package name); an unknown app keeps its package name. */
 export const originLabel = (origin: string) =>
-  origin === 'anvilfit' ? 'AnvilFit' : origin.startsWith('import:') ? t('origin.file', { type: origin.slice(7).toUpperCase() }) : origin;
+  origin === 'anvilfit' ? 'AnvilFit' : origin.startsWith('import:') ? t('origin.file', { type: origin.slice(7).toUpperCase() })
+    : APPS.find(([p]) => origin === p || origin.startsWith(`${p}.`))?.[1] ?? origin;
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", or a date. */
 export function relativeTime(iso: string): string {
