@@ -742,6 +742,20 @@
     <string name="home_day_thread">Comments on today</string>
     <string name="home_day_thread_empty">Your coaches can comment on your day as a whole here, and you can reply.</string>
     <string name="home_day_thread_write">Write a comment…</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_mark_all">Mark all read</string>
+    <string name="notifications_none">Nothing yet. Comments, and entries your coach adds for you, show up here.</string>
+    <string name="notifications_load_failed">Couldn\'t load notifications.</string>
+    <string name="notifications_other">Something changed on your account</string>
+    <string name="notifications_unread">Unread</string>
+    <plurals name="notifications_count">
+        <item quantity="one">%d new</item>
+        <item quantity="other">%d new</item>
+    </plurals>
+    <plurals name="notifications_bell_unread">
+        <item quantity="one">Notifications, %d unread</item>
+        <item quantity="other">Notifications, %d unread</item>
+    </plurals>
     <plurals name="messages_unread">
         <item quantity="one">%d unread</item>
         <item quantity="other">%d unread</item>

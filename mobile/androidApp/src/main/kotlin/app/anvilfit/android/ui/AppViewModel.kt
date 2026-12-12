@@ -355,6 +355,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String): String? =
         runCatching { apiFor(id).send(c, meId(id), body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
+    /** The bell: the account's notifications and who it signs in as (to word them "your" or "their"). */
+    data class Inbox(val list: app.anvilfit.android.net.NotificationListRow, val me: String)
+    suspend fun notifications(id: String): Result<Inbox> = runCatching { Inbox(apiFor(id).notifications(), meId(id)) }
+    /** Unread notifications for the bell's badge; null offline. */
+    suspend fun unreadNotifications(id: String): Int? = runCatching { apiFor(id).notifications(1).unread }.getOrNull()
+    suspend fun markNotificationsRead(id: String, ids: List<String>, all: Boolean = false): String? =
+        runCatching { apiFor(id).markRead(ids, all) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    fun serverUrl(id: String): String? = accounts.value.firstOrNull { it.id == id }?.serverUrl
+
     /** Today's comment thread on the account (the website's "Comments on today"); [coached]: someone coaches the member there. */
     data class DayThread(val id: String, val comments: List<app.anvilfit.android.net.MessageRow>, val coached: Boolean)
     suspend fun dayThread(id: String): Result<DayThread> = runCatching {

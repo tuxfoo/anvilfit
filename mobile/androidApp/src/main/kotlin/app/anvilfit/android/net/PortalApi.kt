@@ -82,6 +82,18 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class NewMessage(val recordId: String, val body: String)
 @Serializable data class IdRow(val id: String)
 
+// The bell (the server's /notifications): newest first, grouped like the website's.
+@Serializable data class PersonRefRow(val id: String, val email: String = "", val displayName: String = "") {
+    val name: String get() = displayName.ifBlank { email }
+}
+@Serializable data class NotificationRow(
+    val id: String, val type: String, val member: PersonRefRow, val actor: PersonRefRow? = null,
+    val recordKind: String? = null, val recordId: String? = null, val startTime: kotlin.time.Instant? = null,
+    val count: Int = 1, val updatedAt: kotlin.time.Instant, val read: Boolean = false, val group: String? = null,
+)
+@Serializable data class NotificationListRow(val unread: Int = 0, val items: List<NotificationRow> = emptyList())
+@Serializable data class MarkReadRow(val ids: List<String> = emptyList(), val all: Boolean = false)
+
 // Coach announcements (the server's /announcements): to the member by name (group null) or through a group.
 @Serializable data class AnnouncementGroupRow(val id: String, val name: String)
 @Serializable data class AnnouncementRow(
@@ -214,6 +226,10 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     suspend fun send(c: ConversationRow, me: String?, body: String) =
         call<Unit>("POST", "/comments${memberParam(c, me, "?")}", null, json.encodeToString(NewMessage.serializer(), NewMessage(c.id, body)))
+
+    suspend fun notifications(limit: Int = 50): NotificationListRow = call("GET", "/notifications?limit=$limit", NotificationListRow.serializer())
+    suspend fun markRead(ids: List<String>, all: Boolean = false) =
+        call<Unit>("POST", "/notifications/read", null, json.encodeToString(MarkReadRow.serializer(), MarkReadRow(ids, all)))
 
     /** The comment thread on the member's whole [date] (created on first ask, like the website's Today). */
     suspend fun dayThread(date: java.time.LocalDate): String =

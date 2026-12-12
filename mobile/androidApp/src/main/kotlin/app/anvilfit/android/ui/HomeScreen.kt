@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -99,7 +100,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT }
+enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -132,6 +133,17 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                     }
                 },
                 actions = {
+                    if (a != null) {
+                        // Online only: re-read after a sync and each time Home comes back.
+                        val unread by produceState<Int?>(null, a.id, a.lastSyncAt) { value = vm.unreadNotifications(a.id) ?: value }
+                        val n = unread ?: 0
+                        val label = if (n > 0) pluralStringResource(R.plurals.notifications_bell_unread, n, n) else stringResource(R.string.notifications_title)
+                        IconButton(onClick = { onOpen(HomeTarget.NOTIFICATIONS, a.id) }) {
+                            androidx.compose.material3.BadgedBox(badge = { if (n > 0) androidx.compose.material3.Badge { Text(if (n > 99) "99+" else "$n") } }) {
+                                Icon(Icons.Default.Notifications, label)
+                            }
+                        }
+                    }
                     if (syncing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
                     else IconButton(onClick = { vm.syncNow() }, enabled = accounts.isNotEmpty()) { Icon(Icons.Default.Sync, stringResource(R.string.accounts_sync_now)) }
                     IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, stringResource(R.string.settings_title)) }
@@ -588,6 +600,6 @@ internal fun status(a: Account, pending: Long): String = listOfNotNull(
 
 /** "just now", else Android's own (translated) "5 minutes ago", "2 hours ago"… */
 @Composable
-private fun ago(t: Instant): String =
+internal fun ago(t: Instant): String =
     if (Duration.between(t, Instant.now()).seconds < 60) stringResource(R.string.accounts_just_now)
     else DateUtils.getRelativeTimeSpanString(t.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
