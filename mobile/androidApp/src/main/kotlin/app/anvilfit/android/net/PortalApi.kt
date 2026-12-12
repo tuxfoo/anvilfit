@@ -50,6 +50,13 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val units: app.anvilfit.core.model.UnitSystem? = null,
     val fasting: app.anvilfit.core.model.FastingGoal? = null,
 )
+/** The goal weight from the settings, for the weight chart. */
+@Serializable data class GoalWeightOnly(val goalWeightKg: Double? = null)
+/** GET /energy/days: a day's intake, weigh-in, smoothed trend, estimated expenditure and target. */
+@Serializable data class EnergyDayRow(
+    val date: String, val intakeKcal: Double? = null, val weightKg: Double? = null, val trendKg: Double? = null,
+    val tdeeKcal: Double? = null, val targetKcal: Int? = null,
+)
 /** What the tasks screen needs of the settings. */
 @Serializable data class TaskSettings(
     val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC,
@@ -281,6 +288,11 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     /** Sets only the account's time zone; gives the settings as they now are. */
     suspend fun setTimeZone(zone: String): PhoneSettings = call("PUT", "/settings/time-zone", PhoneSettings.serializer(), json.encodeToString(TimeZoneUpdate.serializer(), TimeZoneUpdate(zone)))
+
+    suspend fun goalWeight(): Double? = call("GET", "/settings", GoalWeightOnly.serializer()).goalWeightKg
+
+    suspend fun energyDays(from: java.time.LocalDate, to: java.time.LocalDate): List<EnergyDayRow> =
+        call("GET", "/energy/days?from=$from&to=$to", ListSerializer(EnergyDayRow.serializer()))
 
     suspend fun phoneSettings(): PhoneSettings? = runCatching { call("GET", "/settings", PhoneSettings.serializer()) }.getOrNull()
 

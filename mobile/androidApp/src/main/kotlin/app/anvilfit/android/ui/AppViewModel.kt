@@ -404,6 +404,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         fun at(t: java.time.ZonedDateTime) = kotlin.time.Instant.fromEpochMilliseconds(t.toInstant().toEpochMilli())
         apiFor(id).records(listOf(RecordKinds.VITAL), at(from.atStartOfDay(zone)), at(to.plusDays(1).atStartOfDay(zone)))
     }
+    /** Calories and weight day by day over [from]..[to], and the goal weight (null when none or unreadable). */
+    suspend fun energy(id: String, from: java.time.LocalDate, to: java.time.LocalDate): Result<Pair<List<app.anvilfit.android.net.EnergyDayRow>, Double?>> = runCatching {
+        val api = apiFor(id)
+        api.energyDays(from, to) to runCatching { api.goalWeight() }.getOrNull()
+    }
     suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
     /** A picked picture's bytes, at most 15 MB (the server's limit; it shrinks them itself). */
     private suspend fun readPicture(uri: android.net.Uri): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
