@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.ui
+
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
+import app.anvilfit.android.R
+import app.anvilfit.android.errorText
+import app.anvilfit.core.sync.Payloads
+import app.anvilfit.core.sync.SyncRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+
+private val POSES = listOf(Payloads.Pose.FRONT, Payloads.Pose.SIDE, Payloads.Pose.BACK)
+
+@Composable
+private fun poseName(p: Payloads.Pose): String = stringResource(when (p) {
+    Payloads.Pose.FRONT -> R.string.photos_front; Payloads.Pose.SIDE -> R.string.photos_side
+    Payloads.Pose.BACK -> R.string.photos_back; Payloads.Pose.OTHER -> R.string.photos_other
+})
+
+private fun SyncRecord.pose(): Payloads.Pose? = runCatching { Payloads.decode(Payloads.ProgressPhoto.serializer(), this).pose }.getOrNull()
+private fun SyncRecord.media(): String? = runCatching { Payloads.decode(Payloads.ProgressPhoto.serializer(), this).photos.firstOrNull() }.getOrNull()
+
+/**
+ * Progress photos, like the website's check-ins: take or choose front, side and back (dated from the
+ * first photo's own date, else now), and the gallery by date (tap one for full size, or to delete it).
+ * Online only; private unless the member shares them with their coaches (on the website's Account page).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+    val accounts by vm.accounts.collectAsState()
+    val account = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
+    val res = LocalResources.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val zone = vm.zoneOf(id)
+    var list by remember { mutableStateOf<List<SyncRecord>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var saving by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<SyncRecord?>(null) }
+    // Pose name to the picked picture's Uri (kept through rotation).
+    var picked by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+    var pose by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(reload) {
+        vm.progressPhotos(id).fold({ list = it; error = null }, { error = res.errorText(it, R.string.photos_load_failed); list = list ?: emptyList() })
+    }
+    val choose = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val p = pose; if (uri != null && p != null) picked = picked + (p to uri.toString())
+    }
+    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val p = pose; val u = cameraUri; if (ok && p != null && u != null) picked = picked + (p to u)
+    }
+    fun cameraFile(): Uri {
+        val dir = java.io.File(context.cacheDir, "photos").apply { mkdirs() }
+        val f = java.io.File.createTempFile("progress", ".jpg", dir)
+        return FileProvider.getUriForFile(context, context.packageName + ".photos", f)
+    }
+    fun clearCameraFiles() = java.io.File(context.cacheDir, "photos").listFiles()?.forEach { it.delete() }
+    // The app declares the camera permission (for barcodes), and then Android won't start the camera
+    // app for it until that's granted: ask first. Without a camera app, say so instead of failing.
+    fun startCamera() {
+        val u = cameraFile(); cameraUri = u.toString()
+        runCatching { take.launch(u) }.onFailure { error = res.getString(R.string.photos_no_camera) }
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startCamera() else error = res.getString(R.string.photos_camera_denied)
+    }
+
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(stringResource(R.string.photos_title)) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
+        )
+    }) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (!account.paused) Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.photos_add), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                        Text(stringResource(R.string.photos_add_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        POSES.forEach { p ->
+                            val name = poseName(p)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                                    picked[p.name]?.let { LocalThumb(it.toUri(), name) }
+                                }
+                                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                if (picked[p.name] != null) TextButton(enabled = !saving, onClick = { picked = picked - p.name }) { Text(stringResource(R.string.photos_remove)) }
+                                else {
+                                    TextButton(enabled = !saving, onClick = {
+                                        pose = p.name; error = null
+                                        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) startCamera()
+                                        else cameraPermission.launch(android.Manifest.permission.CAMERA)
+                                    }) { Text(stringResource(R.string.photos_take)) }
+                                    TextButton(enabled = !saving, onClick = { pose = p.name; choose.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(stringResource(R.string.photos_choose)) }
+                                }
+                            }
+                        }
+                        Button(enabled = picked.isNotEmpty() && !saving, onClick = {
+                            saving = true; error = null
+                            scope.launch {
+                                val e = vm.addProgressPhotos(id, picked.mapKeys { Payloads.Pose.valueOf(it.key) }.mapValues { it.value.toUri() })
+                                saving = false
+                                if (e != null) error = e else { picked = emptyMap(); withContext(Dispatchers.IO) { clearCameraFiles() }; reload++ }
+                            }
+                        }) {
+                            if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Text(stringResource(R.string.photos_save))
+                        }
+                    }
+                }
+
+                val l = list
+                when {
+                    l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
+                    l.isEmpty() -> Text(stringResource(R.string.photos_none), style = MaterialTheme.typography.bodyMedium)
+                    else -> l.groupBy { Instant.ofEpochMilli(it.startTime.toEpochMilliseconds()).atZone(zone).toLocalDate() }.forEach { (day, recs) ->
+                        // Front, side, back, then the rest, as on the website.
+                        val shown = recs.filter { it.media() != null }.sortedBy { it.pose()?.ordinal ?: 9 }
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(res.dateText(day, if (day.year == LocalDate.now(zone).year) "EEEdMMM" else "EEEdMMMy"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                                Photos(
+                                    shown.mapNotNull { it.media() }, { m, thumb -> vm.photo(id, m, thumb) },
+                                    fullLabel = stringResource(R.string.photos_title),
+                                    captions = shown.map { r -> r.pose()?.let { poseName(it) } ?: "" },
+                                    onDelete = { m -> deleting = shown.firstOrNull { it.media() == m } },
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(stringResource(R.string.photos_private), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+
+    deleting?.let { r ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.photos_delete_title)) },
+            text = { Text(stringResource(R.string.photos_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    scope.launch { vm.deleteProgressPhoto(id, r)?.let { error = it } ?: reload++ }
+                }) { Text(stringResource(R.string.photos_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+}
+
+/** A picked picture, small and upright (ImageDecoder follows its EXIF orientation). */
+@Composable
+private fun LocalThumb(uri: Uri, label: String) {
+    val context = LocalContext.current
+    val bmp by produceState<Bitmap?>(null, uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, info, _ ->
+                    val scale = 168f / maxOf(info.size.width, info.size.height)
+                    if (scale < 1f) d.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+                }
+            }.getOrNull()
+        }
+    }
+    bmp?.let { Image(it.asImageBitmap(), label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        ?: CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+}
+

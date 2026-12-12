@@ -99,6 +99,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val weightStartKg: Double? = null, val weightEndKg: Double? = null, val mindfulMin: Long = 0, val floors: Double = 0.0,
     val daily: List<PeriodDayRow> = emptyList(),
 )
+@Serializable data class StoredImageRow(val id: String, val takenAt: String? = null)
 @Serializable data class ThreadCountRow(val total: Int = 0, val unread: Int = 0)
 
 // The bell (the server's /notifications): newest first, grouped like the website's.
@@ -308,6 +309,38 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     }
 
     suspend fun pull(since: Long, limit: Int = 500): ChangesResponse = call("GET", "/sync/changes?since=$since&limit=$limit", ChangesResponse.serializer())
+
+    /** Uploads a picture to the account's photos (the server turns it upright, shrinks it and strips its metadata). */
+    suspend fun uploadPhoto(bytes: ByteArray): StoredImageRow = withContext(Dispatchers.IO) {
+        val conn = open("$base/api/v1/media")
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 120_000
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(bytes.size)
+            conn.setRequestProperty("Content-Type", "application/octet-stream")
+            token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            conn.outputStream.use { it.write(bytes) }
+            val status = conn.responseCode
+            val text = (if (status in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
+            if (status !in 200..299) {
+                val body = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                val msg = runCatching { body?.get("error")?.jsonPrimitive?.content }.getOrNull()
+                val code = runCatching { body?.get("code")?.jsonPrimitive?.content }.getOrNull()
+                val params = runCatching { body?.get("params")?.jsonObject?.mapValues { it.value.jsonPrimitive.content } }.getOrNull().orEmpty()
+                throw ApiException(status, msg ?: "HTTP $status", code, params)
+            }
+            json.decodeFromString(StoredImageRow.serializer(), text)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** The account's progress photos (all of them: the gallery). */
+    suspend fun progressPhotos(): List<SyncRecord> =
+        call("GET", "/records?kinds=progress_photo&from=2000-01-01T00:00:00Z&to=${enc(kotlin.time.Clock.System.now().plus(kotlin.time.Duration.parse("1d")).toString())}", ListSerializer(SyncRecord.serializer()))
 
     /** A picture's bytes (a JPEG); [thumb] for the small version; [member] when it's in a member's account (a coach reading). */
     suspend fun photo(mediaId: String, thumb: Boolean, member: String? = null): ByteArray = withContext(Dispatchers.IO) {

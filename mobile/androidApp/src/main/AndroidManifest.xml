@@ -70,6 +70,15 @@
             </intent-filter>
         </activity>
 
+        <!-- A progress photo taken with the camera app goes to a cache file this hands it (deleted once uploaded). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photo_paths" />
+        </provider>
+
         <!-- UnifiedPush: the connector library hands pushes from the user's distributor to this service. -->
         <service android:name=".push.AppPushService" android:exported="false">
             <intent-filter>

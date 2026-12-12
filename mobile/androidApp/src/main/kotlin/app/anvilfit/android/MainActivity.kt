@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
                     when {
                         screen == "add" -> AddAccountScreen(vm) { stack = listOf("home") }
                         screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = { go("routes") }, onGrantWrite = { permissions.launch(setOf(it)) })
-                        screen.startsWith("log:") -> LogScreen(vm, screen.removePrefix("log:"), back)
+                        screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back) { go("photos:$id") } }
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
                         screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:"), back)
                         screen == "routes" -> app.anvilfit.android.ui.RoutesScreen(vm, back, askOne, askEach, allowAll)
@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("records:") -> app.anvilfit.android.ui.RecordsScreen(vm, screen.removePrefix("records:"), back)
                         screen.startsWith("notifications:") -> app.anvilfit.android.ui.NotificationsScreen(vm, screen.removePrefix("notifications:"), back) { go(it) }
                         screen.startsWith("trends:") -> app.anvilfit.android.ui.TrendsScreen(vm, screen.removePrefix("trends:"), back)
+                        screen.startsWith("photos:") -> app.anvilfit.android.ui.ProgressPhotosScreen(vm, screen.removePrefix("photos:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->
                             go(when (target) {

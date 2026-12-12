@@ -271,13 +271,17 @@ private fun ClosestWeight(p: app.anvilfit.core.tasks.TaskPart, settings: app.anv
 
 /** The coach's pictures as thumbnails; a tap shows the full picture. */
 @Composable
-internal fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap?, fullLabel: String = stringResource(R.string.tasks_picture_from_coach)) {
+internal fun Photos(
+    ids: List<String>, load: suspend (String, Boolean) -> Bitmap?, fullLabel: String = stringResource(R.string.tasks_picture_from_coach),
+    captions: List<String>? = null, onDelete: ((String) -> Unit)? = null,
+) {
     var open by remember { mutableStateOf<String?>(null) }
     val openLabel = stringResource(R.string.tasks_open_picture)
     val ctx = LocalResources.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ids.forEachIndexed { i, m ->
             val bmp by produceState<Bitmap?>(null, m) { value = load(m, true) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                     .clickable(onClickLabel = openLabel) { open = m }
@@ -286,6 +290,8 @@ internal fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap
             ) {
                 bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                     ?: CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+            captions?.getOrNull(i)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }
@@ -296,7 +302,10 @@ internal fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap
                 Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     full?.let { Image(it.asImageBitmap(), fullLabel, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
                         ?: CircularProgressIndicator(Modifier.padding(32.dp))
-                    TextButton(onClick = { open = null }) { Text(stringResource(R.string.common_close)) }
+                    Row {
+                        if (onDelete != null) TextButton(onClick = { onDelete(m); open = null }) { Text(stringResource(R.string.photos_delete), color = MaterialTheme.colorScheme.error) }
+                        TextButton(onClick = { open = null }) { Text(stringResource(R.string.common_close)) }
+                    }
                 }
             }
         }

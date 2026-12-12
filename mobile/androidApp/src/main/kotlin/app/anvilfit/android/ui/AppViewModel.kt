@@ -49,6 +49,9 @@ data class HcState(
     val routesAllowed: Boolean = false,
 )
 
+/** The server takes pictures up to 15 MB. */
+private const val MAX_PHOTO_BYTES = 15 * 1024 * 1024
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val a = app as AnvilFitApp
     val accounts: StateFlow<List<Account>> = a.accounts.accounts
@@ -354,6 +357,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { apiFor(id).messages(c, meId(id)) }
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String): String? =
         runCatching { apiFor(id).send(c, meId(id), body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+
+    /** The account's progress photos, newest first. */
+    suspend fun progressPhotos(id: String): Result<List<SyncRecord>> = runCatching { apiFor(id).progressPhotos().sortedByDescending { it.startTime } }
+
+    /**
+     * Uploads the picked pictures (pose to its content Uri) and saves them as one set of progress
+     * photos, dated when the first one was taken (from its EXIF date, in the account's time zone), else now.
+     * An error to show, or null.
+     */
+    suspend fun addProgressPhotos(id: String, picked: Map<Payloads.Pose, android.net.Uri>): String? = runCatching {
+        val api = apiFor(id)
+        val zone = zoneOf(id)
+        val stored = picked.map { (pose, uri) ->
+            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                a.contentResolver.openInputStream(uri)?.use { input ->
+                    val buf = java.io.ByteArrayOutputStream()
+                    val chunk = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(chunk); if (n < 0) break
+                        buf.write(chunk, 0, n)
+                        if (buf.size() > MAX_PHOTO_BYTES) throw IllegalArgumentException(str(R.string.photos_too_big))
+                    }
+                    buf.toByteArray()
+                } ?: throw java.io.FileNotFoundException(uri.toString())
+            }
+            pose to api.uploadPhoto(bytes)
+        }
+        val taken = stored.firstNotNullOfOrNull { it.second.takenAt }?.let { t ->
+            runCatching { java.time.LocalDateTime.parse(t).atZone(zone).toInstant() }.getOrNull()?.takeIf { it <= java.time.Instant.now() }
+        }
+        val at = taken?.let { kotlin.time.Instant.fromEpochMilliseconds(it.toEpochMilli()) } ?: Clock.System.now()
+        val changes = stored.map { (pose, img) ->
+            SyncChange(UUID.randomUUID().toString(), RecordKinds.PROGRESS_PHOTO, Provenance.anvilfit(), at,
+                payload = Payloads.encode(Payloads.ProgressPhoto.serializer(), Payloads.ProgressPhoto(pose, listOf(img.id))))
+        }
+        val res = api.push(changes)
+        res.rejected.firstOrNull()?.let { throw IllegalStateException(it.reason) }
+    }.exceptionOrNull()?.let { if (it is IllegalArgumentException) it.message else err(it, R.string.error_save) }
+
+    /** Deletes one progress photo (the server's copy: they aren't kept on the phone). */
+    suspend fun deleteProgressPhoto(id: String, r: SyncRecord): String? = runCatching {
+        val res = apiFor(id).push(listOf(SyncChange(r.id, r.kind, r.provenance, r.startTime, r.endTime, r.payload, deleted = true, baseVersion = r.version.takeIf { it > 0 })))
+        res.rejected.firstOrNull()?.let { throw IllegalStateException(it.reason) }
+    }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
     /** Totals and averages over the last [days] days, today included (from the server, like the website's). */
     suspend fun period(id: String, from: java.time.LocalDate, to: java.time.LocalDate): Result<app.anvilfit.android.net.PeriodRow> =

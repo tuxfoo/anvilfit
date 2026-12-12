@@ -68,7 +68,7 @@ import kotlin.time.Instant
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
+fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onPhotos: () -> Unit = {}) {
     val zone = vm.zoneOf(accountId)
     val units = vm.unitsOf(accountId)
     val imperial = units == UnitSystem.IMPERIAL
@@ -105,7 +105,11 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     val checkFuture = takenAt?.isAfter(LocalDateTime.now(zone).plusMinutes(5)) == true
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.accounts_weight_mood_sleep)) }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
+        TopAppBar(
+            title = { Text(stringResource(R.string.accounts_weight_mood_sleep)) },
+            navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
+            actions = { androidx.compose.material3.TextButton(onClick = onPhotos) { Text(stringResource(R.string.photos_title)) } },
+        )
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(
