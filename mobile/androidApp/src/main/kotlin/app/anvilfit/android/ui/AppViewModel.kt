@@ -361,6 +361,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         apiFor(id).send(c, me, body, uploadPictures(id, pictures, member), uploadVoice(id, voice, member))
     }.exceptionOrNull()?.let(::sendError)
 
+    /** Mood over [from]..[to] (the website's Mood page, worked out by core): by day, the averages and the comparisons. */
+    data class MoodView(
+        val days: List<app.anvilfit.core.mood.MoodTrends.Day>, val stats: app.anvilfit.core.mood.MoodTrends.Stats,
+        val bySleep: List<app.anvilfit.core.mood.MoodTrends.Comparison<app.anvilfit.core.mood.MoodTrends.SleepGroup>>?,
+        val byWorkout: List<app.anvilfit.core.mood.MoodTrends.Comparison<app.anvilfit.core.mood.MoodTrends.DayKind>>?,
+    )
+    suspend fun mood(id: String, from: java.time.LocalDate, to: java.time.LocalDate): Result<MoodView> = runCatching {
+        val zone = zoneOf(id)
+        val tz = kotlinx.datetime.TimeZone.of(zone.id)
+        fun at(t: java.time.ZonedDateTime) = kotlin.time.Instant.fromEpochMilliseconds(t.toInstant().toEpochMilli())
+        // Sleep from noon the day before, so the first day's night counts.
+        val recs = apiFor(id).records(listOf(RecordKinds.MOOD, RecordKinds.SLEEP_SESSION, RecordKinds.EXERCISE_SESSION),
+            at(from.minusDays(1).atTime(12, 0).atZone(zone)), at(to.plusDays(1).atStartOfDay(zone)))
+        val first = kotlinx.datetime.LocalDate(from.year, from.monthValue, from.dayOfMonth)
+        val days = app.anvilfit.core.mood.MoodTrends.days(recs, tz).filter { it.date >= first }
+        MoodView(days, app.anvilfit.core.mood.MoodTrends.stats(days),
+            app.anvilfit.core.mood.MoodTrends.bySleep(days, app.anvilfit.core.mood.MoodTrends.nights(recs, tz)),
+            app.anvilfit.core.mood.MoodTrends.byWorkout(days, app.anvilfit.core.mood.MoodTrends.workoutDays(recs, tz)))
+    }
     suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
     /** A picked picture's bytes, at most 15 MB (the server's limit; it shrinks them itself). */
     private suspend fun readPicture(uri: android.net.Uri): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

@@ -279,7 +279,7 @@ private fun NumberField(f: Field, onChange: (String) -> Unit, modifier: Modifier
 }
 
 /** Common symptoms to tap: stored in English (as the website does) so every reader can translate them. */
-private val SYMPTOMS = listOf(
+internal val SYMPTOMS = listOf(
     "Tired" to R.string.symptom_tired, "Headache" to R.string.symptom_headache, "Sore muscles" to R.string.symptom_sore,
     "Stiff joints" to R.string.symptom_stiff, "Bloated" to R.string.symptom_bloated, "Cramps" to R.string.symptom_cramps,
     "Nauseous" to R.string.symptom_nauseous, "Poor sleep" to R.string.symptom_poor_sleep, "Anxious" to R.string.symptom_anxious,

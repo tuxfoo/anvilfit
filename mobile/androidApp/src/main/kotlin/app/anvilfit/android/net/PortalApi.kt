@@ -347,6 +347,10 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
         }
     }
 
+    /** The account's records of [kinds] between two times (without workout routes). */
+    suspend fun records(kinds: List<String>, from: kotlin.time.Instant, to: kotlin.time.Instant): List<SyncRecord> =
+        call("GET", "/records?kinds=${kinds.joinToString(",")}&from=${enc(from.toString())}&to=${enc(to.toString())}&routes=0", ListSerializer(SyncRecord.serializer()))
+
     /** The account's progress photos (all of them: the gallery). */
     suspend fun progressPhotos(): List<SyncRecord> =
         call("GET", "/records?kinds=progress_photo&from=2000-01-01T00:00:00Z&to=${enc(kotlin.time.Clock.System.now().plus(kotlin.time.Duration.parse("1d")).toString())}", ListSerializer(SyncRecord.serializer()))

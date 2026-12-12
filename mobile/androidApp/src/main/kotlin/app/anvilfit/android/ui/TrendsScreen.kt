@@ -68,10 +68,14 @@ import java.time.LocalDate
 internal data class Bar(val date: LocalDate, val weekly: Boolean, val value: Double?, val target: Double? = null)
 
 /** Like the website's chart bars: one per day up to 92 days, else one per week, averaging the days that have data. */
-internal fun bars(days: List<PeriodDayRow>, pick: (PeriodDayRow) -> Double?, target: ((PeriodDayRow) -> Double?)? = null): List<Bar> {
-    if (days.size <= 92) return days.map { Bar(LocalDate.parse(it.date), false, pick(it), target?.invoke(it)) }
+internal fun bars(days: List<PeriodDayRow>, pick: (PeriodDayRow) -> Double?, target: ((PeriodDayRow) -> Double?)? = null): List<Bar> =
+    bucket(days, { LocalDate.parse(it.date) }, pick, target)
+
+/** The same bars for any list of days, oldest first. */
+internal fun <T> bucket(days: List<T>, date: (T) -> LocalDate, pick: (T) -> Double?, target: ((T) -> Double?)? = null): List<Bar> {
+    if (days.size <= 92) return days.map { Bar(date(it), false, pick(it), target?.invoke(it)) }
     fun avg(xs: List<Double?>) = xs.filterNotNull().takeIf { it.isNotEmpty() }?.average()
-    return days.chunked(7).map { w -> Bar(LocalDate.parse(w.first().date), true, avg(w.map(pick)), target?.let { t -> avg(w.map(t)) }) }
+    return days.chunked(7).map { w -> Bar(date(w.first()), true, avg(w.map(pick)), target?.let { t -> avg(w.map(t)) }) }
 }
 
 private enum class Span(val label: Int) { WEEK(R.string.trends_7), MONTH(R.string.trends_30), QUARTER(R.string.trends_90), YEAR(R.string.trends_year) }
@@ -172,6 +176,7 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     }
                 }
 
+                MoodCard(vm, id, LocalDate.parse(p.from), LocalDate.parse(p.to))
                 val insights by androidx.compose.runtime.produceState(emptyList<app.anvilfit.core.hr.Insight>(), id) { value = vm.hrInsights(id).getOrDefault(emptyList()) }
                 if (insights.isNotEmpty()) HeartCard(insights)
 
@@ -200,6 +205,69 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         }
     }
 }
+
+/** The website's Mood page for the same period: averages, mood day by day, symptoms and what goes with better days. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MoodCard(vm: AppViewModel, id: String, from: LocalDate, to: LocalDate) {
+    val res = LocalResources.current
+    val m by androidx.compose.runtime.produceState<AppViewModel.MoodView?>(null, id, from, to) { value = vm.mood(id, from, to).getOrNull() }
+    val v = m ?: return
+    val total = (java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1).toInt()
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.trends_mood), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            val s = v.stats
+            val avgMood = s.avgMood
+            if (v.days.isEmpty() || avgMood == null) {
+                Text(stringResource(R.string.trends_mood_none), style = MaterialTheme.typography.bodyMedium)
+                return@Column
+            }
+            fun level(x: Double?) = x?.let { listOf(R.string.level_1, R.string.level_2, R.string.level_3, R.string.level_4, R.string.level_5)[(Math.round(it).toInt() - 1).coerceIn(0, 4)] }
+            val face = Math.round(avgMood).toInt().coerceIn(1, 5)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tile(stringResource(R.string.trends_mood_avg), "${MOOD_FACES[face - 1]} ${res.moodName(face)}", stringResource(R.string.trends_mood_avg_note, res.dec(avgMood), s.days, total))
+                Tile(stringResource(R.string.trends_energy), level(s.avgEnergy)?.let { stringResource(it) } ?: "—",
+                    s.avgEnergy?.let { stringResource(R.string.trends_of_five, res.dec(it)) } ?: stringResource(R.string.trends_not_recorded))
+                Tile(stringResource(R.string.trends_stress), level(s.avgStress)?.let { stringResource(it) } ?: "—",
+                    s.avgStress?.let { stringResource(R.string.trends_of_five, res.dec(it)) } ?: stringResource(R.string.trends_not_recorded))
+                Tile(stringResource(R.string.trends_check_ins), res.num(s.checkIns.toLong()), stringResource(R.string.trends_per_day, res.dec(s.checkIns.toDouble() / s.days)))
+            }
+            val byDate = v.days.associateBy { java.time.LocalDate.of(it.date.year, it.date.month.ordinal + 1, it.date.day) }
+            val dates = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.toList()
+            DailyBars(stringResource(R.string.trends_chart_mood), bucket(dates, { it }, { d -> byDate[d]?.avg })) { x ->
+                val r = Math.round(x).toInt().coerceIn(1, 5); "${res.dec(x)} · ${res.moodName(r)}"
+            }
+            if (s.symptoms.isNotEmpty()) {
+                Text(stringResource(R.string.trends_symptoms), style = MaterialTheme.typography.titleSmall)
+                Text(s.symptoms.take(5).joinToString(" · ") { (name, n) -> "${symptomText(res, name)} ($n)" }, style = MaterialTheme.typography.bodyMedium)
+            }
+            v.bySleep?.let { c ->
+                Text(stringResource(R.string.trends_mood_by_sleep), style = MaterialTheme.typography.titleSmall)
+                c.forEach { x ->
+                    val label = stringResource(when (x.group) {
+                        app.anvilfit.core.mood.MoodTrends.SleepGroup.UNDER_6 -> R.string.trends_sleep_under_6
+                        app.anvilfit.core.mood.MoodTrends.SleepGroup.FROM_6_TO_7 -> R.string.trends_sleep_6_7
+                        app.anvilfit.core.mood.MoodTrends.SleepGroup.FROM_7_TO_8 -> R.string.trends_sleep_7_8
+                        app.anvilfit.core.mood.MoodTrends.SleepGroup.OVER_8 -> R.string.trends_sleep_over_8
+                    })
+                    Text(stringResource(R.string.trends_compare_line, label, res.dec(x.avg), pluralStringResource(R.plurals.trends_days, x.days, x.days)), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            v.byWorkout?.let { c ->
+                Text(stringResource(R.string.trends_mood_by_workout), style = MaterialTheme.typography.titleSmall)
+                c.forEach { x ->
+                    val label = stringResource(if (x.group == app.anvilfit.core.mood.MoodTrends.DayKind.WORKOUT) R.string.trends_workout_days else R.string.trends_rest_days)
+                    Text(stringResource(R.string.trends_compare_line, label, res.dec(x.avg), pluralStringResource(R.plurals.trends_days, x.days, x.days)), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+/** A stored symptom in the phone's language when it's one of the common ones (kept in English), else as written. */
+private fun symptomText(res: Resources, s: String): String =
+    SYMPTOMS.firstOrNull { it.first.equals(s.trim(), ignoreCase = true) }?.let { res.getString(it.second) } ?: s.trim()
 
 /** The website's heart insights: each with its level in words (never colour alone), the newest weeks only. */
 @Composable
