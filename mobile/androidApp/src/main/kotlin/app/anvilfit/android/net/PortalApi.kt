@@ -81,6 +81,13 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class ConversationRow(val id: String, val with: app.anvilfit.core.tasks.TaskPerson, val memberId: String, val unread: Int = 0, val last: MessageRow? = null)
 @Serializable data class NewMessage(val recordId: String, val body: String)
 
+// Coach announcements (the server's /announcements): to the member by name (group null) or through a group.
+@Serializable data class AnnouncementGroupRow(val id: String, val name: String)
+@Serializable data class AnnouncementRow(
+    val id: String, val group: AnnouncementGroupRow? = null, val author: app.anvilfit.core.tasks.TaskPerson? = null,
+    val body: String, val createdAt: kotlin.time.Instant, val photos: List<String> = emptyList(),
+)
+
 // Group chats (the server's /chats).
 @Serializable data class ChatPersonRow(val id: String, val name: String, val coach: Boolean = false)
 @Serializable data class ChatReactionRow(val emoji: String, val count: Int, val mine: Boolean)
@@ -198,6 +205,7 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     suspend fun conversations(): List<ConversationRow> = call("GET", "/messages", ListSerializer(ConversationRow.serializer()))
+    suspend fun announcements(): List<AnnouncementRow> = call("GET", "/announcements", ListSerializer(AnnouncementRow.serializer()))
 
     /** A conversation's messages (oldest first); reading marks them read. [member]: whose account they're in, when it isn't the reader's. */
     suspend fun messages(c: ConversationRow, me: String?): List<MessageRow> =

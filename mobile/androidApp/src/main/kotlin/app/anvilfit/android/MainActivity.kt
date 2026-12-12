@@ -122,11 +122,11 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:"), back)
                         screen.startsWith("workouts:") -> screen.removePrefix("workouts:").let { id -> app.anvilfit.android.ui.WorkoutsScreen(vm, id, back) { stack = stack.dropLast(1) + "tasks:$id" } }
                         screen.startsWith("groups:") -> app.anvilfit.android.ui.GroupChatScreen(vm, screen.removePrefix("groups:"), back)
-                        screen.startsWith("messages:") -> app.anvilfit.android.ui.MessagesScreen(vm, screen.removePrefix("messages:"), back)
+                        screen.startsWith("messages:") -> screen.removePrefix("messages:").split("/").let { p -> app.anvilfit.android.ui.MessagesScreen(vm, p[0], back, with = p.getOrNull(1)) }
                         screen.startsWith("schedule:") -> app.anvilfit.android.ui.ScheduleScreen(vm, screen.removePrefix("schedule:"), back)
                         screen.startsWith("records:") -> app.anvilfit.android.ui.RecordsScreen(vm, screen.removePrefix("records:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), back)
-                        else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }) { target, id ->
+                        else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->
                             go(when (target) {
                                 HomeTarget.DAY -> "day:$id"; HomeTarget.FOOD -> "food:$id"; HomeTarget.LOG -> "log:$id"
                                 HomeTarget.TASKS -> "tasks:$id"; HomeTarget.WORKOUTS -> "workouts:$id"; HomeTarget.RECORDS -> "records:$id"; HomeTarget.SCHEDULE -> "schedule:$id"; HomeTarget.MESSAGES -> "messages:$id"; HomeTarget.CHAT -> "groups:$id"; HomeTarget.ACCOUNT -> "account:$id"

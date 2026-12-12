@@ -724,6 +724,11 @@
         <item quantity="other">+%1$s every %2$d weeks</item>
     </plurals>
     <string name="messages_title">Messages</string>
+    <string name="announcements_title">From your coach</string>
+    <string name="announcements_coach">Your coach</string>
+    <string name="announcements_to_you">to you</string>
+    <string name="announcements_reply">Reply</string>
+    <string name="announcements_reply_to">Reply to %1$s</string>
     <string name="messages_none">No conversations yet. You can write to your coach once one is assigned to you.</string>
     <string name="messages_load_failed">Couldn\'t load messages</string>
     <string name="messages_empty">No messages yet. Say hello.</string>

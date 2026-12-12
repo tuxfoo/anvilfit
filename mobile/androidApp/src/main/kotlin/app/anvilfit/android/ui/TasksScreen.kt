@@ -181,7 +181,7 @@ private fun ExerciseSheet(vm: AppViewModel, account: String, exerciseId: String,
                     e.video?.takeIf { it.startsWith("https://") }?.let { v -> OutlinedButton(onClick = { runCatching { uri.openUri(v) } }) { Text(stringResource(R.string.tasks_watch_video)) } }
                     HorizontalDivider()
                     if (e.instructions.isBlank()) Text(stringResource(R.string.exercise_no_instructions), style = MaterialTheme.typography.bodyMedium)
-                    else Details(e.instructions.replace(Regex("^#+\\s*", RegexOption.MULTILINE), ""))
+                    else RichText(e.instructions.replace(Regex("^#+\\s*", RegexOption.MULTILINE), ""))
                     e.source?.let { src ->
                         val authors = src.authors.take(5).joinToString()
                         Text(
@@ -219,7 +219,7 @@ private fun TaskCard(
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            task.details?.takeIf { it.isNotBlank() }?.let { Details(it) }
+            task.details?.takeIf { it.isNotBlank() }?.let { RichText(it) }
             if (task.photos.isNotEmpty()) Photos(task.photos, photo)
 
             when {
@@ -240,7 +240,7 @@ private fun TaskCard(
                     }
                     ctx.targetText(p.target, units).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     ClosestWeight(p, settings, exercise)
-                    p.details?.takeIf { it.isNotBlank() }?.let { Details(it) }
+                    p.details?.takeIf { it.isNotBlank() }?.let { RichText(it) }
                     val m = p.measure
                     if (m == null) Tick(stringResource(R.string.tasks_tick_done), t.partDone(p.id)) { onResult(ResultRequest(p.id, null, it)) }
                     else ResultEntry(m, t.result(p.id), t.previous[p.id], t.best[p.id], units, p.id,
@@ -271,7 +271,7 @@ private fun ClosestWeight(p: app.anvilfit.core.tasks.TaskPart, settings: app.anv
 
 /** The coach's pictures as thumbnails; a tap shows the full picture. */
 @Composable
-private fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap?) {
+internal fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap?) {
     var open by remember { mutableStateOf<String?>(null) }
     val openLabel = stringResource(R.string.tasks_open_picture)
     val ctx = LocalResources.current
@@ -303,8 +303,9 @@ private fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap?
     }
 }
 
+/** A coach's text (markdown) as paragraphs and bullets; a line that is only a link becomes a button. */
 @Composable
-private fun Details(md: String) {
+internal fun RichText(md: String) {
     val uri = LocalUriHandler.current
     for (line in md.replace("**", "").lines().filter { it.isNotBlank() }) {
         val url = Regex("^\\s*(https?://\\S+)\\s*$").find(line)?.groupValues?.get(1)

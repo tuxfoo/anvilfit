@@ -229,6 +229,7 @@ What Sparky's HR view does well, built our own way:
   - *Schedule:* sessions from the member's coaches by day, places left, Book, Cancel booking (with a confirmation; 409 says it's full), and "Add to calendar" through the phone's calendar app (an insert intent: no calendar permission, no Google).
   - *Workouts:* the member's own workouts (exercises with targets, what they need) and programs (weeks, sessions, progression, week 1) with "Do it today" / "Start today" (to their own tasks, then "Open tasks"). Timers keep the screen on while they run.
   - *Messages:* conversations with coaches (and, for coaches, members) with unread counts; a conversation as bubbles, refreshed every 15 s while open, with a box to write. Photos and voice notes show as labels (they open on the website). Pushes open the matching app screen on that account (messages, schedule, records, workouts, tasks, meal plans); others (group chats, members, reports) open the website. Booking pushes are in the phone's language like the rest.
+  - *Coach announcements* (Dec 2026): Home shows "From your coach" like Today on the website: the last 14 days, up to 3, with who, to you or which group, the text (bullets, links as buttons) and pictures; Reply opens that coach's conversation, and Back returns to Home.
   - Not on the phone (website): writing workouts, programs and meal plans, the goal wizard, voice notes, coach tools.
 
 ### Lessons from Everfit (what not to do)

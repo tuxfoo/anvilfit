@@ -35,6 +35,7 @@ import org.unifiedpush.android.connector.UnifiedPush
 import app.anvilfit.core.day.Water
 import java.util.UUID
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 
 data class HcState(
     val available: Boolean = false, val granted: Int = 0, val wanted: Int = 0, val history: Boolean = false, val background: Boolean = false,
@@ -344,6 +345,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun meId(id: String): String = meCache[id] ?: apiFor(id).me().userId.also { meCache[id] = it }
 
     suspend fun conversations(id: String): Result<List<app.anvilfit.android.net.ConversationRow>> = runCatching { apiFor(id).conversations() }
+    /** The coaches' announcements from the last 14 days, newest first, at most 3 (like Today on the website). */
+    suspend fun announcements(id: String): Result<List<app.anvilfit.android.net.AnnouncementRow>> = runCatching {
+        val since = Clock.System.now() - 14.days
+        apiFor(id).announcements().filter { it.createdAt > since }.take(3)
+    }
     suspend fun messages(id: String, c: app.anvilfit.android.net.ConversationRow): Result<List<app.anvilfit.android.net.MessageRow>> =
         runCatching { apiFor(id).messages(c, meId(id)) }
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String): String? =

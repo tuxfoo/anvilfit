@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: String? = null) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
@@ -79,13 +79,22 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     LaunchedEffect(reload, openId) {
         vm.conversations(id).fold({ list = it; error = null }, { error = res.errorText(it, R.string.messages_load_failed); list = list ?: emptyList() })
     }
+    // Opened to write to someone (Reply on an announcement): their conversation, once the list is in.
+    var opened by rememberSaveable { mutableStateOf(false) }
+    var direct by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(list, with) {
+        val l = list ?: return@LaunchedEffect
+        if (with != null && !opened) { opened = true; l.firstOrNull { it.with.id == with }?.let { openId = it.id; direct = it.id } }
+    }
+    // Back from a conversation opened that way goes back where the reply started, not to the list.
+    val closeThread = { if (openId != null && openId == direct) onBack() else openId = null }
     val open = list?.firstOrNull { it.id == openId }
-    BackHandler(enabled = openId != null) { openId = null }
+    BackHandler(enabled = openId != null) { closeThread() }
 
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(open?.with?.name ?: stringResource(R.string.messages_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = { if (openId != null) openId = null else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
+            navigationIcon = { IconButton(onClick = { if (openId != null) closeThread() else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
             actions = { if (open == null) IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
         )
     }) { pad ->

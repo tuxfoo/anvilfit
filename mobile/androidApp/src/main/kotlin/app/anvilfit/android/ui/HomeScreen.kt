@@ -85,6 +85,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,7 +104,7 @@ enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESS
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMaps: () -> Unit, onOpen: (HomeTarget, String) -> Unit) {
+fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMaps: () -> Unit, onReply: (String, String) -> Unit, onOpen: (HomeTarget, String) -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val active by vm.active.collectAsState()
     val hc by vm.hcState.collectAsState()
@@ -156,6 +157,11 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 val changes by vm.localChanges.collectAsState()
                 val today by produceState<Today?>(null, a.id, a.lastSyncAt, syncing, changes) { value = vm.todayAsync(a.id) }
                 val t = today ?: Today(0, 0, 0, 0)
+                // Online only: offline (or nothing new) it simply doesn't show.
+                val posts by produceState(emptyList<app.anvilfit.android.net.AnnouncementRow>(), a.id, a.lastSyncAt) {
+                    value = vm.announcements(a.id).getOrDefault(value)
+                }
+                if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }) { onReply(a.id, it) }
                 TodayCard(t)
                 WaterCard(t, !a.paused, vm)
                 if (t.fast != null || t.fasting?.enabled == true) FastingCard(a.id, t, vm)
@@ -172,6 +178,32 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
         onManage = { switching = false; onSettings() },
         onDismiss = { switching = false },
     )
+}
+
+/** Recent announcements from the member's coaches (to them or a group of theirs). Reply opens that coach's conversation. */
+@Composable
+private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementRow>, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, onReply: (String) -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.announcements_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            posts.forEachIndexed { i, p ->
+                if (i > 0) HorizontalDivider()
+                val who = p.author?.name?.ifBlank { null } ?: stringResource(R.string.announcements_coach)
+                Text(
+                    listOf(who, p.group?.name ?: stringResource(R.string.announcements_to_you), ago(Instant.ofEpochMilli(p.createdAt.toEpochMilliseconds()))).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                RichText(p.body)
+                if (p.photos.isNotEmpty()) Photos(p.photos, photo)
+                p.author?.let { author ->
+                    val label = stringResource(R.string.announcements_reply_to, who)
+                    TextButton(onClick = { onReply(author.id) }, modifier = Modifier.semantics { contentDescription = label }) {
+                        Text(stringResource(R.string.announcements_reply))
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
