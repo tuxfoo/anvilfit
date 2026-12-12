@@ -127,7 +127,8 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: () -
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Span.entries.forEach { s -> FilterChip(selected = span == s, onClick = { span = s }, label = { Text(stringResource(s.label)) }) }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Wrapping, so all four show on a narrow phone rather than one hiding off the edge.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.AssistChip(onClick = onEnergy, label = { Text(stringResource(R.string.energy_title)) },
                         leadingIcon = { Icon(Icons.Outlined.MonitorWeight, null, Modifier.size(18.dp)) })
                     androidx.compose.material3.AssistChip(onClick = onSleep, label = { Text(stringResource(R.string.sleep_title)) },
