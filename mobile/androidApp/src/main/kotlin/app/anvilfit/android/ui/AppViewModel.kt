@@ -702,6 +702,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return DayView.of(byId.values.toList(), kd, tz, now)
     }
 
+    /** Check-ins of the last 400 days from the phone's copy, unsent ones included, newest first (works offline). */
+    suspend fun checkIns(id: String): List<app.anvilfit.core.sync.SyncRecord> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val now = Clock.System.now()
+        val byId = LinkedHashMap<String, app.anvilfit.core.sync.SyncRecord>()
+        for (r in a.db.records(id, listOf(RecordKinds.BODY_MEASUREMENT), (now - kotlin.time.Duration.parse("400d")).toString(), (now + kotlin.time.Duration.parse("1d")).toString())) byId[r.id] = r
+        for (c in a.db.pendingChanges(id)) if (c.kind == RecordKinds.BODY_MEASUREMENT) {
+            byId[c.id] = app.anvilfit.core.sync.SyncRecord(c.id, c.kind, c.provenance, c.startTime, c.endTime, c.payload, c.deleted, 0, 0, now, "this phone")
+        }
+        byId.values.filter { !it.deleted }.sortedByDescending { it.startTime }
+    }
+
     /** [today], read off the main thread. */
     suspend fun dayAsync(id: String, date: java.time.LocalDate): DayView = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { day(id, date) }
 

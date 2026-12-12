@@ -68,7 +68,7 @@ import kotlin.time.Instant
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onPhotos: () -> Unit = {}) {
+fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory: () -> Unit = {}, onPhotos: () -> Unit = {}) {
     val zone = vm.zoneOf(accountId)
     val units = vm.unitsOf(accountId)
     val imperial = units == UnitSystem.IMPERIAL
@@ -108,7 +108,10 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onPhotos:
         TopAppBar(
             title = { Text(stringResource(R.string.accounts_weight_mood_sleep)) },
             navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
-            actions = { androidx.compose.material3.TextButton(onClick = onPhotos) { Text(stringResource(R.string.photos_title)) } },
+            actions = {
+                androidx.compose.material3.TextButton(onClick = onHistory) { Text(stringResource(R.string.log_history)) }
+                androidx.compose.material3.TextButton(onClick = onPhotos) { Text(stringResource(R.string.log_photos)) }
+            },
         )
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
@@ -257,7 +260,7 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onPhotos:
 
 private const val LB_KG = 0.45359237
 
-private val TAPE = listOf(
+internal val TAPE = listOf(
     MeasurementType.NECK to R.string.measure_neck, MeasurementType.CHEST to R.string.measure_chest,
     MeasurementType.WAIST to R.string.measure_waist, MeasurementType.HIPS to R.string.measure_hips,
     MeasurementType.ARM to R.string.measure_arm, MeasurementType.FOREARM to R.string.measure_forearm,

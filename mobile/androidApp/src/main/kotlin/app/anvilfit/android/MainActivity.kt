@@ -126,7 +126,8 @@ class MainActivity : ComponentActivity() {
                     saved.SaveableStateProvider("${stack.size}:$screen") { when {
                         screen == "add" -> AddAccountScreen(vm) { reset(listOf("home")) }
                         screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = { go("routes") }, onGrantWrite = { permissions.launch(setOf(it)) })
-                        screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back) { go("photos:$id") } }
+                        screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back, onHistory = { go("checkins:$id") }) { go("photos:$id") } }
+                        screen.startsWith("checkins:") -> app.anvilfit.android.ui.CheckInsScreen(vm, screen.removePrefix("checkins:"), back)
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
                         screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back) { d -> go("heart:$id/$d") } }
                         screen == "routes" -> app.anvilfit.android.ui.RoutesScreen(vm, back, askOne, askEach, allowAll)

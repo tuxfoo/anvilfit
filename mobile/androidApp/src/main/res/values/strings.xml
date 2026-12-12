@@ -478,6 +478,25 @@
     <string name="home_macro_f">Fat</string>
     <string name="home_macro">%1$s %2$d g</string>
     <string name="home_macro_goal">%1$s %2$d/%3$d g</string>
+    <string name="log_history">History</string>
+    <string name="log_photos">Photos</string>
+    <string name="checkins_title">Check-ins</string>
+    <string name="checkins_trends">Trends</string>
+    <plurals name="checkins_trend_none">
+        <item quantity="one">Not enough readings in the last day for a trend.</item>
+        <item quantity="other">Not enough readings in the last %d days for a trend.</item>
+    </plurals>
+    <string name="checkins_trend_summary">%1$s from %2$s to %3$s.</string>
+    <string name="checkins_change">Change: %1$s</string>
+    <string name="checkins_history">History</string>
+    <string name="checkins_none">No check-ins yet.</string>
+    <string name="checkins_by_coach">Entered by your coach</string>
+    <string name="checkins_automatic">%1$s · automatic</string>
+    <string name="checkins_delete">Delete %1$s</string>
+    <plurals name="checkins_show_more">
+        <item quantity="one">Show %d older check-in</item>
+        <item quantity="other">Show more (%d older check-ins)</item>
+    </plurals>
     <string name="trends_mood">Mood</string>
     <string name="trends_mood_none">No mood check-ins in this period. Log how you feel from Weight, mood, sleep.</string>
     <string name="trends_mood_avg">Average mood</string>
@@ -579,6 +598,14 @@
     </plurals>
     <string name="log_pick_date">Date</string>
     <string name="log_pick_time">Time</string>
+    <string name="measure_weight">Weight</string>
+    <string name="measure_body_fat">Body fat</string>
+    <string name="measure_lean_mass">Lean mass</string>
+    <string name="measure_bone_mass">Bone mass</string>
+    <string name="measure_body_water">Body water</string>
+    <string name="measure_bmr">BMR</string>
+    <string name="measure_height">Height</string>
+    <string name="measure_custom">Other</string>
     <string name="measure_neck">Neck</string>
     <string name="measure_chest">Chest</string>
     <string name="measure_waist">Waist</string>
