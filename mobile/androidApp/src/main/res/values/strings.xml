@@ -273,6 +273,13 @@
     <string name="trends_chart_steps">Steps</string>
     <string name="trends_chart_sleep">Sleep</string>
     <string name="trends_chart_workouts">Workout time</string>
+    <string name="trends_chart_resting_hr">Resting heart rate</string>
+    <string name="trends_heart">Heart, the last few weeks</string>
+    <string name="trends_level_good">Good</string>
+    <string name="trends_level_info">Note</string>
+    <string name="trends_level_watch">Worth watching</string>
+    <string name="trends_level_doctor">Talk to a doctor</string>
+    <string name="trends_heart_note">Wellness feedback, not medical advice.</string>
     <string name="trends_no_data">No data</string>
     <string name="trends_average">Average %1$s · tap a bar for its value</string>
     <string name="trends_chart_summary">%1$s: average %2$s, highest %3$s (%4$s).</string>

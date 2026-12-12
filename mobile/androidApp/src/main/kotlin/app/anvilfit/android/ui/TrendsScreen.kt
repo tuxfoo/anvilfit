@@ -167,9 +167,13 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         DailyBars(stringResource(R.string.trends_chart_eaten), bars(p.daily, { it.intakeKcal }, { it.targetKcal?.toDouble() })) { res.getString(R.string.unit_kcal, res.num(it.toLong())) }
                         DailyBars(stringResource(R.string.trends_chart_steps), bars(p.daily, { it.steps.takeIf { s -> s > 0 }?.toDouble() })) { res.num(it.toLong()) }
                         DailyBars(stringResource(R.string.trends_chart_sleep), bars(p.daily, { it.asleepMin?.toDouble() })) { res.hm(Math.round(it)) }
+                        DailyBars(stringResource(R.string.trends_chart_resting_hr), bars(p.daily, { it.restingHr?.toDouble() })) { res.getString(R.string.unit_bpm, Math.round(it).toInt()) }
                         DailyBars(stringResource(R.string.trends_chart_workouts), bars(p.daily, { it.workoutMin.takeIf { m -> m > 0 }?.toDouble() })) { res.hm(Math.round(it)) }
                     }
                 }
+
+                val insights by androidx.compose.runtime.produceState(emptyList<app.anvilfit.core.hr.Insight>(), id) { value = vm.hrInsights(id).getOrDefault(emptyList()) }
+                if (insights.isNotEmpty()) HeartCard(insights)
 
                 if (p.workouts.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -193,6 +197,29 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
+    }
+}
+
+/** The website's heart insights: each with its level in words (never colour alone), the newest weeks only. */
+@Composable
+private fun HeartCard(insights: List<app.anvilfit.core.hr.Insight>) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.trends_heart), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            insights.forEachIndexed { i, ins ->
+                if (i > 0) HorizontalDivider()
+                val (label, color) = when (ins.level) {
+                    app.anvilfit.core.hr.InsightLevel.GOOD -> R.string.trends_level_good to MaterialTheme.colorScheme.primary
+                    app.anvilfit.core.hr.InsightLevel.INFO -> R.string.trends_level_info to MaterialTheme.colorScheme.onSurfaceVariant
+                    app.anvilfit.core.hr.InsightLevel.WATCH -> R.string.trends_level_watch to MaterialTheme.colorScheme.tertiary
+                    app.anvilfit.core.hr.InsightLevel.SEE_DOCTOR -> R.string.trends_level_doctor to MaterialTheme.colorScheme.error
+                }
+                Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = color)
+                Text(ins.title, style = MaterialTheme.typography.bodyLarge)
+                Text(ins.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(stringResource(R.string.trends_heart_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

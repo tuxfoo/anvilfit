@@ -254,6 +254,8 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     /** The comment thread on the member's whole [date] (created on first ask, like the website's Today). */
     suspend fun dayThread(date: java.time.LocalDate): String =
         call("GET", "/days/thread?date=$date", IdRow.serializer()).id
+    /** Plain-language comments on the heart rate of the last weeks (English, like the website's). */
+    suspend fun hrInsights(): List<app.anvilfit.core.hr.Insight> = call("GET", "/hr/insights", ListSerializer(app.anvilfit.core.hr.Insight.serializer()))
     suspend fun period(from: java.time.LocalDate, to: java.time.LocalDate): PeriodRow =
         call("GET", "/dashboard/period?from=$from&to=$to", PeriodRow.serializer())
     /** Comments on [record], and how many of them the reader hasn't seen, without marking anything read. */

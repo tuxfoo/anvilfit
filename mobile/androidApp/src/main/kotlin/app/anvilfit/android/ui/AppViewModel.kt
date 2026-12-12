@@ -358,6 +358,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String): String? =
         runCatching { apiFor(id).send(c, meId(id), body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
+    suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
     /** The account's progress photos, newest first. */
     suspend fun progressPhotos(id: String): Result<List<SyncRecord>> = runCatching { apiFor(id).progressPhotos().sortedByDescending { it.startTime } }
 
