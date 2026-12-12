@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -182,15 +183,18 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 }
 
                 val l = list
+                val byDay = l.orEmpty().groupBy { Instant.ofEpochMilli(it.startTime.toEpochMilliseconds()).atZone(zone).toLocalDate() }
+                fun dayLabel(day: LocalDate) = res.dateText(day, if (day.year == LocalDate.now(zone).year) "EEEdMMM" else "EEEdMMMy")
+                if (byDay.size >= 2) Compare(byDay, ::dayLabel) { m -> vm.photo(id, m, thumb = false) }
                 when {
                     l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
                     l.isEmpty() -> Text(stringResource(R.string.photos_none), style = MaterialTheme.typography.bodyMedium)
-                    else -> l.groupBy { Instant.ofEpochMilli(it.startTime.toEpochMilliseconds()).atZone(zone).toLocalDate() }.forEach { (day, recs) ->
+                    else -> byDay.forEach { (day, recs) ->
                         // Front, side, back, then the rest, as on the website.
                         val shown = recs.filter { it.media() != null }.sortedBy { it.pose()?.ordinal ?: 9 }
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(res.dateText(day, if (day.year == LocalDate.now(zone).year) "EEEdMMM" else "EEEdMMMy"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                                Text(dayLabel(day), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
                                 Photos(
                                     shown.mapNotNull { it.media() }, { m, thumb -> vm.photo(id, m, thumb) },
                                     fullLabel = stringResource(R.string.photos_title),
@@ -219,6 +223,64 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
+    }
+}
+
+/** Two dates side by side for one pose (oldest and newest at first), like the website's Compare. */
+@Composable
+private fun Compare(byDay: Map<LocalDate, List<SyncRecord>>, dayLabel: (LocalDate) -> String, load: suspend (String) -> Bitmap?) {
+    val days = byDay.keys.sortedDescending()
+    var a by rememberSaveable { mutableStateOf(days.last().toString()) }
+    var b by rememberSaveable { mutableStateOf(days.first().toString()) }
+    var pose by rememberSaveable { mutableStateOf(Payloads.Pose.FRONT.name) }
+    val p = Payloads.Pose.valueOf(pose)
+    val poseLabel = poseName(p)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.photos_compare), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Picker(stringResource(R.string.photos_from), days.map { it.toString() to dayLabel(it) }, a) { a = it }
+                Picker(stringResource(R.string.photos_to), days.map { it.toString() to dayLabel(it) }, b) { b = it }
+                Picker(stringResource(R.string.photos_pose), POSES.map { it.name to poseName(it) }, pose) { pose = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (key in listOf(a, b)) {
+                    val day = runCatching { LocalDate.parse(key) }.getOrNull()
+                    val media = day?.let { byDay[it] }?.firstOrNull { it.pose() == p }?.media()
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (media == null) Text(stringResource(R.string.photos_none_that_day, poseLabel.lowercase()), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
+                            else {
+                                val bmp by produceState<Bitmap?>(null, media) { value = load(media) }
+                                val alt = stringResource(R.string.photos_pose_on, poseLabel, day?.let(dayLabel).orEmpty())
+                                bmp?.let { Image(it.asImageBitmap(), alt, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                                    ?: CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                            }
+                        }
+                        Text(day?.let(dayLabel).orEmpty(), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A labelled choice from a short list, as a button that opens a menu. */
+@Composable
+private fun Picker(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.OutlinedButton(onClick = { open = true }) {
+            Text("$label: ${options.firstOrNull { it.first == selected }?.second.orEmpty()}")
+        }
+        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }) {
+            options.forEach { (key, text) ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(text) }, onClick = { onSelect(key); open = false })
+            }
+        }
     }
 }
 

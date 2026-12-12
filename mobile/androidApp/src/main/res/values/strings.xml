@@ -224,6 +224,12 @@
     <string name="photos_too_big">That picture is too big (15 MB at most).</string>
     <string name="photos_private">Only you can see these, unless you share them with your coaches on the website\'s Account page. A coach always sees the ones they took for you.</string>
     <string name="photos_delete">Delete</string>
+    <string name="photos_compare">Compare</string>
+    <string name="photos_from">From</string>
+    <string name="photos_to">To</string>
+    <string name="photos_pose">Pose</string>
+    <string name="photos_none_that_day">No %1$s photo that day.</string>
+    <string name="photos_pose_on">%1$s on %2$s</string>
     <string name="photos_delete_title">Delete this photo?</string>
     <string name="photos_delete_body">It\'s removed from your account for good.</string>
     <string name="trends_title">Trends</string>
