@@ -64,7 +64,18 @@ class MainActivity : ComponentActivity() {
                     var stack by rememberSaveable { mutableStateOf(listOf("home")) }
                     val screen = stack.last()
                     val go = { s: String -> stack = stack + s }
-                    val back = { stack = stack.dropLast(1).ifEmpty { listOf("home") } }
+                    // Each screen's remembered state (the day shown, the period picked, scroll) is kept while
+                    // it's under another one, so Back returns to it as it was; dropped when it's left by Back.
+                    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                    val back = {
+                        saved.removeState("${stack.size}:${stack.last()}")
+                        stack = stack.dropLast(1).ifEmpty { listOf("home") }
+                    }
+                    // A new stack in one go: screens that aren't kept where they were lose their state.
+                    val reset = { new: List<String> ->
+                        stack.forEachIndexed { i, r -> if (new.getOrNull(i) != r) saved.removeState("${i + 1}:$r") }
+                        stack = new
+                    }
                     val message by vm.message.collectAsState()
                     val ctx = LocalContext.current
                     val permissions = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { vm.refreshHc(); vm.syncNow() }
@@ -109,18 +120,18 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(opening) {
                         val o = opening ?: return@LaunchedEffect
                         val account = o.substringAfter(':')
-                        if (vm.accounts.value.any { it.id == account }) { vm.setActive(account); stack = listOf("home", o) }
+                        if (vm.accounts.value.any { it.id == account }) { vm.setActive(account); reset(listOf("home", o)) }
                         vm.openRequest.value = null
                     }
-                    when {
-                        screen == "add" -> AddAccountScreen(vm) { stack = listOf("home") }
+                    saved.SaveableStateProvider("${stack.size}:$screen") { when {
+                        screen == "add" -> AddAccountScreen(vm) { reset(listOf("home")) }
                         screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = { go("routes") }, onGrantWrite = { permissions.launch(setOf(it)) })
                         screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back) { go("photos:$id") } }
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
                         screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back) { d -> go("heart:$id/$d") } }
                         screen == "routes" -> app.anvilfit.android.ui.RoutesScreen(vm, back, askOne, askEach, allowAll)
                         screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:"), back)
-                        screen.startsWith("workouts:") -> screen.removePrefix("workouts:").let { id -> app.anvilfit.android.ui.WorkoutsScreen(vm, id, back) { stack = stack.dropLast(1) + "tasks:$id" } }
+                        screen.startsWith("workouts:") -> screen.removePrefix("workouts:").let { id -> app.anvilfit.android.ui.WorkoutsScreen(vm, id, back) { reset(stack.dropLast(1) + "tasks:$id") } }
                         screen.startsWith("groups:") -> app.anvilfit.android.ui.GroupChatScreen(vm, screen.removePrefix("groups:"), back)
                         screen.startsWith("messages:") -> screen.removePrefix("messages:").split("/").let { p -> app.anvilfit.android.ui.MessagesScreen(vm, p[0], back, with = p.getOrNull(1)) }
                         screen.startsWith("schedule:") -> app.anvilfit.android.ui.ScheduleScreen(vm, screen.removePrefix("schedule:"), back)
@@ -141,7 +152,7 @@ class MainActivity : ComponentActivity() {
                                 HomeTarget.TASKS -> "tasks:$id"; HomeTarget.WORKOUTS -> "workouts:$id"; HomeTarget.RECORDS -> "records:$id"; HomeTarget.SCHEDULE -> "schedule:$id"; HomeTarget.MESSAGES -> "messages:$id"; HomeTarget.CHAT -> "groups:$id"; HomeTarget.ACCOUNT -> "account:$id"; HomeTarget.NOTIFICATIONS -> "notifications:$id"
                             })
                         }
-                    }
+                    } }
                 }
             }
         }
