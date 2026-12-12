@@ -260,10 +260,12 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     suspend fun pull(since: Long, limit: Int = 500): ChangesResponse = call("GET", "/sync/changes?since=$since&limit=$limit", ChangesResponse.serializer())
 
-    /** A picture's bytes (a JPEG); [thumb] for the small version. */
-    suspend fun photo(mediaId: String, thumb: Boolean): ByteArray = withContext(Dispatchers.IO) {
+    /** A picture's bytes (a JPEG); [thumb] for the small version; [member] when it's in a member's account (a coach reading). */
+    suspend fun photo(mediaId: String, thumb: Boolean, member: String? = null): ByteArray = withContext(Dispatchers.IO) {
         require(Regex("[0-9a-fA-F-]{36}").matches(mediaId)) { "not a picture id" }
-        val conn = open("$base/api/v1/media/$mediaId" + if (thumb) "?size=thumb" else "")
+        require(member == null || Regex("[0-9a-fA-F-]{36}").matches(member)) { "not a member id" }
+        val query = listOfNotNull("size=thumb".takeIf { thumb }, member?.let { "member=$it" }).joinToString("&")
+        val conn = open("$base/api/v1/media/$mediaId" + if (query.isEmpty()) "" else "?$query")
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000

@@ -735,7 +735,8 @@
     <string name="messages_you">You: %1$s</string>
     <string name="messages_photo">📷 Photo</string>
     <string name="messages_voice">🎤 Voice note</string>
-    <string name="messages_open_web">Photos and voice notes open on the website.</string>
+    <string name="messages_open_web">Voice notes play on the website.</string>
+    <string name="messages_picture">Picture</string>
     <string name="messages_write">Write to %1$s</string>
     <string name="messages_send">Send</string>
     <plurals name="messages_unread">

@@ -373,10 +373,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A task's picture, decoded (null if it can't be loaded). */
-    suspend fun photo(id: String, mediaId: String, thumb: Boolean): android.graphics.Bitmap? = runCatching {
-        val bytes = apiFor(id).photo(mediaId, thumb)
+    suspend fun photo(id: String, mediaId: String, thumb: Boolean, member: String? = null): android.graphics.Bitmap? = runCatching {
+        val bytes = apiFor(id).photo(mediaId, thumb, member)
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }.getOrNull()
+    /** A picture in a coach–member conversation: stored in the member's account, so a coach asks for it there. */
+    suspend fun messagePhoto(id: String, c: app.anvilfit.android.net.ConversationRow, mediaId: String, thumb: Boolean): android.graphics.Bitmap? =
+        photo(id, mediaId, thumb, member = c.memberId.takeIf { runCatching { meId(id) }.getOrNull() != it })
 
     suspend fun setTaskDone(id: String, dayId: String, done: Boolean): String? =
         runCatching { apiFor(id).taskDone(dayId, done) }.exceptionOrNull()?.let { err(it, R.string.error_save) }

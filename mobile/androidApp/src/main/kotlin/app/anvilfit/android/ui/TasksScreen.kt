@@ -271,7 +271,7 @@ private fun ClosestWeight(p: app.anvilfit.core.tasks.TaskPart, settings: app.anv
 
 /** The coach's pictures as thumbnails; a tap shows the full picture. */
 @Composable
-internal fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap?) {
+internal fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap?, fullLabel: String = stringResource(R.string.tasks_picture_from_coach)) {
     var open by remember { mutableStateOf<String?>(null) }
     val openLabel = stringResource(R.string.tasks_open_picture)
     val ctx = LocalResources.current
@@ -294,7 +294,7 @@ internal fun Photos(ids: List<String>, load: suspend (String, Boolean) -> Bitmap
             val full by produceState<Bitmap?>(null, m) { value = load(m, false) }
             Card {
                 Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    full?.let { Image(it.asImageBitmap(), stringResource(R.string.tasks_picture_from_coach), Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
+                    full?.let { Image(it.asImageBitmap(), fullLabel, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
                         ?: CircularProgressIndicator(Modifier.padding(32.dp))
                     TextButton(onClick = { open = null }) { Text(stringResource(R.string.common_close)) }
                 }
