@@ -380,6 +380,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             app.anvilfit.core.mood.MoodTrends.bySleep(days, app.anvilfit.core.mood.MoodTrends.nights(recs, tz)),
             app.anvilfit.core.mood.MoodTrends.byWorkout(days, app.anvilfit.core.mood.MoodTrends.workoutDays(recs, tz)))
     }
+    /** The website's Sleep page for the last [count] nights: nights, their scores (each against the week before) and the averages. */
+    data class SleepView(
+        val nights: List<app.anvilfit.core.sleep.SleepTrends.Night>, val scores: Map<kotlinx.datetime.LocalDate, app.anvilfit.core.sleep.SleepTrends.Score>,
+        val stats: app.anvilfit.core.sleep.SleepTrends.Stats?, val records: Map<String, app.anvilfit.core.sync.SyncRecord>,
+    )
+    suspend fun sleep(id: String, count: Int): Result<SleepView> = runCatching {
+        val zone = zoneOf(id)
+        val tz = kotlinx.datetime.TimeZone.of(zone.id)
+        val today = java.time.LocalDate.now(zone)
+        fun at(t: java.time.ZonedDateTime) = kotlin.time.Instant.fromEpochMilliseconds(t.toInstant().toEpochMilli())
+        // From noon the day before the first night, and 7 more nights for the first nights' usual bedtime.
+        val recs = apiFor(id).records(listOf(RecordKinds.SLEEP_SESSION),
+            at(today.minusDays(count + 7L).atTime(12, 0).atZone(zone)), at(today.plusDays(1).atStartOfDay(zone)))
+        val all = app.anvilfit.core.sleep.SleepTrends.nights(recs, tz)
+        val first = today.minusDays(count - 1L).let { kotlinx.datetime.LocalDate(it.year, it.monthValue, it.dayOfMonth) }
+        val shown = all.filter { it.date >= first }
+        SleepView(shown, app.anvilfit.core.sleep.SleepTrends.scoreNights(all, tz), app.anvilfit.core.sleep.SleepTrends.stats(shown, tz), recs.associateBy { it.id })
+    }
     suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
     /** A picked picture's bytes, at most 15 MB (the server's limit; it shrinks them itself). */
     private suspend fun readPicture(uri: android.net.Uri): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

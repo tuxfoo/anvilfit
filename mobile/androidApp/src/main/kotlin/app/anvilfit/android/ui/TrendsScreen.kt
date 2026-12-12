@@ -93,7 +93,7 @@ private fun Resources.distance(m: Double, units: UnitSystem): String =
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSleep: () -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
@@ -171,6 +171,7 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         DailyBars(stringResource(R.string.trends_chart_eaten), bars(p.daily, { it.intakeKcal }, { it.targetKcal?.toDouble() })) { res.getString(R.string.unit_kcal, res.num(it.toLong())) }
                         DailyBars(stringResource(R.string.trends_chart_steps), bars(p.daily, { it.steps.takeIf { s -> s > 0 }?.toDouble() })) { res.num(it.toLong()) }
                         DailyBars(stringResource(R.string.trends_chart_sleep), bars(p.daily, { it.asleepMin?.toDouble() })) { res.hm(Math.round(it)) }
+                        androidx.compose.material3.TextButton(onClick = onSleep) { Text(stringResource(R.string.sleep_details)) }
                         DailyBars(stringResource(R.string.trends_chart_resting_hr), bars(p.daily, { it.restingHr?.toDouble() })) { res.getString(R.string.unit_bpm, Math.round(it).toInt()) }
                         DailyBars(stringResource(R.string.trends_chart_workouts), bars(p.daily, { it.workoutMin.takeIf { m -> m > 0 }?.toDouble() })) { res.hm(Math.round(it)) }
                     }
@@ -302,7 +303,7 @@ private fun signedWeight(res: Resources, kg: Double, units: UnitSystem): String 
  * target as a dash over each bar. Tap a bar for its value; TalkBack reads the average and the highest.
  */
 @Composable
-private fun DailyBars(title: String, bars: List<Bar>, format: (Double) -> String) {
+internal fun DailyBars(title: String, bars: List<Bar>, format: (Double) -> String) {
     val res = LocalResources.current
     var selected by remember(bars) { mutableStateOf<Int?>(null) }
     val values = bars.mapNotNull { it.value }

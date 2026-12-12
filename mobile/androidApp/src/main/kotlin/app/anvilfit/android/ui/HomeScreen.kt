@@ -102,7 +102,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS }
+enum class HomeTarget { SLEEP, TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -187,7 +187,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 val threadUp = threadUpHeld
                 thread?.let { if (threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
                 if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }) { onReply(a.id, it) }
-                TodayCard(t)
+                TodayCard(t) { onOpen(HomeTarget.SLEEP, a.id) }
                 WaterCard(t, !a.paused, vm)
                 if (t.fast != null || t.fasting?.enabled == true) FastingCard(a.id, t, vm)
                 val badges by produceState(Badges(null, null), a.id, a.lastSyncAt) { value = vm.badges(a.id) }
@@ -348,7 +348,7 @@ private fun HcHint(onSettings: () -> Unit) {
 }
 
 @Composable
-private fun TodayCard(t: Today) {
+private fun TodayCard(t: Today, onSleep: () -> Unit) {
     val res = LocalResources.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -359,7 +359,7 @@ private fun TodayCard(t: Today) {
             }
             Row(Modifier.fillMaxWidth()) {
                 Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier.weight(1f))
-                Stat(Icons.Outlined.Bedtime, t.sleptMin?.let { res.hm(it) } ?: "—", stringResource(R.string.home_slept), Modifier.weight(1f))
+                Stat(Icons.Outlined.Bedtime, t.sleptMin?.let { res.hm(it) } ?: "—", stringResource(R.string.home_slept), Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.sleep_open), role = Role.Button, onClick = onSleep))
             }
         }
     }
