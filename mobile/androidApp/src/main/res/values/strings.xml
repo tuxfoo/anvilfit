@@ -213,6 +213,9 @@
     <string name="photos_take">Take</string>
     <string name="photos_choose">Choose</string>
     <string name="photos_remove">Remove</string>
+    <string name="photos_take_pose">%1$s: take a photo</string>
+    <string name="photos_choose_pose">%1$s: choose a photo</string>
+    <string name="photos_remove_pose">%1$s: remove the photo</string>
     <string name="photos_save">Save photos</string>
     <string name="photos_no_camera">No camera app on this phone can take it. Take the photo with your camera, then use Choose.</string>
     <string name="photos_camera_denied">Without the camera permission, take the photo with your camera app, then use Choose.</string>

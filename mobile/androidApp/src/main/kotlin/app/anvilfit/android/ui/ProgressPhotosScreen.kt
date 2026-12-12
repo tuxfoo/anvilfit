@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -152,14 +153,17 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                                     picked[p.name]?.let { LocalThumb(it.toUri(), name) }
                                 }
                                 Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                if (picked[p.name] != null) TextButton(enabled = !saving, onClick = { picked = picked - p.name }) { Text(stringResource(R.string.photos_remove)) }
+                                val takeLabel = stringResource(R.string.photos_take_pose, name)
+                                val chooseLabel = stringResource(R.string.photos_choose_pose, name)
+                                val removeLabel = stringResource(R.string.photos_remove_pose, name)
+                                if (picked[p.name] != null) TextButton(enabled = !saving, onClick = { picked = picked - p.name }, modifier = Modifier.semantics { contentDescription = removeLabel }) { Text(stringResource(R.string.photos_remove)) }
                                 else {
                                     TextButton(enabled = !saving, onClick = {
                                         pose = p.name; error = null
                                         if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) startCamera()
                                         else cameraPermission.launch(android.Manifest.permission.CAMERA)
-                                    }) { Text(stringResource(R.string.photos_take)) }
-                                    TextButton(enabled = !saving, onClick = { pose = p.name; choose.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(stringResource(R.string.photos_choose)) }
+                                    }, modifier = Modifier.semantics { contentDescription = takeLabel }) { Text(stringResource(R.string.photos_take)) }
+                                    TextButton(enabled = !saving, onClick = { pose = p.name; choose.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.semantics { contentDescription = chooseLabel }) { Text(stringResource(R.string.photos_choose)) }
                                 }
                             }
                         }
