@@ -4,7 +4,7 @@
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { distance, duration, exerciseLabel, num, weight, weightUnit, fromKg } from '../lib/format';
+  import { distance, duration, exerciseLabel, num, weight, weightUnit, weightChange } from '../lib/format';
   import { intlLocale } from '../lib/i18n.svelte';
   import { units } from '../lib/session.svelte';
   import type { PeriodDay, PeriodSummary } from '../lib/types';
@@ -38,7 +38,7 @@
     return out;
   }
   const weekly = $derived((p?.daily.length ?? 0) > 92);
-  const change = $derived(p?.weightStartKg != null && p?.weightEndKg != null ? fromKg(p.weightEndKg - p.weightStartKg, units()) : null);
+  const change = $derived(p?.weightStartKg != null && p?.weightEndKg != null ? weightChange(p.weightStartKg, p.weightEndKg, units()) : null);
   const signed = (v: number) => new Intl.NumberFormat(intlLocale(), { signDisplay: 'exceptZero', maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(v);
 </script>
 

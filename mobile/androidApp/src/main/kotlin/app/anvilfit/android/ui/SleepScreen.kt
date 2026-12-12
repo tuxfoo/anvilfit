@@ -136,7 +136,7 @@ fun SleepScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onAdd: () -> U
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RANGES.forEach { r -> FilterChip(selected = count == r, onClick = { count = r }, label = { Text(pluralStringResource(R.plurals.sleep_nights, r, r)) }) }
                 }
                 Text(stringResource(R.string.sleep_counts_day_woke), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

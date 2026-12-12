@@ -3,6 +3,7 @@ package app.anvilfit.android.ui
 
 import android.content.res.Resources
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,7 +132,7 @@ fun VitalsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VITAL_RANGES.forEach { r -> FilterChip(selected = days == r, onClick = { days = r }, label = { Text(pluralStringResource(R.plurals.vitals_days, r, r)) }) }
                 }
                 Text(stringResource(R.string.vitals_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

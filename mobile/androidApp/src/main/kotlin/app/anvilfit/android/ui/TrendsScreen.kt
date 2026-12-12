@@ -4,7 +4,6 @@ package app.anvilfit.android.ui
 import android.content.res.Resources
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -124,7 +123,7 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: () -
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Span.entries.forEach { s -> FilterChip(selected = span == s, onClick = { span = s }, label = { Text(stringResource(s.label)) }) }
                 }
                 // Wrapping, so all four show on a narrow phone rather than one hiding off the edge.
@@ -171,7 +170,7 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: () -
                         p.lowestRestingHr?.let { stringResource(R.string.trends_lowest, it) })
                     val start = p.weightStartKg; val end = p.weightEndKg
                     Tile(stringResource(R.string.trends_weight),
-                        if (start != null && end != null) signedWeight(res, end - start, units) else dash,
+                        if (start != null && end != null) weightChange(res, start, end, units) else dash,
                         if (start != null && end != null) stringResource(R.string.trends_weight_trend, res.weight(start, units), res.weight(end, units)) else null)
                     Tile(stringResource(R.string.trends_water), p.avgWaterMl?.let { stringResource(R.string.unit_ml_text, res.num(it.toLong())) } ?: dash,
                         pluralStringResource(R.plurals.trends_logged_days, p.waterDays, p.waterDays, p.days))
@@ -310,7 +309,15 @@ private fun HeartCard(insights: List<app.anvilfit.core.hr.Insight>) {
 
 internal fun signedWeight(res: Resources, kg: Double, units: UnitSystem): String {
     val text = res.weight(kotlin.math.abs(kg), units)
-    return when { kg > 0.05 -> "+$text"; kg < -0.05 -> "−$text"; else -> text }
+    // Signed only when the shown number isn't zero (0.1 lb is under 0.05 kg, so a kg threshold dropped its sign).
+    return when { text.none { it in '1'..'9' } -> text; kg > 0 -> "+$text"; else -> "−$text" }
+}
+
+/** The change between two weights as shown (one decimal in the account's units), so "86.1 → 85.9" reads −0.2, not −0.3. */
+internal fun weightChange(res: Resources, fromKg: Double, toKg: Double, units: UnitSystem): String {
+    val f = if (units == UnitSystem.IMPERIAL) 1 / 0.45359237 else 1.0
+    fun r1(x: Double) = kotlin.math.floor(x * 10 + 0.5) / 10
+    return signedWeight(res, r1(r1(toKg * f) - r1(fromKg * f)) / f, units)
 }
 
 /**

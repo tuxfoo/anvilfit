@@ -16,6 +16,11 @@ export const weight = (kg: number | null | undefined, units: Units) =>
 export const weightUnit = (units: Units) => (units === 'IMPERIAL' ? 'lb' : 'kg');
 export const toKg = (v: number, units: Units) => (units === 'IMPERIAL' ? v * KG_PER_LB : v);
 export const fromKg = (kg: number, units: Units) => (units === 'IMPERIAL' ? kg / KG_PER_LB : kg);
+/** The change between two weights as shown (one decimal, in the user's units), so "86.1 → 85.9" reads −0.2, not −0.3. */
+export const weightChange = (startKg: number, endKg: number, units: Units) => {
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  return r1(r1(fromKg(endKg, units)) - r1(fromKg(startKg, units))) + 0; // + 0 turns −0 into 0
+};
 
 export const distance = (m: number | null | undefined, units: Units) =>
   m == null ? '—' : units === 'IMPERIAL' ? t('units.mi', { v: num(m / 1609.344, 2) }) : t('units.km', { v: num(m / 1000, 2) });

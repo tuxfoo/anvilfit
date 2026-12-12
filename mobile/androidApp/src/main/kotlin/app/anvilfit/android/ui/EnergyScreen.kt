@@ -100,7 +100,7 @@ fun EnergyScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ENERGY_RANGES.forEach { r -> FilterChip(selected = range == r, onClick = { range = r }, label = { Text(pluralStringResource(R.plurals.vitals_days, r, r)) }) }
                 }
                 Text(stringResource(R.string.energy_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -112,12 +112,12 @@ fun EnergyScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 val logged = days.mapNotNull { it.intakeKcal }
                 val tdee = days.lastOrNull { it.tdeeKcal != null }?.tdeeKcal
                 val trends = days.mapNotNull { it.trendKg }
-                val change = if (trends.size > 1) trends.last() - trends.first() else null
+                val change = if (trends.size > 1) weightChange(res, trends.first(), trends.last(), units) else null
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Tile(stringResource(R.string.energy_avg_eaten), logged.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.unit_kcal, res.num(Math.round(it.average()))) } ?: "—",
                         pluralStringResource(R.plurals.energy_logged_days, logged.size, logged.size))
                     Tile(stringResource(R.string.energy_tdee), tdee?.let { stringResource(R.string.unit_kcal, res.num(Math.round(it))) } ?: "—", stringResource(R.string.energy_latest))
-                    Tile(stringResource(R.string.energy_trend), change?.let { signedWeight(res, it, units) } ?: "—", pluralStringResource(R.plurals.energy_over_days, range, range))
+                    Tile(stringResource(R.string.energy_trend), change ?: "—", pluralStringResource(R.plurals.energy_over_days, range, range))
                 }
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

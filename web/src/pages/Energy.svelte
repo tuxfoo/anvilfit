@@ -3,7 +3,7 @@
   import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { addDays, num, todayIn, weight } from '../lib/format';
+  import { addDays, num, todayIn, toKg, weight, weightChange } from '../lib/format';
   import { notSharedWithMe, session, tz, units } from '../lib/session.svelte';
   import EnergyChart from '../components/EnergyChart.svelte';
   import WeightChart from '../components/WeightChart.svelte';
@@ -31,7 +31,7 @@
   const avgIntake = $derived(logged.length ? logged.reduce((a, d) => a + d.intakeKcal!, 0) / logged.length : null);
   const latestTdee = $derived([...days].reverse().find((d) => d.tdeeKcal != null)?.tdeeKcal ?? null);
   const trends = $derived(days.filter((d) => d.trendKg != null));
-  const change = $derived(trends.length > 1 ? trends.at(-1)!.trendKg! - trends[0].trendKg! : null);
+  const change = $derived(trends.length > 1 ? weightChange(trends[0].trendKg!, trends.at(-1)!.trendKg!, units()) : null);
 </script>
 
 <div class="spread head">
@@ -52,7 +52,7 @@
 <div class="tiles">
   <StatTile label={t('energy.page.avgEaten')} value={avgIntake != null ? t('energy.page.kcal', { value: num(avgIntake) }) : '—'} note={t('energy.page.loggedDays', { count: logged.length })} />
   <StatTile label={t('energy.page.tdee')} value={latestTdee != null ? t('energy.page.kcal', { value: num(latestTdee) }) : '—'} note={t('energy.page.latest')} />
-  <StatTile label={t('energy.page.trend')} value={change != null ? `${change > 0 ? '+' : ''}${weight(change, units())}` : '—'} note={t('energy.page.overDays', { count: range })} />
+  <StatTile label={t('energy.page.trend')} value={change != null ? `${change > 0 ? '+' : ''}${weight(toKg(change, units()), units())}` : '—'} note={t('energy.page.overDays', { count: range })} />
 </div>
 
 <div class="card section">

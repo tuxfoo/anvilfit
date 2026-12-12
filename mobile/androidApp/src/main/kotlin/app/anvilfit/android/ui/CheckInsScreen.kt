@@ -134,7 +134,7 @@ fun CheckInsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 if (series.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.checkins_trends), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TREND_DAYS.forEach { d -> FilterChip(selected = trendDays == d, onClick = { trendDays = d }, label = { Text(pluralStringResource(R.plurals.vitals_days, d, d)) }) }
                         }
                         val active = series.firstOrNull { it.key == trendKey } ?: series.first()
