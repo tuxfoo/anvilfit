@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material3.Card
@@ -96,7 +97,7 @@ private fun Resources.distance(m: Double, units: UnitSystem): String =
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEnergy: () -> Unit = {}, onVitals: () -> Unit = {}, onSleep: () -> Unit = {}) {
+fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: () -> Unit = {}, onEnergy: () -> Unit = {}, onVitals: () -> Unit = {}, onSleep: () -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
@@ -131,6 +132,8 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEnergy: () 
                         leadingIcon = { Icon(Icons.Outlined.MonitorWeight, null, Modifier.size(18.dp)) })
                     androidx.compose.material3.AssistChip(onClick = onSleep, label = { Text(stringResource(R.string.sleep_title)) },
                         leadingIcon = { Icon(Icons.Outlined.Bedtime, null, Modifier.size(18.dp)) })
+                    androidx.compose.material3.AssistChip(onClick = onHeart, label = { Text(stringResource(R.string.heart_title)) },
+                        leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(18.dp)) })
                     androidx.compose.material3.AssistChip(onClick = onVitals, label = { Text(stringResource(R.string.vitals_title)) },
                         leadingIcon = { Icon(Icons.Outlined.MonitorHeart, null, Modifier.size(18.dp)) })
                 }

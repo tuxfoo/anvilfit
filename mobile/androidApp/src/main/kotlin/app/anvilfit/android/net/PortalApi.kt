@@ -57,6 +57,16 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val date: String, val intakeKcal: Double? = null, val weightKg: Double? = null, val trendKg: Double? = null,
     val tdeeKcal: Double? = null, val targetKcal: Int? = null,
 )
+/** GET /hr/timeline: heart rate over a period (points, or min/avg/max buckets for long periods), workouts and sleep. */
+@Serializable data class HrPointRow(val time: kotlin.time.Instant, val bpm: Int)
+@Serializable data class HrBucketRow(val start: kotlin.time.Instant, val min: Int, val avg: Int, val max: Int)
+@Serializable data class HrSessionRow(val id: String, val type: String, val title: String? = null, val start: kotlin.time.Instant, val end: kotlin.time.Instant)
+@Serializable data class HrSleepRow(val start: kotlin.time.Instant, val end: kotlin.time.Instant, val avgHr: Int? = null)
+@Serializable data class HrStatsRow(val restingAvg: Int? = null, val peak: Int? = null, val average: Int? = null, val workoutsWithHr: Int = 0)
+@Serializable data class HrTimelineRow(
+    val points: List<HrPointRow> = emptyList(), val buckets: List<HrBucketRow>? = null, val bucketMinutes: Int? = null,
+    val sessions: List<HrSessionRow> = emptyList(), val sleeps: List<HrSleepRow> = emptyList(), val stats: HrStatsRow = HrStatsRow(),
+)
 /** What the tasks screen needs of the settings. */
 @Serializable data class TaskSettings(
     val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC,
@@ -288,6 +298,9 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     /** Sets only the account's time zone; gives the settings as they now are. */
     suspend fun setTimeZone(zone: String): PhoneSettings = call("PUT", "/settings/time-zone", PhoneSettings.serializer(), json.encodeToString(TimeZoneUpdate.serializer(), TimeZoneUpdate(zone)))
+
+    suspend fun hrTimeline(from: kotlin.time.Instant, to: kotlin.time.Instant): HrTimelineRow =
+        call("GET", "/hr/timeline?from=${enc(from.toString())}&to=${enc(to.toString())}", HrTimelineRow.serializer())
 
     suspend fun goalWeight(): Double? = call("GET", "/settings", GoalWeightOnly.serializer()).goalWeightKg
 
