@@ -2,6 +2,7 @@
 package app.anvilfit.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +65,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Coach–member messages (from the server): the conversations, then one of them, read and written
- * as text. Pictures show (tap for full size) and voice notes play here; recording one is on the website.
+ * as text. Pictures show (tap for full size) and voice notes play here; up to 4 pictures can go with a
+ * message (recording a voice note is on the website).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,6 +147,7 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow) {
     var messages by remember(c.id) { mutableStateOf<List<MessageRow>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var text by rememberSaveable(c.id) { mutableStateOf("") }
+    var pictures by rememberSaveable(c.id) { mutableStateOf(listOf<String>()) }
     var sending by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     val state = rememberLazyListState()
@@ -169,19 +172,24 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow) {
                 }
             }
         }
+        PickedPictures(pictures) { pictures = it }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AddPicturesButton(pictures, !sending) { pictures = it }
             OutlinedTextField(
                 text, { text = it.take(4000) }, modifier = Modifier.weight(1f),
                 placeholder = { Text(stringResource(R.string.messages_write, c.with.name)) }, maxLines = 5,
             )
-            IconButton(enabled = text.isNotBlank() && !sending, onClick = {
+            IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty()) && !sending, onClick = {
                 sending = true
                 scope.launch {
-                    val e = vm.sendMessage(account, c, text.trim())
+                    val e = vm.sendMessage(account, c, text.trim(), pictures.map { it.toUri() })
                     sending = false
-                    if (e != null) error = e else { text = ""; tick++ }
+                    if (e != null) error = e else { text = ""; pictures = emptyList(); tick++ }
                 }
-            }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.messages_send)) }
+            }) {
+                if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.messages_send))
+            }
         }
     }
 }

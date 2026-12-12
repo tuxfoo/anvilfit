@@ -355,10 +355,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     suspend fun messages(id: String, c: app.anvilfit.android.net.ConversationRow): Result<List<app.anvilfit.android.net.MessageRow>> =
         runCatching { apiFor(id).messages(c, meId(id)) }
-    suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String): String? =
-        runCatching { apiFor(id).send(c, meId(id), body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<android.net.Uri> = emptyList()): String? = runCatching {
+        val me = meId(id)
+        apiFor(id).send(c, me, body, uploadPictures(id, pictures, member = c.memberId.takeIf { it != me }))
+    }.exceptionOrNull()?.let(::sendError)
 
     suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
+    /** A picked picture's bytes, at most 15 MB (the server's limit; it shrinks them itself). */
+    private suspend fun readPicture(uri: android.net.Uri): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        a.contentResolver.openInputStream(uri)?.use { input ->
+            val buf = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(chunk); if (n < 0) break
+                buf.write(chunk, 0, n)
+                if (buf.size() > MAX_PHOTO_BYTES) throw IllegalArgumentException(str(R.string.photos_too_big))
+            }
+            buf.toByteArray()
+        } ?: throw java.io.FileNotFoundException(uri.toString())
+    }
+    /** Uploads picked pictures for a message or post; [member]: whose account they go in, when it isn't the writer's. */
+    private suspend fun uploadPictures(id: String, pictures: List<android.net.Uri>, member: String? = null): List<String> =
+        pictures.take(4).map { apiFor(id).uploadPhoto(readPicture(it), member).id }
+    /** An error to show for a failed send: a picture that's too big says so. */
+    private fun sendError(e: Throwable) = if (e is IllegalArgumentException && e.message != null) e.message!! else err(e, R.string.error_save)
+
     /** The account's progress photos, newest first. */
     suspend fun progressPhotos(id: String): Result<List<SyncRecord>> = runCatching { apiFor(id).progressPhotos().sortedByDescending { it.startTime } }
 
@@ -371,19 +392,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val api = apiFor(id)
         val zone = zoneOf(id)
         val stored = picked.map { (pose, uri) ->
-            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                a.contentResolver.openInputStream(uri)?.use { input ->
-                    val buf = java.io.ByteArrayOutputStream()
-                    val chunk = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(chunk); if (n < 0) break
-                        buf.write(chunk, 0, n)
-                        if (buf.size() > MAX_PHOTO_BYTES) throw IllegalArgumentException(str(R.string.photos_too_big))
-                    }
-                    buf.toByteArray()
-                } ?: throw java.io.FileNotFoundException(uri.toString())
-            }
-            pose to api.uploadPhoto(bytes)
+            pose to api.uploadPhoto(readPicture(uri))
         }
         val taken = stored.firstNotNullOfOrNull { it.second.takenAt }?.let { t ->
             runCatching { java.time.LocalDateTime.parse(t).atZone(zone).toInstant() }.getOrNull()?.takeIf { it <= java.time.Instant.now() }
@@ -427,15 +436,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             DayThread(thread, if (count.total > 0) api.comments(thread) else emptyList(), coached.await(), count.unread)
         }
     }
-    suspend fun commentOnDay(id: String, thread: String, body: String): String? =
-        runCatching { apiFor(id).comment(thread, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList()): String? =
+        runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures)) }.exceptionOrNull()?.let(::sendError)
 
     suspend fun chats(id: String): Result<List<app.anvilfit.android.net.ChatRow>> = runCatching { apiFor(id).chats() }
     suspend fun chat(id: String, chat: String, before: kotlin.time.Instant? = null): Result<app.anvilfit.android.net.ChatPageRow> = runCatching { apiFor(id).chat(chat, before) }
     /** Writes a post, or a comment on [post]; an error to show, or null. */
-    suspend fun writeInChat(id: String, chat: String, post: String?, body: String): String? = runCatching {
-        if (post == null) apiFor(id).post(chat, body) else apiFor(id).comment(chat, post, body)
-    }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun writeInChat(id: String, chat: String, post: String?, body: String, pictures: List<android.net.Uri> = emptyList()): String? = runCatching {
+        // Pictures go with posts (stored in the writer's own account); comments are text.
+        if (post == null) apiFor(id).post(chat, body, uploadPictures(id, pictures)) else apiFor(id).comment(chat, post, body)
+    }.exceptionOrNull()?.let(::sendError)
     suspend fun react(id: String, chat: String, message: String, emoji: String, on: Boolean): String? =
         runCatching { apiFor(id).react(chat, message, emoji, on) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun deleteChatMessage(id: String, chat: String, message: String): String? =

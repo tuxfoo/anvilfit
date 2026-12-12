@@ -2,6 +2,7 @@
 package app.anvilfit.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.core.net.toUri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +74,7 @@ private val REACTIONS = listOf("👍", "💪", "🔥", "👏", "❤️")
 /**
  * Group chats the account is in (from the server): the chats, then one as a feed, newest post
  * first, with comments and reactions under each post. Pictures show (tap for full size) and voice notes
- * play. Writing is text only; pictures, voice notes and editing are added on the website.
+ * play. Posts can carry up to 4 pictures; comments are text. Voice notes and editing are on the website.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,6 +146,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     var text by rememberSaveable(c.groupId) { mutableStateOf("") }
+    var pictures by rememberSaveable(c.groupId) { mutableStateOf(listOf<String>()) }
     var busy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ChatMessageRow?>(null) }
     LaunchedEffect(c.groupId, tick) {
@@ -158,7 +160,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
     fun write(post: String?, body: String, done: () -> Unit) {
         busy = true
         scope.launch {
-            val e = vm.writeInChat(account, c.groupId, post, body.trim())
+            val e = vm.writeInChat(account, c.groupId, post, body.trim(), if (post == null) pictures.map { it.toUri() } else emptyList())
             busy = false
             if (e != null) error = e else { done(); tick++ }
         }
@@ -170,9 +172,13 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
 
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(text, { text = it.take(4000) }, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_write, c.name)) }, maxLines = 6)
-                IconButton(enabled = text.isNotBlank() && !busy, onClick = { write(null, text) { text = "" } }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_post)) }
+            Column {
+                PickedPictures(pictures) { pictures = it }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AddPicturesButton(pictures, !busy) { pictures = it }
+                    OutlinedTextField(text, { text = it.take(4000) }, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_write, c.name)) }, maxLines = 6)
+                    IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty()) && !busy, onClick = { write(null, text) { text = ""; pictures = emptyList() } }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_post)) }
+                }
             }
         }
         error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }

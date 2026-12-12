@@ -2,6 +2,7 @@
 package app.anvilfit.android.ui
 
 import android.text.format.DateUtils
+import androidx.core.net.toUri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -241,6 +242,7 @@ private fun DayThreadCard(vm: AppViewModel, account: String, d: AppViewModel.Day
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     if (d.comments.isEmpty() && !d.coached) return
     var text by rememberSaveable(d.id) { mutableStateOf("") }
+    var pictures by rememberSaveable(d.id) { mutableStateOf(listOf<String>()) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val zone = vm.zoneOf(account)
@@ -253,20 +255,25 @@ private fun DayThreadCard(vm: AppViewModel, account: String, d: AppViewModel.Day
             if (d.comments.isEmpty()) Text(stringResource(R.string.home_day_thread_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             d.comments.forEach { m -> Bubble(m, zone, showAuthor = true, voice = { vm.media(account, it) }) { media, thumb -> vm.photo(account, media, thumb) } }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            PickedPictures(pictures) { pictures = it }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                AddPicturesButton(pictures, !sending) { pictures = it }
                 androidx.compose.material3.OutlinedTextField(
                     text, { text = it.take(4000) }, modifier = Modifier.weight(1f), maxLines = 5,
                     placeholder = { Text(stringResource(R.string.home_day_thread_write)) },
                 )
-                IconButton(enabled = text.isNotBlank() && !sending, onClick = {
+                IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty()) && !sending, onClick = {
                     sending = true
                     scope.launch {
-                        val e = vm.commentOnDay(account, d.id, text.trim())
+                        val e = vm.commentOnDay(account, d.id, text.trim(), pictures.map { it.toUri() })
                         sending = false
                         error = e
-                        if (e == null) { text = ""; onSent() }
+                        if (e == null) { text = ""; pictures = emptyList(); onSent() }
                     }
-                }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.messages_send)) }
+                }) {
+                    if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.messages_send))
+                }
             }
         }
     }

@@ -81,7 +81,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val photos: List<String> = emptyList(), val voice: String? = null, val createdAt: kotlin.time.Instant,
 )
 @Serializable data class ConversationRow(val id: String, val with: app.anvilfit.core.tasks.TaskPerson, val memberId: String, val unread: Int = 0, val last: MessageRow? = null)
-@Serializable data class NewMessage(val recordId: String, val body: String)
+@Serializable data class NewMessage(val recordId: String, val body: String, val photos: List<String> = emptyList())
 @Serializable data class IdRow(val id: String)
 // Totals and averages for a run of days (the server's /dashboard/period, the website's "Last 30 days").
 @Serializable data class PeriodDayRow(
@@ -131,7 +131,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 )
 @Serializable data class ChatRow(val groupId: String, val name: String, val isCoach: Boolean = false, val members: Int = 0, val unread: Int = 0, val lastAt: kotlin.time.Instant? = null, val coaches: List<ChatPersonRow> = emptyList())
 @Serializable data class ChatPageRow(val chat: ChatRow, val posts: List<ChatMessageRow>, val more: Boolean = false)
-@Serializable data class ChatInputRow(val body: String)
+@Serializable data class ChatInputRow(val body: String, val photos: List<String> = emptyList())
 @Serializable data class ChatReactionChange(val emoji: String, val on: Boolean)
 @Serializable data class UnitsOnly(val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC)
 @Serializable data class Registration(val open: Boolean = false)
@@ -229,7 +229,7 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     /** Newest posts first (each with its comments, oldest first); [before]: the page before that time. Reading the first page marks the chat read. */
     suspend fun chat(id: String, before: kotlin.time.Instant? = null): ChatPageRow =
         call("GET", "/chats/${enc(id)}${before?.let { "?before=" + enc(it.toString()) } ?: ""}", ChatPageRow.serializer())
-    suspend fun post(chat: String, body: String) = call<Unit>("POST", "/chats/${enc(chat)}/posts", null, json.encodeToString(ChatInputRow.serializer(), ChatInputRow(body)))
+    suspend fun post(chat: String, body: String, photos: List<String> = emptyList()) = call<Unit>("POST", "/chats/${enc(chat)}/posts", null, json.encodeToString(ChatInputRow.serializer(), ChatInputRow(body, photos)))
     suspend fun comment(chat: String, post: String, body: String) =
         call<Unit>("POST", "/chats/${enc(chat)}/posts/${enc(post)}/comments", null, json.encodeToString(ChatInputRow.serializer(), ChatInputRow(body)))
     suspend fun react(chat: String, message: String, emoji: String, on: Boolean) =
@@ -244,8 +244,8 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun messages(c: ConversationRow, me: String?): List<MessageRow> =
         call("GET", "/comments?record=${java.net.URLEncoder.encode(c.id, "UTF-8")}${memberParam(c, me, "&")}", ListSerializer(MessageRow.serializer()))
 
-    suspend fun send(c: ConversationRow, me: String?, body: String) =
-        call<Unit>("POST", "/comments${memberParam(c, me, "?")}", null, json.encodeToString(NewMessage.serializer(), NewMessage(c.id, body)))
+    suspend fun send(c: ConversationRow, me: String?, body: String, photos: List<String> = emptyList()) =
+        call<Unit>("POST", "/comments${memberParam(c, me, "?")}", null, json.encodeToString(NewMessage.serializer(), NewMessage(c.id, body, photos)))
 
     suspend fun notifications(limit: Int = 50): NotificationListRow = call("GET", "/notifications?limit=$limit", NotificationListRow.serializer())
     suspend fun markRead(ids: List<String>, all: Boolean = false) =
@@ -263,8 +263,8 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
         call("GET", "/comments/counts?records=${enc(record)}", MapSerializer(String.serializer(), ThreadCountRow.serializer()))[record] ?: ThreadCountRow()
     suspend fun comments(record: String): List<MessageRow> =
         call("GET", "/comments?record=${enc(record)}", ListSerializer(MessageRow.serializer()))
-    suspend fun comment(record: String, body: String) =
-        call<Unit>("POST", "/comments", null, json.encodeToString(NewMessage.serializer(), NewMessage(record, body)))
+    suspend fun comment(record: String, body: String, photos: List<String> = emptyList()) =
+        call<Unit>("POST", "/comments", null, json.encodeToString(NewMessage.serializer(), NewMessage(record, body, photos)))
 
     private fun memberParam(c: ConversationRow, me: String?, sep: String) = if (c.memberId != me) "${sep}member=${java.net.URLEncoder.encode(c.memberId, "UTF-8")}" else ""
 
@@ -313,8 +313,10 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun pull(since: Long, limit: Int = 500): ChangesResponse = call("GET", "/sync/changes?since=$since&limit=$limit", ChangesResponse.serializer())
 
     /** Uploads a picture to the account's photos (the server turns it upright, shrinks it and strips its metadata). */
-    suspend fun uploadPhoto(bytes: ByteArray): StoredImageRow = withContext(Dispatchers.IO) {
-        val conn = open("$base/api/v1/media")
+    suspend fun uploadPhoto(bytes: ByteArray, member: String? = null): StoredImageRow = withContext(Dispatchers.IO) {
+        require(member == null || Regex("[0-9a-fA-F-]{36}").matches(member)) { "not a member id" }
+        // With [member], a coach's picture for that member: it's stored in the member's account.
+        val conn = open("$base/api/v1/media" + (member?.let { "?member=$it" } ?: ""))
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 120_000

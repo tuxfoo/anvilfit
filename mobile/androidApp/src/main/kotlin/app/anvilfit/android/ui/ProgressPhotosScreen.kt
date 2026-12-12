@@ -2,7 +2,6 @@
 package app.anvilfit.android.ui
 
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -283,22 +282,3 @@ private fun Picker(label: String, options: List<Pair<String, String>>, selected:
         }
     }
 }
-
-/** A picked picture, small and upright (ImageDecoder follows its EXIF orientation). */
-@Composable
-private fun LocalThumb(uri: Uri, label: String) {
-    val context = LocalContext.current
-    val bmp by produceState<Bitmap?>(null, uri) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, info, _ ->
-                    val scale = 168f / maxOf(info.size.width, info.size.height)
-                    if (scale < 1f) d.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
-                }
-            }.getOrNull()
-        }
-    }
-    bmp?.let { Image(it.asImageBitmap(), label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-        ?: CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-}
-
