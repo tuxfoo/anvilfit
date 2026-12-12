@@ -202,7 +202,7 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Tile(label: String, value: String, note: String? = null, onDelete: (() -> Unit)? = null) {
+internal fun Tile(label: String, value: String, note: String? = null, onDelete: (() -> Unit)? = null) {
     // A deletable tile is a button as a whole (a big target); the bin icon only shows that it is.
     val what = stringResource(R.string.day_delete_what, "$label $value")
     val m = Modifier.widthIn(min = 150.dp)

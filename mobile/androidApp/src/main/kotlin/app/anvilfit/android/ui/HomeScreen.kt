@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Restaurant
@@ -100,7 +101,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS }
+enum class HomeTarget { TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -521,6 +522,7 @@ private fun ActionGrid(a: Account, vm: AppViewModel, badges: Badges, onOpen: (Ho
         Item(Icons.Outlined.Restaurant, stringResource(R.string.accounts_add_food), writable, HomeTarget.FOOD),
         Item(Icons.Outlined.MonitorWeight, stringResource(R.string.accounts_weight_mood_sleep), writable, HomeTarget.LOG),
         Item(Icons.Outlined.CalendarToday, stringResource(R.string.accounts_day_view), true, HomeTarget.DAY),
+        Item(Icons.AutoMirrored.Outlined.TrendingUp, stringResource(R.string.trends_title), true, HomeTarget.TRENDS),
         Item(Icons.AutoMirrored.Filled.ListAlt, stringResource(R.string.accounts_tasks), true, HomeTarget.TASKS, badges.tasksLeft, R.plurals.home_tasks_left),
         Item(Icons.Default.FitnessCenter, stringResource(R.string.workouts_title), true, HomeTarget.WORKOUTS),
         Item(Icons.Default.EmojiEvents, stringResource(R.string.home_records), true, HomeTarget.RECORDS),

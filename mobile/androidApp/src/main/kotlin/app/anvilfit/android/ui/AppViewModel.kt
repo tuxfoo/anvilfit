@@ -355,6 +355,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String): String? =
         runCatching { apiFor(id).send(c, meId(id), body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
+    /** Totals and averages over the last [days] days, today included (from the server, like the website's). */
+    suspend fun period(id: String, from: java.time.LocalDate, to: java.time.LocalDate): Result<app.anvilfit.android.net.PeriodRow> =
+        runCatching { apiFor(id).period(from, to) }
     /** The bell: the account's notifications and who it signs in as (to word them "your" or "their"). */
     data class Inbox(val list: app.anvilfit.android.net.NotificationListRow, val me: String)
     suspend fun notifications(id: String): Result<Inbox> = runCatching { Inbox(apiFor(id).notifications(), meId(id)) }

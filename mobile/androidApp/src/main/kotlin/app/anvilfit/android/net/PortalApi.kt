@@ -83,6 +83,22 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class ConversationRow(val id: String, val with: app.anvilfit.core.tasks.TaskPerson, val memberId: String, val unread: Int = 0, val last: MessageRow? = null)
 @Serializable data class NewMessage(val recordId: String, val body: String)
 @Serializable data class IdRow(val id: String)
+// Totals and averages for a run of days (the server's /dashboard/period, the website's "Last 30 days").
+@Serializable data class PeriodDayRow(
+    val date: String, val intakeKcal: Double? = null, val targetKcal: Int? = null, val steps: Long = 0, val asleepMin: Long? = null,
+    val workoutMin: Long = 0, val waterMl: Double = 0.0, val restingHr: Int? = null, val trendKg: Double? = null,
+)
+@Serializable data class PeriodWorkoutsRow(val type: String, val count: Int, val minutes: Long, val distanceM: Double = 0.0, val activeKcal: Double = 0.0)
+@Serializable data class MacrosRow(val proteinG: Double = 0.0, val carbsG: Double = 0.0, val fatG: Double = 0.0)
+@Serializable data class PeriodRow(
+    val from: String, val to: String, val days: Int, val foodDays: Int = 0, val avgIntakeKcal: Double? = null, val avgTargetKcal: Double? = null,
+    val avgMacros: MacrosRow? = null, val totalSteps: Long = 0, val avgSteps: Double? = null, val distanceOnFootM: Double = 0.0,
+    val runM: Double = 0.0, val walkM: Double = 0.0, val rideM: Double = 0.0, val waterDays: Int = 0, val avgWaterMl: Double? = null,
+    val nights: Int = 0, val avgAsleepMin: Double? = null, val avgRestingHr: Double? = null, val lowestRestingHr: Int? = null,
+    val workouts: List<PeriodWorkoutsRow> = emptyList(), val workoutCount: Int = 0, val workoutMin: Long = 0, val workoutKcal: Double = 0.0,
+    val weightStartKg: Double? = null, val weightEndKg: Double? = null, val mindfulMin: Long = 0, val floors: Double = 0.0,
+    val daily: List<PeriodDayRow> = emptyList(),
+)
 @Serializable data class ThreadCountRow(val total: Int = 0, val unread: Int = 0)
 
 // The bell (the server's /notifications): newest first, grouped like the website's.
@@ -237,6 +253,8 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     /** The comment thread on the member's whole [date] (created on first ask, like the website's Today). */
     suspend fun dayThread(date: java.time.LocalDate): String =
         call("GET", "/days/thread?date=$date", IdRow.serializer()).id
+    suspend fun period(from: java.time.LocalDate, to: java.time.LocalDate): PeriodRow =
+        call("GET", "/dashboard/period?from=$from&to=$to", PeriodRow.serializer())
     /** Comments on [record], and how many of them the reader hasn't seen, without marking anything read. */
     suspend fun commentCount(record: String): ThreadCountRow =
         call("GET", "/comments/counts?records=${enc(record)}", MapSerializer(String.serializer(), ThreadCountRow.serializer()))[record] ?: ThreadCountRow()
