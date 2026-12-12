@@ -441,6 +441,7 @@
     <string name="energy_trend_value">trend %1$s</string>
     <string name="energy_weight_summary">Weight trend from %1$s to %2$s.</string>
     <string name="heart_title">Heart rate</string>
+    <string name="day_see_heart">See heart rate</string>
     <string name="heart_load_failed">Could not load heart rate</string>
     <string name="heart_24h">24 h</string>
     <string name="heart_3d">3 days</string>

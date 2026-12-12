@@ -78,14 +78,17 @@ private enum class HrRange(val label: Int, val hours: Int) { DAY(R.string.heart_
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun HeartRateScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun HeartRateScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: java.time.LocalDate? = null) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
     val zone = vm.zoneOf(id)
-    var range by rememberSaveable { mutableStateOf(HrRange.DAYS3) }
+    // From a day (Day view's "See heart rate"): the whole of that day, or the last 24 hours for today.
+    var range by rememberSaveable { mutableStateOf(if (day != null) HrRange.DAY else HrRange.DAYS3) }
     // The end of the period in epoch ms, or null for now.
-    var endMs by rememberSaveable { mutableStateOf<Long?>(null) }
+    var endMs by rememberSaveable {
+        mutableStateOf(day?.takeIf { it < java.time.LocalDate.now(zone) }?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli())
+    }
     var data by remember { mutableStateOf<HrTimelineRow?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }

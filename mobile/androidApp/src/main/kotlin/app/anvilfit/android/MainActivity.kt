@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
                         screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = { go("routes") }, onGrantWrite = { permissions.launch(setOf(it)) })
                         screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back) { go("photos:$id") } }
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
-                        screen.startsWith("day:") -> DayScreen(vm, screen.removePrefix("day:"), back)
+                        screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back) { d -> go("heart:$id/$d") } }
                         screen == "routes" -> app.anvilfit.android.ui.RoutesScreen(vm, back, askOne, askEach, allowAll)
                         screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:"), back)
                         screen.startsWith("workouts:") -> screen.removePrefix("workouts:").let { id -> app.anvilfit.android.ui.WorkoutsScreen(vm, id, back) { stack = stack.dropLast(1) + "tasks:$id" } }
@@ -127,7 +127,9 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("records:") -> app.anvilfit.android.ui.RecordsScreen(vm, screen.removePrefix("records:"), back)
                         screen.startsWith("notifications:") -> app.anvilfit.android.ui.NotificationsScreen(vm, screen.removePrefix("notifications:"), back) { go(it) }
                         screen.startsWith("trends:") -> screen.removePrefix("trends:").let { id -> app.anvilfit.android.ui.TrendsScreen(vm, id, back, onHeart = { go("heart:$id") }, onEnergy = { go("energy:$id") }, onVitals = { go("vitals:$id") }) { go("sleep:$id") } }
-                        screen.startsWith("heart:") -> app.anvilfit.android.ui.HeartRateScreen(vm, screen.removePrefix("heart:"), back)
+                        screen.startsWith("heart:") -> screen.removePrefix("heart:").split("/").let { p ->
+                            app.anvilfit.android.ui.HeartRateScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() })
+                        }
                         screen.startsWith("energy:") -> app.anvilfit.android.ui.EnergyScreen(vm, screen.removePrefix("energy:"), back)
                         screen.startsWith("vitals:") -> app.anvilfit.android.ui.VitalsScreen(vm, screen.removePrefix("vitals:"), back)
                         screen.startsWith("sleep:") -> screen.removePrefix("sleep:").let { id -> app.anvilfit.android.ui.SleepScreen(vm, id, back) { go("log:$id") } }

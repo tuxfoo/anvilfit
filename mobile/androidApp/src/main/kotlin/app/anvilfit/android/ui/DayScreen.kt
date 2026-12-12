@@ -66,7 +66,7 @@ import kotlin.time.Instant
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: (LocalDate) -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     val syncing by vm.syncing.collectAsState()
     val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
@@ -140,6 +140,7 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                             onDelete = if (sameDay) day.weightId?.let { wid -> del(wid, day.weightOrigin.orEmpty(), stringResource(R.string.day_weight) + " " + text) } else null)
                     }
                 }
+                androidx.compose.material3.TextButton(onClick = { onHeart(date) }) { Text(stringResource(R.string.day_see_heart)) }
 
                 if (day.workouts.isNotEmpty()) Section(stringResource(R.string.day_workouts)) {
                     for (w in day.workouts) {
