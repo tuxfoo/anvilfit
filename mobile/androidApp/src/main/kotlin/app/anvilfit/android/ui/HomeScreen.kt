@@ -176,13 +176,21 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 val posts by produceState(emptyList<app.anvilfit.android.net.AnnouncementRow>(), a.id, a.lastSyncAt) {
                     value = vm.announcements(a.id).getOrDefault(value)
                 }
+                // Today's comments: read once per sync (or after sending); new ones from a coach come up top, where they're seen.
+                var threadTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+                val thread by produceState<AppViewModel.DayThread?>(null, a.id, a.lastSyncAt, threadTick) { value = vm.dayThread(a.id).getOrNull() ?: value }
+                // Stays up top until the next sync, so replying there doesn't send it to the end.
+                var threadUpHeld by remember(a.id, a.lastSyncAt) { mutableStateOf(false) }
+                if ((thread?.unread ?: 0) > 0) threadUpHeld = true
+                val threadUp = threadUpHeld
+                thread?.let { if (threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
                 if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }) { onReply(a.id, it) }
                 TodayCard(t)
                 WaterCard(t, !a.paused, vm)
                 if (t.fast != null || t.fasting?.enabled == true) FastingCard(a.id, t, vm)
                 val badges by produceState(Badges(null, null), a.id, a.lastSyncAt) { value = vm.badges(a.id) }
                 ActionGrid(a, vm, badges, onOpen)
-                DayThreadCard(vm, a.id, a.lastSyncAt)
+                thread?.let { if (!threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
             }
         }
     }
@@ -224,14 +232,12 @@ private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementR
 
 /**
  * Today's comments with the member's coaches (the website's "Comments on today"), and a box to reply.
- * Online only; shown when there are comments or someone coaches the member. Read again after a sync or sending.
+ * Online only; shown when there are comments or someone coaches the member. With comments the member hadn't
+ * seen it sits near the top of Home (reading them marks them seen), otherwise at the end.
  */
 @Composable
-private fun DayThreadCard(vm: AppViewModel, account: String, refresh: Any?) {
+private fun DayThreadCard(vm: AppViewModel, account: String, d: AppViewModel.DayThread, onSent: () -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var tick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val thread by produceState<AppViewModel.DayThread?>(null, account, refresh, tick) { value = vm.dayThread(account).getOrNull() ?: value }
-    val d = thread ?: return
     if (d.comments.isEmpty() && !d.coached) return
     var text by rememberSaveable(d.id) { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -239,7 +245,10 @@ private fun DayThreadCard(vm: AppViewModel, account: String, refresh: Any?) {
     val zone = vm.zoneOf(account)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.home_day_thread), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.home_day_thread), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                if (d.unread > 0) androidx.compose.material3.Badge { Text(pluralStringResource(R.plurals.notifications_count, d.unread, d.unread)) }
+            }
             if (d.comments.isEmpty()) Text(stringResource(R.string.home_day_thread_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             d.comments.forEach { m -> Bubble(m, zone, showAuthor = true, voice = { vm.media(account, it) }) { media, thumb -> vm.photo(account, media, thumb) } }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -254,7 +263,7 @@ private fun DayThreadCard(vm: AppViewModel, account: String, refresh: Any?) {
                         val e = vm.commentOnDay(account, d.id, text.trim())
                         sending = false
                         error = e
-                        if (e == null) { text = ""; tick++ }
+                        if (e == null) { text = ""; onSent() }
                     }
                 }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.messages_send)) }
             }

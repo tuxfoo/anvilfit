@@ -8,6 +8,8 @@ import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.core.sync.SyncRecord
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,6 +83,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class ConversationRow(val id: String, val with: app.anvilfit.core.tasks.TaskPerson, val memberId: String, val unread: Int = 0, val last: MessageRow? = null)
 @Serializable data class NewMessage(val recordId: String, val body: String)
 @Serializable data class IdRow(val id: String)
+@Serializable data class ThreadCountRow(val total: Int = 0, val unread: Int = 0)
 
 // The bell (the server's /notifications): newest first, grouped like the website's.
 @Serializable data class PersonRefRow(val id: String, val email: String = "", val displayName: String = "") {
@@ -234,6 +237,9 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     /** The comment thread on the member's whole [date] (created on first ask, like the website's Today). */
     suspend fun dayThread(date: java.time.LocalDate): String =
         call("GET", "/days/thread?date=$date", IdRow.serializer()).id
+    /** Comments on [record], and how many of them the reader hasn't seen, without marking anything read. */
+    suspend fun commentCount(record: String): ThreadCountRow =
+        call("GET", "/comments/counts?records=${enc(record)}", MapSerializer(String.serializer(), ThreadCountRow.serializer()))[record] ?: ThreadCountRow()
     suspend fun comments(record: String): List<MessageRow> =
         call("GET", "/comments?record=${enc(record)}", ListSerializer(MessageRow.serializer()))
     suspend fun comment(record: String, body: String) =

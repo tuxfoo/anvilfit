@@ -365,13 +365,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun serverUrl(id: String): String? = accounts.value.firstOrNull { it.id == id }?.serverUrl
 
     /** Today's comment thread on the account (the website's "Comments on today"); [coached]: someone coaches the member there. */
-    data class DayThread(val id: String, val comments: List<app.anvilfit.android.net.MessageRow>, val coached: Boolean)
+    /** [unread]: comments the member hadn't seen before this read (reading the comments marks them seen). */
+    data class DayThread(val id: String, val comments: List<app.anvilfit.android.net.MessageRow>, val coached: Boolean, val unread: Int = 0)
     suspend fun dayThread(id: String): Result<DayThread> = runCatching {
         val api = apiFor(id)
         val thread = api.dayThread(java.time.LocalDate.now(zoneOf(id)))
         kotlinx.coroutines.coroutineScope {
             val coached = async { runCatching { api.conversations().isNotEmpty() }.getOrDefault(false) }
-            DayThread(thread, api.comments(thread), coached.await())
+            val count = api.commentCount(thread)
+            DayThread(thread, if (count.total > 0) api.comments(thread) else emptyList(), coached.await(), count.unread)
         }
     }
     suspend fun commentOnDay(id: String, thread: String, body: String): String? =
