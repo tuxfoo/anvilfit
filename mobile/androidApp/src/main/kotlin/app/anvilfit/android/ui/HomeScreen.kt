@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -72,6 +74,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
@@ -138,7 +141,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp, 16.dp, 24.dp),
+                Modifier.widthIn(max = 720.dp).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp, 16.dp, 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (a == null) {
@@ -167,6 +170,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 if (t.fast != null || t.fasting?.enabled == true) FastingCard(a.id, t, vm)
                 val badges by produceState(Badges(null, null), a.id, a.lastSyncAt) { value = vm.badges(a.id) }
                 ActionGrid(a, vm, badges, onOpen)
+                DayThreadCard(vm, a.id, a.lastSyncAt)
             }
         }
     }
@@ -201,6 +205,47 @@ private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementR
                         Text(stringResource(R.string.announcements_reply))
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Today's comments with the member's coaches (the website's "Comments on today"), and a box to reply.
+ * Online only; shown when there are comments or someone coaches the member. Read again after a sync or sending.
+ */
+@Composable
+private fun DayThreadCard(vm: AppViewModel, account: String, refresh: Any?) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var tick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val thread by produceState<AppViewModel.DayThread?>(null, account, refresh, tick) { value = vm.dayThread(account).getOrNull() ?: value }
+    val d = thread ?: return
+    if (d.comments.isEmpty() && !d.coached) return
+    var text by rememberSaveable(d.id) { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val zone = vm.zoneOf(account)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.home_day_thread), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            if (d.comments.isEmpty()) Text(stringResource(R.string.home_day_thread_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            d.comments.forEach { m -> Bubble(m, zone, showAuthor = true) { media, thumb -> vm.photo(account, media, thumb) } }
+            if (d.comments.any { it.voice != null }) Text(stringResource(R.string.messages_open_web), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.OutlinedTextField(
+                    text, { text = it.take(4000) }, modifier = Modifier.weight(1f), maxLines = 5,
+                    placeholder = { Text(stringResource(R.string.home_day_thread_write)) },
+                )
+                IconButton(enabled = text.isNotBlank() && !sending, onClick = {
+                    sending = true
+                    scope.launch {
+                        val e = vm.commentOnDay(account, d.id, text.trim())
+                        sending = false
+                        error = e
+                        if (e == null) { text = ""; tick++ }
+                    }
+                }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.messages_send)) }
             }
         }
     }

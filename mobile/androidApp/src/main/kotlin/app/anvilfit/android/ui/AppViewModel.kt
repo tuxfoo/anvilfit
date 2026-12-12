@@ -355,6 +355,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String): String? =
         runCatching { apiFor(id).send(c, meId(id), body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
+    /** Today's comment thread on the account (the website's "Comments on today"); [coached]: someone coaches the member there. */
+    data class DayThread(val id: String, val comments: List<app.anvilfit.android.net.MessageRow>, val coached: Boolean)
+    suspend fun dayThread(id: String): Result<DayThread> = runCatching {
+        val api = apiFor(id)
+        val thread = api.dayThread(java.time.LocalDate.now(zoneOf(id)))
+        kotlinx.coroutines.coroutineScope {
+            val coached = async { runCatching { api.conversations().isNotEmpty() }.getOrDefault(false) }
+            DayThread(thread, api.comments(thread), coached.await())
+        }
+    }
+    suspend fun commentOnDay(id: String, thread: String, body: String): String? =
+        runCatching { apiFor(id).comment(thread, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+
     suspend fun chats(id: String): Result<List<app.anvilfit.android.net.ChatRow>> = runCatching { apiFor(id).chats() }
     suspend fun chat(id: String, chat: String, before: kotlin.time.Instant? = null): Result<app.anvilfit.android.net.ChatPageRow> = runCatching { apiFor(id).chat(chat, before) }
     /** Writes a post, or a comment on [post]; an error to show, or null. */

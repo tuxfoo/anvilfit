@@ -80,6 +80,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 )
 @Serializable data class ConversationRow(val id: String, val with: app.anvilfit.core.tasks.TaskPerson, val memberId: String, val unread: Int = 0, val last: MessageRow? = null)
 @Serializable data class NewMessage(val recordId: String, val body: String)
+@Serializable data class IdRow(val id: String)
 
 // Coach announcements (the server's /announcements): to the member by name (group null) or through a group.
 @Serializable data class AnnouncementGroupRow(val id: String, val name: String)
@@ -213,6 +214,14 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     suspend fun send(c: ConversationRow, me: String?, body: String) =
         call<Unit>("POST", "/comments${memberParam(c, me, "?")}", null, json.encodeToString(NewMessage.serializer(), NewMessage(c.id, body)))
+
+    /** The comment thread on the member's whole [date] (created on first ask, like the website's Today). */
+    suspend fun dayThread(date: java.time.LocalDate): String =
+        call("GET", "/days/thread?date=$date", IdRow.serializer()).id
+    suspend fun comments(record: String): List<MessageRow> =
+        call("GET", "/comments?record=${enc(record)}", ListSerializer(MessageRow.serializer()))
+    suspend fun comment(record: String, body: String) =
+        call<Unit>("POST", "/comments", null, json.encodeToString(NewMessage.serializer(), NewMessage(record, body)))
 
     private fun memberParam(c: ConversationRow, me: String?, sep: String) = if (c.memberId != me) "${sep}member=${java.net.URLEncoder.encode(c.memberId, "UTF-8")}" else ""
 

@@ -230,6 +230,7 @@ What Sparky's HR view does well, built our own way:
   - *Workouts:* the member's own workouts (exercises with targets, what they need) and programs (weeks, sessions, progression, week 1) with "Do it today" / "Start today" (to their own tasks, then "Open tasks"). Timers keep the screen on while they run.
   - *Messages:* conversations with coaches (and, for coaches, members) with unread counts; a conversation as bubbles, refreshed every 15 s while open, with a box to write. Pictures show in the bubbles (tap for full size); voice notes play on the website. Pushes open the matching app screen on that account (messages, schedule, records, workouts, tasks, meal plans); others (group chats, members, reports) open the website. Booking pushes are in the phone's language like the rest.
   - *Coach announcements* (Dec 2026): Home shows "From your coach" like Today on the website: the last 14 days, up to 3, with who, to you or which group, the text (bullets, links as buttons) and pictures; Reply opens that coach's conversation, and Back returns to Home.
+  - *Comments on today* (Dec 2026): Home ends with the day's comment thread (the website's "Comments on today"), shown when it has comments or someone coaches the member: coaches' comments with their names, the member's replies, pictures, and a box to write. Online only; read again after a sync or sending.
   - Not on the phone (website): writing workouts, programs and meal plans, the goal wizard, voice notes, coach tools.
 
 ### Lessons from Everfit (what not to do)

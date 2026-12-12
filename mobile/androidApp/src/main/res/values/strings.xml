@@ -739,6 +739,9 @@
     <string name="messages_picture">Picture</string>
     <string name="messages_write">Write to %1$s</string>
     <string name="messages_send">Send</string>
+    <string name="home_day_thread">Comments on today</string>
+    <string name="home_day_thread_empty">Your coaches can comment on your day as a whole here, and you can reply.</string>
+    <string name="home_day_thread_write">Write a comment…</string>
     <plurals name="messages_unread">
         <item quantity="one">%d unread</item>
         <item quantity="other">%d unread</item>

@@ -190,7 +190,7 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow) {
 }
 
 @Composable
-private fun Bubble(m: MessageRow, zone: java.time.ZoneId, photo: suspend (String, Boolean) -> android.graphics.Bitmap?) {
+internal fun Bubble(m: MessageRow, zone: java.time.ZoneId, showAuthor: Boolean = false, photo: suspend (String, Boolean) -> android.graphics.Bitmap?) {
     val res = LocalResources.current
     val mine = m.mine
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -199,6 +199,9 @@ private fun Bubble(m: MessageRow, zone: java.time.ZoneId, photo: suspend (String
                 .background(if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
+            if (showAuthor && !mine) m.author?.name?.ifBlank { null }?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
             val body = plain(m.body)
             if (body.isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium,
                 color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
