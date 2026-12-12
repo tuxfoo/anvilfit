@@ -827,6 +827,11 @@
     <string name="messages_write">Write to %1$s</string>
     <string name="messages_send">Send</string>
     <string name="pictures_add">Add pictures</string>
+    <string name="voice_record">Record a voice note</string>
+    <string name="voice_recording">Recording… %1$s</string>
+    <string name="voice_stop">Stop</string>
+    <string name="voice_ready">Voice note %1$s, ready to send</string>
+    <string name="voice_record_failed">Couldn\'t start recording.</string>
     <string name="pictures_n">Picture %1$d of %2$d to send</string>
     <string name="pictures_remove">Take out picture %1$d</string>
     <string name="voice_note">Voice note</string>

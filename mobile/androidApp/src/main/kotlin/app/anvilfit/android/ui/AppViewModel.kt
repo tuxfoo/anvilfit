@@ -355,9 +355,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     suspend fun messages(id: String, c: app.anvilfit.android.net.ConversationRow): Result<List<app.anvilfit.android.net.MessageRow>> =
         runCatching { apiFor(id).messages(c, meId(id)) }
-    suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<android.net.Uri> = emptyList()): String? = runCatching {
+    suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? = runCatching {
         val me = meId(id)
-        apiFor(id).send(c, me, body, uploadPictures(id, pictures, member = c.memberId.takeIf { it != me }))
+        val member = c.memberId.takeIf { it != me }
+        apiFor(id).send(c, me, body, uploadPictures(id, pictures, member), uploadVoice(id, voice, member))
     }.exceptionOrNull()?.let(::sendError)
 
     suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
@@ -377,6 +378,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Uploads picked pictures for a message or post; [member]: whose account they go in, when it isn't the writer's. */
     private suspend fun uploadPictures(id: String, pictures: List<android.net.Uri>, member: String? = null): List<String> =
         pictures.take(4).map { apiFor(id).uploadPhoto(readPicture(it), member).id }
+    /** Uploads a recorded voice note (then deletes the phone's file); its id, or null when there's none. */
+    private suspend fun uploadVoice(id: String, voice: java.io.File?, member: String? = null): String? {
+        if (voice == null) return null
+        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { voice.readBytes() }
+        return apiFor(id).uploadVoice(bytes, member).id.also { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { voice.delete() } }
+    }
     /** An error to show for a failed send: a picture that's too big says so. */
     private fun sendError(e: Throwable) = if (e is IllegalArgumentException && e.message != null) e.message!! else err(e, R.string.error_save)
 
@@ -436,15 +443,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             DayThread(thread, if (count.total > 0) api.comments(thread) else emptyList(), coached.await(), count.unread)
         }
     }
-    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList()): String? =
-        runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures)) }.exceptionOrNull()?.let(::sendError)
+    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? =
+        runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures), uploadVoice(id, voice)) }.exceptionOrNull()?.let(::sendError)
 
     suspend fun chats(id: String): Result<List<app.anvilfit.android.net.ChatRow>> = runCatching { apiFor(id).chats() }
     suspend fun chat(id: String, chat: String, before: kotlin.time.Instant? = null): Result<app.anvilfit.android.net.ChatPageRow> = runCatching { apiFor(id).chat(chat, before) }
     /** Writes a post, or a comment on [post]; an error to show, or null. */
-    suspend fun writeInChat(id: String, chat: String, post: String?, body: String, pictures: List<android.net.Uri> = emptyList()): String? = runCatching {
-        // Pictures go with posts (stored in the writer's own account); comments are text.
-        if (post == null) apiFor(id).post(chat, body, uploadPictures(id, pictures)) else apiFor(id).comment(chat, post, body)
+    suspend fun writeInChat(id: String, chat: String, post: String?, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? = runCatching {
+        // Pictures and voice notes go with posts (stored in the writer's own account); comments are text.
+        if (post == null) apiFor(id).post(chat, body, uploadPictures(id, pictures), uploadVoice(id, voice)) else apiFor(id).comment(chat, post, body)
     }.exceptionOrNull()?.let(::sendError)
     suspend fun react(id: String, chat: String, message: String, emoji: String, on: Boolean): String? =
         runCatching { apiFor(id).react(chat, message, emoji, on) }.exceptionOrNull()?.let { err(it, R.string.error_save) }

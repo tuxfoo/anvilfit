@@ -243,6 +243,7 @@ private fun DayThreadCard(vm: AppViewModel, account: String, d: AppViewModel.Day
     if (d.comments.isEmpty() && !d.coached) return
     var text by rememberSaveable(d.id) { mutableStateOf("") }
     var pictures by rememberSaveable(d.id) { mutableStateOf(listOf<String>()) }
+    val voice = rememberVoiceRecorder()
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val zone = vm.zoneOf(account)
@@ -256,19 +257,21 @@ private fun DayThreadCard(vm: AppViewModel, account: String, d: AppViewModel.Day
             d.comments.forEach { m -> Bubble(m, zone, showAuthor = true, voice = { vm.media(account, it) }) { media, thumb -> vm.photo(account, media, thumb) } }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             PickedPictures(pictures) { pictures = it }
+            VoiceRecorderBar(voice)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AddPicturesButton(pictures, !sending) { pictures = it }
+                RecordVoiceButton(voice, !sending)
                 androidx.compose.material3.OutlinedTextField(
                     text, { text = it.take(4000) }, modifier = Modifier.weight(1f), maxLines = 5,
                     placeholder = { Text(stringResource(R.string.home_day_thread_write)) },
                 )
-                IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty()) && !sending, onClick = {
+                IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || voice.ready != null) && !sending && !voice.recording, onClick = {
                     sending = true
                     scope.launch {
-                        val e = vm.commentOnDay(account, d.id, text.trim(), pictures.map { it.toUri() })
+                        val e = vm.commentOnDay(account, d.id, text.trim(), pictures.map { it.toUri() }, voice.ready)
                         sending = false
                         error = e
-                        if (e == null) { text = ""; pictures = emptyList(); onSent() }
+                        if (e == null) { text = ""; pictures = emptyList(); voice.sent(); onSent() }
                     }
                 }) {
                     if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

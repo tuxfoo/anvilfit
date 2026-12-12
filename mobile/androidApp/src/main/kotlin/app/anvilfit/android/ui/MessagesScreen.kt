@@ -66,7 +66,7 @@ import kotlinx.coroutines.launch
 /**
  * Coach–member messages (from the server): the conversations, then one of them, read and written
  * as text. Pictures show (tap for full size) and voice notes play here; up to 4 pictures can go with a
- * message (recording a voice note is on the website).
+ * message, and a voice note recorded here.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -148,6 +148,7 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow) {
     var error by remember { mutableStateOf<String?>(null) }
     var text by rememberSaveable(c.id) { mutableStateOf("") }
     var pictures by rememberSaveable(c.id) { mutableStateOf(listOf<String>()) }
+    val voice = rememberVoiceRecorder()
     var sending by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     val state = rememberLazyListState()
@@ -173,18 +174,20 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow) {
             }
         }
         PickedPictures(pictures) { pictures = it }
+        VoiceRecorderBar(voice)
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             AddPicturesButton(pictures, !sending) { pictures = it }
+            RecordVoiceButton(voice, !sending)
             OutlinedTextField(
                 text, { text = it.take(4000) }, modifier = Modifier.weight(1f),
                 placeholder = { Text(stringResource(R.string.messages_write, c.with.name)) }, maxLines = 5,
             )
-            IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty()) && !sending, onClick = {
+            IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || voice.ready != null) && !sending && !voice.recording, onClick = {
                 sending = true
                 scope.launch {
-                    val e = vm.sendMessage(account, c, text.trim(), pictures.map { it.toUri() })
+                    val e = vm.sendMessage(account, c, text.trim(), pictures.map { it.toUri() }, voice.ready)
                     sending = false
-                    if (e != null) error = e else { text = ""; pictures = emptyList(); tick++ }
+                    if (e != null) error = e else { text = ""; pictures = emptyList(); voice.sent(); tick++ }
                 }
             }) {
                 if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
