@@ -72,8 +72,8 @@ private val REACTIONS = listOf("👍", "💪", "🔥", "👏", "❤️")
 
 /**
  * Group chats the account is in (from the server): the chats, then one as a feed, newest post
- * first, with comments and reactions under each post. Pictures show (tap for full size); voice notes
- * show as a label. Writing is text only; pictures, voice notes and editing are added on the website.
+ * first, with comments and reactions under each post. Pictures show (tap for full size) and voice notes
+ * play. Writing is text only; pictures, voice notes and editing are added on the website.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,7 +181,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
             shown.isEmpty() -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
             else -> items(shown, key = { it.id }) { p ->
                 Post(p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onDelete = { deleting = it },
-                    onComment = { body, done -> write(p.id, body, done) }, photo = { m, thumb -> vm.photo(account, m, thumb) })
+                    onComment = { body, done -> write(p.id, body, done) }, photo = { m, thumb -> vm.photo(account, m, thumb) }, voice = { vm.media(account, it) })
             }
         }
         if (more) item {
@@ -191,9 +191,6 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
                     vm.chat(account, c.groupId, oldest).fold({ p -> older = older + p.posts; more = p.more }, { error = res.errorText(it, R.string.chat_load_failed) })
                 }
             }) { Text(stringResource(R.string.chat_older)) }
-        }
-        if (shown?.any { p -> (p.comments + p).any { it.voice != null } } == true) item {
-            Text(stringResource(R.string.messages_open_web), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
@@ -216,13 +213,13 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
 private fun Post(
     p: ChatMessageRow, zone: java.time.ZoneId, busy: Boolean, coach: Boolean,
     onReact: (String) -> Unit, onReactComment: (ChatMessageRow, String) -> Unit, onDelete: (ChatMessageRow) -> Unit,
-    onComment: (String, () -> Unit) -> Unit, photo: suspend (String, Boolean) -> android.graphics.Bitmap?,
+    onComment: (String, () -> Unit) -> Unit, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?,
 ) {
     var replying by rememberSaveable(p.id) { mutableStateOf(false) }
     var reply by rememberSaveable(p.id) { mutableStateOf("") }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            MessageBody(p, zone, photo)
+            MessageBody(p, zone, photo, voice)
             Reactions(p, onReact) {
                 if (!replying) TextButton(onClick = { replying = true }) { Text(stringResource(R.string.chat_comment), style = MaterialTheme.typography.labelMedium) }
                 DeleteButton(p, coach, onDelete)
@@ -230,7 +227,7 @@ private fun Post(
             if (p.comments.isNotEmpty()) {
                 HorizontalDivider()
                 for (m in p.comments) Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MessageBody(m, zone, photo)
+                    MessageBody(m, zone, photo, voice)
                     Reactions(m, { onReactComment(m, it) }) { DeleteButton(m, coach, onDelete) }
                 }
             }
@@ -245,7 +242,7 @@ private fun Post(
 }
 
 @Composable
-private fun MessageBody(m: ChatMessageRow, zone: java.time.ZoneId, photo: suspend (String, Boolean) -> android.graphics.Bitmap?) {
+private fun MessageBody(m: ChatMessageRow, zone: java.time.ZoneId, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?) {
     val res = LocalResources.current
     Text(
         listOfNotNull(m.author.name + if (m.author.coach) " · " + stringResource(R.string.chat_coach) else "", res.clock(zone, m.createdAt, withDay = true)).joinToString(" · "),
@@ -253,7 +250,7 @@ private fun MessageBody(m: ChatMessageRow, zone: java.time.ZoneId, photo: suspen
     )
     if (plain(m.body).isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium)
     if (m.photos.isNotEmpty()) Photos(m.photos, photo, fullLabel = stringResource(R.string.messages_picture))
-    if (m.voice != null) Text(stringResource(R.string.messages_voice), style = MaterialTheme.typography.bodySmall)
+    m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
 }
 
 /** Your own messages can be deleted, and a group's coaches can delete any (editing is on the website). */

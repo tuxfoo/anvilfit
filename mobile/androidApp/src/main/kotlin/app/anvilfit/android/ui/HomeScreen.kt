@@ -241,8 +241,7 @@ private fun DayThreadCard(vm: AppViewModel, account: String, refresh: Any?) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.home_day_thread), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             if (d.comments.isEmpty()) Text(stringResource(R.string.home_day_thread_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            d.comments.forEach { m -> Bubble(m, zone, showAuthor = true) { media, thumb -> vm.photo(account, media, thumb) } }
-            if (d.comments.any { it.voice != null }) Text(stringResource(R.string.messages_open_web), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            d.comments.forEach { m -> Bubble(m, zone, showAuthor = true, voice = { vm.media(account, it) }) { media, thumb -> vm.photo(account, media, thumb) } }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.OutlinedTextField(

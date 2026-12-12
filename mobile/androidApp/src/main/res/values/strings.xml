@@ -735,10 +735,14 @@
     <string name="messages_you">You: %1$s</string>
     <string name="messages_photo">📷 Photo</string>
     <string name="messages_voice">🎤 Voice note</string>
-    <string name="messages_open_web">Voice notes play on the website.</string>
     <string name="messages_picture">Picture</string>
     <string name="messages_write">Write to %1$s</string>
     <string name="messages_send">Send</string>
+    <string name="voice_note">Voice note</string>
+    <string name="voice_from">Voice note from %1$s</string>
+    <string name="voice_play">Play %1$s</string>
+    <string name="voice_pause">Pause %1$s</string>
+    <string name="voice_not_available">This voice note can\'t be played.</string>
     <string name="home_day_thread">Comments on today</string>
     <string name="home_day_thread_empty">Your coaches can comment on your day as a whole here, and you can reply.</string>
     <string name="home_day_thread_write">Write a comment…</string>

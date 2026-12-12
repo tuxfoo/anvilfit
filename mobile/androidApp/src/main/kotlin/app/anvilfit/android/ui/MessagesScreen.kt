@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Coach–member messages (from the server): the conversations, then one of them, read and written
- * as text. Pictures show (tap for full size); voice notes play on the website.
+ * as text. Pictures show (tap for full size) and voice notes play here; recording one is on the website.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -165,10 +165,7 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow) {
                 list == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
                 list.isEmpty() -> Text(stringResource(R.string.messages_empty), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 else -> LazyColumn(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(list, key = { it.id }) { m -> Bubble(m, zone) { id, thumb -> vm.messagePhoto(account, c, id, thumb) } }
-                    if (list.any { it.voice != null }) item {
-                        Text(stringResource(R.string.messages_open_web), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    items(list, key = { it.id }) { m -> Bubble(m, zone, voice = { vm.messageMedia(account, c, it) }) { id, thumb -> vm.messagePhoto(account, c, id, thumb) } }
                 }
             }
         }
@@ -190,7 +187,10 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow) {
 }
 
 @Composable
-internal fun Bubble(m: MessageRow, zone: java.time.ZoneId, showAuthor: Boolean = false, photo: suspend (String, Boolean) -> android.graphics.Bitmap?) {
+internal fun Bubble(
+    m: MessageRow, zone: java.time.ZoneId, showAuthor: Boolean = false, voice: suspend (String) -> ByteArray? = { null },
+    photo: suspend (String, Boolean) -> android.graphics.Bitmap?,
+) {
     val res = LocalResources.current
     val mine = m.mine
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -206,7 +206,10 @@ internal fun Bubble(m: MessageRow, zone: java.time.ZoneId, showAuthor: Boolean =
             if (body.isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium,
                 color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
             if (m.photos.isNotEmpty()) Photos(m.photos, photo, fullLabel = stringResource(R.string.messages_picture))
-            if (m.voice != null) Text(stringResource(R.string.messages_voice), style = MaterialTheme.typography.bodySmall)
+            m.voice?.let { v ->
+                val who = m.author?.name?.ifBlank { null }
+                VoiceNote(v, if (who != null && !mine) stringResource(R.string.voice_from, who) else stringResource(R.string.voice_note), voice)
+            }
             Text(res.clock(zone, m.createdAt, withDay = true), style = MaterialTheme.typography.labelSmall,
                 color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
         }

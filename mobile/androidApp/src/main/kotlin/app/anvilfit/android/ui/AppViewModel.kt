@@ -399,6 +399,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val bytes = apiFor(id).photo(mediaId, thumb, member)
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }.getOrNull()
+    /** A voice note's audio (or any of the account's media), null if it can't be fetched. [member]: whose account it's in, when not the reader's. */
+    suspend fun media(id: String, mediaId: String, member: String? = null): ByteArray? =
+        runCatching { apiFor(id).photo(mediaId, thumb = false, member = member) }.getOrNull()
+    suspend fun messageMedia(id: String, c: app.anvilfit.android.net.ConversationRow, mediaId: String): ByteArray? =
+        media(id, mediaId, member = c.memberId.takeIf { runCatching { meId(id) }.getOrNull() != it })
     /** A picture in a coach–member conversation: stored in the member's account, so a coach asks for it there. */
     suspend fun messagePhoto(id: String, c: app.anvilfit.android.net.ConversationRow, mediaId: String, thumb: Boolean): android.graphics.Bitmap? =
         photo(id, mediaId, thumb, member = c.memberId.takeIf { runCatching { meId(id) }.getOrNull() != it })
