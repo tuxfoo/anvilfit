@@ -411,6 +411,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     suspend fun hrTimeline(id: String, from: kotlin.time.Instant, to: kotlin.time.Instant): Result<app.anvilfit.android.net.HrTimelineRow> =
         runCatching { apiFor(id).hrTimeline(from, to) }
+    private val targets = java.util.concurrent.ConcurrentHashMap<String, Pair<java.time.LocalDate, app.anvilfit.android.net.DayTargetRow>>()
+    /**
+     * Today's calorie target (and macro targets) from the server, as on the website's Today; the last one
+     * read today when the server can't be reached. Null when it has never answered today.
+     */
+    suspend fun calorieTarget(id: String): app.anvilfit.android.net.DayTargetRow? {
+        val today = java.time.LocalDate.now(zoneOf(id))
+        return runCatching { apiFor(id).dayTarget(today) }.onSuccess { targets[id] = today to it }.getOrNull()
+            ?: targets[id]?.takeIf { it.first == today }?.second
+    }
     suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
     /** A picked picture's bytes, at most 15 MB (the server's limit; it shrinks them itself). */
     private suspend fun readPicture(uri: android.net.Uri): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -704,7 +714,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // until then worked out here from the latest weight.
         val acc = accounts.value.firstOrNull { it.id == id }
         val goal = if (acc?.waterGoalDate != null) acc.waterGoalMl else acc?.waterGoal?.targetMl(d.weightKg)
-        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size, goal, d.sleep?.asleepMin, d.fasts.firstOrNull { it.end == null }, acc?.fasting)
+        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size, goal, d.sleep?.asleepMin, d.fasts.firstOrNull { it.end == null }, acc?.fasting,
+            d.proteinG, d.carbsG, d.fatG)
     }
 }
 
@@ -716,6 +727,7 @@ data class Badges(val unread: Int?, val tasksLeft: Int?, val chatUnread: Int? = 
 data class Today(
     val steps: Long, val waterMl: Int, val kcal: Int, val workouts: Int, val waterGoalMl: Int? = null, val sleptMin: Long? = null,
     val fast: app.anvilfit.core.day.DayView.Fast? = null, val fasting: app.anvilfit.core.model.FastingGoal? = null,
+    val proteinG: Double = 0.0, val carbsG: Double = 0.0, val fatG: Double = 0.0,
 )
 
 /** Record kinds the day view uses (heart-rate series are left out: big, and not shown). */

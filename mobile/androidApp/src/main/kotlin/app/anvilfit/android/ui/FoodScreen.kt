@@ -51,6 +51,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
@@ -201,6 +202,8 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
 
     val worked = app.anvilfit.core.food.Macros.kcal(num(protein), num(carbs), num(fat))
     val kcalValue = if (kcalLocked) worked?.toDouble() else num(kcal)
+    // The same limits the server checks, said here rather than leaving Add food greyed out.
+    val tooLarge = (kcalValue ?: 0.0) > Payloads.MAX_ENTRY_KCAL || listOf(protein, carbs, fat).any { (num(it) ?: 0.0) > Payloads.MAX_ENTRY_MACRO_G }
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.accounts_add_food)) }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
     }) { pad ->
@@ -322,7 +325,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 OutlinedTextField(name, { name = it.take(200) }, label = { Text(stringResource(R.string.food_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (barcode != null || brand.isNotEmpty()) OutlinedTextField(brand, { brand = it.take(200) }, label = { Text(stringResource(R.string.food_brand)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (kcalLocked) OutlinedTextField(worked?.toString().orEmpty(), {}, readOnly = true, label = { Text(stringResource(R.string.food_calories), maxLines = 1) },
+                    if (kcalLocked) OutlinedTextField(worked?.let { if (it > Payloads.MAX_ENTRY_KCAL) "> ${res.num(Payloads.MAX_ENTRY_KCAL.toLong())}" else it.toString() }.orEmpty(), {}, readOnly = true, isError = tooLarge, label = { Text(stringResource(R.string.food_calories), maxLines = 1) },
                         suffix = { Text(stringResource(R.string.food_kcal_suffix)) },
                         trailingIcon = { Icon(Icons.Default.Lock, stringResource(R.string.food_kcal_locked)) }, singleLine = true, modifier = Modifier.weight(1f))
                     else NumberField(kcal, { kcal = it }, stringResource(R.string.food_calories_kcal), Modifier.weight(1f))
@@ -334,6 +337,8 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 }
                 if (kcalLocked) Text(stringResource(if (worked == null) R.string.food_kcal_enter_macros else R.string.food_kcal_worked_out),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (tooLarge) Text(stringResource(R.string.food_too_large), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
                 TextButton(onClick = { if (kcalLocked) kcal = worked?.toString().orEmpty(); kcalLocked = !kcalLocked }) {
                     Text(stringResource(if (kcalLocked) R.string.food_kcal_type_it else R.string.food_kcal_from_macros))
                 }
@@ -346,7 +351,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                         vm.addFood(accountId, entry)
                         onDone()
                     },
-                    enabled = kcalValue != null && kcalValue < 20_000 && name.isNotBlank(),
+                    enabled = kcalValue != null && !tooLarge && name.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.accounts_add_food)) }
                 Text(stringResource(R.string.log_saved_phone_sent_next),

@@ -467,6 +467,15 @@
     <string name="heart_resting_line">Resting HR (period average)</string>
     <string name="heart_tap_hint">Tap the chart for the heart rate at a time</string>
     <string name="heart_chart_summary">Heart rate from %1$s to %2$s. Average %3$s bpm, peak %4$s bpm, workouts: %5$d, sleep periods: %6$d.</string>
+    <string name="home_no_target">No calorie target yet: set up your goal on the website (Goals) to get one.</string>
+    <string name="home_kcal_left">Calories left today</string>
+    <string name="home_kcal_over">Over target by</string>
+    <string name="home_eaten_of">%1$s eaten of a %2$s kcal target</string>
+    <string name="home_macro_p">Protein</string>
+    <string name="home_macro_c">Carbs</string>
+    <string name="home_macro_f">Fat</string>
+    <string name="home_macro">%1$s %2$d g</string>
+    <string name="home_macro_goal">%1$s %2$d/%3$d g</string>
     <string name="trends_mood">Mood</string>
     <string name="trends_mood_none">No mood check-ins in this period. Log how you feel from Weight, mood, sleep.</string>
     <string name="trends_mood_avg">Average mood</string>
@@ -639,6 +648,7 @@
     <string name="food_allergens">Allergens: %1$s</string>
     <string name="food_kcal_worked_out">Calories are worked out from protein, carbs and fat: 4 kcal per gram of protein and carbs, 9 per gram of fat.</string>
     <string name="food_kcal_enter_macros">Enter protein, carbs and fat, and the calories are worked out for you.</string>
+    <string name="food_too_large">That\'s more than one entry can hold: up to 20,000 kcal, and 5,000 g each of protein, carbs and fat.</string>
     <string name="food_kcal_locked">Worked out from protein, carbs and fat</string>
     <string name="food_kcal_type_it">Enter calories myself</string>
     <string name="food_kcal_from_macros">Work out from protein, carbs and fat</string>

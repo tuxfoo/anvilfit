@@ -366,11 +366,17 @@ object Payloads {
         }
     }
 
+    /** Most calories one food entry can have. */
+    const val MAX_ENTRY_KCAL = 20_000.0
+    /** Most grams of protein, carbs or fat one food entry can have (5 kg: 20,000 kcal of protein or carbs). */
+    const val MAX_ENTRY_MACRO_G = 5_000.0
+
     private fun Nutrition.problem(): String? {
         val values = amounts().values + other.values + listOf(kcal, servings)
         return when {
             values.any { it != null && (it < 0 || !it.isFinite()) } -> "nutrient amounts must be zero or more"
-            kcal > 20_000 -> "kcal is too large for one entry"
+            kcal > MAX_ENTRY_KCAL -> "kcal is too large for one entry"
+            listOf(proteinG, carbsG, fatG).any { it != null && it > MAX_ENTRY_MACRO_G } -> "protein, carbs or fat is too large for one entry"
             servings != null && servings == 0.0 -> "servings must be more than 0"
             (name?.length ?: 0) > 200 -> "name is too long"
             (servingSize?.length ?: 0) > 100 -> "serving size is too long"

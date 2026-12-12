@@ -43,6 +43,13 @@ class NutritionPayloadTest {
     }
 
     @Test
+    fun `absurd amounts for one entry are rejected`() {
+        assertNull(Payloads.validate(RecordKinds.NUTRITION, obj("""{"kcal":20000,"proteinG":5000}""")))
+        assertNotNull(Payloads.validate(RecordKinds.NUTRITION, obj("""{"kcal":20001}""")))
+        assertNotNull(Payloads.validate(RecordKinds.NUTRITION, obj("""{"kcal":500,"fatG":1501300310}""")))
+    }
+
+    @Test
     fun `unknown meal type is rejected`() {
         assertNotNull(Payloads.validate(RecordKinds.NUTRITION, obj("""{"kcal":1,"mealType":"BRUNCH"}""")))
     }

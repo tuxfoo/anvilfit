@@ -50,6 +50,11 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val units: app.anvilfit.core.model.UnitSystem? = null,
     val fasting: app.anvilfit.core.model.FastingGoal? = null,
 )
+/** GET /dashboard/day, the calorie target part: null energy until the goal is set up (profileComplete false). */
+@Serializable data class DayTargetRow(val profileComplete: Boolean = false, val energy: DayEnergyRow? = null)
+@Serializable data class DayEnergyRow(val target: CalorieTargetRow, val macroTargets: MacroTargetRow? = null)
+@Serializable data class CalorieTargetRow(val targetKcal: Int)
+@Serializable data class MacroTargetRow(val proteinG: Double, val carbsG: Double, val fatG: Double)
 /** The goal weight from the settings, for the weight chart. */
 @Serializable data class GoalWeightOnly(val goalWeightKg: Double? = null)
 /** GET /energy/days: a day's intake, weigh-in, smoothed trend, estimated expenditure and target. */
@@ -301,6 +306,8 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     suspend fun hrTimeline(from: kotlin.time.Instant, to: kotlin.time.Instant): HrTimelineRow =
         call("GET", "/hr/timeline?from=${enc(from.toString())}&to=${enc(to.toString())}", HrTimelineRow.serializer())
+
+    suspend fun dayTarget(date: java.time.LocalDate): DayTargetRow = call("GET", "/dashboard/day?date=$date", DayTargetRow.serializer())
 
     suspend fun goalWeight(): Double? = call("GET", "/settings", GoalWeightOnly.serializer()).goalWeightKg
 
