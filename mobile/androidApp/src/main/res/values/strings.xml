@@ -291,6 +291,7 @@
         <item quantity="other">No sleep recorded in the last %d nights.</item>
     </plurals>
     <string name="sleep_arrives">Sleep arrives from Health Connect, or add a night by hand from Weight, mood, sleep.</string>
+    <string name="sleep_add_night">Add a night</string>
     <string name="sleep_score">Sleep score</string>
     <string name="sleep_score_value">%1$d · %2$s</string>
     <string name="sleep_latest">Latest night %1$d · open a night below to see why</string>

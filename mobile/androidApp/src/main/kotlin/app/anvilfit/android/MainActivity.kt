@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("heart:") -> app.anvilfit.android.ui.HeartRateScreen(vm, screen.removePrefix("heart:"), back)
                         screen.startsWith("energy:") -> app.anvilfit.android.ui.EnergyScreen(vm, screen.removePrefix("energy:"), back)
                         screen.startsWith("vitals:") -> app.anvilfit.android.ui.VitalsScreen(vm, screen.removePrefix("vitals:"), back)
-                        screen.startsWith("sleep:") -> app.anvilfit.android.ui.SleepScreen(vm, screen.removePrefix("sleep:"), back)
+                        screen.startsWith("sleep:") -> screen.removePrefix("sleep:").let { id -> app.anvilfit.android.ui.SleepScreen(vm, id, back) { go("log:$id") } }
                         screen.startsWith("photos:") -> app.anvilfit.android.ui.ProgressPhotosScreen(vm, screen.removePrefix("photos:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->

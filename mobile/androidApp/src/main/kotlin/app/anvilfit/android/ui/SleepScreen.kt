@@ -110,7 +110,7 @@ private fun SleepTrends.Night.local(): LocalDate = LocalDate.of(date.year, date.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SleepScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun SleepScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onAdd: () -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
@@ -150,6 +150,7 @@ fun SleepScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 if (s == null) {
                     Text(pluralStringResource(R.plurals.sleep_none, count, count), style = MaterialTheme.typography.bodyLarge)
                     Text(stringResource(R.string.sleep_arrives), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (accounts.firstOrNull { it.id == id }?.paused != true) OutlinedButton(onClick = onAdd) { Text(stringResource(R.string.sleep_add_night)) }
                     return@Column
                 }
                 val scores = v.nights.mapNotNull { v.scores[it.date]?.score }
