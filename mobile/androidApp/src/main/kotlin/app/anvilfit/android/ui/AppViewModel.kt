@@ -398,6 +398,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val shown = all.filter { it.date >= first }
         SleepView(shown, app.anvilfit.core.sleep.SleepTrends.scoreNights(all, tz), app.anvilfit.core.sleep.SleepTrends.stats(shown, tz), recs.associateBy { it.id })
     }
+    /** Vital-sign readings from [from] to [to] (the account's days), for the Vitals screen. */
+    suspend fun vitals(id: String, from: java.time.LocalDate, to: java.time.LocalDate): Result<List<app.anvilfit.core.sync.SyncRecord>> = runCatching {
+        val zone = zoneOf(id)
+        fun at(t: java.time.ZonedDateTime) = kotlin.time.Instant.fromEpochMilliseconds(t.toInstant().toEpochMilli())
+        apiFor(id).records(listOf(RecordKinds.VITAL), at(from.atStartOfDay(zone)), at(to.plusDays(1).atStartOfDay(zone)))
+    }
     suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
     /** A picked picture's bytes, at most 15 MB (the server's limit; it shrinks them itself). */
     private suspend fun readPicture(uri: android.net.Uri): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

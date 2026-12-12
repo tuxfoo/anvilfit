@@ -23,6 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -93,7 +95,7 @@ private fun Resources.distance(m: Double, units: UnitSystem): String =
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSleep: () -> Unit = {}) {
+fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onVitals: () -> Unit = {}, onSleep: () -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
@@ -122,6 +124,12 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSleep: () -
             ) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Span.entries.forEach { s -> FilterChip(selected = span == s, onClick = { span = s }, label = { Text(stringResource(s.label)) }) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.AssistChip(onClick = onSleep, label = { Text(stringResource(R.string.sleep_title)) },
+                        leadingIcon = { Icon(Icons.Outlined.Bedtime, null, Modifier.size(18.dp)) })
+                    androidx.compose.material3.AssistChip(onClick = onVitals, label = { Text(stringResource(R.string.vitals_title)) },
+                        leadingIcon = { Icon(Icons.Outlined.MonitorHeart, null, Modifier.size(18.dp)) })
                 }
                 error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error)

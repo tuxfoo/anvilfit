@@ -66,6 +66,13 @@ fun Resources.clock(zone: ZoneId, t: Instant, withDay: Boolean = false): String 
 
 /** Numbers with the phone's separators: "%,d" and "%.1f" in its locale. */
 fun Resources.num(n: Long): String = String.format(locale(), "%,d", n)
+/** Where an entry came from: AnvilFit, a file import, a known app's name, else its package. */
+fun Resources.originLabel(origin: String): String = when {
+    origin == app.anvilfit.core.model.Provenance.ORIGIN_ANVILFIT -> "AnvilFit"
+    origin.startsWith(app.anvilfit.core.model.Provenance.IMPORT_PREFIX) -> getString(R.string.origin_file, origin.removePrefix(app.anvilfit.core.model.Provenance.IMPORT_PREFIX).uppercase())
+    else -> app.anvilfit.core.model.Origins.appName(origin) ?: origin
+}
+
 fun Resources.dec(x: Double, digits: Int = 1): String = String.format(locale(), "%.${digits}f", x)
 
 /** A weight in the account's units: "82.4 kg" or "181.7 lb". */
