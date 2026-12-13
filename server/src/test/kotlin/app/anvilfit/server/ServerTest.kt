@@ -1889,9 +1889,36 @@ class ServerTest {
         fun water(at: kotlin.time.Instant) = SyncChange(UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(), at,
             payload = buildJsonObject { put("volumeMl", 250) })
         val now = kotlin.time.Clock.System.now()
-        val res = client.push(token, water(kotlin.time.Instant.parse("2999-12-10T05:00:00Z")), water(kotlin.time.Instant.parse("1850-01-01T00:00:00Z")), water(now + kotlin.time.Duration.parse("30d")))
+        val res = client.push(token, water(kotlin.time.Instant.parse("2999-12-10T05:00:00Z")), water(kotlin.time.Instant.parse("1850-01-01T00:00:00Z")), water(now))
         assertEquals(listOf("time out of range", "time out of range"), res.rejected.map { it.reason })
         assertEquals(1, res.accepted.size)
+    }
+
+    @Test
+    fun `sync takes planned meals ahead of time but not measurements`() = testApplication {
+        val client = setup()
+        val token = client.newUser()
+        val now = kotlin.time.Clock.System.now()
+        fun ahead(kind: String, by: String, payload: kotlinx.serialization.json.JsonObject, lasts: String? = null): SyncChange {
+            val at = now + kotlin.time.Duration.parse(by)
+            return SyncChange(UUID.randomUUID().toString(), kind, Provenance.anvilfit(), at,
+                endTime = lasts?.let { at + kotlin.time.Duration.parse(it) }, payload = payload)
+        }
+        val weight = buildJsonObject { put("type", "WEIGHT"); put("value", 80.0) }
+        val meal = buildJsonObject { put("name", "Oats"); put("kcal", 300.0) }
+        val steps = buildJsonObject { put("count", 1000) }
+        val good = listOf(
+            ahead(RecordKinds.NUTRITION, "30d", meal),
+            ahead(RecordKinds.BODY_MEASUREMENT, "12h", weight), // a wrong clock or time zone
+            ahead(RecordKinds.STEPS, "-1h", steps, lasts = "24h"), // a day total ending at midnight
+        )
+        val bad = listOf(
+            ahead(RecordKinds.BODY_MEASUREMENT, "2d", weight),
+            ahead(RecordKinds.STEPS, "-1h", steps, lasts = "5d"),
+        )
+        val res = client.push(token, *(good + bad).toTypedArray())
+        assertEquals(bad.map { it.id to "time out of range" }, res.rejected.map { it.id to it.reason })
+        assertEquals(good.map { it.id }.toSet(), res.accepted.map { it.id }.toSet())
     }
 
     @Test

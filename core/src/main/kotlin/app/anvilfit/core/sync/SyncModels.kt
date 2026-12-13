@@ -49,6 +49,9 @@ object RecordKinds {
         HYDRATION, PROGRESS_PHOTO, STEPS_CADENCE_SERIES, CYCLING_CADENCE_SERIES, MOOD, FAST,
         VITAL, FLOORS, WHEELCHAIR_PUSHES, SPEED_SERIES, POWER_SERIES, MINDFULNESS,
     )
+
+    /** Kinds that can be entered ahead of time (planned meals and sessions); everything else has been measured. */
+    val PLANNABLE = setOf(NUTRITION, EXERCISE_SESSION)
 }
 
 /** A record as stored on the server and sent in the change feed. */
