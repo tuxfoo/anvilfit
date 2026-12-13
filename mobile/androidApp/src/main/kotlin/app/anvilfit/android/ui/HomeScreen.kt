@@ -102,7 +102,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { SLEEP, TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS }
+enum class HomeTarget { GOALS, SLEEP, TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -188,7 +188,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 thread?.let { if (threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
                 if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }) { onReply(a.id, it) }
                 val target by produceState<app.anvilfit.android.net.DayTargetRow?>(null, a.id, a.lastSyncAt) { value = vm.calorieTarget(a.id) ?: value }
-                target?.let { CaloriesCard(t, it) }
+                target?.let { CaloriesCard(t, it) { onOpen(HomeTarget.GOALS, a.id) } }
                 TodayCard(t) { onOpen(HomeTarget.SLEEP, a.id) }
                 WaterCard(t, !a.paused, vm)
                 if (t.fast != null || t.fasting?.enabled == true) FastingCard(a.id, t, vm)
@@ -355,11 +355,15 @@ private fun HcHint(onSettings: () -> Unit) {
  * targets. Without a goal set up, a line saying where to set one.
  */
 @Composable
-private fun CaloriesCard(t: Today, target: app.anvilfit.android.net.DayTargetRow) {
+private fun CaloriesCard(t: Today, target: app.anvilfit.android.net.DayTargetRow, onGoal: (() -> Unit)?) {
     val res = LocalResources.current
     val energy = target.energy
     if (energy == null) {
-        if (!target.profileComplete) Text(stringResource(R.string.home_no_target), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // No profile, or no weigh-in yet: the wizard asks for both.
+        if (onGoal != null) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.home_no_target), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = onGoal) { Text(stringResource(R.string.home_set_goal)) }
+        }
         return
     }
     val goal = energy.target.targetKcal
@@ -381,6 +385,7 @@ private fun CaloriesCard(t: Today, target: app.anvilfit.android.net.DayTargetRow
                 if (goal != null) res.getString(R.string.home_macro_goal, res.getString(label), Math.round(v), Math.round(goal)) else res.getString(R.string.home_macro, res.getString(label), Math.round(v))
             Text(listOf(part(R.string.home_macro_p, t.proteinG, m?.proteinG), part(R.string.home_macro_c, t.carbsG, m?.carbsG), part(R.string.home_macro_f, t.fatG, m?.fatG)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (onGoal != null) TextButton(onClick = onGoal, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.home_change_goal)) }
         }
     }
 }

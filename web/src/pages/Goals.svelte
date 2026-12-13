@@ -248,7 +248,7 @@
         <caption class="small muted">{t('goals.howWorkedOut')}</caption>
         <tbody>
           {#each preview.target.steps as s, i (i)}
-            <tr><td>{stepLabel(s)}</td><td class="num">{s.kcal >= 0 && i > 0 ? '+' : ''}{num(s.kcal)}</td></tr>
+            <tr><td>{stepLabel(s, preview.tdee?.source === 'FALLBACK')}</td><td class="num">{s.kcal >= 0 && i > 0 ? '+' : ''}{num(s.kcal)}</td></tr>
           {/each}
           <tr class="total"><td>{t('goals.target')}</td><td class="num">{num(preview.target.targetKcal)}</td></tr>
         </tbody>

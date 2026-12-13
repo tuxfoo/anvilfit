@@ -55,6 +55,16 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class DayEnergyRow(val target: CalorieTargetRow, val macroTargets: MacroTargetRow? = null)
 @Serializable data class CalorieTargetRow(val targetKcal: Int)
 @Serializable data class MacroTargetRow(val proteinG: Double, val carbsG: Double, val fatG: Double)
+/** POST /goals/preview: the target a draft of the settings would give (the goal wizard's last step). */
+@Serializable data class GoalPreviewRow(
+    val weightKg: Double? = null,
+    val tdee: TdeeSourceRow? = null,
+    val target: app.anvilfit.core.energy.CalorieTarget? = null,
+    val macroTargets: MacroTargetRow? = null,
+    /** "profile" or "weight" when there isn't enough to work out a target. */
+    val missing: String? = null,
+)
+@Serializable data class TdeeSourceRow(val source: String = "")
 /** The goal weight from the settings, for the weight chart. */
 @Serializable data class GoalWeightOnly(val goalWeightKg: Double? = null)
 /** GET /energy/days: a day's intake, weigh-in, smoothed trend, estimated expenditure and target. */
@@ -308,6 +318,20 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
         call("GET", "/hr/timeline?from=${enc(from.toString())}&to=${enc(to.toString())}", HrTimelineRow.serializer())
 
     suspend fun dayTarget(date: java.time.LocalDate): DayTargetRow = call("GET", "/dashboard/day?date=$date", DayTargetRow.serializer())
+
+    /**
+     * The settings as the server sends them, untyped: the goal wizard changes a few fields and sends the
+     * rest back as it came, so nothing this app version doesn't know about is lost.
+     */
+    suspend fun settingsJson(): kotlinx.serialization.json.JsonObject = call("GET", "/settings", kotlinx.serialization.json.JsonObject.serializer())
+    suspend fun saveSettings(settings: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject =
+        call("PUT", "/settings", kotlinx.serialization.json.JsonObject.serializer(), json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), settings))
+    suspend fun goalPreview(settings: kotlinx.serialization.json.JsonObject, weightKg: Double?): GoalPreviewRow =
+        call("POST", "/goals/preview", GoalPreviewRow.serializer(), json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(),
+            kotlinx.serialization.json.buildJsonObject {
+                put("settings", settings)
+                if (weightKg != null) put("weightKg", kotlinx.serialization.json.JsonPrimitive(weightKg))
+            }))
 
     suspend fun goalWeight(): Double? = call("GET", "/settings", GoalWeightOnly.serializer()).goalWeightKg
 

@@ -114,11 +114,13 @@ export function relativeTime(iso: string): string {
 }
 
 /** A calorie-target step in the reader's language (the server's English when it has no id). */
-export function stepLabel(s: BreakdownStep): string {
+/** [estimated]: the TDEE is still the activity-level guess, not yet learned from food and weigh-ins. */
+export function stepLabel(s: BreakdownStep, estimated = false): string {
   const p = s.params ?? {};
   const values: Record<string, string> = { ...p };
   if (s.key === 'goal') values.change = new Intl.NumberFormat(intlLocale(), { signDisplay: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(p.kg));
   if (s.key === 'floor') values.floor = tx(`energy.floorKind.${p.floor}`, p.floor ?? '');
   if (s.key === 'sedentary') values.factor = new Intl.NumberFormat(intlLocale()).format(Number(p.factor));
+  if (s.key === 'adaptive_tdee' && estimated) return tx('energy.step.estimated_tdee', 'Estimated TDEE (activity level)', values);
   return s.key ? tx(`energy.step.${s.key}`, s.label, values) : s.label;
 }

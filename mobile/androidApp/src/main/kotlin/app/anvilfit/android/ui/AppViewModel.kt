@@ -421,6 +421,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return runCatching { apiFor(id).dayTarget(today) }.onSuccess { targets[id] = today to it }.getOrNull()
             ?: targets[id]?.takeIf { it.first == today }?.second
     }
+    /** The goal wizard: the account's settings as the server has them, untyped (see [app.anvilfit.android.net.PortalApi.settingsJson]). */
+    suspend fun settingsJson(id: String): Result<kotlinx.serialization.json.JsonObject> = runCatching { apiFor(id).settingsJson() }
+    suspend fun goalPreview(id: String, settings: kotlinx.serialization.json.JsonObject, weightKg: Double?): Result<app.anvilfit.android.net.GoalPreviewRow> =
+        runCatching { apiFor(id).goalPreview(settings, weightKg) }
+    /**
+     * Saves the wizard's settings; [weighInKg], when the person typed a new weight, becomes today's
+     * weigh-in (as on the website). The sync afterwards brings the new target to Home.
+     */
+    suspend fun saveGoal(id: String, settings: kotlinx.serialization.json.JsonObject, weighInKg: Double?): Result<Unit> = runCatching {
+        apiFor(id).saveSettings(settings)
+        if (weighInKg != null) kotlinx.coroutines.withContext(writes) {
+            record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), Clock.System.now(),
+                payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(MeasurementType.WEIGHT, weighInKg))))
+        }
+        targets.remove(id)
+        syncNow(quiet = true)
+        Unit
+    }
     suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
     /** A picked picture's bytes, at most 15 MB (the server's limit; it shrinks them itself). */
     private suspend fun readPicture(uri: android.net.Uri): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

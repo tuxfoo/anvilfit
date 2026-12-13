@@ -2241,6 +2241,7 @@
     },
     "step": {
       "adaptive_tdee": "Adaptive TDEE",
+      "estimated_tdee": "Estimated TDEE (activity level)",
       "sedentary": "BMR × {factor} (sedentary)",
       "active_today": "Active calories today",
       "earn_back": "{percent}% of active calories",

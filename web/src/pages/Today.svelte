@@ -184,7 +184,7 @@
           <table>
             <tbody>
               {#each day.energy.target.steps as s}
-                <tr><td>{stepLabel(s)}</td><td class="num">{s.kcal >= 0 && s !== day.energy.target.steps[0] ? '+' : ''}{num(s.kcal)}</td></tr>
+                <tr><td>{stepLabel(s, day.energy.tdee.source === 'FALLBACK')}</td><td class="num">{s.kcal >= 0 && s !== day.energy.target.steps[0] ? '+' : ''}{num(s.kcal)}</td></tr>
               {/each}
               <tr><th>{t('today.target')}</th><th class="num">{num(day.energy.target.targetKcal)}</th></tr>
             </tbody>
