@@ -402,7 +402,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun vitals(id: String, from: java.time.LocalDate, to: java.time.LocalDate): Result<List<app.anvilfit.core.sync.SyncRecord>> = runCatching {
         val zone = zoneOf(id)
         fun at(t: java.time.ZonedDateTime) = kotlin.time.Instant.fromEpochMilliseconds(t.toInstant().toEpochMilli())
-        apiFor(id).records(listOf(RecordKinds.VITAL), at(from.atStartOfDay(zone)), at(to.plusDays(1).atStartOfDay(zone)))
+        // One dated later today (a wrong clock or time zone) would show as the latest.
+        apiFor(id).records(listOf(RecordKinds.VITAL), at(from.atStartOfDay(zone)), at(to.plusDays(1).atStartOfDay(zone))).filter { it.startTime <= Clock.System.now() }
     }
     /** Calories and weight day by day over [from]..[to], and the goal weight (null when none or unreadable). */
     suspend fun energy(id: String, from: java.time.LocalDate, to: java.time.LocalDate): Result<Pair<List<app.anvilfit.android.net.EnergyDayRow>, Double?>> = runCatching {

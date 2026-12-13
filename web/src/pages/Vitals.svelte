@@ -28,7 +28,8 @@
     error = '';
     try {
       const got = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.vital}&from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}`);
-      if (!gate.stale(run)) records = got;
+      // One dated later today (a wrong clock or time zone) would show as the latest.
+      if (!gate.stale(run)) records = got.filter((r) => Date.parse(r.startTime) <= Date.now());
     } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('vitals.page.couldNotLoad'); }
   }
   $effect(() => { void range; load(); });

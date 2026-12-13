@@ -5,6 +5,7 @@
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { duration, isoToZoned, originLabel, time, zonedToIso } from '../lib/format';
+  import { noFuture } from '../lib/noFuture';
   import { STAGE_ROWS, summarize, type SleepScore, type SleepSummary } from '../lib/sleep';
   import type { SyncRecord, TimelineSleep } from '../lib/types';
   import SleepStages from './SleepStages.svelte';
@@ -98,8 +99,8 @@
 
     {#if editing}
       <form class="edit" onsubmit={saveEdit}>
-        <label>{t('sleep.wentBed')} <input type="datetime-local" bind:value={form.bed} required /></label>
-        <label>{t('sleep.wokeUp')} <input type="datetime-local" bind:value={form.wake} required /></label>
+        <label>{t('sleep.wentBed')} <input type="datetime-local" bind:value={form.bed} use:noFuture={tz} required /></label>
+        <label>{t('sleep.wokeUp')} <input type="datetime-local" bind:value={form.wake} use:noFuture={tz} required /></label>
         <p class="small {formProblem ? 'error' : 'muted'}">{formProblem || duration(formMinutes)}</p>
         <div class="row">
           <button class="primary" disabled={busy || !!formProblem}>{t('common.save')}</button>

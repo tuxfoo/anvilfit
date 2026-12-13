@@ -1895,7 +1895,7 @@ class ServerTest {
     }
 
     @Test
-    fun `sync takes planned meals ahead of time but not measurements`() = testApplication {
+    fun `sync refuses anything more than a day ahead, and latest readings ignore the future`() = testApplication {
         val client = setup()
         val token = client.newUser()
         val now = kotlin.time.Clock.System.now()
@@ -1908,17 +1908,25 @@ class ServerTest {
         val meal = buildJsonObject { put("name", "Oats"); put("kcal", 300.0) }
         val steps = buildJsonObject { put("count", 1000) }
         val good = listOf(
-            ahead(RecordKinds.NUTRITION, "30d", meal),
+            ahead(RecordKinds.NUTRITION, "6h", meal), // dinner logged early
             ahead(RecordKinds.BODY_MEASUREMENT, "12h", weight), // a wrong clock or time zone
             ahead(RecordKinds.STEPS, "-1h", steps, lasts = "24h"), // a day total ending at midnight
         )
         val bad = listOf(
+            ahead(RecordKinds.NUTRITION, "2d", meal),
             ahead(RecordKinds.BODY_MEASUREMENT, "2d", weight),
             ahead(RecordKinds.STEPS, "-1h", steps, lasts = "5d"),
         )
         val res = client.push(token, *(good + bad).toTypedArray())
         assertEquals(bad.map { it.id to "time out of range" }, res.rejected.map { it.id to it.reason })
         assertEquals(good.map { it.id }.toSet(), res.accepted.map { it.id }.toSet())
+
+        val current = ahead(RecordKinds.BODY_MEASUREMENT, "-1m", buildJsonObject { put("type", "WEIGHT"); put("value", 70.0) })
+        assertTrue(client.push(token, current).rejected.isEmpty())
+        // Both days: 12 hours ahead may already be tomorrow.
+        val today = now.toString().take(10)
+        val tomorrow = (now + kotlin.time.Duration.parse("24h")).toString().take(10)
+        for (d in listOf(today, tomorrow)) assertEquals(70.0, client.get("/api/v1/dashboard/day?date=$d") { bearerAuth(token) }.body<app.anvilfit.server.dashboard.DaySummary>().latestWeightKg)
     }
 
     @Test

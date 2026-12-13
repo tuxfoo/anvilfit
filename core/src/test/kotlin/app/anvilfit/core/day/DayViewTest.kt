@@ -47,6 +47,21 @@ class DayViewTest {
     }
 
     @Test
+    fun `a weigh-in or resting heart rate dated later today isn't the latest`() {
+        val date = LocalDate(2026, 11, 4)
+        val now = Instant.parse("2026-11-04T11:00:00Z")
+        val weight = records.first { it.kind == RecordKinds.BODY_MEASUREMENT && runCatching { app.anvilfit.core.sync.Payloads.measurement(it).type == app.anvilfit.core.model.MeasurementType.WEIGHT }.getOrDefault(false) }
+        val resting = records.first { it.kind == RecordKinds.RESTING_HEART_RATE }
+        val morning = weight.copy(id = "morning", startTime = Instant.parse("2026-11-04T07:00:00Z"), endTime = null)
+        val evening = weight.copy(id = "evening", startTime = Instant.parse("2026-11-04T19:00:00Z"), endTime = null)
+        val later = resting.copy(id = "later", startTime = Instant.parse("2026-11-04T19:00:00Z"), endTime = null)
+        val d = DayView.of(listOf(morning, evening, later), date, tz, now)
+        assertEquals("morning", d.weightId)
+        assertNull(d.restingHr)
+        assertEquals("evening", DayView.of(listOf(morning, evening), date, tz, Instant.parse("2026-11-04T20:00:00Z")).weightId)
+    }
+
+    @Test
     fun `fasts belong to the day they end, and a running one only to today`() {
         fun fast(start: String, end: String?) = SyncChange(java.util.UUID.randomUUID().toString(), RecordKinds.FAST, Provenance.anvilfit(),
             Instant.parse(start), end?.let(Instant::parse), buildJsonObject { put("goalHours", 16) }).toRecord()

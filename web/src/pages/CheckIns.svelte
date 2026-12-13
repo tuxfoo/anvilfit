@@ -6,6 +6,7 @@
   import { t, tx } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { dateTime, fromKg, nowZoned, num, originLabel, toKg, weightUnit, zonedToIso } from '../lib/format';
+  import { noFuture } from '../lib/noFuture';
   import { enteredByLabel, myCoachTag, session, tz, units, type PersonRef } from '../lib/session.svelte';
   import ProgressPhotos from '../components/ProgressPhotos.svelte';
   import VitalChart from '../components/VitalChart.svelte';
@@ -119,7 +120,7 @@
   <p class="small"><Trans key="checkins.forMember" values={{ name: viewing.displayName || viewing.email }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
 {/if}
 <form class="card form" onsubmit={submit}>
-  <label class="when">{t('checkins.dateTime')} <input type="datetime-local" bind:value={at} max={nowZoned(tz())} required /></label>
+  <label class="when">{t('checkins.dateTime')} <input type="datetime-local" bind:value={at} use:noFuture={tz()} required /></label>
   <fieldset>
     <legend>{t('checkins.body')}</legend>
     <div class="form-grid">

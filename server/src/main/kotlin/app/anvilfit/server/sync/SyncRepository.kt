@@ -83,14 +83,10 @@ class SyncRepository(private val ds: DataSource) {
             if (ch.endTime != null && ch.endTime!! < ch.startTime) {
                 rejected += Rejection(ch.id, "endTime before startTime"); continue
             }
-            // A far-future or prehistoric time is a bug or junk; one would stay "latest" (weight, sleep) for good.
-            // Meals and sessions can be planned up to a year ahead. Anything measured can't be from the future:
-            // a day's grace covers wrong clocks, apps that write local time as UTC or stamp the day's entry at
-            // noon, and day totals that end at midnight (a rejected reading would be lost for good).
-            val plannable = ch.kind in RecordKinds.PLANNABLE
-            val latestStart = now + if (plannable) LATEST_AHEAD else MEASURED_AHEAD
-            val latestEnd = latestStart + if (plannable) 31.days else 1.days
-            if (!ch.deleted && (ch.startTime < EARLIEST || ch.startTime > latestStart || (ch.endTime ?: ch.startTime) > latestEnd)) {
+            // Records are things that happened, so none can be from the future (plans, tasks and bookings aren't
+            // records). A day's grace covers wrong clocks, apps that write local time as UTC or stamp the day's
+            // entry at noon, dinner logged early, and day totals that end at midnight.
+            if (!ch.deleted && (ch.startTime < EARLIEST || ch.startTime > now + MAX_AHEAD || (ch.endTime ?: ch.startTime) > now + MAX_AHEAD * 2)) {
                 rejected += Rejection(ch.id, "time out of range"); continue
             }
             if (ch.kind == RecordKinds.SLEEP_SESSION && !ch.deleted && (ch.endTime == null || ch.endTime == ch.startTime)) {
@@ -269,8 +265,7 @@ class SyncRepository(private val ds: DataSource) {
     companion object {
         const val MAX_PAGE = 1000
         val EARLIEST: Instant = Instant.parse("1900-01-01T00:00:00Z")
-        val LATEST_AHEAD = 366.days
-        val MEASURED_AHEAD = 1.days
+        val MAX_AHEAD = 1.days
         private const val COLUMNS =
             "id, kind, origin, hc_record_id, client_record_id, start_time, end_time, payload, deleted, version, seq, updated_at, updated_by, user_edited"
         private val json = Json

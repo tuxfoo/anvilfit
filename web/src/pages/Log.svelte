@@ -5,6 +5,7 @@
   import { t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { addDays, dateTime, duration, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance, workoutTitle } from '../lib/format';
+  import { noFuture } from '../lib/noFuture';
   import { go, route } from '../lib/router.svelte';
   import { notSharedWithMe, tz, units } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type DaySummary, type MacroTargets, type SyncRecord } from '../lib/types';
@@ -216,7 +217,7 @@
     {#if notSharedWithMe('food')}<p class="muted small">{t('viewing.notSharedHere')}</p>{:else}
     <form class="form-grid writes" onsubmit={addWater}>
       <label>{t('log.amountMl')} <input type="number" min="1" max="5000" bind:value={water.ml} required /></label>
-      <label>{t('log.when')} <input type="datetime-local" bind:value={water.at} required /></label>
+      <label>{t('log.when')} <input type="datetime-local" bind:value={water.at} use:noFuture={tz()} required /></label>
       <div><button class="primary" disabled={busy}>{t('log.addWater')}</button></div>
     </form>
     <ul class="entries">
@@ -238,7 +239,7 @@
         <select bind:value={workout.type}>{#each types as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select>
       </label>
       <label>{t('log.title')} <input bind:value={workout.title} placeholder={t('log.optional')} /></label>
-      <label>{t('log.start')} <input type="datetime-local" bind:value={workout.at} required /></label>
+      <label>{t('log.start')} <input type="datetime-local" bind:value={workout.at} use:noFuture={tz()} required /></label>
       <label>{t('log.durationMin')} <input type="number" min="1" max="1440" bind:value={workout.minutes} required /></label>
       <label>{t('log.activeCalories')} <input type="number" min="0" bind:value={workout.activeKcal} /></label>
       <label>{t('log.distanceUnit', { unit: units() === 'IMPERIAL' ? 'mi' : 'km' })} <input type="number" min="0" step="0.01" bind:value={workout.distanceKm} /></label>
@@ -277,8 +278,8 @@
 <section class="card sleep-card">
   <h2>{t('log.sleep')}</h2>
   <form class="sleep-form writes" onsubmit={addSleep}>
-    <label>{t('log.wentBed')} <input type="datetime-local" bind:value={sleep.bed} required /></label>
-    <label>{t('log.wokeUp')} <input type="datetime-local" bind:value={sleep.wake} required /></label>
+    <label>{t('log.wentBed')} <input type="datetime-local" bind:value={sleep.bed} use:noFuture={tz()} required /></label>
+    <label>{t('log.wokeUp')} <input type="datetime-local" bind:value={sleep.wake} use:noFuture={tz()} required /></label>
     <div class="sleep-add">
       <button class="primary" disabled={busy || !!sleepProblem}>{t('log.addSleep')}</button>
       {#if sleepProblem}<span class="small error">{sleepProblem}</span>{:else if sleepMinutes}<span class="small muted">{duration(sleepMinutes)}</span>{/if}

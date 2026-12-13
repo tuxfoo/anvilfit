@@ -142,7 +142,7 @@ fun CheckInsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                             series.forEach { s -> FilterChip(selected = s == active, onClick = { trendKey = s.key }, label = { Text(res.measureName(s.value.first().second)) }) }
                         }
                         val since = Clock.System.now() - trendDays.days
-                        val pts = active.value.map { it.second }.filter { it.time >= since }.sortedBy { it.time }
+                        val pts = active.value.map { it.second }.filter { it.time >= since && it.time <= Clock.System.now() }.sortedBy { it.time }
                         if (pts.size < 2) Text(pluralStringResource(R.plurals.checkins_trend_none, trendDays, trendDays), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         else TrendLine(pts, units, zone, since)

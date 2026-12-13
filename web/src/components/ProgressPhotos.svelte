@@ -10,6 +10,7 @@
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { dateTime, isoToZoned, nowZoned, zonedToIso } from '../lib/format';
+  import { noFuture } from '../lib/noFuture';
   import { uploadPhoto } from '../lib/media';
   import { enteredByLabel, myCoachTag, session, tz, type PersonRef } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type SyncChange, type SyncRecord } from '../lib/types';
@@ -132,7 +133,7 @@
       {/each}
     </div>
     <div class="row wrap">
-      <label>{t('progressPhotos.taken')} <input type="datetime-local" bind:value={at} max={nowZoned(tz())} required oninput={() => (atTouched = true)} /></label>
+      <label>{t('progressPhotos.taken')} <input type="datetime-local" bind:value={at} use:noFuture={tz()} required oninput={() => (atTouched = true)} /></label>
       <label class="grow">{t('progressPhotos.note')} <input bind:value={note} maxlength="2000" placeholder={t('progressPhotos.optionalEGStart')} /></label>
     </div>
     {#if atFromPhoto && at === atFromPhoto}<p class="small muted">{t('progressPhotos.dateTimeFromPhoto')}</p>{/if}

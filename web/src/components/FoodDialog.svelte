@@ -12,6 +12,7 @@
   import { fetchProductPhoto, lookupBarcode, type FoodProduct } from '../lib/barcode';
   import { api, newId } from '../lib/api';
   import { isoToZoned, nowZoned, num, originLabel, zonedToIso } from '../lib/format';
+  import { noFuture } from '../lib/noFuture';
   import { MAX_PHOTOS, photoUrl, uploadPhoto } from '../lib/media';
   import { renderMarkdown } from '../lib/markdown';
   import Photo from './Photo.svelte';
@@ -404,7 +405,7 @@
         <label>{t('food.meal')}
           <select bind:value={meal}>{#each MEALS as m}<option value={m.meal}>{m.label}</option>{/each}</select>
         </label>
-        <label>{t('food.date')} <input type="date" bind:value={date} required /></label>
+        <label>{t('food.date')} <input type="date" bind:value={date} use:noFuture={tz()} required /></label>
         <div class="time">
           <label>{t('food.time')} <input type="time" bind:value={clock} /></label>
           <div class="row">

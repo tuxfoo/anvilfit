@@ -80,7 +80,8 @@ data class DayView(
 
         /**
          * Builds the day from [records] (any kinds, any range; it picks what it needs). [now] decides
-         * whether an unfinished fast belongs to the day.
+         * whether an unfinished fast belongs to the day; a weigh-in or resting heart rate dated after it
+         * (a wrong clock or time zone) is left out.
          */
         fun of(records: List<SyncRecord>, date: LocalDate, tz: TimeZone, now: Instant): DayView {
             val start = date.atStartOfDayIn(tz)
@@ -92,7 +93,7 @@ data class DayView(
             val steps = SessionMetrics.stepsBetween(start, end, kind(RecordKinds.STEPS).mapNotNull { runCatching { Payloads.steps(it) }.getOrNull() })
             val food = kind(RecordKinds.NUTRITION).filter(::inDay).mapNotNull { r -> runCatching { r.id to Payloads.nutrition(r) }.getOrNull() }
             val water = kind(RecordKinds.HYDRATION).filter(::inDay).mapNotNull { runCatching { Payloads.hydration(it) }.getOrNull() }.sortedBy { it.time }
-            val resting = kind(RecordKinds.RESTING_HEART_RATE).filter(::inDay).mapNotNull { runCatching { Payloads.restingHeartRate(it) }.getOrNull() }
+            val resting = kind(RecordKinds.RESTING_HEART_RATE).filter { inDay(it) && it.startTime <= now }.mapNotNull { runCatching { Payloads.restingHeartRate(it) }.getOrNull() }
 
             // Last night: the pieces of sleep that ended this day, put back together (see SleepNights).
             val night = SleepNights.main(
@@ -124,7 +125,7 @@ data class DayView(
             }.mapNotNull { r -> runCatching { Payloads.decode(Payloads.Fast.serializer(), r) }.getOrNull()?.let { Fast(r.id, r.startTime, r.endTime, it.goalHours) } }
                 .sortedBy { it.start }
 
-            val weight = kind(RecordKinds.BODY_MEASUREMENT).filter { it.startTime < end }
+            val weight = kind(RecordKinds.BODY_MEASUREMENT).filter { it.startTime < end && it.startTime <= now }
                 .mapNotNull { r -> runCatching { Payloads.measurement(r) }.getOrNull()?.let { it to r } }
                 .filter { it.first.type == MeasurementType.WEIGHT }
                 .maxByOrNull { it.first.time }

@@ -284,7 +284,7 @@ class DashboardService(
         val climbs = recs.filter { it.kind == RecordKinds.ELEVATION_GAINED }.mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }
         val food = recs.filter { it.kind == RecordKinds.NUTRITION && it.startTime >= dayStart }.map(Payloads::nutrition)
         val water = recs.filter { it.kind == RecordKinds.HYDRATION && it.startTime >= dayStart }.map(Payloads::hydration)
-        val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE && it.startTime >= dayStart }.map(Payloads::restingHeartRate)
+        val resting = recs.filter { it.kind == RecordKinds.RESTING_HEART_RATE && it.startTime >= dayStart && it.startTime <= kotlin.time.Clock.System.now() }.map(Payloads::restingHeartRate)
 
         val sessionSummaries = sessions.sortedBy { it.start }.map { s ->
             val inSession = hr.filter { s.contains(it.time) }
@@ -639,7 +639,9 @@ class DashboardService(
         val start = leadIn.atStartOfDayIn(tz)
         val end = to.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
         val recs = records.inRange(userId, listOf(RecordKinds.NUTRITION, RecordKinds.BODY_MEASUREMENT), start, end)
-        val measurements = recs.filter { it.kind == RecordKinds.BODY_MEASUREMENT }.map(Payloads::measurement)
+        // One dated later today (a wrong clock or time zone) doesn't count until then.
+        val now = kotlin.time.Clock.System.now()
+        val measurements = recs.filter { it.kind == RecordKinds.BODY_MEASUREMENT && it.startTime <= now }.map(Payloads::measurement)
         val intakeByDay = recs.filter { it.kind == RecordKinds.NUTRITION }.map(Payloads::nutrition)
             .groupBy { it.time.toLocalDateTime(tz).date }
             .mapValues { (_, v) -> v.sumOf { it.kcal } }
