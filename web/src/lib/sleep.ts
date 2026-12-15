@@ -32,7 +32,8 @@ interface RawStage { start?: string; startTime?: string; end?: string; endTime?:
 export function summarize(start: string, end: string, payload: unknown): SleepSummary {
   const raw = ((payload as { stages?: RawStage[] } | null)?.stages ?? []);
   const segments: Segment[] = [];
-  for (const st of raw) {
+  for (const st of Array.isArray(raw) ? raw : []) {
+    if (!st) continue;
     const a = Date.parse(st.start ?? st.startTime ?? ''); const b = Date.parse(st.end ?? st.endTime ?? '');
     const key = KEY[String(st.stage).toUpperCase()];
     if (!key || !isFinite(a) || !isFinite(b) || b <= a) continue;
@@ -193,8 +194,9 @@ export function sleepScore(n: Night, earlierBeds: number[], tz: string, pivot = 
   const parts: ScorePart[] = [];
   const missing: string[] = [];
   const h = n.asleepMin / 60;
+  const roundedMin = Math.round(n.asleepMin);
   const dur = h > 9 ? Math.max(0.7, 1 - (h - 9) * 0.15) : ramp(h, 4, 7);
-  parts.push({ key: 'duration', label: t('sleep.part.duration'), points: 50 * dur, max: 50, detail: t('sleep.detail.duration', { h: Math.floor(h), m: Math.round((h % 1) * 60) }) });
+  parts.push({ key: 'duration', label: t('sleep.part.duration'), points: 50 * dur, max: 50, detail: t('sleep.detail.duration', { h: Math.floor(roundedMin / 60), m: roundedMin % 60 }) });
 
   if (earlierBeds.length >= 3) {
     const sorted = [...earlierBeds].sort((a, b) => a - b);

@@ -7,10 +7,11 @@ import { t } from './i18n.svelte';
 export interface FastPayload { goalHours: number; note?: string | null }
 export const PRESETS = [12, 14, 16, 18, 20, 24, 36];
 
-export const hoursBetween = (a: string | number, b: string | number) => (Date.parse(String(b)) - Date.parse(String(a))) / 3_600_000;
+export const hoursBetween = (a: string | number, b: string | number) => (new Date(b).getTime() - new Date(a).getTime()) / 3_600_000;
 /** How long a fast lasted, or has lasted so far. */
 export const hoursOf = (r: SyncRecord, now = Date.now()) => ((r.endTime ? Date.parse(r.endTime) : now) - Date.parse(r.startTime)) / 3_600_000;
 export const goalOf = (r: SyncRecord) => (r.payload as unknown as FastPayload).goalHours;
+export const progress = (r: SyncRecord, now = Date.now()) => Math.max(0, Math.min(1, hoursOf(r, now) / goalOf(r)));
 export const reached = (r: SyncRecord) => !!r.endTime && hoursOf(r) >= goalOf(r) - 1 / 60;
 
 /** "15 h 42 min" (or "42 min", "16 h"); [short]: "15h 42m", for tight spaces. */

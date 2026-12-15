@@ -30,7 +30,7 @@ export function totalsOf(items: PlannedFood[]): PlanTotals {
 }
 
 /** What a planned food is called once logged: "Oats (60 g)". */
-export const loggedName = (f: PlannedFood) => (f.amount ? `${f.name} (${f.amount})` : f.name);
+export const loggedName = (f: PlannedFood) => (f.amount?.trim() ? `${f.name} (${f.amount})` : f.name);
 
 export const emptyDay = (): PlanDay => ({ meals: [] });
 export const newPlan = (): MealPlan => ({ name: '', description: '', days: [emptyDay()], weekdays: false });

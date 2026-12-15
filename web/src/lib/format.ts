@@ -26,8 +26,9 @@ export const distance = (m: number | null | undefined, units: Units) =>
   m == null ? '—' : units === 'IMPERIAL' ? t('units.mi', { v: num(m / 1609.344, 2) }) : t('units.km', { v: num(m / 1000, 2) });
 
 export const duration = (minutes: number) => {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  const total = Math.round(minutes);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return h ? t('time.hoursMinutes', { h, m }) : t('time.minutes', { m });
 };
 

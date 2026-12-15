@@ -7,7 +7,7 @@
   import { untrack } from 'svelte';
   import { api, newId } from '../lib/api';
   import { addDays, dateTime, isoToZoned, time, zonedToIso } from '../lib/format';
-  import { goalOf, hm, hoursOf, PRESETS, reached, fastStats, type FastPayload } from '../lib/fasting';
+  import { goalOf, hm, hoursOf, progress as fastProgress, PRESETS, reached, fastStats, type FastPayload } from '../lib/fasting';
   import { route } from '../lib/router.svelte';
   import { session } from '../lib/session.svelte';
   import { commentable, type ThreadCount } from '../lib/comments';
@@ -91,7 +91,7 @@
 
   // The ring: how far through the goal (full once it's reached).
   const R = 52, C = 2 * Math.PI * R;
-  const progress = $derived(ongoing ? Math.min(1, hoursOf(ongoing, now) / goalOf(ongoing)) : 0);
+  const progress = $derived(ongoing ? fastProgress(ongoing, now) : 0);
   const goalAt = (f: SyncRecord) => new Date(Date.parse(f.startTime) + goalOf(f) * 3_600_000).toISOString();
 </script>
 
