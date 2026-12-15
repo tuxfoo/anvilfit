@@ -99,6 +99,8 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class EffortRow(val id: String, val seconds: Double, val achievedAt: kotlin.time.Instant, val source: app.anvilfit.core.activity.EffortSource)
 @Serializable data class RecordRow(val sport: app.anvilfit.core.activity.RecordSport, val distanceM: Int, val best: EffortRow, val history: List<EffortRow> = emptyList())
 @Serializable data class RecordsData(val records: List<RecordRow> = emptyList())
+/** POST /personal-records: a time typed in (a race result). */
+@Serializable data class ManualRecord(val sport: app.anvilfit.core.activity.RecordSport, val distanceM: Int, val seconds: Double, val achievedAt: kotlin.time.Instant)
 /** GET /bookings/sessions: a session the member may book or has booked. */
 @Serializable data class SessionRow(
     val id: String, val coach: app.anvilfit.core.tasks.TaskPerson, val title: String, val description: String = "", val location: String = "",
@@ -244,6 +246,8 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun planDay(date: String): PlanDayOnly? = call("GET", "/meal-plans/day?date=$date", PlanDayOnly.serializer().nullable)
 
     suspend fun personalRecords(): RecordsData = call("GET", "/personal-records", RecordsData.serializer())
+
+    suspend fun addRecord(m: ManualRecord) = call<Unit>("POST", "/personal-records", null, json.encodeToString(ManualRecord.serializer(), m))
 
     /** Leaves a workout out of records, or deletes a hand-entered one. */
     suspend fun removeRecord(id: String) = call<Unit>("DELETE", "/personal-records/${java.net.URLEncoder.encode(id, "UTF-8")}", null)

@@ -310,6 +310,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         api.personalRecords() to api.units()
     }
 
+    /** Adds a record typed in by hand; an error message (the server's when it has one), or null. */
+    suspend fun addRecord(id: String, m: app.anvilfit.android.net.ManualRecord): String? =
+        runCatching { apiFor(id).addRecord(m) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+
     suspend fun removeRecord(id: String, effortId: String): String? =
         runCatching { apiFor(id).removeRecord(effortId) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
