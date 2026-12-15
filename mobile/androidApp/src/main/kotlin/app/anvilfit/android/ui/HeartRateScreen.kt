@@ -3,6 +3,7 @@ package app.anvilfit.android.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,7 +79,7 @@ private enum class HrRange(val label: Int, val hours: Int) { DAY(R.string.heart_
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun HeartRateScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: java.time.LocalDate? = null) {
+fun HeartRateScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: java.time.LocalDate? = null, onWorkout: (String) -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
@@ -156,9 +157,11 @@ fun HeartRateScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: java.
                         d.sessions.asReversed().forEachIndexed { i, s ->
                             if (i > 0) HorizontalDivider()
                             val name = res.exerciseName(s.type)
-                            Text(listOfNotNull(name, app.anvilfit.core.activity.WorkoutTitle.shown(s.title, name)).joinToString(" · "), style = MaterialTheme.typography.bodyLarge)
-                            Text("${res.clock(zone, s.start, withDay = true)} · ${res.hm((s.end - s.start).inWholeMinutes)}", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.day_open_workout), role = androidx.compose.ui.semantics.Role.Button) { onWorkout(s.id) }.padding(vertical = 4.dp)) {
+                                Text(listOfNotNull(name, app.anvilfit.core.activity.WorkoutTitle.shown(s.title, name)).joinToString(" · "), style = MaterialTheme.typography.bodyLarge)
+                                Text("${res.clock(zone, s.start, withDay = true)} · ${res.hm((s.end - s.start).inWholeMinutes)}", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }

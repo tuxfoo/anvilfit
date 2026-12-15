@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("notifications:") -> app.anvilfit.android.ui.NotificationsScreen(vm, screen.removePrefix("notifications:"), back) { go(it) }
                         screen.startsWith("trends:") -> screen.removePrefix("trends:").let { id -> app.anvilfit.android.ui.TrendsScreen(vm, id, back, onHeart = { go("heart:$id") }, onEnergy = { go("energy:$id") }, onVitals = { go("vitals:$id") }) { go("sleep:$id") } }
                         screen.startsWith("heart:") -> screen.removePrefix("heart:").split("/").let { p ->
-                            app.anvilfit.android.ui.HeartRateScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() })
+                            app.anvilfit.android.ui.HeartRateScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }, onWorkout = { w -> go("workout:${p[0]}/$w") })
                         }
                         screen.startsWith("energy:") -> app.anvilfit.android.ui.EnergyScreen(vm, screen.removePrefix("energy:"), back)
                         screen.startsWith("vitals:") -> app.anvilfit.android.ui.VitalsScreen(vm, screen.removePrefix("vitals:"), back)
