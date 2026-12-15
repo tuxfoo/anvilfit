@@ -26,11 +26,11 @@ type Messages = { [k: string]: string | Plural | Messages };
 /** A test language for translators and developers: English, accented and bracketed, so text that isn't translated yet stands out. */
 export const PSEUDO = 'en-XA';
 
-const files = import.meta.glob<{ default: Messages }>('../i18n/*.json');
+const files = import.meta.glob<{ default: Messages }>(['../i18n/*.json', '!../i18n/en.json']);
 /** Languages with a translation file (English first). */
 export const LANGUAGES: string[] = [
   'en',
-  ...Object.keys(files).map((p) => p.replace(/^.*\/(.+)\.json$/, '$1')).filter((l) => l !== 'en').sort(),
+  ...Object.keys(files).map((p) => p.replace(/^.*\/(.+)\.json$/, '$1')).sort(),
   ...(import.meta.env.DEV ? [PSEUDO] : []),
 ];
 
