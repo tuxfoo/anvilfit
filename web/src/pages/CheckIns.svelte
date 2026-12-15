@@ -2,6 +2,8 @@
 <!-- Check-ins: body measurements for any date and time (including the past). Scale readings from
      Health Connect appear here automatically; deleting one removes it from AnvilFit only. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import Resource from '../components/Resource.svelte';
   import Trans from '../components/Trans.svelte';
   import { t, tx } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
@@ -29,16 +31,28 @@
 
   const viewing = $derived(session.viewing);
   let coaches = $state<PersonRef[]>([]);
-  if (!session.viewing) api.get<PersonRef[]>('/me/coaches').then((c) => (coaches = c)).catch(() => {});
   const canDelete = (r: SyncRecord) => !viewing || (r.payload as { enteredBy?: string }).enteredBy === myCoachTag();
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     const to = new Date(Date.now() + 86_400_000).toISOString();
     const from = new Date(Date.now() - 400 * 86_400_000).toISOString();
-    try { records = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.body}&from=${from}&to=${to}`); }
-    catch (e) { error = e instanceof Error ? e.message : t('checkins.couldNotLoad'); }
+    try {
+      const data = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.body}&from=${from}&to=${to}`);
+      if (gate.stale(run)) return;
+      records = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('checkins.couldNotLoad'); }
   }
   load();
+
+  async function remove(r: SyncRecord) {
+    if (busy || !confirm(r.provenance.origin === ORIGIN_ANVILFIT ? t('common.confirmDelete') : t('checkins.confirmDelete'))) return;
+    busy = true; error = '';
+    try { await api.remove(r, { asMember: !!viewing }); await load(); }
+    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotDelete'); }
+    finally { busy = false; }
+  }
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -52,6 +66,7 @@
     for (const type of TAPE) if (tapeVals[type] != null) changes.push(make(type, tapeVals[type]!));
     if (customName && customVal != null) changes.push(make('CUSTOM', customVal, customName));
     if (!changes.length) { error = t('checkins.enterOne'); return; }
+    if (busy) return;
     busy = true;
     try {
       await api.push(changes, { asMember: !!viewing });
@@ -118,6 +133,8 @@
   });
 </script>
 
+{#if !session.viewing}<Resource read={() => api.get<PersonRef[]>('/me/coaches')} apply={(c) => { coaches = c; }} />{/if}
+
 <h1>{t('checkins.checkIns')}</h1>
 <p class="muted">{t('checkins.recordMeasurementsNowAny')}</p>
 
@@ -148,7 +165,7 @@
       <label>{t('checkins.value')} <input type="number" step="any" bind:value={customVal} /></label>
     </div>
   </fieldset>
-  {#if error}<p class="error small" id="measurement-error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" id="measurement-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
   {#if saved}<p class="small" role="status">{saved}</p>{/if}
   <div><button class="primary" disabled={busy}>{t('checkins.saveCheck')}</button></div>
 </form>
@@ -185,7 +202,7 @@
       <div class="row small">
         {#each items as r}
           <span class="item">{show(r)}
-            {#if canDelete(r)}<button class="link danger" aria-label={t('checkins.deleteMeasurement')} onclick={async () => { if (r.provenance.origin === ORIGIN_ANVILFIT || confirm(t('checkins.confirmDelete'))) { await api.remove(r, { asMember: !!viewing }); await load(); } }}>×</button>{/if}
+            {#if canDelete(r)}<button class="link danger" aria-label={t('checkins.deleteMeasurement')} disabled={busy} onclick={() => remove(r)}>×</button>{/if}
           </span>
         {/each}
       </div>

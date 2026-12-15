@@ -6,7 +6,13 @@ const TOKEN_KEY = 'anvilfit.token';
 
 export class ApiError extends Error {
   /** code: the server's stable reason, e.g. 'two_factor_required'. */
-  constructor(public status: number, message: string, public code?: string) { super(message); }
+  code?: string;
+  status: number;
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
 }
 
 export const auth = {
@@ -34,7 +40,7 @@ async function reach(url: string, init: RequestInit): Promise<Response> {
 }
 
 export function withMember(path: string): string {
-  if (!viewAs.memberId || OWN_ONLY.some((p) => path.startsWith(p))) return path;
+  if (/[?&]member=/.test(path) || !viewAs.memberId || OWN_ONLY.some((p) => path.startsWith(p))) return path;
   return `${path}${path.includes('?') ? '&' : '?'}member=${encodeURIComponent(viewAs.memberId)}`;
 }
 
@@ -51,7 +57,7 @@ export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
 let onRulesNeeded: () => void = () => {};
 export function setRulesNeededHandler(fn: () => void) { onRulesNeeded = fn; }
 
-async function request<T>(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<T> {
+async function response(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<Response> {
   const headers: Record<string, string> = {};
   const token = auth.token;
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -62,6 +68,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bo
   if (method === 'GET') path = withMember(path);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await reach(`/api/v1${path}`, {
+    signal: method === 'GET' && !path.startsWith('/account/export') ? AbortSignal.timeout?.(45_000) : undefined,
     method,
     headers,
     body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
@@ -72,22 +79,29 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bo
     onUnauthorized();
   }
   if (!res.ok) {
-    let msg = res.statusText;
+    let msg = res.statusText || t('common.somethingWrong');
     let code: string | undefined;
     let params: Record<string, string> | undefined;
     try { const body = await res.json(); msg = body.error ?? msg; code = body.code ?? undefined; params = body.params ?? undefined; } catch { /* not JSON */ }
-    if (code === 'rules_not_accepted') onRulesNeeded();
+    if (code === 'rules_not_accepted' && token && token === auth.token) onRulesNeeded();
     // Messages with a code are shown in the reader's language (src/i18n "server"); others as the server wrote them.
     if (code) msg = tx(`server.${code}`, msg, params);
     // A proxy in front with the server down (restarting, being updated) answers 502-504 in HTML.
     else if (res.status >= 502 && res.status <= 504) msg = t('common.offline');
-    throw new ApiError(res.status, msg, code);
+    throw new ApiError(res.status, msg || t('common.somethingWrong'), code);
   }
+  return res;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<T> {
+  const res = await response(method, path, body, raw);
   if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  try { return await res.json() as T; }
+  catch { throw new ApiError(res.status, t('common.somethingWrong')); }
 }
 
 export const api = {
+  blob: async (path: string) => (await response('GET', path)).blob(),
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
@@ -99,7 +113,12 @@ export const api = {
   /** With `asMember`, a coach's entry into the viewed member's account (check-ins, progress photos). */
   async push(changes: SyncChange[], opts: { asMember?: boolean } = {}): Promise<SyncRecord[]> {
     const res = await request<PushResponse>('POST', opts.asMember ? forMember('/sync/changes') : '/sync/changes', { changes });
-    if (res.rejected.length) throw new ApiError(400, res.rejected.map((r) => r.reason).join('; '));
+    if (res.rejected.length) {
+      const reasons = res.rejected.map((r) => r.reason).filter(Boolean).join('; ');
+      throw new ApiError(400, reasons || t('common.couldNotSave'));
+    }
+    // Applied, but over a newer version than this page had (edited elsewhere meanwhile): offer the latest.
+    if (res.staleBase?.length && confirm(t('common.stale') + ' ' + t('common.discard'))) location.reload();
     return res.accepted;
   },
 
@@ -109,10 +128,10 @@ export const api = {
   },
 
   async download(path: string, fallbackName: string): Promise<void> {
-    const res = await reach(`/api/v1${withMember(path)}`, { headers: { Authorization: `Bearer ${auth.token}` } });
-    if (!res.ok) throw new ApiError(res.status, t('common.downloadFailed'));
+    const res = await response('GET', path);
     const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
-    const url = URL.createObjectURL(await res.blob());
+    const blob = await res.blob().catch(() => { throw new ApiError(0, t('common.downloadFailed')); });
+    const url = URL.createObjectURL(blob);
     const a = Object.assign(document.createElement('a'), { href: url, download: name });
     a.click();
     URL.revokeObjectURL(url);

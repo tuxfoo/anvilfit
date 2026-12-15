@@ -18,12 +18,13 @@
   let alsoBlock = $state(false);
   let busy = $state(false);
   let error = $state('');
+  let reported = $state(false);
   let done = $state('');
 
   const REASONS = $derived((['harassment', 'inappropriate', 'spam', 'self-harm', 'other'] as const).map((r) => [r, t(`report.reason.${r}`)] as const));
 
   export function open(t: { kind: Kind; id: string; label: string; person?: PersonRef | null }) {
-    target = t; reason = 'harassment'; details = ''; alsoBlock = false; error = ''; done = '';
+    reported = false; target = t; reason = 'harassment'; details = ''; alsoBlock = false; error = ''; done = '';
     showDialog(dialog);
   }
   const personName = $derived(target?.person ? target.person.displayName || target.person.email : '');
@@ -31,12 +32,17 @@
   async function send(e: SubmitEvent) {
     e.preventDefault();
     if (!target) return;
+    if (busy) return;
     busy = true; error = '';
     try {
-      await api.post('/reports', { kind: target.kind, id: target.id, reason, details: details || null });
+      if (!reported) await api.post('/reports', { kind: target.kind, id: target.id, reason, details: details || null });
+      reported = true;
       if (alsoBlock && target.person) { await api.post('/blocks', { userId: target.person.id }); onblocked?.(); }
       done = alsoBlock ? t('report.thanksBlocked', { name: personName }) : t('report.thanks');
-    } catch (err) { error = err instanceof Error ? err.message : t('report.couldNotSend'); }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : t('report.couldNotSend');
+      error = reported ? t('report.blockFailed', { reason }) : reason;
+    }
     finally { busy = false; }
   }
 </script>
@@ -53,18 +59,18 @@
   {:else}
     <form onsubmit={send}>
       <p class="small muted">{t('report.reportsGoServersAdmins')}</p>
-      <fieldset>
+      <fieldset disabled={busy || reported}>
         <legend class="small">{t('report.whatsWrong')}</legend>
         {#each REASONS as [v, l] (v)}<label class="opt"><input type="radio" name="reason" value={v} bind:group={reason} /> {l}</label>{/each}
       </fieldset>
-      <label>{t('report.anythingAdminsShouldKnow')} <textarea bind:value={details} rows="3" maxlength="2000"></textarea></label>
+      <label>{t('report.anythingAdminsShouldKnow')} <textarea disabled={busy || reported} bind:value={details} rows="3" maxlength="2000"></textarea></label>
       {#if target?.person}
-        <label class="opt"><input type="checkbox" bind:checked={alsoBlock} /> {t('report.alsoBlock', { name: personName })}</label>
+        <label class="opt"><input disabled={busy || reported} type="checkbox" bind:checked={alsoBlock} /> {t('report.alsoBlock', { name: personName })}</label>
       {/if}
       {#if error}<p class="error small" role="alert">{error}</p>{/if}
       <div class="row">
         <button type="button" onclick={() => dialog.close()}>{t('common.cancel')}</button>
-        <button class="primary" disabled={busy}>{t('report.sendReport')}</button>
+        <button class="primary" disabled={busy}>{reported ? t('common.retry') : t('report.sendReport')}</button>
       </div>
     </form>
   {/if}

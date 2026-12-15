@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Admins: who coaches whom. Pick a coach, then tick members (searched on the server) or a whole group. -->
 <script lang="ts">
+  import Resource from './Resource.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
 
@@ -32,16 +33,19 @@
   let picked = $state<Record<string, boolean>>({});
   const pickedIds = $derived(Object.keys(picked).filter((id) => picked[id]));
   let seq = 0;
+  let attempt = $state(0);
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
+    void attempt;
     const params = new URLSearchParams({ q: q.trim(), role: 'member', status: 'active', limit: String(PAGE), offset: String(offset) });
     if (!coachId) return;
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const s = ++seq;
       try { const r = await api.get<{ total: number; users: UserSummary[] }>(`/admin/users/search?${params}`); if (s === seq) found = r; }
-      catch (e) { error = e instanceof Error ? e.message : t('assignments.couldNotSearch'); }
+      catch (e) { if (s === seq) error = e instanceof Error ? e.message : t('assignments.couldNotSearch'); }
     }, 200);
+    return () => { ++seq; clearTimeout(timer); };
   });
   const selectable = $derived((found?.users ?? []).filter((u) => !assignedIds.has(u.id) && u.id !== coachId));
   const allPicked = $derived(selectable.length > 0 && selectable.every((u) => picked[u.id]));
@@ -49,7 +53,6 @@
 
   let groups = $state<Group[]>([]);
   let groupId = $state('');
-  api.get<Group[]>('/admin/groups').then((g) => (groups = g)).catch(() => {});
 
   // Remove: tick assigned members.
   let rq = $state('');
@@ -60,6 +63,7 @@
   function chooseCoach(id: string) { coachId = id; picked = {}; unpick = {}; q = ''; rq = ''; offset = 0; found = null; message = ''; error = ''; }
 
   async function bulk(path: 'bulk' | 'remove' | 'notify', body: { memberIds?: string[]; groupIds?: string[]; notify?: boolean }, done: (n: number) => string) {
+    if (busy) return;
     busy = true; error = ''; message = '';
     try {
       const r = await api.post<{ changed: number; assignments: Assignment[] }>(`/admin/assignments/${path}`, { coachId, ...body });
@@ -75,11 +79,13 @@
     const g = groups.find((x) => x.id === groupId);
     return bulk('bulk', { groupIds: [groupId], notify }, (n) => { groupId = ''; return n ? t('assignments.assignedGroup', { members: plural(n), group: g?.name ?? '', coach: coachName }) : t('assignments.allHave', { group: g?.name ?? '', coach: coachName }); });
   };
-  const removePicked = () => bulk('remove', { memberIds: unpickIds }, (n) => { unpick = {}; return t('assignments.removed', { members: plural(n), coach: coachName }); });
+  const removePicked = () => confirm(t('assignments.confirmRemove', { count: unpickIds.length, coach: coachName })) && bulk('remove', { memberIds: unpickIds }, (n) => { unpick = {}; return t('assignments.removed', { members: plural(n), coach: coachName }); });
   const notifyPicked = (on: boolean) => bulk('notify', { memberIds: unpickIds, notify: on }, (n) => {
     unpick = {}; return t(on ? 'assignments.nowTold' : 'assignments.noLongerTold', { coach: coachName, members: plural(n) });
   });
 </script>
+
+<Resource read={() => api.get<Group[]>('/admin/groups')} apply={(g) => { groups = g; }} />
 
 <section class="card">
   <h2>{t('assignments.coachAssignments')}</h2>
@@ -94,7 +100,7 @@
         {#each coaches as c (c.id)}<option value={c.id}>{t('assignments.coachOption', { name: name(c), email: c.email, members: t('common.members', { count: countFor(c.id) }) })}</option>{/each}
       </select>
     </label>
-    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; attempt++; }}>{t('common.reload')}</button></p>{/if}
     {#if message}<p class="small" role="status">{message}</p>{/if}
 
     {#if coachId}

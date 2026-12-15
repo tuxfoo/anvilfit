@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Plain-language feedback on heart rate (age-aware). Each item has an icon and a label, not colour alone. -->
 <script lang="ts">
+  import Resource from './Resource.svelte';
   import { t, tx } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { session } from '../lib/session.svelte';
@@ -10,7 +11,6 @@
     message?: string; params?: Record<string, string>;
   }
   let insights = $state<Insight[] | null>(null);
-  api.get<Insight[]>('/hr/insights').then((i) => (insights = i)).catch(() => (insights = []));
 
   const LEVEL = {
     GOOD: { icon: '✓', get label() { return t('heart.insights.GOOD'); }, color: 'var(--good-text)', bg: 'var(--good-text)', ink: 'var(--surface-1)' },
@@ -34,6 +34,8 @@
   const order = { SEE_DOCTOR: 0, WATCH: 1, GOOD: 2, INFO: 3 };
   const sorted = $derived([...(insights ?? [])].sort((a, b) => order[a.level] - order[b.level]));
 </script>
+
+<Resource read={() => api.get<Insight[]>('/hr/insights')} apply={(i) => { insights = i; }} />
 
 {#if insights?.length}
   <section class="card" aria-labelledby="hri-h">

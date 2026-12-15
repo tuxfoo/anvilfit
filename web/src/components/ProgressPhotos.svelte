@@ -6,6 +6,8 @@
   Private by default: coaches see only the ones they took unless the member shares them (Account).
 -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import { onceWhileBusy } from '../lib/resilience';
   import { showDialog } from '../lib/dialog';
   import Trans from './Trans.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
@@ -47,12 +49,16 @@
   let cmpB = $state('');
   let cmpPose = $state<Pose>('FRONT');
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     const to = new Date(Date.now() + 86_400_000).toISOString();
     try {
-      records = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.progressPhoto}&from=2000-01-01T00:00:00Z&to=${to}`);
-      if (!viewing) coaches = await api.get<PersonRef[]>('/me/coaches').catch(() => []);
-    } catch (e) { error = e instanceof Error ? e.message : t('progressPhotos.couldNotLoad'); }
+      const data = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.progressPhoto}&from=2000-01-01T00:00:00Z&to=${to}`);
+      if (gate.stale(run)) return;
+      records = data;
+      if (!viewing) coaches = await api.get<PersonRef[]>('/me/coaches');
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('progressPhotos.couldNotLoad'); }
   }
   load();
 
@@ -87,6 +93,7 @@
     e.preventDefault();
     const filled = POSES.filter((p) => slots[p.pose]);
     if (!filled.length) { error = t('progressPhotos.addOne'); return; }
+    if (busy) return;
     busy = true; error = ''; saved = '';
     const startTime = zonedToIso(at, tz());
     const changes: SyncChange[] = filled.map((p) => ({
@@ -103,11 +110,11 @@
   }
 
   const canDelete = (r: SyncRecord) => !viewing || (r.payload as unknown as P).enteredBy === myCoachTag();
-  async function remove(r: SyncRecord) {
+  const remove = onceWhileBusy(async (r: SyncRecord) => {
     if (!confirm(t('progressPhotos.confirmDelete'))) return;
     try { await api.remove(r, { asMember: !!viewing }); await load(); }
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
-  }
+  });
 </script>
 
 <section class="card pp">
@@ -143,7 +150,7 @@
       <label class="grow">{t('progressPhotos.note')} <input bind:value={note} maxlength="2000" placeholder={t('progressPhotos.optionalEGStart')} /></label>
     </div>
     {#if atFromPhoto && at === atFromPhoto}<p class="small muted">{t('progressPhotos.dateTimeFromPhoto')}</p>{/if}
-    {#if error}<p class="error small" id="photos-error" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" id="photos-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div><button class="primary" disabled={busy || uploading != null}>{t('progressPhotos.savePhotos')}</button></div>
   </form>

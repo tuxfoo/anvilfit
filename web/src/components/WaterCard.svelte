@@ -23,6 +23,7 @@
   const left = $derived(goalMl != null ? Math.max(0, goalMl - totalMl) : null);
 
   async function run(fn: () => Promise<unknown>) {
+    if (busy) return;
     busy = true; error = '';
     try { await fn(); onchange(); }
     catch (e) { error = e instanceof Error ? e.message : t('water.updateFailed'); }
@@ -41,7 +42,9 @@
     const last = recs.sort((a, b) => b.startTime.localeCompare(a.startTime))[0];
     if (!last) return;
     const ml = (last.payload as { volumeMl: number }).volumeMl;
-    if (ml <= amount) await api.remove(last);
+    if (ml <= amount) {
+      if (confirm(t('common.confirmDelete'))) await api.remove(last);
+    }
     else await api.push([{ ...last, payload: { ...last.payload, volumeMl: ml - amount }, baseVersion: last.version }]);
   });
 </script>

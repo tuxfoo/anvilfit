@@ -16,6 +16,7 @@
 
   async function set(m: number) {
     if (!session.settings) return;
+    if (busy) return;
     busy = true; error = ''; saved = false;
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, routePrivacyM: m }); saved = true; }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }

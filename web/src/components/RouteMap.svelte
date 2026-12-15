@@ -5,6 +5,7 @@
   Drag to move, +/− to zoom. With maps turned off, just the route's shape.
 -->
 <script lang="ts">
+  import Resource from './Resource.svelte';
   import { t } from '../lib/i18n.svelte';
   import { TILE, fitZoom, mapSettings, project, tileSrc, type MapSettings } from '../lib/map';
 
@@ -13,7 +14,6 @@
 
   let width = $state(600);
   let cfg = $state<MapSettings | null>(null);
-  mapSettings().then((s) => (cfg = s));
 
   // Fewer points to draw than are stored; the shape is the same at screen resolution.
   const drawn = $derived(points.length > 2000 ? points.filter((_, i) => i % Math.ceil(points.length / 2000) === 0 || i === points.length - 1) : points);
@@ -80,6 +80,8 @@
   const start = $derived(points.length ? xy(points[0]) : null);
   const finish = $derived(points.length ? xy(points[points.length - 1]) : null);
 </script>
+
+<Resource read={mapSettings} apply={(s) => { cfg = s; }} />
 
 <div class="map" style:height={`${height}px`} bind:clientWidth={width}>
   <div class="pane" role="img" aria-label={label} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>

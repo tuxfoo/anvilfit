@@ -3,6 +3,7 @@
      floor; macros) that end with the calorie and macro targets they give, worked out on the server
      like Today's. It only fills in the ordinary settings, which stay editable by hand afterwards. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { intlLocale, t, type MessageKey } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { fromKg, num, stepLabel, toKg, todayIn, weightUnit, addDays, zonedToIso } from '../lib/format';
@@ -76,17 +77,20 @@
     };
   }
 
+  const gate = latestOnly();
   async function refresh() {
+    const run = gate.start();
     error = '';
     try {
-      preview = await api.post<GoalPreview>('/goals/preview', { settings: draft(), weightKg: weightNow != null ? toKg(weightNow, units) : null });
-    } catch (e) { error = e instanceof Error ? e.message : String(e); preview = null; }
+      const data = await api.post<GoalPreview>('/goals/preview', { settings: draft(), weightKg: weightNow != null ? toKg(weightNow, units) : null });
+      if (!gate.stale(run)) preview = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : String(e); }
   }
 
   // The latest weight, to fill in "about you".
   api.post<GoalPreview>('/goals/preview', { settings: $state.snapshot(saved) })
-    .then((p) => { knownKg = p.weightKg; if (p.weightKg != null) weightNow = round1(fromKg(p.weightKg, units)); })
-    .catch(() => {});
+    .then((p) => { knownKg = p.weightKg; if (weightNow == null && p.weightKg != null) weightNow = round1(fromKg(p.weightKg, units)); })
+    .catch((e) => (error = e.message));
 
   /** Why the current step can't go on yet ('' when it can). */
   const blocker = $derived.by(() => {
@@ -125,10 +129,12 @@
   const pctOfBody = (kg: number) => (currentKg ? (kg / currentKg) * 100 : null);
 
   async function save() {
+    if (busy) return;
     busy = true; error = '';
     try {
       if (weightNow != null && (knownKg == null || Math.abs(toKg(weightNow, units) - knownKg) > 0.05)) {
         await api.push([{ id: newId(), kind: KINDS.body, provenance: { origin: ORIGIN_ANVILFIT }, startTime: zonedToIso(`${todayIn(tz())}T${new Date().toTimeString().slice(0, 5)}`, tz()), payload: { type: 'WEIGHT', value: toKg(weightNow, units) } }]);
+        knownKg = toKg(weightNow, units);
       }
       session.settings = await api.put<UserSettings>('/settings', { ...draft(), language: session.settings?.language ?? null });
       go('today');
@@ -264,7 +270,7 @@
     {/if}
   {/if}
 
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{error}{#if step === 'review'} <button type="button" onclick={refresh}>{t('common.reload')}</button>{/if}</p>{/if}
   {#if blocker}<p class="small warn" id="goal-error" role="status">{t(blocker)}</p>{/if}
 
   <div class="nav">

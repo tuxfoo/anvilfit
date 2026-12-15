@@ -70,7 +70,7 @@
   </div>
 </div>
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button></p>{/if}
 
 {#if records == null}
   {#if !error}<p class="muted">{t('common.loading')}</p>{/if}

@@ -83,7 +83,7 @@
 </script>
 
 <div class="trends">
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button></p>{/if}
   <p class="small muted head">
     {t('food.trends.help', { head: hover != null ? fmtDate(dates[hover]) : t('food.trends.lastDays', { count: days }) })}
   </p>

@@ -4,7 +4,7 @@
   import { intlLocale } from './lib/i18n.svelte';
   import { setRulesNeededHandler, setUnauthorizedHandler } from './lib/api';
   import { route, type Page } from './lib/router.svelte';
-  import { loadSession, notSharedWithMe, rulesPrompt, session, SHARE_CATEGORIES, shareLabel, signOut, stopViewing } from './lib/session.svelte';
+  import { expireSession, sessionIssue, loadSession, notSharedWithMe, rulesPrompt, session, SHARE_CATEGORIES, shareLabel, signOut, stopViewing } from './lib/session.svelte';
   import { t, type MessageKey } from './lib/i18n.svelte';
   import Trans from './components/Trans.svelte';
   import { go } from './lib/router.svelte';
@@ -13,7 +13,7 @@
   import Bell from './components/Bell.svelte';
   import { brandName, loadBranding } from './lib/branding.svelte';
 
-  setUnauthorizedHandler(signOut);
+  setUnauthorizedHandler(expireSession);
   setRulesNeededHandler(() => { if (session.me) session.me.mustAcceptRules = true; rulesPrompt.open = true; });
   loadSession();
   loadBranding();
@@ -116,9 +116,17 @@
 
 {#if !session.ready}
   <p class="muted loading">{t('common.loading')}</p>
-{:else if publicPage}
-  <main>{@render lazy(pageLoaders[publicPage](), true)}</main>
+{:else if publicPage && !(publicPage === 'join' && sessionIssue.error)}
+  {#key route.params}
+    <main>{@render lazy(pageLoaders[publicPage](), true)}</main>
+  {/key}
+{:else if !session.me && sessionIssue.error}
+  <main><p class="error" role="alert">{sessionIssue.error}</p>
+    <button onclick={() => loadSession()}>{t('common.retry')}</button>
+    <button onclick={async () => { await signOut(); sessionIssue.error = ''; }}>{t('common.signOut')}</button>
+  </main>
 {:else if !session.me}
+  {#if sessionIssue.expired}<p class="banner" role="alert">{t('common.expired')}</p>{/if}
   <main>{@render lazy(pageLoaders.login(), true)}</main>
 {:else}
   <div class="shell">

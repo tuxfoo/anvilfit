@@ -2,6 +2,8 @@
 <!-- Notifications by email: confirm the address first, then each one as it happens or a morning
      digest, for the kinds chosen. Shown only when the server sends email. -->
 <script lang="ts">
+  import Resource from './Resource.svelte';
+  import { onceWhileBusy } from '../lib/resilience';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { session } from '../lib/session.svelte';
@@ -13,28 +15,30 @@
   let msg = $state('');
   let error = $state('');
   let busy = $state(false);
-  api.get<EmailStatus>('/account/email').then((s) => (status = s)).catch(() => {});
 
   const pref = $derived(session.settings?.email ?? { mode: 'off' as const, off: [] });
 
   async function sendLink() {
+    if (busy) return;
     busy = true; msg = error = '';
     try { await api.post('/account/email/confirm'); msg = t('emailNotify.linkSent', { address: status!.address }); }
     catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
     finally { busy = false; }
   }
-  async function save(next: UserSettings['email']) {
+  const save = onceWhileBusy(async (next: UserSettings['email']) => {
     if (!session.settings) return;
     error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, email: next }); }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
-  }
+  });
   function setKind(kind: string, on: boolean) {
     const off = new Set(pref.off);
     if (on) off.delete(kind); else off.add(kind);
     save({ ...pref, off: [...off] });
   }
 </script>
+
+<Resource read={() => api.get<EmailStatus>('/account/email')} apply={(s) => { status = s; }} />
 
 {#if status?.serverSends}
   <section class="card section">

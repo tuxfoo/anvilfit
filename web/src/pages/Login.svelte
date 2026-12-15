@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import Resource from '../components/Resource.svelte';
   import { browserName } from '../lib/device';
   import { passkeyError, passkeysAvailable, signInWithPasskey } from '../lib/passkeys';
   import { tick, untrack } from 'svelte';
@@ -29,7 +30,6 @@
   // Sign-up: agree to the server's community rules (needed before writing to anyone).
   let agreed = $state(false);
   let rules = $state<CommunityRules | null>(null);
-  $effect(() => { if (mode === 'register' && !rules) loadRules().then((r) => (rules = r)).catch(() => {}); });
   // Second step for accounts with two-step sign-in: a code from the authenticator app, or a recovery code.
   let needCode = $state(false);
   let code = $state('');
@@ -37,14 +37,14 @@
   // Whether "Create account" is offered. Assume open until the server says otherwise.
   interface DemoInfo { password: string; accounts: { email: string; name: string; role: string; about: string }[] }
   let registration = $state<{ open: boolean; firstUser: boolean; demo?: DemoInfo | null; email?: boolean }>({ open: true, firstUser: false });
-  api.get<{ open: boolean; firstUser: boolean; demo?: DemoInfo | null; email?: boolean }>('/auth/registration')
-    .then((r) => { registration = r; if (r.firstUser) mode = 'register'; })
-    .catch(() => {});
-  if (invite) api.get<InvitePreview>(`/auth/invite?token=${encodeURIComponent(invite)}`)
+  const loadInvite = () => api.get<InvitePreview>(`/auth/invite?token=${encodeURIComponent(invite)}`)
     .then((o) => { offer = o; mode = 'register'; if (o.email) email = o.email; })
     .catch((e) => (inviteError = e instanceof Error ? e.message : t('login.inviteBad')));
 
+  if (invite) loadInvite();
+
   async function withPasskey() {
+    if (busy) return;
     error = ''; busy = true;
     try {
       const res = await signInWithPasskey(browserName(navigator.userAgent));
@@ -57,9 +57,14 @@
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     error = '';
+    if (busy) return;
     busy = true;
     try {
-      if (mode === 'register') await api.post('/auth/register', { email, password, displayName, acceptRules: agreed, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(offer ? { invite } : {}) });
+      if (mode === 'register') {
+        await api.post('/auth/register', { email, password, displayName, acceptRules: agreed, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(offer ? { invite } : {}) });
+        // Registration succeeded even if the sign-in request below fails.
+        mode = 'signin';
+      }
       const res = await api.post<{ token: string }>('/auth/login', {
         email, password, deviceLabel: browserName(navigator.userAgent), ...(needCode ? { code } : {}),
       });
@@ -82,12 +87,18 @@
   let forgotSent = $state(false);
   async function sendForgot(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
     error = ''; busy = true;
     try { await api.post('/auth/forgot', { email }); forgotSent = true; }
     catch (err) { error = err instanceof Error ? err.message : t('common.somethingWrong'); }
     finally { busy = false; }
   }
 </script>
+
+<Resource read={() => api.get<typeof registration>('/auth/registration')} apply={(r) => {
+  registration = r;
+  if (r.firstUser) mode = 'register';
+}} />
 
 <div class="wrap">
   {#if forgotting}
@@ -125,7 +136,7 @@
           : offer.coach ? t('login.invitedBy', { coach: offer.coach })
           : offer.group ? t('login.invitedToGroup', { group: offer.group }) : t('login.invitedMember')}
       </p>
-    {:else if inviteError}<p class="error small" role="alert">{inviteError}</p>{/if}
+    {:else if inviteError}<p class="error small" role="alert">{inviteError} <button type="button" onclick={() => { inviteError = ''; loadInvite(); }}>{t('common.retry')}</button></p>{/if}
     <p class="muted small">
       {#if mode === 'signin'}{t('login.signInHere')}
       {:else if registration.firstUser}{t('login.firstUser')}
@@ -149,6 +160,7 @@
     {/if}
     {#if mode === 'register' && !needCode}
       <label class="agree"><input type="checkbox" bind:checked={agreed} required /> {t('login.agree')}</label>
+      {#if !rules}<Resource read={loadRules} apply={(r) => { rules = r; }} />{/if}
       {#if rules}
         <details class="rules small"><summary>{t('login.readRules')}</summary><div class="md">{@html renderMarkdown(rules.text)}</div></details>
       {/if}

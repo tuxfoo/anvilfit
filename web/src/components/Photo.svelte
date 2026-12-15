@@ -13,15 +13,17 @@
   let src = $state<string | null>(null);
   let failed = $state(false);
   $effect(() => {
+    let live = true;
     src = null; failed = false;
-    photoUrl(id, thumb, memberId).then((u) => (src = u), () => (failed = true));
+    photoUrl(id, thumb, memberId).then((u) => { if (live) src = u; }, () => { if (live) failed = true; });
+    return () => { live = false; };
   });
 </script>
 
 {#if src}
   <img {src} {alt} style:width={size ? `${size}px` : undefined} style:height={size ? `${height ?? size}px` : undefined} class:sq={!!size} />
 {:else}
-  <span class="ph" style:width={size ? `${size}px` : undefined} style:height={size ? `${height ?? size}px` : undefined} role="img" aria-label={failed ? t('photos.unavailable', { alt }) : alt}></span>
+  <span class="ph" style:width={size ? `${size}px` : undefined} style:height={size ? `${height ?? size}px` : undefined} role="img" aria-label={failed ? t('photos.unavailable', { alt }) : alt}>{failed ? t('photos.notAvailable') : ''}</span>
 {/if}
 
 <style>

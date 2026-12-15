@@ -2,6 +2,8 @@
 <!-- Meal plans: write them (members, and coaches for their members), follow one at a time, and, for
      coaches, give a copy of one of their own to a member or another coach. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import Resource from '../components/Resource.svelte';
   import { focusFirstField } from '../lib/focus';
   import { t } from '../lib/i18n.svelte';
   import { api, forMember } from '../lib/api';
@@ -30,17 +32,19 @@
   const whose = $derived(viewing ? viewing.displayName || viewing.email : null);
   const name = (p: PersonRef) => p.displayName || p.email;
 
+  const gate = latestOnly();
   async function load() {
-    try { plans = await api.get<MealPlanView[]>('/meal-plans'); }
-    catch (e) { error = e instanceof Error ? e.message : t('mealPlans.couldNotLoad'); }
+    const run = gate.start();
+    try {
+      const data = await api.get<MealPlanView[]>('/meal-plans');
+      if (gate.stale(run)) return;
+      plans = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('mealPlans.couldNotLoad'); }
   }
   load();
-  if (session.me?.isStaff && !session.viewing) {
-    api.get<PersonRef[]>('/coach/members').then((m) => (members = m)).catch(() => {});
-    api.get<PersonRef[]>('/coach/coaches').then((c) => (coaches = c.filter((x) => x.id !== session.me?.userId))).catch(() => {});
-  }
 
   async function act(fn: () => Promise<unknown>, done?: string) {
+    if (busy) return false;
     busy = true; error = ''; notice = '';
     try { await fn(); await load(); if (done) notice = done; return true; }
     catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); return false; }
@@ -138,12 +142,17 @@
   const kcalOf = (items: { kcal?: number | null }[]) => items.reduce((a, f) => a + (f.kcal ?? 0), 0);
 </script>
 
+{#if session.me?.isStaff && !session.viewing}
+  <Resource read={() => api.get<PersonRef[]>('/coach/members')} apply={(m) => { members = m; }} />
+  <Resource read={() => api.get<PersonRef[]>('/coach/coaches')} apply={(c) => { coaches = c.filter((x) => x.id !== session.me?.userId); }} />
+{/if}
+
 <div class="spread head">
   <h1>{t('mealPlans.title')}</h1>
   {#if !editing}<button class="primary" onclick={startNew}>{t('mealPlans.new')}</button>{/if}
 </div>
 <p class="muted">{whose ? t('mealPlans.introViewing', { name: whose }) : canGive ? t('mealPlans.introCoach') : t('mealPlans.intro')}</p>
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 {#if notice}<p class="ok" role="status">{notice}</p>{/if}
 
 {#if editing}

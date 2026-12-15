@@ -3,6 +3,7 @@
      in two minutes) with an optional timer, see how earlier attempts went, and talk about them. Coaches
      viewing a member see the coaches' tasks read-only (and can comment); a member's own tasks are theirs alone. -->
 <script lang="ts">
+  import { onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
   import { intlLocale, t as tr } from '../lib/i18n.svelte';
@@ -45,10 +46,13 @@
       loadCounts();
     } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : tr('tasks.today.couldNotLoad'); }
   }
+  const countGate = latestOnly();
   async function loadCounts() {
-    counts = items.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${items.map((i) => i.id).join(',')}`).catch(() => ({})) : {};
+    const run = countGate.start();
+    const fresh = items.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${items.map((i) => i.id).join(',')}`).catch((e) => { if (!countGate.stale(run)) error = e.message; return counts; }) : {};
+    if (!countGate.stale(run)) counts = fresh;
   }
-  $effect(() => { void date; load(); });
+  $effect(() => { void date; items = []; loaded = false; load(); });
 
   // ---- for workouts: what each weighted exercise needs, for "closest you have" ----
   let needs = $state<Record<string, string[]>>({});
@@ -59,7 +63,7 @@
     for (const id of ids) {
       if (untrack(() => id in needs)) continue;
       needs[id] = [];
-      api.get<ExerciseView>(`/exercises/${id}`).then((e) => (needs[id] = e.exercise.equipment)).catch(() => {});
+      api.get<ExerciseView>(`/exercises/${id}`).then((e) => (needs[id] = e.exercise.equipment)).catch((e) => { error = e.message; });
     }
   });
   /** The target weight in the box ("12 kg"), else the unit. */
@@ -81,11 +85,11 @@
     return '';
   }
 
-  async function toggle(t: TaskDay) {
+  const toggle = onceWhileBusy(async (t: TaskDay) => {
     error = '';
     try { await api.post(`/tasks/${t.id}/done`, { done: !t.done }); await load(); }
     catch (e) { error = e instanceof Error ? e.message : tr('common.couldNotSave'); }
-  }
+  });
   const doneCount = $derived(items.filter((i) => i.done).length);
 
   // ---- results ----
@@ -95,8 +99,9 @@
   const key = (t: TaskDay, part: string) => `${t.id}/${part}`;
   const resultOf = (t: TaskDay, part: string) => t.results?.find((r) => r.part === part);
 
-  async function record(t: TaskDay, part: string, measure: Measure | null | undefined, done = true) {
+  const record = onceWhileBusy(async (t: TaskDay, part: string, measure: Measure | null | undefined, done = true) => {
     error = '';
+    if (!done && !confirm(tr('common.confirmClear'))) return;
     invalidResult = null;
     let value: number | null = null;
     if (done && measure) {
@@ -109,18 +114,24 @@
       await load();
       if (history[t.id]) loadHistory(t);
     } catch (e) { error = e instanceof Error ? e.message : tr('common.couldNotSave'); }
-  }
+  });
   function change(t: TaskDay, part: string, m: Measure, v: number) {
     typed[key(t, part)] = resultInput(m, v, units()); editingResult[key(t, part)] = true;
   }
 
   // ---- history ----
   let history = $state<Record<string, PastResult[] | undefined>>({});
+  const historyRuns = new Map<string, number>();
   async function loadHistory(t: TaskDay) {
-    history[t.id] = await api.get<PastResult[]>(`/tasks/${t.id}/history`).catch(() => []);
+    const run = (historyRuns.get(t.id) ?? 0) + 1;
+    historyRuns.set(t.id, run);
+    try {
+      const results = await api.get<PastResult[]>(`/tasks/${t.id}/history`);
+      if (historyRuns.get(t.id) === run) history[t.id] = results;
+    } catch (e) { if (historyRuns.get(t.id) === run) error = e instanceof Error ? e.message : tr('common.somethingWrong'); }
   }
   function toggleHistory(t: TaskDay) {
-    if (history[t.id]) history[t.id] = undefined; else loadHistory(t);
+    if (history[t.id]) { historyRuns.set(t.id, (historyRuns.get(t.id) ?? 0) + 1); history[t.id] = undefined; } else loadHistory(t);
   }
   const partName = (task: Task, part: string) => (part ? task.parts?.find((p) => p.id === part)?.title ?? tr('tasks.today.part') : '');
   const measureOf = (task: Task, part: string) => (part ? task.parts?.find((p) => p.id === part)?.measure : task.measure);
@@ -143,30 +154,39 @@
   let ownFields = $state<TaskFieldsForm>(blankFields(untrack(() => date)));
   let ownBusy = $state(false);
   let ownMsg = $state('');
+  const ownGate = latestOnly();
+  async function loadOwn() {
+    const run = ownGate.start();
+    try {
+      const list = await api.get<Task[]>('/tasks/mine');
+      if (!ownGate.stale(run)) own = list;
+    } catch (e) { if (!ownGate.stale(run)) error = e instanceof Error ? e.message : tr('common.somethingWrong'); }
+  }
   async function openOwn() {
     ownOpen = !ownOpen;
-    if (ownOpen) { ownFields = blankFields(date); own = await api.get<Task[]>('/tasks/mine').catch(() => []); }
+    if (ownOpen) { ownFields = blankFields(date); await loadOwn(); }
   }
   async function saveOwn(e: SubmitEvent) {
     e.preventDefault();
+    if (ownBusy) return;
     ownBusy = true; ownMsg = ''; error = '';
     const body = { title: ownTitle, details: ownDetails || null, ...fieldsBody(ownFields), parts: [] };
     try {
       if (ownEditing) await api.put(`/tasks/mine/${ownEditing.id}`, body); else await api.post('/tasks/mine', body);
       ownMsg = tr(ownEditing ? 'tasks.ownUpdated' : 'tasks.ownAdded', { title: ownTitle });
       resetOwn();
-      own = await api.get<Task[]>('/tasks/mine').catch(() => own);
+      await loadOwn();
       await load();
     } catch (err) { error = err instanceof Error ? err.message : tr('common.couldNotSave'); }
     finally { ownBusy = false; }
   }
   function editOwn(t: Task) { ownEditing = t; ownTitle = t.title; ownDetails = t.details ?? ''; ownFields = fieldsFrom(t); ownMsg = ''; }
   function resetOwn() { ownEditing = null; ownTitle = ''; ownDetails = ''; ownFields = blankFields(date); }
-  async function removeOwn(t: Task) {
+  const removeOwn = onceWhileBusy(async (t: Task) => {
     if (!confirm(tr('tasks.today.confirmDeleteOwn', { title: t.title }))) return;
-    try { await api.del(`/tasks/mine/${t.id}`); own = own.filter((x) => x.id !== t.id); await load(); }
+    try { await api.del(`/tasks/mine/${t.id}`); ownGate.start(); own = own.filter((x) => x.id !== t.id); await load(); }
     catch (err) { error = err instanceof Error ? err.message : tr('common.couldNotDelete'); }
-  }
+  });
 </script>
 
 {#snippet partInfo(p: TaskPart)}
@@ -212,7 +232,7 @@
   </div>
 {/snippet}
 
-{#if items.length || (loaded && !viewing)}
+{#if error || items.length || (loaded && !viewing)}
   <section class="card tasks" aria-labelledby="tasks-h">
     <div class="spread">
       <h2 id="tasks-h">{tr('tasks.today.title')}</h2>
@@ -221,7 +241,7 @@
         {#if !viewing}<button class="small-btn" aria-expanded={ownOpen} onclick={openOwn}>{ownOpen ? tr('common.close') : tr('tasks.today.yourOwn')}</button>{/if}
       </span>
     </div>
-    {#if !items.length && !ownOpen}<p class="small muted"><Trans key="tasks.today.nothing">{#snippet em(s: string)}<em>{s}</em>{/snippet}</Trans></p>{/if}
+    {#if !items.length && !ownOpen && !error}<p class="small muted"><Trans key="tasks.today.nothing">{#snippet em(s: string)}<em>{s}</em>{/snippet}</Trans></p>{/if}
 
     {#if ownOpen}
       <form class="own" onsubmit={saveOwn}>
@@ -328,7 +348,7 @@
         </li>
       {/each}
     </ul>
-    {#if error}<p class="error small" id="task-error" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" id="task-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{tr('common.reload')}</button></p>{/if}
   </section>
 {/if}
 

@@ -5,7 +5,7 @@ import en from '../src/i18n/en.json' with { type: 'json' };
 // Resolve Vite's extensionless imports and supply only the Svelte state these helpers read.
 registerHooks({
   resolve(name, context, next) {
-    if (name === './i18n.svelte' || name === './session.svelte' || name === './api') {
+    if (name === './i18n.svelte' || name === './session.svelte' || (name === './api' && !context.parentURL?.endsWith('/api.test.ts'))) {
       return { url: import.meta.url, shortCircuit: true };
     }
     if (name === '../i18n/en.json') return { ...next(name, context), importAttributes: { type: 'json' } };

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Food diary (by meal), water, workouts and sleep for any day. Everything syncs to the phone like any other change. -->
 <script lang="ts">
+  import Resource from '../components/Resource.svelte';
   import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
@@ -47,7 +48,7 @@
     const input = e.currentTarget as HTMLInputElement;
     const files = [...(input.files ?? [])];
     input.value = '';
-    if (!files.length) return;
+    if (importing || !files.length) return;
     importResults = []; error = '';
     for (const [i, file] of files.entries()) {
       importing = files.length > 1 ? t('log.importingN', { n: i + 1, count: files.length }) : t('log.importing');
@@ -97,11 +98,9 @@
   async function load() {
     const run = gate.start();
     error = '';
-    water.at = workout.at = defaultTime();
     const from = zonedToIso(`${date}T00:00`, tz());
     const to = zonedToIso(`${addDays(date, 1)}T00:00`, tz());
     dayBounds = { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
-    sleep = { bed: `${addDays(date, -1)}T23:00`, wake: `${date}T07:00` };
     try {
       const [recs, day] = await Promise.all([
         api.get<SyncRecord[]>(`/records?kinds=${KINDS.nutrition},${KINDS.hydration},${KINDS.session},${KINDS.sleep}&from=${from}&to=${to}&routes=0`),
@@ -114,26 +113,31 @@
       const want = route.params.get('open');
       if (want) {
         // Not on this day's list (sleep counts for the day you woke up): fetch it.
-        const r = recs.find((x) => x.id === want) ?? await api.get<SyncRecord>(`/records/${encodeURIComponent(want)}`).catch(() => undefined);
+        const r = recs.find((x) => x.id === want) ?? await api.get<SyncRecord>(`/records/${encodeURIComponent(want)}`);
+        if (gate.stale(run)) return;
         history.replaceState(null, '', location.hash.replace(/[?&]open=[^&]*/, '').replace(/#\/log&/, '#/log?'));
-        if (r?.kind === KINDS.session) workoutDialog.openById(r.id); // the list has no routes
-        else if (r?.kind === KINDS.nutrition) foodDialog.open(r);
+        if (r?.kind === KINDS.session) {
+          await workoutDialog.openById(r.id); // the list has no routes
+          if (gate.stale(run)) return;
+        } else if (r?.kind === KINDS.nutrition) foodDialog.open(r);
         else if (r?.kind === KINDS.sleep) openSleep(r);
       }
       targetKcal = day.energy?.target.targetKcal ?? null;
       macroTargets = day.energy?.macroTargets ?? null;
     } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('log.couldNotLoad'); }
   }
-  $effect(() => { void date; load(); });
+  $effect(() => {
+    void date;
+    water.at = workout.at = defaultTime();
+    sleep = { bed: `${addDays(date, -1)}T23:00`, wake: `${date}T07:00` };
+    countsGate.start();
+    records = []; counts = {}; targetKcal = macroTargets = null;
+    load();
+  });
 
   // What the followed meal plan has for the day (none: no plan, or before it starts).
   let plan = $state<PlanDayView | null>(null);
-  $effect(() => {
-    let live = true; // a late answer for another day, or a page already gone, is dropped
-    plan = null;
-    api.get<PlanDayView | undefined>(`/meal-plans/day?date=${date}`).then((p) => { if (live) plan = p ?? null; }).catch(() => {});
-    return () => { live = false; };
-  });
+  $effect(() => { void date; plan = null; });
   /** Logs a planned food as eaten: now, if it's today and that meal; otherwise at the meal's usual time. */
   function logPlanned(f: PlannedFood, meal: Meal) {
     const now = nowZoned(tz());
@@ -150,11 +154,12 @@
   async function loadCounts() {
     const run = countsGate.start();
     const ids = records.filter(commentable).map((r) => r.id);
-    const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch(() => ({})) : {};
+    const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch((e) => { if (!countsGate.stale(run)) error = e.message; return counts; }) : {};
     if (!countsGate.stale(run)) counts = c;
   }
 
   async function save(fn: () => Promise<unknown>) {
+    if (busy) return;
     busy = true; error = '';
     try { await fn(); await load(); }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
@@ -190,6 +195,8 @@
   const p = (r: SyncRecord) => r.payload as Record<string, any>;
 </script>
 
+<Resource read={() => api.get<PlanDayView | undefined>(`/meal-plans/day?date=${date}`)} apply={(p) => { plan = p ?? null; }} />
+
 <div class="spread head">
   <div>
     <h1>{t('log.log')}</h1>
@@ -201,7 +208,7 @@
     <button onclick={() => go('log', { date: addDays(date, 1) })} disabled={date === todayIn(tz())} aria-label={t('log.nextDay')}>›</button>
   </div>
 </div>
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 
 <div class="spread food-head">
   <h2>{t('log.food')}</h2>
@@ -224,7 +231,7 @@
       {#each byKind(KINDS.hydration) as r}
         <li class="spread">
           <span>{t('water.ml', { ml: num(p(r).volumeMl) })} <span class="small muted">{time(r.startTime, tz())} · {originLabel(r.provenance.origin)}</span></span>
-          <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>{t('common.delete')}</button>
+          <button class="danger small-btn writes" onclick={() => confirm(t('common.confirmDelete')) && save(() => api.remove(r))}>{t('common.delete')}</button>
         </li>
       {:else}<li class="muted small">{t('log.noWaterLoggedDay')}</li>{/each}
     </ul>
@@ -267,8 +274,8 @@
     <ul class="entries">
       {#each byKind(KINDS.session) as r}
         <li class="spread">
-          <span><button class="entry" onclick={() => workoutDialog.openById(r.id)}>{workoutTitle(p(r).title, p(r).type) || exerciseLabel(p(r).type)}</button><CommentBadge count={counts[r.id]} /> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
-          <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>{t('common.delete')}</button>
+          <span><button class="entry" onclick={() => workoutDialog.openById(r.id).catch((e) => (error = e.message))}>{workoutTitle(p(r).title, p(r).type) || exerciseLabel(p(r).type)}</button><CommentBadge count={counts[r.id]} /> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
+          <button class="danger small-btn writes" onclick={() => confirm(t('common.confirmDelete')) && save(() => api.remove(r))}>{t('common.delete')}</button>
         </li>
       {:else}<li class="muted small">{t('log.noWorkoutsDay')}</li>{/each}
     </ul>

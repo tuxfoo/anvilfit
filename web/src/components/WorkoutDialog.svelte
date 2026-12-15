@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One workout: its numbers, its route on a map, and editing (any workout, whichever app made it). -->
 <script lang="ts">
+  import Resource from './Resource.svelte';
+  import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
   import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
@@ -60,24 +62,31 @@
   const speed = $derived(s.distanceM && minutes && s.type === 'BIKING'
     ? t(units() === 'IMPERIAL' ? 'records.mph' : 'records.kmh', { speed: num((units() === 'IMPERIAL' ? s.distanceM / 1609.344 : s.distanceM / 1000) / (minutes / 60), 1) }) : null);
 
+  const gate = latestOnly();
   export function open(r: SyncRecord) {
+    gate.start();
     record = r; error = '';
     const p = r.payload as unknown as Session;
     title = p.title ?? ''; type = p.type; shareRoute = !!p.shareRoute;
     detail = null; detailError = '';
     showDialog(dialog);
     api.get<Detail>(`/dashboard/workout?id=${r.id}`).then((d) => { if (record?.id === r.id) detail = d; })
-      .catch((e) => (detailError = e instanceof Error ? e.message : t('workout.dlg.couldNotLoadCharts')));
+      .catch((e) => { if (record?.id === r.id) detailError = e instanceof Error ? e.message : t('workout.dlg.couldNotLoadCharts'); });
   }
 
   /** Opens a workout from a summary (Today, Heart rate). */
   export async function openById(id: string) {
-    open(await api.get<SyncRecord>(`/records/${encodeURIComponent(id)}`));
+    const run = gate.start();
+    try {
+      const r = await api.get<SyncRecord>(`/records/${encodeURIComponent(id)}`);
+      if (!gate.stale(run)) open(r);
+    } catch (e) { if (!gate.stale(run)) throw e; }
   }
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (!record) return;
+    if (busy) return;
     busy = true; error = '';
     try {
       const payload = { ...record.payload, type, title: title.trim() || undefined, shareRoute: s.route?.length && shareRoute ? true : undefined };
@@ -102,7 +111,6 @@
   });
   /** Something to save: said next to the button, so a ticked "Share this route" isn't lost. */
   const unsaved = $derived(!!record && (shareRoute !== !!raw.shareRoute || type !== raw.type || title.trim() !== (raw.title ?? '')));
-  if (!session.viewing) api.get<unknown[]>('/me/coaches').then((c) => (coachCount = c.length)).catch(() => {});
 
   const imperial = $derived(units() === 'IMPERIAL');
   const usePace = $derived(['RUNNING', 'WALKING', 'HIKING'].includes(s.type));
@@ -134,6 +142,7 @@
   const fastest = $derived(splits.length > 1 ? Math.min(...splits.filter((x) => x.distanceM >= unitM * 0.99).map((x) => x.seconds)) : null);
 
   async function remove() {
+    if (busy || !confirm(t('common.confirmDelete'))) return;
     if (!record) return;
     busy = true; error = '';
     try { await api.remove(record); dialog.close(); onsaved?.(); }
@@ -149,6 +158,7 @@
 {/snippet}
 
 <dialog bind:this={dialog} aria-labelledby="workout-title">
+  {#if !session.viewing}<Resource read={() => api.get<unknown[]>('/me/coaches')} apply={(c) => { coachCount = c.length; }} />{/if}
   {#if record}
     <form onsubmit={save}>
       <div class="spread">

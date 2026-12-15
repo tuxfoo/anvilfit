@@ -27,15 +27,19 @@
   const clock = (s: number) => elapsed(s, false);
 
   async function start() {
-    if (!type) return;
+    if (!type || phase !== 'idle') return;
+    cancelled = false;
     error = ''; phase = 'asking';
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
     catch { error = t('voice.noMicrophone'); phase = 'idle'; return; }
-    chunks = []; cancelled = false;
-    recorder = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32_000 });
-    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    recorder.onstop = finish;
-    recorder.start(1000);
+    if (cancelled) { release(); return; }
+    chunks = [];
+    try {
+      recorder = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32_000 });
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = finish;
+      recorder.start(1000);
+    } catch { release(); error = t('voice.noMicrophone'); phase = 'idle'; return; }
     const began = performance.now();
     seconds = 0; phase = 'recording';
     timer = setInterval(() => {
@@ -52,6 +56,7 @@
   function release() { stream?.getTracks().forEach((tr) => tr.stop()); stream = null; }
 
   async function finish() {
+    clearInterval(timer);
     release();
     const parts = chunks; chunks = [];
     if (cancelled || !parts.length) { phase = 'idle'; return; }

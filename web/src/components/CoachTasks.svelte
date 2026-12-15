@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Tasks a coach sets for any mix of members and groups (details with formatting and videos), and today's progress on them. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import { onceWhileBusy } from '../lib/resilience';
   import Trans from './Trans.svelte';
   import { t as tr, t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
@@ -29,11 +31,17 @@
   let groupIds = $state<string[]>(untrack(() => preset?.groupIds ?? []));
   let editing = $state<Task | null>(null);
 
+  const gate = latestOnly();
   async function load() {
-    [tasks, progress] = await Promise.all([
-      api.get<Task[]>('/coach/tasks').catch(() => tasks),
-      api.get<TaskProgress[]>('/coach/tasks/progress').catch(() => progress),
+    const run = gate.start();
+    const [list, stats] = await Promise.allSettled([
+      api.get<Task[]>('/coach/tasks'), api.get<TaskProgress[]>('/coach/tasks/progress'),
     ]);
+    if (gate.stale(run)) return;
+    if (list.status === 'fulfilled') tasks = list.value;
+    else error = list.reason.message;
+    if (stats.status === 'fulfilled') progress = stats.value;
+    else error = stats.reason.message;
   }
   load();
 
@@ -41,6 +49,7 @@
     e.preventDefault();
     error = ''; saved = '';
     if (!memberIds.length && !groupIds.length) { error = tr('coachTasks.chooseWho'); return; }
+    if (busy) return;
     busy = true;
     const auto = !canAuto ? null : form.auto === 'steps' ? { kind: 'steps', target: form.steps } : form.auto === 'workout' ? { kind: 'workout' } : null;
     const body = { title: form.title, details: form.details || null, ...fieldsBody(fields), auto };
@@ -63,10 +72,10 @@
   }
   function cancelEdit() { editing = null; form = blank(); fields = blankFields(todayIn(tz())); memberIds = []; groupIds = []; }
   let formEl = $state<HTMLFormElement>();
-  async function remove(t: Task) {
+  const remove = onceWhileBusy(async (t: Task) => {
     if (!confirm(tr('coachTasks.confirmDelete', { title: t.title }))) return;
     try { await api.del(`/coach/tasks/${t.id}`); await load(); } catch (err) { error = err instanceof Error ? err.message : tr('common.couldNotDelete'); }
-  }
+  });
   const who = (t: Task) => audienceLabel(t.members ?? (t.member ? [t.member] : []), t.groups ?? (t.group ? [t.group] : []));
   /** "Sam (1:45, 3 weeks in a row)". */
   const names = (p: TaskProgress, ps: PersonRef[]) => ps.map((m) => {
@@ -97,7 +106,7 @@
     <div class="details"><span class="lbl">{tr('coachTasks.detailsOptional')}</span>
       <RichEditor bind:value={form.details} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
     <PhotoAttach bind:photos={fields.photos} label={tr('coachTasks.addPicture')} />
-    {#if error}<p class="error small" id="coachTasks-error" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" id="coachTasks-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{tr('common.reload')}</button></p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">
       <button class="primary" disabled={busy || !members.length}>{editing ? tr('coachTasks.saveChanges') : tr('coachTasks.setTask')}</button>

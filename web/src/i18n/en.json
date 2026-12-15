@@ -1,5 +1,6 @@
 {
   "common": {
+    "confirmClear": "Clear this result?",
     "rangeOf": "{first}–{last} of {total}",
     "downloadFailed": "download failed",
     "member": "A member",
@@ -40,6 +41,15 @@
     "tileLabel": "{label}: {value}. Open details",
     "tileLabelNote": "{label}: {value}, {note}. Open details",
     "updated": "This page couldn’t load: AnvilFit may have just been updated, or the connection dropped.",
+    "retry": "Try again",
+    "expired": "Your session expired. Sign in again. Any unsaved changes were lost.",
+    "stale": "This entry changed elsewhere. Your changes were saved. Reload to see the latest version?",
+    "discard": "Reloading discards unsaved changes.",
+    "confirmDelete": "Delete this entry?",
+    "removeFavourite": "Remove this food from your favourites?",
+    "forgetDevice": "Stop sending notifications to this device?",
+    "deleteLogo": "Remove the site logo?",
+    "resetRules": "Replace the current rules with the default text?",
     "reload": "Reload",
     "offline": "Can’t reach the server. Check your connection, then try again."
   },
@@ -1133,6 +1143,7 @@
     "mindfulness_session": "Mindfulness"
   },
   "admin": {
+    "disableQuestion": "Disable the account for {email}?",
     "deletedUser": "{email} was deleted.",
     "megabytes": "{value} MB",
     "preview": "Preview",
@@ -1821,6 +1832,7 @@
     "notShared": "Not shared with coaches: {list}"
   },
   "assignments": {
+    "confirmRemove": "Remove the selected assignments ({count}) from {coach}?",
     "alreadyAssigned": "already assigned",
     "notNotified": "not notified",
     "searchMembersNameEmail": "Search members by name or email",
@@ -2358,6 +2370,7 @@
     "title": "Reports"
   },
   "report": {
+    "blockFailed": "Your report was sent, but blocking failed. {reason}",
     "ifSomeoneDangerRight": "If someone is in danger right now, contact your local emergency services.",
     "reportsGoServersAdmins": "Reports go to this server's admins (usually the gym), with a copy of what was written. The person isn't told who reported them.",
     "whatsWrong": "What's wrong?",

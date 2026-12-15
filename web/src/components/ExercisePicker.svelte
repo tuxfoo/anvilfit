@@ -13,13 +13,17 @@
   let doable = $state(false);
   let results = $state<ExerciseSummary[]>([]);
   let searched = $state(false);
+  let error = $state('');
   let seq = 0;
+  let attempt = $state(0);
   const hasEquipment = $derived(!!session.settings?.equipment?.length);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
+    void attempt;
     const text = q.trim();
     const only = doable;
+    error = ''; results = []; searched = false;
     clearTimeout(timer);
     if (!text) { results = []; searched = false; return; }
     timer = setTimeout(async () => {
@@ -29,9 +33,9 @@
       try {
         const page = await api.get<ExercisePage>(`/exercises?${p}`);
         if (mine === seq) { results = page.items; searched = true; }
-      } catch { if (mine === seq) { results = []; searched = true; } }
+      } catch (e) { if (mine === seq) error = e instanceof Error ? e.message : t('exercises.couldNotLoad'); }
     }, 200);
-    return () => clearTimeout(timer);
+    return () => { ++seq; clearTimeout(timer); };
   });
 
   let search: HTMLInputElement;
@@ -39,6 +43,8 @@
   const line = (e: ExerciseSummary) =>
     [e.primaryMuscles.map(muscleLabel).join(', '), e.equipment.length ? e.equipment.map(equipmentLabel).join(', ') : t('exercises.bodyweight')].filter(Boolean).join(' · ');
 </script>
+
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
 
 <div class="picker">
   <div class="row">

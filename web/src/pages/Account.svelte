@@ -1,5 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import Resource from '../components/Resource.svelte';
+  import { onceWhileBusy } from '../lib/resilience';
   import RoutePrivacySelect from '../components/RoutePrivacySelect.svelte';
   import EmailNotifications from '../components/EmailNotifications.svelte';
   import Trans from '../components/Trans.svelte';
@@ -10,17 +13,17 @@
   import PasskeysCard from '../components/PasskeysCard.svelte';
   import { addDays, num, relativeTime, todayIn } from '../lib/format';
   import { deviceLabel } from '../lib/device';
-  import { loadSession, rulesPrompt, session, SHARE_CATEGORIES, shareLabel, signOut, tz } from '../lib/session.svelte';
+  import { loadSession, sessionIssue, rulesPrompt, session, SHARE_CATEGORIES, shareLabel, signOut, tz } from '../lib/session.svelte';
   import { renderMarkdown } from '../lib/markdown';
   import { loadRules, type CommunityRules } from '../lib/rules';
   import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
   import type { ImportPreview, ImportResult, UserSettings } from '../lib/types';
 
   let coaches = $state<{ id: string; email: string; displayName: string }[] | null>(null);
-  api.get<typeof coaches>('/me/coaches').then((c) => (coaches = c)).catch(() => {});
   let sharingBusy = $state(false);
   async function setSharing(on: boolean, key: 'shareProgressPhotos' | 'shareRoutes' = 'shareProgressPhotos') {
     if (!session.settings) return;
+    if (sharingBusy) return;
     sharingBusy = true; error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, [key]: on }); }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
@@ -31,9 +34,11 @@
     if (!session.settings) return;
     const muted = new Set(session.settings.mutedMemberKinds ?? []);
     if (notify) muted.delete(kind); else muted.add(kind);
-    error = '';
+    if (sharingBusy) return;
+    sharingBusy = true; error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, mutedMemberKinds: [...muted] }); }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
+    finally { sharingBusy = false; }
   }
   // Which bell items are pushed to devices (staff also get their members' entries).
   const PUSH_KINDS = $derived([
@@ -44,14 +49,17 @@
     if (!session.settings) return;
     const off = new Set(session.settings.pushOff ?? []);
     if (on) off.delete(kind); else off.add(kind);
-    error = '';
+    if (sharingBusy) return;
+    sharingBusy = true; error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, pushOff: [...off] }); }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
+    finally { sharingBusy = false; }
   }
   async function setShared(category: string, shared: boolean) {
     if (!session.settings) return;
     const hidden = new Set(session.settings.hiddenFromCoaches ?? []);
     if (shared) hidden.delete(category); else hidden.add(category);
+    if (sharingBusy) return;
     sharingBusy = true; error = '';
     try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, hiddenFromCoaches: [...hidden] }); }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
@@ -61,27 +69,37 @@
   let pushBusy = $state(false);
   let pushMsg = $state('');
   let devices = $state<{ endpoint: string; label: string | null; createdAt: string }[]>([]);
-  const loadDevices = () => api.get<typeof devices>('/push/subscriptions').then((d) => (devices = d)).catch(() => {});
+  let devicesError = $state('');
+  const devicesGate = latestOnly();
+  async function loadDevices() {
+    const run = devicesGate.start();
+    try {
+      const list = await api.get<typeof devices>('/push/subscriptions');
+      if (!devicesGate.stale(run)) { devices = list; devicesError = ''; }
+    } catch (e) { if (!devicesGate.stale(run)) devicesError = e instanceof Error ? e.message : t('common.somethingWrong'); }
+  }
   pushState().then((s) => (pushNow = s)).catch(() => (pushNow = 'unsupported'));
   loadDevices();
   async function togglePush(on: boolean) {
+    if (pushBusy) return;
     pushBusy = true; pushMsg = '';
     try { pushNow = on ? await enablePush() : await disablePush(); if (pushNow === 'denied') pushMsg = t('account.pushBlocked'); }
     catch (e) { pushMsg = e instanceof Error ? e.message : t('account.pushCouldNotChange'); }
     finally { pushBusy = false; loadDevices(); }
   }
-  async function testPush() {
+  const testPush = onceWhileBusy(async () => {
     pushMsg = '';
     try { const r = await api.post<{ delivered: number }>('/push/test'); pushMsg = r.delivered ? t('account.pushSent', { count: r.delivered }) : t('account.pushNone'); }
     catch (e) { pushMsg = e instanceof Error ? e.message : t('account.couldNotSend'); }
-  }
-  async function forget(endpoint: string) {
-    await api.del(`/push/subscriptions?endpoint=${encodeURIComponent(endpoint)}`).catch(() => {});
+  });
+  const forget = onceWhileBusy(async (endpoint: string) => {
+    if (!confirm(t('common.forgetDevice'))) return;
+    try { await api.del(`/push/subscriptions?endpoint=${encodeURIComponent(endpoint)}`); }
+    catch (e) { pushMsg = e instanceof Error ? e.message : t('account.pushCouldNotChange'); return; }
     pushNow = await pushState().catch(() => pushNow);
     loadDevices();
-  }
+  });
   let storageUse = $state<{ usedBytes: number; quotaBytes: number | null } | null>(null);
-  api.get<typeof storageUse>('/me/storage').then((s) => (storageUse = s)).catch(() => {});
   let exporting = $state(false);
   let file = $state<File | null>(null);
   let preview = $state<ImportPreview | null>(null);
@@ -97,15 +115,22 @@
   interface Session { id: string; label: string; createdAt: string; lastUsed: string | null; expiresAt: string; current: boolean }
   let sessions = $state<Session[]>([]);
   let sessMsg = $state(''); let sessError = $state(''); let allSessions = $state(false);
-  const loadSessions = () => api.get<Session[]>('/account/sessions').then((s) => (sessions = s)).catch(() => {});
+  const sessionsGate = latestOnly();
+  async function loadSessions() {
+    const run = sessionsGate.start();
+    try {
+      const list = await api.get<typeof sessions>('/account/sessions');
+      if (!sessionsGate.stale(run)) { sessions = list; sessError = ''; }
+    } catch (e) { if (!sessionsGate.stale(run)) sessError = e instanceof Error ? e.message : t('common.somethingWrong'); }
+  }
   loadSessions();
-  async function signOutDevice(s: Session) {
+  const signOutDevice = onceWhileBusy(async (s: Session) => {
     if (!confirm(t('account.confirmSignOut', { device: deviceLabel(s.label) }))) return;
     sessMsg = ''; sessError = '';
     try { await api.del(`/account/sessions/${s.id}`); sessMsg = t('account.deviceSignedOut', { device: deviceLabel(s.label) }); await loadSessions(); }
     catch (err) { sessError = err instanceof Error ? err.message : t('account.couldNotSignOut'); }
-  }
-  async function signOutOthers() {
+  });
+  const signOutOthers = onceWhileBusy(async () => {
     if (!confirm(t('account.confirmSignOutOthers'))) return;
     sessMsg = ''; sessError = '';
     try {
@@ -113,7 +138,7 @@
       sessMsg = t('account.othersSignedOut', { count: r.signedOut });
       await loadSessions();
     } catch (err) { sessError = err instanceof Error ? err.message : t('account.couldNotSignOutOthers'); }
-  }
+  });
 
   // Password and account deletion.
   let pw = $state({ current: '', next: '', repeat: '' });
@@ -121,6 +146,7 @@
   let nameMsg = $state(''); let nameError = $state(''); let nameBusy = $state(false);
   async function saveName(e: SubmitEvent) {
     e.preventDefault();
+    if (nameBusy) return;
     nameBusy = true; nameMsg = ''; nameError = '';
     try {
       await api.put('/account/name', { displayName: name.trim() });
@@ -134,6 +160,7 @@
     e.preventDefault();
     pwMsg = ''; pwError = '';
     if (pw.next !== pw.repeat) { pwError = t('account.passwordsDiffer'); return; }
+    if (pwBusy) return;
     pwBusy = true;
     try {
       await api.post('/account/password', { current: pw.current, new: pw.next });
@@ -149,6 +176,7 @@
   let delPassword = $state(''); let delConfirm = $state(''); let delError = $state(''); let delBusy = $state(false);
   async function deleteAccount(e: SubmitEvent) {
     e.preventDefault();
+    if (delBusy) return;
     delError = ''; delBusy = true;
     try {
       await api.post('/account/delete', { password: delPassword });
@@ -168,15 +196,15 @@
 
   // People this account has blocked (from a message, comment or announcement).
   let blocked = $state<{ id: string; email: string; displayName: string }[]>([]);
-  api.get<typeof blocked>('/blocks').then((b) => (blocked = b)).catch(() => {});
-  async function unblock(id: string) {
+  const unblock = onceWhileBusy(async (id: string) => {
     try { blocked = await api.del<typeof blocked>(`/blocks/${id}`); } catch (e) { error = e instanceof Error ? e.message : t('account.couldNotUnblock'); }
-  }
+  });
 
   async function pick(e: Event) {
     file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
     preview = null; result = null; error = '';
     if (!file) return;
+    if (busy) return;
     busy = true;
     try {
       preview = await api.upload<ImportPreview>('/account/import/preview', file);
@@ -193,22 +221,31 @@
 
   async function doImport() {
     if (!file) return;
+    if (busy) return;
     busy = true; error = ''; result = null;
     const q = new URLSearchParams({ kinds: kinds.join(','), settings: String(includeSettings) });
     if (sinceDate) q.set('since', sinceDate);
     try {
       result = await api.upload<ImportResult>(`/account/import?${q}`, file);
-      if (result.settingsImported) await loadSession();
+      if (result.settingsImported) {
+        await loadSession();
+        if (sessionIssue.error) error = sessionIssue.error;
+      }
     } catch (err) { error = err instanceof Error ? err.message : t('account.importFailed'); }
     finally { busy = false; }
   }
 
   const fmt = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
   let rules = $state<CommunityRules | null>(null);
-  loadRules().then((r) => (rules = r)).catch(() => {});
 </script>
 
+<Resource read={() => api.get<typeof coaches>('/me/coaches')} apply={(c) => { coaches = c; }} />
+<Resource read={() => api.get<typeof storageUse>('/me/storage')} apply={(s) => { storageUse = s; }} />
+<Resource read={() => api.get<typeof blocked>('/blocks')} apply={(b) => { blocked = b; }} />
+<Resource read={() => loadRules()} apply={(r) => { rules = r; }} />
+
 <h1>{t('account.account')}</h1>
+{#if devicesError}<p class="error" role="alert">{devicesError} <button onclick={() => { devicesError = ''; loadDevices(); }}>{t('common.retry')}</button></p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <section class="card section">
@@ -294,7 +331,7 @@
     <fieldset class="share">
       <legend class="small">{t('account.sendMyDevices')}</legend>
       {#each PUSH_KINDS as [k, label]}
-        <label class="check"><input type="checkbox" checked={!(session.settings.pushOff ?? []).includes(k)} onchange={(e) => setPushed(k, e.currentTarget.checked)} /> {label}</label>
+        <label class="check"><input type="checkbox" checked={!(session.settings.pushOff ?? []).includes(k)} disabled={sharingBusy} onchange={(e) => setPushed(k, e.currentTarget.checked)} /> {label}</label>
       {/each}
       <span class="small muted">{t('account.turnedOffKindsStill')}</span>
     </fieldset>
@@ -316,7 +353,7 @@
     <h2>{t('account.notificationsFromMembers')}</h2>
     <p class="small muted">{t('account.bellTellsWhenMembers')}</p>
     {#each MEMBER_KINDS as [kind, label]}
-      <label class="check"><input type="checkbox" checked={!(session.settings.mutedMemberKinds ?? []).includes(kind)} onchange={(e) => setMuted(kind, e.currentTarget.checked)} /> {label}</label>
+      <label class="check"><input type="checkbox" checked={!(session.settings.mutedMemberKinds ?? []).includes(kind)} disabled={sharingBusy} onchange={(e) => setMuted(kind, e.currentTarget.checked)} /> {label}</label>
     {/each}
   </section>
 {/if}
@@ -387,7 +424,7 @@
     {#if sessions.length > 1}<button onclick={signOutOthers}>{t('account.signOutEverywhereElse')}</button>{/if}
   </div>
   <p class="muted small">{t('account.browsersPhonesSignedAccount')}</p>
-  {#if sessError}<p class="error small" role="alert">{sessError}</p>{/if}
+  {#if sessError}<p class="error small" role="alert">{sessError} <button onclick={() => { sessError = ''; loadSessions(); }}>{t('common.reload')}</button></p>{/if}
   {#if sessMsg}<p class="small" role="status">{sessMsg}</p>{/if}
   <ul class="sessions">
     {#each allSessions ? sessions : sessions.slice(0, 8) as s (s.id)}

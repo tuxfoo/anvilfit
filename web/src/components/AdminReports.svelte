@@ -2,6 +2,7 @@
 <!-- Reports from members and coaches about comments, messages, announcements or people: what was
      written (as it was when reported), by whom, and what to do about it. Admins only. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
   import { t, tx } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
@@ -21,7 +22,15 @@
   let busy = $state('');
   let el = $state<HTMLElement>();
 
-  async function load() { open = await api.get<Report[]>('/admin/reports').catch((e) => { error = e.message; return []; }); }
+  const gate = latestOnly();
+  const closedGate = latestOnly();
+  async function load() {
+    const run = gate.start();
+    try {
+      const data = await api.get<Report[]>('/admin/reports');
+      if (!gate.stale(run)) open = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('common.somethingWrong'); }
+  }
   onMount(async () => {
     await load();
     if (route.params.get('tab') === 'reports') el?.scrollIntoView({ block: 'start' });
@@ -33,13 +42,21 @@
   const who = (p: PersonRef | null | undefined) => (p ? p.displayName || p.email : t('reports.deletedAccount'));
 
   async function act(r: Report, action: 'dismiss' | 'remove' | 'disable') {
+    if (busy || (action === 'remove' && !confirm(t('common.confirmDelete')))) return;
     if (action === 'disable' && !confirm(t('reports.confirmDisable', { name: who(r.author) }))) return;
     busy = r.id; error = '';
+    gate.start();
     try { open = await api.post<Report[]>(`/admin/reports/${r.id}`, { action }); if (closed) showClosed(); }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = ''; }
   }
-  async function showClosed() { closed = await api.get<Report[]>('/admin/reports?status=closed').catch(() => []); }
+  async function showClosed() {
+    const run = closedGate.start();
+    try {
+      const data = await api.get<Report[]>('/admin/reports?status=closed');
+      if (!closedGate.stale(run)) closed = data;
+    } catch (e) { if (!closedGate.stale(run)) error = e instanceof Error ? e.message : t('common.somethingWrong'); }
+  }
 </script>
 
 <section class="card reports" bind:this={el} aria-labelledby="reports-h">
@@ -48,7 +65,7 @@
     <button class="link small" onclick={() => (closed ? (closed = null) : showClosed())}>{closed ? t('reports.hideHandled') : t('reports.showHandled')}</button>
   </div>
   <p class="small muted">{t('reports.membersCoachesCanReport')}</p>
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
   {#if !open.length}<p class="small">{t('reports.nothingLook')}</p>{/if}
   <ul>
     {#each open as r (r.id)}

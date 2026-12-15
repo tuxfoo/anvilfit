@@ -17,9 +17,11 @@
   let message = $state('');
   let error = $state('');
 
-  loadRules().then((r) => { rules = r; text = r.text; }).catch((e) => (error = e.message));
+  const load = () => loadRules().then((r) => { rules = r; text = r.text; }).catch((e) => (error = e.message));
+  load();
 
   async function save(body: { text: string | null; askAgain: boolean }) {
+    if (busy) return;
     busy = true; error = ''; message = '';
     try {
       rules = await api.put<CommunityRules>('/admin/rules', body);
@@ -38,15 +40,15 @@
   </p>
   <form onsubmit={submit}>
     {#if preview}<div class="md box">{@html renderMarkdown(text)}</div>
-    {:else}<textarea required bind:value={text} rows="12" maxlength="10000" aria-label={t('rules.communityRulesMarkdown')}></textarea>{/if}
+    {:else}<textarea disabled={!rules} required bind:value={text} rows="12" maxlength="10000" aria-label={t('rules.communityRulesMarkdown')}></textarea>{/if}
     <label class="opt"><input type="checkbox" bind:checked={askAgain} /> {t('rules.askEveryoneAgreeAgain')}</label>
     {#if rules?.changedAt}<p class="small muted">{t('rules.admin.lastAsked', { when: dateTime(rules.changedAt, tz()) })}</p>{/if}
-    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" role="alert">{error}{#if !rules} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button>{/if}</p>{/if}
     {#if message}<p class="small" role="status">{message}</p>{/if}
     <div class="row">
       <button class="primary" disabled={busy || !text.trim()}>{t('common.save')}</button>
       <button type="button" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('rules.admin.preview')}</button>
-      {#if rules && !rules.isDefault}<button type="button" disabled={busy} onclick={() => save({ text: null, askAgain })}>{t('rules.useDefaultText')}</button>{/if}
+      {#if rules && !rules.isDefault}<button type="button" disabled={busy} onclick={() => confirm(t('common.resetRules')) && save({ text: null, askAgain })}>{t('rules.useDefaultText')}</button>{/if}
     </div>
   </form>
 </section>

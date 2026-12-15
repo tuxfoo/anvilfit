@@ -2,6 +2,7 @@
 <!-- One sleep period: when, how long, time asleep, heart rate while asleep, and a stage chart if the app
      that recorded it sent stages. It can be corrected or deleted (sleep from other apps too). -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
   import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
@@ -29,14 +30,17 @@
   let busy = $state(false);
 
   /** [sc]: the night's score, when the caller worked it out (the Sleep page). */
+  const gate = latestOnly();
   export function open(s: TimelineSleep, sc: SleepScore | null = null) {
+    const run = gate.start();
     sleep = s; record = null; editing = false; error = ''; score = sc;
     summary = summarize(s.start, s.end, null);
     showDialog(dialog);
     if (s.id) api.get<SyncRecord>(`/records/${encodeURIComponent(s.id)}`).then((r) => {
+      if (gate.stale(run)) return;
       record = r;
       summary = summarize(r.startTime, r.endTime ?? r.startTime, r.payload);
-    }).catch(() => {});
+    }).catch((e) => { if (!gate.stale(run)) error = e.message; });
   }
 
   function startEdit() {
@@ -50,6 +54,7 @@
   async function saveEdit(e: SubmitEvent) {
     e.preventDefault();
     if (!record || formProblem) return;
+    if (busy) return;
     busy = true; error = '';
     try {
       const start = new Date(zonedToIso(form.bed, tz)).toISOString();
@@ -59,9 +64,9 @@
       const payload = p.stages
         ? { ...p, stages: p.stages.filter((st) => (st.start ?? st.startTime ?? '') >= start && (st.end ?? st.endTime ?? '') <= end) }
         : p;
-      await api.push([{ ...record, startTime: start, endTime: end, payload, baseVersion: record.version }]);
+      const [saved] = await api.push([{ ...record, startTime: start, endTime: end, payload, baseVersion: record.version }]);
       sleep = { ...sleep!, start, end, avgHr: null, minHr: null };
-      record = { ...record, startTime: start, endTime: end, payload };
+      record = saved;
       summary = summarize(start, end, payload);
       score = null; // out of date; the Sleep page works it out again
       editing = false;
@@ -72,6 +77,7 @@
 
   async function remove() {
     if (!record || !confirm(t('sleep.dialog.confirmDelete'))) return;
+    if (busy) return;
     busy = true; error = '';
     try { await api.remove(record); dialog.close(); onchanged?.(); }
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }

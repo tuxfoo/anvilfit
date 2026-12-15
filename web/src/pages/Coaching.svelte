@@ -2,6 +2,7 @@
 <!-- Coaches: announcements, tasks and groups for their members. ?tab=announcements|tasks|groups,
      and ?to=m:<id>,g:<id> to start with those members or groups chosen. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { go, route } from '../lib/router.svelte';
@@ -23,15 +24,23 @@
   let members = $state<PersonRef[] | null>(null);
   let groups = $state<Group[]>([]);
   let error = $state('');
-  api.get<PersonRef[]>('/coach/members').then((m) => (members = m)).catch((e) => (error = e instanceof Error ? e.message : t('coaching.couldNotLoad')));
-  api.get<Group[]>('/coach/groups').then((g) => (groups = g)).catch(() => {});
+  const gate = latestOnly();
+  async function load() {
+    const run = gate.start();
+    try {
+      const data = await Promise.all([api.get<PersonRef[]>('/coach/members'), api.get<Group[]>('/coach/groups')]);
+      if (gate.stale(run)) return;
+      [members, groups] = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('coaching.couldNotLoad'); }
+  }
+  load();
 
   const show = (t: Tab, to?: string) => go('coaching', { tab: t, ...(to ? { to } : {}) });
 </script>
 
 <h1>{t('coaching.coaching')}</h1>
 <p class="muted">{session.me?.isAdmin ? t('coaching.introAdmin') : t('coaching.announcementsTasksGroupsMembers')}</p>
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 
 <div class="tabs" role="group" aria-label={t('coaching.coaching')}>
   {#each TABS as [t, label] (t)}
@@ -42,7 +51,7 @@
 {#if tab === 'invites'}
   <InviteLinks groups={groups.map((g) => ({ id: g.id, name: g.name, coachIds: (g.coaches ?? []).map((c) => c.id) }))} />
 {:else if members == null}
-  <p class="muted small">{t('common.loading')}</p>
+  {#if !error}<p class="muted small">{t('common.loading')}</p>{/if}
 <!-- Admins look after every group even when they coach no one. -->
 {:else if !members.length && !session.me?.isAdmin}
   <section class="card"><p class="muted">{t('coaching.noMembersAreAssigned')}</p></section>

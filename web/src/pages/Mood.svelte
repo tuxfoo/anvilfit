@@ -52,7 +52,7 @@
       days = ds;
       if (!selected || !ds.some((d) => d.date === selected)) selected = ds.at(-1)?.date ?? null;
       const ids = records.filter(commentable).map((r) => r.id);
-      const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.slice(-300).join(',')}`).catch(() => ({})) : {};
+      const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.slice(-300).join(',')}`) : {};
       if (!gate.stale(run)) counts = c;
     } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('mood.page.couldNotLoad'); }
   }
@@ -77,7 +77,7 @@
   </div>
 </div>
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button></p>{/if}
 
 {#if days == null}
   {#if !error}<p class="muted">{t('common.loading')}</p>{/if}

@@ -46,7 +46,7 @@
   </div>
 </div>
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button></p>{/if}
 {#if notSharedWithMe('food')}<p class="banner">{t('viewing.foodNotShared')}</p>{/if}
 
 <div class="tiles">

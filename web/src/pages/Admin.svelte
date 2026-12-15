@@ -46,7 +46,7 @@
     try {
       const r = await api.get<{ total: number; users: UserSummary[] }>(`/admin/users/search?${p}`);
       if (seq === tseq) tpage = r;
-    } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotLoadAccounts'); }
+    } catch (e) { if (seq === tseq) error = e instanceof Error ? e.message : t('admin.couldNotLoadAccounts'); }
   }
   let tTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
@@ -54,6 +54,7 @@
     if (!session.me?.isAdmin) return;
     clearTimeout(tTimer);
     tTimer = setTimeout(refreshTable, 250);
+    return () => { ++tseq; clearTimeout(tTimer); };
   });
   let storage = $state<Record<string, number>>({});
   let quota = $state<number | null>(null);
@@ -79,7 +80,7 @@
   // Groups for invite links (a member invited into a group gets that group's coach).
   let adminGroups = $state<{ id: string; name: string; coachIds: string[] }[]>([]);
   if (session.me?.isAdmin) api.get<{ id: string; name: string; coaches: { id: string }[] }[]>('/admin/groups')
-    .then((gs) => (adminGroups = gs.map((g) => ({ id: g.id, name: g.name, coachIds: g.coaches.map((c) => c.id) })))).catch(() => {});
+    .then((gs) => (adminGroups = gs.map((g) => ({ id: g.id, name: g.name, coachIds: g.coaches.map((c) => c.id) })))).catch((e) => (error = e.message));
 
   async function load() {
     try {
@@ -90,7 +91,7 @@
       ]);
       mapForm = { ...settings!.map };
       quota = settings!.photoQuotaMb;
-      storage = await api.get<Record<string, number>>('/admin/storage').catch(() => ({}));
+      storage = await api.get<Record<string, number>>('/admin/storage');
     } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotLoad'); }
   }
   if (session.me?.isAdmin) load();
@@ -98,6 +99,7 @@
   async function saveMap(e: SubmitEvent) {
     e.preventDefault();
     if (!settings || !mapForm) return;
+    if (busy) return;
     busy = true; error = ''; mapMessage = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, map: mapForm });
@@ -111,6 +113,7 @@
   async function saveQuota(e: SubmitEvent) {
     e.preventDefault();
     if (!settings || quota == null) return;
+    if (busy) return;
     busy = true; error = ''; quotaMessage = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota });
@@ -121,6 +124,7 @@
 
   async function setRegistration(open: boolean) {
     if (!settings) return;
+    if (busy) return;
     busy = true; error = ''; message = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, registrationOpen: open });
@@ -131,6 +135,7 @@
 
   async function setBookings(on: boolean) {
     if (!settings) return;
+    if (busy) return;
     busy = true; error = ''; message = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, bookings: on });
@@ -142,6 +147,7 @@
 
   async function setFoodLookup(on: boolean) {
     if (!settings) return;
+    if (busy) return;
     busy = true; error = ''; message = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, foodLookup: on });
@@ -151,6 +157,7 @@
   }
 
   async function setRole(u: UserSummary, role: Role) {
+    if (busy) return;
     busy = true; error = ''; message = '';
     try {
       users = await api.put<UserSummary[]>(`/admin/users/${u.id}/role`, { role });
@@ -165,6 +172,7 @@
   }
 
   async function setDisabled(u: UserSummary, disabled: boolean) {
+    if (busy || (disabled && !confirm(t('admin.disableQuestion', { email: u.email })))) return;
     busy = true; error = ''; message = ''; resetFor = null;
     try {
       users = await api.put<UserSummary[]>(`/admin/users/${u.id}/disabled`, { disabled });
@@ -175,6 +183,7 @@
   }
   async function turnOffTwoFactor(u: UserSummary) {
     if (!confirm(t('admin.confirm2StepOff', { email: u.email }))) return;
+    if (busy) return;
     busy = true; error = ''; message = '';
     try {
       await api.del(`/admin/users/${u.id}/two-factor`);
@@ -187,6 +196,7 @@
   let resetFor = $state<{ email: string; url: string; expiresAt: string } | null>(null);
   let copied = $state(false);
   async function resetLink(u: UserSummary) {
+    if (busy) return;
     busy = true; error = ''; message = ''; copied = false;
     try {
       const r = await api.post<{ token: string; expiresAt: string }>(`/admin/users/${u.id}/reset`);
@@ -201,6 +211,7 @@
 
   async function removeUser(u: UserSummary) {
     if (!confirm(t('admin.confirmDelete', { email: u.email }))) return;
+    if (busy) return;
     busy = true; error = ''; message = '';
     try {
       users = await api.del<UserSummary[]>(`/admin/users/${u.id}`);
@@ -219,6 +230,7 @@
   const lowContrast = $derived(useAccent && contrastOnWhite(bAccent) < 3);
 
   async function brandingCall(fn: () => Promise<Branding>, done: string) {
+    if (bBusy) return;
     bBusy = true; bError = ''; bMessage = '';
     try { setBranding(await fn()); bMessage = done; }
     catch (e) { bError = e instanceof Error ? e.message : t('common.couldNotSave'); }
@@ -238,14 +250,14 @@
     if (file.size > 15 * 1024 * 1024) { bError = t('admin.imageTooBig'); return; }
     brandingCall(() => api.putFile<Branding>('/branding/logo', file), t('admin.logoUploaded')).finally(() => { if (fileInput) fileInput.value = ''; });
   }
-  const removeLogo = () => brandingCall(() => api.del<Branding>('/branding/logo'), t('admin.logoRemoved'));
+  const removeLogo = () => confirm(t('common.deleteLogo')) && brandingCall(() => api.del<Branding>('/branding/logo'), t('admin.logoRemoved'));
 </script>
 
 <h1>{session.me?.isAdmin ? t('admin.titleAdmin') : t('admin.titlePortal')}</h1>
 {#if !session.me?.isStaff}
   <p class="muted">{t('admin.onlyServersAdminsCoaches')}</p>
 {:else}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; if (!settings) load(); refreshTable(); }}>{t('common.reload')}</button></p>{/if}
   {#if session.me.isAdmin}<AdminReports />{/if}
   <div class="two-col">
     <section class="card">
@@ -297,7 +309,7 @@
             <p class="small muted">
               {t('admin.whenOffSignPage')}
             </p>
-          {:else}<p class="muted small">{t('common.loading')}</p>{/if}
+          {:else}{#if !error}<p class="muted small">{t('common.loading')}</p>{/if}{/if}
         </section>
 
         <section class="card">
@@ -309,7 +321,7 @@
               {t('admin.bookingsLabel')}
             </label>
             <p class="small muted">{t('admin.bookingsHint')}</p>
-          {:else}<p class="muted small">{t('common.loading')}</p>{/if}
+          {:else}{#if !error}<p class="muted small">{t('common.loading')}</p>{/if}{/if}
         </section>
 
         <section class="card">
@@ -323,7 +335,7 @@
             <p class="small muted">
               {t('admin.serverAsksOpenFood')}
             </p>
-          {:else}<p class="muted small">{t('common.loading')}</p>{/if}
+          {:else}{#if !error}<p class="muted small">{t('common.loading')}</p>{/if}{/if}
         </section>
 
         <section class="card">

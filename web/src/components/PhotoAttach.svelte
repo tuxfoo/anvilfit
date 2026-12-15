@@ -16,6 +16,7 @@
     const input = e.currentTarget as HTMLInputElement;
     const files = [...(input.files ?? [])].slice(0, max - photos.length);
     input.value = '';
+    if (busy) return;
     busy = true; error = '';
     try { for (const f of files) photos = [...photos, (await uploadPhoto(f)).id]; }
     catch (err) { error = err instanceof Error ? err.message : t('photos.couldNotUpload'); }

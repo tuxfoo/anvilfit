@@ -51,17 +51,16 @@
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (custom.trim()) addCustom();
+    if (busy) return;
     busy = true; error = '';
     const payload: MoodPayload = { mood: form.mood, ...(form.energy ? { energy: form.energy } : {}), ...(form.stress ? { stress: form.stress } : {}),
       ...(form.symptoms.length ? { symptoms: form.symptoms.map(symptomStored) } : {}), ...(form.note.trim() ? { note: form.note.trim() } : {}) };
     try {
       if (record) {
-        await api.push([{ ...record, payload: payload as unknown as Record<string, unknown>, baseVersion: record.version }]);
-        record = { ...record, payload: payload as unknown as Record<string, unknown>, version: record.version + 1 };
+        [record] = await api.push([{ ...record, payload: payload as unknown as Record<string, unknown>, baseVersion: record.version }]);
       } else {
         const id = newId();
-        await api.push([{ id, kind: KINDS.mood, provenance: { origin: ORIGIN_ANVILFIT }, startTime: at, payload: payload as unknown as Record<string, unknown> }]);
-        record = await api.get<SyncRecord>(`/records/${id}`);
+        [record] = await api.push([{ id, kind: KINDS.mood, provenance: { origin: ORIGIN_ANVILFIT }, startTime: at, payload: payload as unknown as Record<string, unknown> }]);
       }
       editing = false;
       onchanged?.();
@@ -70,6 +69,7 @@
   }
   async function remove() {
     if (!record || !confirm(t('mood.dialog.confirmDelete'))) return;
+    if (busy) return;
     busy = true;
     try { await api.remove(record); dialog.close(); onchanged?.(); }
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
