@@ -6,6 +6,7 @@ import app.anvilfit.core.model.CaloriesKind
 import app.anvilfit.core.model.ExerciseSession
 import app.anvilfit.core.model.ExerciseType
 import app.anvilfit.core.model.Provenance
+import app.anvilfit.core.model.RoutePoint
 import app.anvilfit.core.model.StepsInterval
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -121,5 +122,21 @@ class SessionMetricsTest {
         val two = gains + SessionMetrics.Amount(t0 + 10.minutes, t0 + 20.minutes, 30.0, "runner")
         assertEquals(30.0, SessionMetrics.elevationGain(run, two))
         assertEquals(42.0, SessionMetrics.elevationGain(run.copy(elevationGainM = 42.0, route = route), gains))
+    }
+
+    @Test
+    fun `a workout's distance is its own, else its route, else what its app recorded during it`() {
+        val start = Instant.parse("2026-11-04T07:00:00Z")
+        val tracker = Provenance("com.example.tracker")
+        val run = ExerciseSession("r", start, start + 30.minutes, ExerciseType.RUNNING, provenance = tracker)
+        val recorded = listOf(
+            SessionMetrics.Amount(start, start + 30.minutes, 5000.0, "com.example.tracker"),
+            SessionMetrics.Amount(start, start + 30.minutes, 6000.0, "com.example.phone"),
+        )
+        assertEquals(5000.0, SessionMetrics.distance(run, recorded)!!, 1.0)
+        val route = listOf(RoutePoint(start, -41.29, 174.77), RoutePoint(start + 5.minutes, -41.281, 174.77))
+        assertEquals(1001.0, SessionMetrics.distance(run.copy(route = route), recorded)!!, 1.0)
+        assertEquals(4200.0, SessionMetrics.distance(run.copy(distanceM = 4200.0, route = route), recorded))
+        kotlin.test.assertNull(SessionMetrics.distance(run, emptyList()))
     }
 }

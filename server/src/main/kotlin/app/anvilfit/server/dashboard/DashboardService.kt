@@ -277,9 +277,8 @@ class DashboardService(
         val sessions = recs.filter { it.kind == RecordKinds.EXERCISE_SESSION && it.startTime >= dayStart }.map(Payloads::session)
         val steps = recs.filter { it.kind == RecordKinds.STEPS }.map(Payloads::steps)
         val calories = recs.filter { it.kind == RecordKinds.ACTIVE_CALORIES }.map(Payloads::calories)
-        val dist = SessionMetrics.distanceBetween(
-            dayStart, dayEnd, recs.filter { it.kind == RecordKinds.DISTANCE }.mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }, sessions,
-        )
+        val distances = recs.filter { it.kind == RecordKinds.DISTANCE }.mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }
+        val dist = SessionMetrics.distanceBetween(dayStart, dayEnd, distances, sessions)
         val hr = recs.filter { it.kind == RecordKinds.HEART_RATE_SERIES }.flatMap(Payloads::heartRate)
         val climbs = recs.filter { it.kind == RecordKinds.ELEVATION_GAINED }.mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }
         val food = recs.filter { it.kind == RecordKinds.NUTRITION && it.startTime >= dayStart }.map(Payloads::nutrition)
@@ -292,7 +291,7 @@ class DashboardService(
                 id = s.id, type = s.type, title = s.title, start = s.start, end = s.end,
                 durationMin = (s.end - s.start).inWholeMinutes,
                 activeKcal = SessionMetrics.activeKcal(s, calories).takeIf { it > 0 } ?: s.activeKcal,
-                totalKcal = s.totalKcal, distanceM = s.distanceM, elevationGainM = SessionMetrics.elevationGain(s, climbs),
+                totalKcal = s.totalKcal, distanceM = SessionMetrics.distance(s, distances)?.let { Math.round(it).toDouble() }, elevationGainM = SessionMetrics.elevationGain(s, climbs),
                 steps = SessionMetrics.stepsDuring(s, steps),
                 avgHr = inSession.takeIf { it.isNotEmpty() }?.map { it.bpm }?.average()?.toInt(),
                 maxHr = inSession.maxOfOrNull { it.bpm },
@@ -511,12 +510,7 @@ class DashboardService(
         fun amounts(kind: String) = recs.filter { it.kind == kind && (it.endTime ?: it.startTime) > session.start }
             .mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }
         val climb = SessionMetrics.elevationGain(session, amounts(RecordKinds.ELEVATION_GAINED))
-        val distance = session.distanceM
-            ?: session.route.takeIf { it.size >= 2 }?.let { r -> r.zipWithNext { a, b -> WorkoutAnalysis.metres(a.latitude, a.longitude, b.latitude, b.longitude) }.sum() }
-            ?: amounts(RecordKinds.DISTANCE).let { d ->
-                val own = d.filter { it.origin == session.provenance.origin }
-                SessionMetrics.sliceMax(session.start, session.end, own.ifEmpty { d })
-            }.takeIf { it > 0 }
+        val distance = SessionMetrics.distance(session, amounts(RecordKinds.DISTANCE))
         val cadRecs = recs.filter { it.kind == RecordKinds.STEPS_CADENCE_SERIES || it.kind == RecordKinds.CYCLING_CADENCE_SERIES }
         // Pedal cadence for rides, step cadence otherwise (whichever the workout has).
         val cadKind = if (session.type == app.anvilfit.core.model.ExerciseType.BIKING && cadRecs.any { it.kind == RecordKinds.CYCLING_CADENCE_SERIES })

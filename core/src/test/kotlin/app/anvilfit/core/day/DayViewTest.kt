@@ -92,7 +92,7 @@ class DayViewTest {
             false, 1, 1, t0, "test")
         val d = DayView.of(listOf(run("routed", null, route), run("own", 5000.0, route), run("bare", null, emptyList())), LocalDate(2026, 11, 4), tz, t0 + kotlin.time.Duration.parse("1h"))
         val byId = d.workouts.associateBy { it.id }
-        assertEquals(1001.0, byId.getValue("routed").distanceM!!, 2.0)
+        assertEquals(1001.0, byId.getValue("routed").distanceM)
         assertEquals(5000.0, byId.getValue("own").distanceM)
         assertNull(byId.getValue("bare").distanceM)
     }

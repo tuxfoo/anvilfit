@@ -106,6 +106,18 @@ object SessionMetrics {
     }
 
     /**
+     * A workout's distance (m): its own, else its route's length, else the distance recorded during it
+     * (the workout's app first). Null when nothing says. Health Connect workouts carry none of their own.
+     */
+    fun distance(session: ExerciseSession, distances: List<Amount>): Double? =
+        session.distanceM
+            ?: app.anvilfit.core.hr.WorkoutAnalysis.routeLength(session.route)
+            ?: distances.let { d ->
+                val own = d.filter { it.origin == session.provenance.origin }
+                sliceMax(session.start, session.end, own.ifEmpty { d })
+            }.takeIf { it > 0 }
+
+    /**
      * A session's climb in metres, best source first: a figure on the workout itself; the workout
      * app's elevation-gained records within it (often from a barometer); any app's; the route's altitudes.
      */
