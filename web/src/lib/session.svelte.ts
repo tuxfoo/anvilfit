@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { drafts, clearDrafts, recovery } from './recovery.svelte';
+import { restorePage } from './router.svelte';
 import { disablePush } from './push';
 import { setLanguage, t } from './i18n.svelte';
 import { api, auth, viewAs } from './api';
@@ -81,6 +83,10 @@ export function stopViewing() {
 export const sessionIssue = $state({ error: '', expired: false });
 
 export function expireSession() {
+  if (session.me && session.ready && !signingOut) {
+    drafts.capture(session.me.userId, { hash: location.hash, viewing: $state.snapshot(session.viewing) });
+  }
+  recovery.visible = false;
   stopViewing();
   session.me = null;
   session.settings = null;
@@ -92,7 +98,7 @@ export function expireSession() {
 
 export async function loadSession() {
   const token = auth.token;
-  if (sessionIssue.error && !session.me) session.ready = false;
+  if ((sessionIssue.error || sessionIssue.expired) && !session.me) session.ready = false;
   sessionIssue.error = '';
   if (!token) { session.ready = true; return; }
   try {
@@ -100,6 +106,7 @@ export async function loadSession() {
       api.get<Me>('/me'), api.get<UserSettings>('/settings'), api.get<Nutrient[]>('/meta/nutrients'),
     ]);
     if (auth.token !== token) return;
+    const pending = drafts.resume(me.userId);
     sessionIssue.expired = false;
     session.me = me;
     rulesPrompt.open = !!me.mustAcceptRules;
@@ -109,8 +116,13 @@ export async function loadSession() {
     if (auth.token !== token) return;
     session.nutrients = nutrients;
     // Back to the member this tab was viewing, unless that's no longer allowed.
-    const was = rememberedViewing(me.userId);
+    const was = pending ? pending.viewing : rememberedViewing(me.userId);
     if (was) await viewMember(was).catch(() => rememberViewing(null));
+    if (pending && auth.token === token) {
+      // Never put a member's check-in into the coach's own form.
+      if (pending.viewing?.id !== session.viewing?.id) clearDrafts();
+      else restorePage(pending.hash);
+    }
   } catch (e) {
     if (token === auth.token) sessionIssue.error = e instanceof Error ? e.message : t('common.somethingWrong');
   } finally {
@@ -122,6 +134,8 @@ let signingOut = false;
 export async function signOut() {
   if (signingOut) return;
   signingOut = true;
+  clearDrafts();
+  sessionIssue.expired = false;
   try { await doSignOut(); } finally { signingOut = false; }
 }
 async function doSignOut() {

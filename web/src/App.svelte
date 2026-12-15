@@ -8,11 +8,14 @@
   import { t, type MessageKey } from './lib/i18n.svelte';
   import Trans from './components/Trans.svelte';
   import { go } from './lib/router.svelte';
+  import DraftNotice from './components/DraftNotice.svelte';
+  import { clearDrafts } from './lib/recovery.svelte';
   import BrandMark from './components/BrandMark.svelte';
   import ZoneBanner from './components/ZoneBanner.svelte';
   import Bell from './components/Bell.svelte';
   import { brandName, loadBranding } from './lib/branding.svelte';
 
+  window.addEventListener('hashchange', () => { if (session.me) clearDrafts(); });
   setUnauthorizedHandler(expireSession);
   setRulesNeededHandler(() => { if (session.me) session.me.mustAcceptRules = true; rulesPrompt.open = true; });
   loadSession();
@@ -155,6 +158,7 @@
           </span>
         </div>
       {/if}
+      <DraftNotice />
       <ZoneBanner />
       {#key session.viewing?.id}
       {#if hiddenPage}<h1>{pageLabel ? t(pageLabel) : brandName()}</h1><p class="banner">{t('viewing.pageNotShared', { name: session.viewing?.displayName || session.viewing?.email || ''})}</p>
