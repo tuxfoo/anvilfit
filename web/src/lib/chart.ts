@@ -48,14 +48,21 @@ export function timeTicks(from: number, to: number, widthPx: number, tz: string,
 }
 
 /** Index of the item whose key is closest to `target` (items sorted by key). */
-export function nearestIndex<T>(items: T[], key: (item: T) => number, target: number): number {
+export function nearestIndex<T>(items: T[], key: (item: T) => number, target: number, preferFirst = false): number {
   let lo = 0, hi = items.length - 1;
   if (hi < 0) return -1;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
     if (key(items[mid]) < target) lo = mid + 1; else hi = mid;
   }
-  if (lo > 0 && Math.abs(key(items[lo - 1]) - target) < Math.abs(key(items[lo]) - target)) return lo - 1;
+  if (lo > 0) {
+    const left = Math.abs(key(items[lo - 1]) - target), right = Math.abs(key(items[lo]) - target);
+    if (left < right || (preferFirst && left === right)) lo--;
+  }
+  // A watch may report several readings at the same second.
+  if (preferFirst && lo > 0 && key(items[lo - 1]) === key(items[lo])) {
+    return nearestIndex(items, key, key(items[lo]));
+  }
   return lo;
 }
 
@@ -65,4 +72,45 @@ export function barPath(x: number, y: number, w: number, baseline: number, r = 4
   if (h <= 0 || w <= 0) return '';
   const rr = Math.min(r, w / 2, h);
   return `M${x},${baseline}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${baseline}Z`;
+}
+
+/** Keep the entry, both extrema and exit of each pixel column in time order.
+ * Split a column at gaps or colour changes so we never join unrelated samples. */
+export function sampleLine<T>(points: T[], pixel: (p: T) => number, value: (p: T) => number,
+  split?: (first: T, next: T) => boolean): T[] {
+  const out: T[] = [];
+  for (let i = 0; i < points.length;) {
+    const first = points[i], column = Math.floor(pixel(first));
+    let low = i, high = i, end = i + 1;
+    while (end < points.length && Math.floor(pixel(points[end])) === column && !split?.(first, points[end])) {
+      const v = value(points[end]);
+      if (v < value(points[low])) low = end;
+      if (v > value(points[high])) high = end;
+      end++;
+    }
+    out.push(first);
+    const a = Math.min(low, high), b = Math.max(low, high);
+    if (a > i && a < end - 1) out.push(points[a]);
+    if (b > a && b < end - 1) out.push(points[b]);
+    if (end > i + 1) out.push(points[end - 1]);
+    i = end;
+  }
+  return out;
+}
+
+export function linePath<T>(points: T[], x: (p: T) => number, y: (p: T) => number, gap?: (a: T, b: T) => boolean) {
+  let d = '';
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    d += `${!i || gap?.(points[i - 1], p) ? 'M' : 'L'}${x(p).toFixed(1)},${y(p).toFixed(1)}`;
+  }
+  return d;
+}
+
+/** Break after two minutes or three times the median interval for sparse watches. */
+export function workoutGap(pts: { s: number }[]) {
+  const steps = new Float64Array(Math.max(0, pts.length - 1));
+  for (let i = 0; i < steps.length; i++) steps[i] = pts[i + 1].s - pts[i].s;
+  steps.sort();
+  return Math.max(120, 3 * (steps[Math.floor(steps.length / 2)] ?? 0));
 }

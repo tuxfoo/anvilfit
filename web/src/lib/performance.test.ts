@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, record, test } from './testSupport';
-import { linear } from './chart';
+import { linear, linePath, sampleLine, nearestIndex, workoutGap } from './chart';
 import { fitZoom } from './map';
 import { addDays, dateTime, num } from './format';
 import { scoreNights } from './sleep';
@@ -20,25 +20,26 @@ test('30 days of five-second heart readings on a phone', () => {
   const x = linear(0, count * 5000, 0, 360);
   const y = linear(35, 170, 246, 0);
   const path = timed('heart path', () => {
-    let d = '', prev = -Infinity;
-    for (const p of points) {
-      d += `${p.t - prev > 900000 ? 'M' : 'L'}${x(p.t).toFixed(1)},${y(p.bpm).toFixed(1)}`;
-      prev = p.t;
-    }
-    return d;
-  }, 4000);
+    const px = (p: typeof points[number]) => x(p.t);
+    const gap = (a: typeof points[number], b: typeof points[number]) => b.t - a.t > 900000;
+    return linePath(sampleLine(points, px, p => p.bpm, gap), px, p => y(p.bpm), gap);
+  });
   assert.ok(path.startsWith('M'));
+  assert.equal(path.match(/M/g)?.length, 1);
+  // Keep enough points within each column to avoid introducing 15-minute gaps.
+  assert.ok(path.length < (360 + 30 * 96) * 4 * 16);
 });
 
 test('100 pointer moves across a long workout', () => {
   const pts = Array.from({ length: 10000 }, (_, i) => ({ s: i * 2, v: i % 100 }));
-  const found = timed('workout hover', () => Array.from({ length: 100 }, (_, i) => {
-    const s = i * 199;
-    let best = pts[0];
-    for (const p of pts) if (Math.abs(p.s - s) < Math.abs(best.s - s)) best = p;
-    const steps = pts.slice(1).map((p, i) => p.s - pts[i].s).sort((a, b) => a - b);
-    return Math.abs(best.s - s) <= Math.max(120, 3 * steps[Math.floor(steps.length / 2)]) ? best : null;
-  }));
+  const found = timed('workout hover', () => {
+    const gap = workoutGap(pts);
+    return Array.from({ length: 100 }, (_, i) => {
+      const s = i * 199;
+      const best = pts[nearestIndex(pts, p => p.s, s, true)];
+      return Math.abs(best.s - s) <= gap ? best : null;
+    });
+  });
   assert.equal(found[1]?.s, 198);
 });
 
