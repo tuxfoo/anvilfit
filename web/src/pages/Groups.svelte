@@ -2,6 +2,7 @@
 <!-- Group chats: for each group whose coach turned it on, its coaches and members post (with pictures),
      comment on posts and react. Members see each other's names only. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { poll, onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
@@ -27,12 +28,19 @@
   const selectedId = $derived(route.params.get('g'));
   // A draft must stay with its group, even while a post is in flight.
   type Draft = { body: string; photos: string[]; voice: string | null };
-  const drafts = $state<Record<string, Draft>>({});
+  let drafts = $state<Record<string, Draft>>({});
   const draft = $derived(drafts[selectedId ?? '']);
   let replies = $state<Record<string, string>>({});
   let editing = $state<{ id: string; body: string } | null>(null);
   let picking = $state<string | null>(null);
   let reportDialog: ReportDialog;
+
+  keepDraft('groups', () => {
+    const composing = Object.values(drafts).some((d) => d.body || d.photos.length || d.voice);
+    if (composing || editing || Object.values(replies).some(Boolean)) return { drafts, replies, editing };
+  }, (fields) => {
+    ({ drafts, replies, editing } = fields);
+  });
 
   const base = (g: string) => `/chats/${encodeURIComponent(g)}`;
 
