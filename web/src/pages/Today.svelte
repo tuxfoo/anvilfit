@@ -10,11 +10,12 @@
   import { notSharedWithMe, session, tz, units } from '../lib/session.svelte';
   import StatTile from '../components/StatTile.svelte';
   import WaterCard from '../components/WaterCard.svelte';
-  import WorkoutDialog from '../components/WorkoutDialog.svelte';
+  import { tick } from 'svelte';
+  import type Workout from '../components/WorkoutDialog.svelte';
   import TodayTasks from '../components/TodayTasks.svelte';
   import MealPlanCard from '../components/MealPlanCard.svelte';
   import Announcements from '../components/Announcements.svelte';
-  import SleepDialog from '../components/SleepDialog.svelte';
+  import type Sleep from '../components/SleepDialog.svelte';
   import CommentThread from '../components/CommentThread.svelte';
   import MoodCard from '../components/MoodCard.svelte';
   import FastingCard from '../components/FastingCard.svelte';
@@ -45,17 +46,42 @@
   let error = $state('');
   let quickKcal = $state<number | null>(null);
   let quickName = $state('');
-  let workoutDialog: WorkoutDialog;
-  let sleepDialog: SleepDialog;
-  /** Opens last night's sleep (with heart rate while asleep, from the timeline for that window). */
-  async function openSleep(s: { start: string; end: string }) {
+  let WorkoutDialog = $state<typeof Workout>();
+  let workoutDialog = $state.raw<Workout>();
+  let SleepDialog = $state<typeof Sleep>();
+  let sleepDialog = $state.raw<Sleep>();
+  async function sleepWithHeartRate(s: { start: string; end: string }) {
     try {
       const from = new Date(Date.parse(s.start) - 60_000).toISOString(), to = new Date(Date.parse(s.end) + 60_000).toISOString();
       const tl = await api.get<HrTimelineResponse>(`/hr/timeline?from=${from}&to=${to}`);
-      sleepDialog.open(tl.sleeps.find((x) => x.start === s.start) ?? s, sleepScore);
-    } catch { sleepDialog.open(s, sleepScore); }
+      return tl.sleeps.find((x) => x.start === s.start) ?? s;
+    } catch { return s; }
   }
-  const openWorkout = (id: string) => workoutDialog.openById(id).catch((e) => (error = e instanceof Error ? e.message : t('today.openWorkoutFailed')));
+
+  async function openSleep(s: { start: string; end: string }) {
+    // Fetch the optional heart rate data while the dialog loads.
+    const sleep = sleepWithHeartRate(s);
+    if (!SleepDialog) {
+      try {
+        SleepDialog = (await import('../components/SleepDialog.svelte')).default;
+        await tick();
+      } catch { error = t('common.updated'); return; }
+    }
+    const entry = await sleep;
+    sleepDialog?.open(entry, sleepScore);
+  }
+
+  async function openWorkout(id: string) {
+    // Keep the route map and charts off Today until a workout is opened.
+    if (!WorkoutDialog) {
+      try {
+        WorkoutDialog = (await import('../components/WorkoutDialog.svelte')).default;
+        await tick();
+      } catch { error = t('common.updated'); return; }
+    }
+    try { await workoutDialog?.openById(id); }
+    catch (e) { error = e instanceof Error ? e.message : t('today.openWorkoutFailed'); }
+  }
 
   const dayLoad = latestOnly();
   async function load() {
@@ -275,8 +301,8 @@
 
 {/if}
 
-<WorkoutDialog bind:this={workoutDialog} onsaved={load} />
-<SleepDialog bind:this={sleepDialog} tz={tz()} onchanged={load} />
+{#if WorkoutDialog}<WorkoutDialog bind:this={workoutDialog} onsaved={load} />{/if}
+{#if SleepDialog}<SleepDialog bind:this={sleepDialog} tz={tz()} onchanged={load} />{/if}
 
 <style>
   .day-thread { margin-top: 16px; }

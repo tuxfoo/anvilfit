@@ -7,13 +7,7 @@
   import { loadSession, notSharedWithMe, rulesPrompt, session, SHARE_CATEGORIES, shareLabel, signOut, stopViewing } from './lib/session.svelte';
   import { t, type MessageKey } from './lib/i18n.svelte';
   import Trans from './components/Trans.svelte';
-  import RulesDialog from './components/RulesDialog.svelte';
   import { go } from './lib/router.svelte';
-  import Login from './pages/Login.svelte';
-  import ResetPassword from './pages/ResetPassword.svelte';
-  import Today from './pages/Today.svelte';
-  import VerifyEmail from './pages/VerifyEmail.svelte';
-  import Join from './pages/Join.svelte';
   import BrandMark from './components/BrandMark.svelte';
   import ZoneBanner from './components/ZoneBanner.svelte';
   import Bell from './components/Bell.svelte';
@@ -24,8 +18,13 @@
   loadSession();
   loadBranding();
 
-  // Pages other than Today load when first opened, so a phone starts with less to download.
-  const pageLoaders: Partial<Record<Page, () => Promise<{ default: Component }>>> = {
+  type PageModule = Promise<{ default: Component }>;
+  const pageLoaders: Record<Page | 'login', () => PageModule> = {
+    'login': () => import('./pages/Login.svelte'),
+    'reset': () => import('./pages/ResetPassword.svelte'),
+    'verify-email': () => import('./pages/VerifyEmail.svelte'),
+    'join': () => import('./pages/Join.svelte'),
+    'today': () => import('./pages/Today.svelte'),
     'heart': () => import('./pages/HeartRate.svelte'),
     'energy': () => import('./pages/Energy.svelte'),
     'log': () => import('./pages/Log.svelte'),
@@ -56,7 +55,9 @@
   /** Pages that show one kind of data only: when the member keeps it from coaches, say so instead of an empty page. */
   const ONE_KIND: Partial<Record<Page, (typeof SHARE_CATEGORIES)[number]>> = { sleep: 'sleep', heart: 'heart', vitals: 'vitals', mood: 'mood' };
   const hiddenPage = $derived(shown && ONE_KIND[shown] && notSharedWithMe(ONE_KIND[shown]!) ? ONE_KIND[shown]! : null);
-  const pageModule = $derived(shown && shown !== 'today' ? pageLoaders[shown]?.() ?? null : null);
+  // Resolve public routes before loading a dashboard page for a signed-out visitor.
+  const publicPage = $derived(route.page === 'reset' || route.page === 'verify-email' || route.page === 'join'
+    ? route.page : null);
 
   const baseNav: { page: Page; label: MessageKey }[] = [
     { page: 'today', label: 'nav.today' },
@@ -103,16 +104,22 @@
   const coachFor = (tab: string) => { const id = session.viewing!.id; stopViewing(); go('coaching', { tab, to: `m:${id}` }); };
 </script>
 
+{#snippet lazy(module: PageModule, loading = false)}
+  {#await module}
+    {#if loading}<p class="muted loading">{t('common.loading')}</p>{/if}
+  {:then m}<m.default />
+  {:catch}
+    <!-- Usually a new version on the server: this page's old files are gone. -->
+    <p role="alert">{t('common.updated')} <button onclick={() => location.reload()}>{t('common.reload')}</button></p>
+  {/await}
+{/snippet}
+
 {#if !session.ready}
   <p class="muted loading">{t('common.loading')}</p>
-{:else if route.page === 'reset'}
-  <ResetPassword />
-{:else if route.page === 'verify-email'}
-  <VerifyEmail />
-{:else if route.page === 'join'}
-  <Join />
+{:else if publicPage}
+  {@render lazy(pageLoaders[publicPage](), true)}
 {:else if !session.me}
-  <Login />
+  {@render lazy(pageLoaders.login(), true)}
 {:else}
   <div class="shell">
     <nav aria-label={t('nav.main')}>
@@ -142,18 +149,15 @@
       <ZoneBanner />
       {#key session.viewing?.id}
       {#if hiddenPage}<p class="banner">{t('viewing.pageNotShared', { name: session.viewing?.displayName || session.viewing?.email || ''})}</p>
-      {:else if shown === 'today'}<Today />
-      {:else if pageModule}
-        {#await pageModule then m}<m.default />
-        {:catch}
-          <!-- Usually a new version on the server: this page's old files are gone. -->
-          <p role="alert">{t('common.updated')} <button onclick={() => location.reload()}>{t('common.reload')}</button></p>
-        {/await}
+      {:else if shown}
+        {@render lazy(pageLoaders[shown](), shown === 'today')}
       {/if}
       {/key}
     </main>
   </div>
-  <RulesDialog />
+  {#if rulesPrompt.open && !session.viewing}
+    {@render lazy(import('./components/RulesDialog.svelte'))}
+  {/if}
 {/if}
 
 <style>
