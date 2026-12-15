@@ -6,6 +6,8 @@
   Photos, a Markdown note, and an optional clock time (Clear = just the day and meal).
 -->
 <script lang="ts">
+  import { keepDialog } from '../lib/recovery.svelte';
+  import DraftNotice from './DraftNotice.svelte';
   import { latestOnly } from '../lib/latest';
   import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
@@ -118,8 +120,12 @@
     showMore = false;
     barcode = null; brand = ''; product = null; scanMsg = ''; photoCredits = {}; recentFrom = null;
     showDialog(dialog);
-    api.get<SyncRecord[]>('/food/recent').then((r) => { recent = r; }).catch((e) => { error = e.message; });
+    loadRecent();
     loadFavourites();
+  }
+
+  function loadRecent() {
+    api.get<SyncRecord[]>('/food/recent').then((r) => { recent = r; }).catch((e) => { error = e.message; });
   }
 
   /** Fill the form from a recent food (not its photos: those belong to that entry). */
@@ -294,9 +300,18 @@
   }
 
   const otherEntries = $derived(Object.entries(other));
+
+  keepDialog('foodDialog', () => dialog, () => ({ record, name, meal, date, clock, photos, kcal, kcalLocked, values, servings, servingSize, note,
+    other, showMore, barcode, brand, product, basis, photoCredits, fromMine, recentFrom }), (fields) => {
+    ({ record, name, meal, date, clock, photos, kcal, kcalLocked, values, servings, servingSize, note,
+    other, showMore, barcode, brand, product, basis, photoCredits, fromMine, recentFrom } = fields);
+    if (!record) loadRecent();
+    loadFavourites();
+  });
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="food-dialog-title">
+  <DraftNotice dialog="foodDialog" />
   <form onsubmit={save}>
     <div class="spread">
       <h2 tabindex="-1" id="food-dialog-title">{record ? t('food.editFood') : t('food.addFood')}</h2>

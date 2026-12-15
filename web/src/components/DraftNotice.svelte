@@ -2,9 +2,10 @@
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { recovery } from '../lib/recovery.svelte';
+  let { dialog = '' }: { dialog?: string } = $props();
 </script>
 
-{#if recovery.visible}
+{#if recovery.visible && recovery.dialog === dialog}
   <div class="banner spread" role="status">
     {t('common.draftRestored')}
     <button type="button" onclick={() => (recovery.visible = false)}>{t('common.dismiss')}</button>

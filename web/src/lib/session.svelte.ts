@@ -87,6 +87,7 @@ export function expireSession() {
     drafts.capture(session.me.userId, { hash: location.hash, viewing: $state.snapshot(session.viewing) });
   }
   recovery.visible = false;
+  recovery.dialog = '';
   stopViewing();
   session.me = null;
   session.settings = null;

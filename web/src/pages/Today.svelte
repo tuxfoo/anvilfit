@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { keepDraft } from '../lib/recovery.svelte';
+  import { drafts, keepDraft } from '../lib/recovery.svelte';
   import Resource from '../components/Resource.svelte';
   import { latestOnly } from '../lib/latest';
   import Trans from '../components/Trans.svelte';
@@ -55,6 +55,12 @@
   let workoutDialog = $state.raw<Workout>();
   let SleepDialog = $state<typeof Sleep>();
   let sleepDialog = $state.raw<Sleep>();
+  // Restored dialogs need their components even before the first click.
+  if (drafts.has('workoutDialog')) import('../components/WorkoutDialog.svelte')
+    .then((m) => { WorkoutDialog = m.default; }).catch(() => { error = t('common.updated'); });
+  if (drafts.has('sleepDialog')) import('../components/SleepDialog.svelte')
+    .then((m) => { SleepDialog = m.default; }).catch(() => { error = t('common.updated'); });
+
   async function sleepWithHeartRate(s: { start: string; end: string }) {
     try {
       const from = new Date(Date.parse(s.start) - 60_000).toISOString(), to = new Date(Date.parse(s.end) + 60_000).toISOString();

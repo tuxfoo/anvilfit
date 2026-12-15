@@ -2,6 +2,8 @@
 <!-- One fast: when it started and ended, the goal, a note; change or delete it, and talk about it with a
      coach. Coaches viewing a member see it read-only and can comment. -->
 <script lang="ts">
+  import { keepDialog } from '../lib/recovery.svelte';
+  import DraftNotice from './DraftNotice.svelte';
   import { showDialog } from '../lib/dialog';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -70,9 +72,14 @@
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
+
+  keepDialog('fastDialog', () => dialog, () => ({ record, editing, form }), (fields) => {
+    ({ record, editing, form } = fields);
+  });
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="fast-title">
+  <DraftNotice dialog="fastDialog" />
   {#if record}
     <div class="spread">
       <h2 tabindex="-1" id="fast-title">{editing ? t('fasting.dialog.titleChange') : record.endTime ? t('fasting.dialog.titleDone') : t('fasting.dialog.titleOngoing')}</h2>

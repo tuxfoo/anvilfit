@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { onMount } from 'svelte';
+import { showDialog } from './dialog';
 import { createDraftStore } from './drafts';
 import type { PersonRef } from './session.svelte';
 
 export const drafts = createDraftStore<{ hash: string; viewing: PersonRef | null }>();
-export const recovery = $state({ visible: false });
+export const recovery = $state({ visible: false, dialog: '' });
 
 export function clearDrafts() {
   drafts.discard();
+  recovery.dialog = '';
   recovery.visible = false;
 }
 
@@ -30,5 +32,19 @@ export function keepDraft<T>(key: string | (() => string), read: () => T | undef
       recovery.visible = true;
     });
     return () => { mounted = false; unregister(); };
+  });
+}
+
+/** Closed native dialogs stay mounted. Only reopen the one that was on screen. */
+export function keepDialog<T>(key: string, element: () => HTMLDialogElement, read: () => T, restore: (fields: T) => void) {
+  keepDraft(key, () => element().open ? read() : undefined, (fields) => {
+    restore(fields);
+    const dialog = element();
+    recovery.dialog = key;
+    dialog.addEventListener('close', () => {
+      recovery.dialog = '';
+      recovery.visible = false;
+    }, { once: true });
+    showDialog(dialog);
   });
 }
