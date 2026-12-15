@@ -4,6 +4,8 @@
      assigned to them, edits or deletes it, runs its chat, and can leave. Admins see every group and can
      edit or delete any, with any member, without coaching it; they coach one only by adding themselves. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import { onceWhileBusy } from '../lib/resilience';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { session, type PersonRef } from '../lib/session.svelte';
@@ -23,30 +25,48 @@
   let everyone = $state<PersonRef[]>([]);
   /** Who can be put in a group: members assigned to me, or for an admin every member. */
   const pickable = $derived(isAdmin && everyone.length ? everyone : members);
+  const editGate = latestOnly();
   async function edit(g: Group | null) {
+    const run = editGate.start();
     if (isAdmin && !everyone.length) {
-      everyone = (await api.get<{ id: string; email: string; displayName: string; role: string; disabled?: boolean }[]>('/admin/users').catch(() => []))
+      const people = (await api.get<{ id: string; email: string; displayName: string; role: string; disabled?: boolean }[]>('/admin/users').catch((e) => { if (!editGate.stale(run)) error = e.message; return []; }))
         .filter((u) => u.role === 'MEMBER' && !u.disabled).map((u) => ({ id: u.id, email: u.email, displayName: u.displayName }));
+      if (editGate.stale(run)) return;
+      everyone = people;
     }
     editing = g
       ? { id: g.id, name: g.name, memberIds: g.members.map((m) => m.id), coachIds: (g.coaches ?? []).map((c) => c.id),
           others: g.members.filter((m) => !pickable.some((x) => x.id === m.id)) }
       // A coach making a group coaches it (the server insists); an admin chooses.
       : { id: null, name: '', memberIds: [], coachIds: isAdmin ? [] : [me()], others: [] };
-    if (!staff.length) staff = await api.get<PersonRef[]>('/coach/coaches').catch(() => []);
+    if (!staff.length) {
+      try {
+        const coaches = await api.get<PersonRef[]>('/coach/coaches');
+        if (!editGate.stale(run)) staff = coaches;
+      } catch (e) { if (!editGate.stale(run)) error = e instanceof Error ? e.message : t('common.somethingWrong'); }
+    }
   }
-  async function leave(g: Group) {
+  const leave = onceWhileBusy(async (g: Group) => {
     if (!confirm(t('coachGroups.confirmLeave', { name: g.name }))) return;
     try { groups = await api.post<Group[]>(`/coach/groups/${g.id}/leave`, {}); } catch (err) { error = err instanceof Error ? err.message : t('coachGroups.couldNotLeave'); }
-  }
+  });
   let error = $state('');
   let busy = $state(false);
-  async function load() { groups = await api.get<Group[]>('/coach/groups').catch(() => groups); }
+  const gate = latestOnly();
+  async function load() {
+    const run = gate.start();
+    try {
+      const data = await api.get<Group[]>('/coach/groups');
+      if (gate.stale(run)) return;
+      groups = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('common.somethingWrong'); }
+  }
   load();
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (!editing) return;
+    if (busy) return;
     busy = true; error = '';
     try {
       const body = { name: editing.name, memberIds: editing.memberIds, coachIds: editing.coachIds };
@@ -55,14 +75,14 @@
     } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
-  async function remove(g: Group) {
+  const remove = onceWhileBusy(async (g: Group) => {
     if (!confirm(t('coachGroups.confirmDelete', { name: g.name }))) return;
     try { await api.del(`/coach/groups/${g.id}`); await load(); } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
-  }
-  async function setChat(g: Group, enabled: boolean) {
+  });
+  const setChat = onceWhileBusy(async (g: Group, enabled: boolean) => {
     if (!enabled && !confirm(t('coachGroups.confirmChatOff', { name: g.name }))) return;
     try { groups = await api.put<Group[]>(`/coach/groups/${g.id}/chat`, { enabled }); } catch (err) { error = err instanceof Error ? err.message : t('coachGroups.couldNotChangeChat'); }
-  }
+  });
   const toggle = (id: string) => {
     if (!editing) return;
     editing.memberIds = editing.memberIds.includes(id) ? editing.memberIds.filter((x) => x !== id) : [...editing.memberIds, id];
@@ -132,7 +152,7 @@
   {:else if !editing}
     <p class="small muted">{t('coachGroups.groupMembersGiveThem')}</p>
   {/if}
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 </section>
 
 <style>

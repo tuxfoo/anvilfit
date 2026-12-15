@@ -82,6 +82,7 @@
   async function save(ev: SubmitEvent) {
     ev.preventDefault();
     if (!session.settings || problems.some(Boolean)) return;
+    if (busy) return;
     busy = true; error = ''; notice = '';
     try {
       // Kinds in the list's order, several of a kind together.

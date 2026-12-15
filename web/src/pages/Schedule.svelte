@@ -2,6 +2,9 @@
 <!-- Scheduling: book your coaches' sessions and keep them in your calendar; coaches publish sessions
      (a class, or open one-to-one slots), see who booked, and move or cancel them. -->
 <script lang="ts">
+  import Resource from '../components/Resource.svelte';
+  import { onceWhileBusy } from '../lib/resilience';
+  import { latestOnly } from '../lib/latest';
   import { tick } from 'svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -22,17 +25,20 @@
   let feed = $state<{ active: boolean; url?: string; webcal?: string } | null>(null);
   let copied = $state(false);
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     try {
-      if (tab === 'book') sessions = await api.get<BookableSession[]>('/bookings/sessions');
-      else mine = await api.get<BookableSession[]>(`/coach/sessions?from=${new Date(Date.now() - 86_400_000).toISOString()}&to=${new Date(Date.now() + 120 * 86_400_000).toISOString()}`);
-    } catch (e) { error = e instanceof Error ? e.message : t('schedule.couldNotLoad'); }
+      const data = await api.get<BookableSession[]>(tab === 'book' ? '/bookings/sessions' : `/coach/sessions?from=${new Date(Date.now() - 86_400_000).toISOString()}&to=${new Date(Date.now() + 120 * 86_400_000).toISOString()}`);
+      if (gate.stale(run)) return;
+      if (tab === 'book') sessions = data;
+      else mine = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('schedule.couldNotLoad'); }
   }
   $effect(() => { void tab; error = ''; notice = ''; load(); });
-  api.get<{ active: boolean }>('/bookings/feed').then((f) => (feed = f)).catch(() => {});
-  if (session.me?.isStaff) api.get<{ id: string; name: string }[]>('/coach/groups').then((g) => (groups = g)).catch(() => {});
 
   async function act(fn: () => Promise<unknown>, done?: string) {
+    if (busy) return false;
     busy = true; error = ''; notice = '';
     try { await fn(); await load(); if (done) notice = done; return true; }
     catch (e) {
@@ -70,7 +76,7 @@
     try { await downloadIcs(s); } catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
   }
 
-  async function newFeed() {
+  const newFeed = onceWhileBusy(async () => {
     if (feed?.active && !confirm(t('schedule.confirmNewFeed'))) return;
     try {
       const { token } = await api.post<{ token: string }>('/bookings/feed');
@@ -78,11 +84,11 @@
       feed = { active: true, url: u.https, webcal: u.webcal };
       copied = false;
     } catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
-  }
-  async function stopFeed() {
+  });
+  const stopFeed = onceWhileBusy(async () => {
     if (!confirm(t('schedule.confirmStopFeed'))) return;
     try { await api.del('/bookings/feed'); feed = { active: false }; } catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
-  }
+  });
   async function copy() {
     if (!feed?.url) return;
     try { await navigator.clipboard.writeText(feed.url); copied = true; } catch { /* the field can be copied by hand */ }
@@ -137,6 +143,9 @@
   }
 </script>
 
+<Resource read={() => api.get<{ active: boolean }>('/bookings/feed')} apply={(f) => { feed = f; }} />
+{#if session.me?.isStaff}<Resource read={() => api.get<{ id: string; name: string }[]>('/coach/groups')} apply={(g) => { groups = g; }} />{/if}
+
 <h1>{t('schedule.title')}</h1>
 {#if isStaff}
   <div class="tabs" role="group" aria-label={t('schedule.title')}>
@@ -144,13 +153,13 @@
     <button aria-pressed={tab === 'run'} class:active={tab === 'run'} onclick={() => go('schedule', { tab: 'run' })}>{t('schedule.tabRun')}</button>
   </div>
 {/if}
-{#if error}<p class="error schedule-error" role="alert">{error}</p>{/if}
+{#if error}<p class="error schedule-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 {#if notice}<p class="ok" role="status">{notice}</p>{/if}
 
 {#if tab === 'book'}
   <section class="card">
     <h2>{t('schedule.yourBookings')}</h2>
-    {#if !sessions}<p class="muted small">{t('common.loading')}</p>
+    {#if !sessions}{#if !error}<p class="muted small">{t('common.loading')}</p>{/if}
     {:else if !upcoming.length}<p class="muted small">{t('schedule.noBookings')}</p>
     {:else}
       <ul class="list">
@@ -232,7 +241,7 @@
 
   <section class="card">
     <h2>{t('schedule.yourSessions')}</h2>
-    {#if !mine}<p class="muted small">{t('common.loading')}</p>
+    {#if !mine}{#if !error}<p class="muted small">{t('common.loading')}</p>{/if}
     {:else if !mine.length}<p class="muted small">{t('schedule.noSessions')}</p>{/if}
     {#each byDay(mine ?? []) as [day, list] (day)}
       <h3>{longDate(day)}</h3>

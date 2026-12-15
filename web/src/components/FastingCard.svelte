@@ -39,20 +39,24 @@
   async function load() {
     const run = gate.start();
     const from = new Date(zonedToIso(`${addDays(date, -45)}T00:00`, tz)).toISOString();
-    const got = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.fast}&from=${from}&to=${new Date(dayEnd).toISOString()}`).catch(() => []);
-    if (gate.stale(run)) return;
-    fasts = got;
-    const ids = fasts.filter(commentable).slice(-100).map((f) => f.id);
-    const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch(() => ({})) : {};
-    if (gate.stale(run)) return;
-    counts = c;
-    // ?fast=<id> (from a notification): open it.
-    const want = route.params.get('fast');
-    if (want) {
-      const r = fasts.find((f) => f.id === want) ?? await api.get<SyncRecord>(`/records/${encodeURIComponent(want)}`).catch(() => null);
-      history.replaceState(null, '', location.hash.replace(/[?&]fast=[^&]*/, '').replace(/#\/today&/, '#/today?'));
-      if (r) dialog.open(r);
-    }
+    error = '';
+    try {
+      const got = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.fast}&from=${from}&to=${new Date(dayEnd).toISOString()}`);
+      if (gate.stale(run)) return;
+      fasts = got;
+      const ids = fasts.filter(commentable).slice(-100).map((f) => f.id);
+      const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`) : {};
+      if (gate.stale(run)) return;
+      counts = c;
+      // ?fast=<id> (from a notification): open it.
+      const want = route.params.get('fast');
+      if (want) {
+        const r = fasts.find((f) => f.id === want) ?? await api.get<SyncRecord>(`/records/${encodeURIComponent(want)}`);
+        if (gate.stale(run)) return;
+        history.replaceState(null, '', location.hash.replace(/[?&]fast=[^&]*/, '').replace(/#\/today&/, '#/today?'));
+        if (r) dialog.open(r);
+      }
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('common.somethingWrong'); }
   }
   $effect(() => { void date; untrack(load); });
   $effect(() => { const t = setInterval(() => (now = Date.now()), 30_000); return () => clearInterval(t); });
@@ -60,19 +64,22 @@
   /** The last thing eaten in the past day: a good guess for when a fast began. */
   async function lastMeal(): Promise<string | null> {
     const from = new Date(Date.now() - 86_400_000).toISOString(), to = new Date().toISOString();
-    const food = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.nutrition}&from=${from}&to=${to}`).catch(() => []);
+    const food = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.nutrition}&from=${from}&to=${to}`).catch((e) => { error = e.message; return []; });
     return food.map((f) => f.startTime).sort().at(-1) ?? null;
   }
   async function chooseEarlier() {
     earlier = true;
+    const original = startAt;
     const meal = await lastMeal();
+    if (!earlier || startAt !== original) return;
     startAt = isoToZoned(meal ?? new Date(Date.now() - 2 * 3_600_000).toISOString(), tz);
   }
   async function start() {
+    if (busy) return;
     busy = true; error = '';
-    const startTime = earlier && startAt ? new Date(zonedToIso(startAt, tz)).toISOString() : new Date().toISOString();
-    if (Date.parse(startTime) > Date.now() + 60_000) { error = t('fasting.futureStart'); busy = false; return; }
     try {
+      const startTime = earlier && startAt ? new Date(zonedToIso(startAt, tz)).toISOString() : new Date().toISOString();
+      if (Date.parse(startTime) > Date.now() + 60_000) { error = t('fasting.futureStart'); return; }
       const payload: FastPayload = { goalHours: goal };
       await api.push([{ id: newId(), kind: KINDS.fast, provenance: { origin: ORIGIN_ANVILFIT }, startTime, endTime: null, payload: payload as unknown as Record<string, unknown> }]);
       earlier = false;
@@ -83,6 +90,7 @@
   async function end(f: SyncRecord) {
     const h = hoursOf(f);
     if (h < goalOf(f) && !confirm(t('fasting.endEarly', { time: hm(h), goal: goalOf(f) }))) return;
+    if (busy) return;
     busy = true; error = '';
     try { await api.push([{ ...f, endTime: new Date().toISOString(), baseVersion: f.version }]); await load(); }
     catch (err) { error = err instanceof Error ? err.message : t('fasting.couldNotEnd'); }
@@ -102,7 +110,7 @@
       <span class="small muted">{t('fasting.week', { reached: week.reachedCount, count: week.count })}</span>
     {/if}
   </div>
-  {#if error}<p class="error small" id="fastingcard-error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" id="fastingcard-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 
   {#if ongoing}
     {@const h = hoursOf(ongoing, now)}

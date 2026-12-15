@@ -78,7 +78,7 @@
     void [q, muscle, equipment, category, level, shown, ours, doable];
     clearTimeout(timer);
     timer = setTimeout(() => search(), 250);
-    return () => clearTimeout(timer);
+    return () => { ++seq; clearTimeout(timer); };
   });
   const filtered = $derived(!!(q.trim() || muscle || equipment || category || level || shown || ours || doable));
   function clearFilters() { q = ''; muscle = ''; equipment = ''; category = ''; level = ''; shown = ''; ours = false; doable = false; }
@@ -89,8 +89,11 @@
   let open = $state<ExerciseView | null>(null);
   let openError = $state('');
   /** What to edit once the page has moved: an exercise's id, or 'new'. */
+  let attempt = $state(0);
   let pendingEdit: string | null = null;
   $effect(() => {
+    void attempt;
+    let live = true;
     const id = openId;
     open = null; openError = ''; editing = null;
     if (!id) {
@@ -100,17 +103,19 @@
     }
     api.get<ExerciseView>(`/exercises/${encodeURIComponent(id)}`)
       .then((v) => {
-        if (openId !== id) return;
+        if (!live) return;
         open = v;
         if (pendingEdit === id) startEdit(v);
         pendingEdit = null;
       })
-      .catch((e) => { if (openId === id) openError = e instanceof Error ? e.message : t('exercises.couldNotLoad'); });
+      .catch((e) => { if (live) openError = e instanceof Error ? e.message : t('exercises.couldNotLoad'); });
+    return () => { live = false; };
   });
   const show = (id: string) => go('exercises', { id });
   const back = () => go('exercises');
 
   async function act<T>(fn: () => Promise<T>, done?: string): Promise<T | null> {
+    if (busy) return null;
     busy = true; error = ''; notice = ''; openError = '';
     try { const r = await fn(); if (done) notice = done; return r; }
     catch (e) { openError = e instanceof Error ? e.message : t('common.somethingWrong'); return null; }
@@ -199,7 +204,7 @@
   {@const ex = editing.ex}
   <form class="card editor" onsubmit={save} use:focusFirstField>
     <h2>{editing.id ? t('exercises.editTitle') : t('exercises.newTitle')}</h2>
-    {#if openError}<p class="error" role="alert">{openError}</p>{/if}
+    {#if openError}<p class="error" role="alert">{openError}{#if !open && !editing} <button type="button" onclick={() => attempt++}>{t('common.retry')}</button>{/if}</p>{/if}
     <label>{t('exercises.name')}<input bind:value={ex.name} maxlength="120" required /></label>
     <label>{t('exercises.aliases')}<input bind:value={editing.aliases} maxlength="600" placeholder={t('exercises.aliasesHint')} /></label>
     <div class="row">
@@ -225,7 +230,7 @@
   </form>
 {:else if openId}
   <p><button class="link" onclick={back}>← {t('exercises.backToList')}</button></p>
-  {#if openError}<p class="error" role="alert">{openError}</p>{/if}
+  {#if openError}<p class="error" role="alert">{openError}{#if !open && !editing} <button type="button" onclick={() => attempt++}>{t('common.retry')}</button>{/if}</p>{/if}
   {#if open}
     {@const ex = open.exercise}
     <article class="card detail">
@@ -317,7 +322,7 @@
       <a class="small" href="#/exercises?tab=equipment">{t('exercises.setEquipment')}</a>
     {/if}
   </div>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; search(); }}>{t('common.retry')}</button></p>{/if}
   {#if results}
     <p class="small muted count" aria-live="polite">
       {t('exercises.count', { count: total, n: num(total) })}

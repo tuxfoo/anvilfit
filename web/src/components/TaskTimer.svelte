@@ -26,7 +26,7 @@
   async function awake(on: boolean) {
     try {
       if (on && !lock) lock = await (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen') ?? null;
-      else if (!on && lock) { await lock.release(); lock = null; }
+      if (!running && lock) { await lock.release(); lock = null; }
     } catch { lock = null; }
   }
   function start() {
@@ -50,7 +50,7 @@
         g.gain.setValueAtTime(0.2, ctx.currentTime + at); g.gain.setValueAtTime(0, ctx.currentTime + at + 0.2);
         o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.25);
       }
-      setTimeout(() => ctx.close(), 1500);
+      setTimeout(() => ctx.close().catch(() => {}), 1500);
     } catch { /* no audio: the screen still says time's up */ }
     navigator.vibrate?.([200, 100, 200]);
   }

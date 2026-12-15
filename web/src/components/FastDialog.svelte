@@ -49,6 +49,7 @@
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (!record || problem) return;
+    if (busy) return;
     busy = true; error = '';
     const payload: FastPayload = { goalHours: form.goal, ...(form.note.trim() ? { note: form.note.trim() } : {}) };
     const startTime = new Date(zonedToIso(form.start, tz)).toISOString();
@@ -63,6 +64,7 @@
   }
   async function remove() {
     if (!record || !confirm(t('fasting.dialog.confirmDelete'))) return;
+    if (busy) return;
     busy = true;
     try { await api.remove(record); dialog.close(); onchanged?.(); }
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }

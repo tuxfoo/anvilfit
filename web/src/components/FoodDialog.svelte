@@ -6,6 +6,7 @@
   Photos, a Markdown note, and an optional clock time (Clear = just the day and meal).
 -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import RevertButton from './RevertButton.svelte';
@@ -14,7 +15,7 @@
   import { api, newId } from '../lib/api';
   import { isoToZoned, nowZoned, num, originLabel, zonedToIso } from '../lib/format';
   import { noFuture } from '../lib/noFuture';
-  import { MAX_PHOTOS, photoUrl, uploadPhoto } from '../lib/media';
+  import { MAX_PHOTOS, uploadPhoto } from '../lib/media';
   import { renderMarkdown } from '../lib/markdown';
   import Photo from './Photo.svelte';
   import CommentThread from './CommentThread.svelte';
@@ -74,9 +75,10 @@
   };
   // Recent foods that aren't favourites already (those are listed above them).
   const recentOnly = $derived(recent.filter((r) => !favouriteOf(payloadOf(r))));
-  function loadFavourites() { api.get<SyncRecord[]>('/food/favourites').then((r) => { favourites = r; }).catch(() => { favourites = []; }); }
+  function loadFavourites() { api.get<SyncRecord[]>('/food/favourites').then((r) => { favourites = r; }).catch((e) => { error = e.message; }); }
   /** Keeps a logged entry's food as a favourite (the server copies it), or lets one go. */
   async function setFavourite(entryId: string | null, existing: SyncRecord | null) {
+    if (faveBusy || (existing && !confirm(t('common.removeFavourite')))) return;
     faveBusy = true; error = '';
     try {
       if (existing) await api.del(`/food/favourites/${existing.id}`);
@@ -106,6 +108,7 @@
 
   /** Opens the dialog for a new entry. */
   export function add(defaultMeal: Meal, defaultAt: string) {
+    barcodeGate.start(); looking = false;
     record = null; error = '';
     name = ''; meal = defaultMeal; date = defaultAt.slice(0, 10); clock = defaultAt.slice(11, 16); kcal = null; note = ''; other = {};
     photos = []; viewing = null; notePreview = false;
@@ -115,7 +118,7 @@
     showMore = false;
     barcode = null; brand = ''; product = null; scanMsg = ''; photoCredits = {}; recentFrom = null;
     showDialog(dialog);
-    api.get<SyncRecord[]>('/food/recent').then((r) => { recent = r; }).catch(() => { recent = []; });
+    api.get<SyncRecord[]>('/food/recent').then((r) => { recent = r; }).catch((e) => { error = e.message; });
     loadFavourites();
   }
 
@@ -127,10 +130,13 @@
   }
 
   /** A scanned (or typed) barcode: the member's own last entry for it first, else the food database. */
+  const barcodeGate = latestOnly();
   async function onBarcode(code: string) {
+    const run = barcodeGate.start();
     looking = true; scanMsg = ''; error = ''; fromMine = false;
     try {
       const r = await lookupBarcode(code);
+      if (barcodeGate.stale(run)) return;
       barcode = r.barcode; product = r.product ?? null;
       if (r.mine) {
         fillFrom(payloadOf(r.mine));
@@ -143,8 +149,8 @@
       } else {
         scanMsg = r.lookup === 'found' ? '' : t(`food.lookup.${r.lookup}`);
       }
-    } catch (err) { error = err instanceof Error ? err.message : t('food.couldNotLookUp'); }
-    finally { looking = false; }
+    } catch (err) { if (!barcodeGate.stale(run)) error = err instanceof Error ? err.message : t('food.couldNotLookUp'); }
+    finally { if (!barcodeGate.stale(run)) looking = false; }
   }
 
   /** Values from an earlier entry of the same product. */
@@ -192,6 +198,7 @@
 
   /** Opens an existing entry for editing, whichever app made it. */
   export function open(r: SyncRecord) {
+    barcodeGate.start(); looking = false;
     const p = payloadOf(r);
     record = r; error = '';
     const at = isoToZoned(r.startTime, tz());
@@ -245,11 +252,12 @@
     }
   }
 
-  async function openFull(id: string) { viewing = id; await photoUrl(id); }
+  function openFull(id: string) { viewing = id; }
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (kcal == null || uploading) return;
+    if (busy) return;
     busy = true; error = '';
     // Start from the stored payload so fields this form doesn't show are kept.
     const payload: NutritionPayload = { ...(record ? payloadOf(record) : {}), kcal, mealType: meal, other };
@@ -277,6 +285,7 @@
   }
 
   async function remove() {
+    if (busy || !confirm(t('common.confirmDelete'))) return;
     if (!record) return;
     busy = true; error = '';
     try { await api.remove(record); dialog.close(); onsaved(); }

@@ -47,6 +47,7 @@
     [1.55, 'settings.activity.moderate'], [1.725, 'settings.activity.very'], [1.9, 'settings.activity.extreme'],
   ] as const;
 
+  let saving = $state(false);
   async function save(e: SubmitEvent) {
     e.preventDefault();
     message = error = '';
@@ -69,11 +70,14 @@
       // Chosen separately (and saved at once) above the form: keep the current choice.
       language: session.settings?.language ?? null,
     };
+    if (saving) return;
+    saving = true;
     try {
       session.settings = await api.put<UserSettings>('/settings', next);
       message = t('settings.saved');
       dirty = false;
     } catch (err) { error = err instanceof Error ? err.message : t('settings.couldNotSave'); }
+    finally { saving = false; }
   }
 </script>
 

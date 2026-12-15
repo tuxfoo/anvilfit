@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The bell: unread count (polled) and what each notification says and opens.
-import { api } from './api';
+import { api, auth } from './api';
 import { t, type MessageKey } from './i18n.svelte';
 import { isoToZoned } from './format';
 import { go } from './router.svelte';
@@ -14,11 +14,26 @@ export interface Notification {
   group?: string | null;
 }
 
-export const bell = $state<{ unread: number; items: Notification[] }>({ unread: 0, items: [] });
+export const bell = $state<{ unread: number; items: Notification[]; error: string }>({ unread: 0, items: [], error: '' });
+
+let generation = 0;
+export function resetBell() {
+  ++generation;
+  Object.assign(bell, { unread: 0, items: [], error: '' });
+}
 
 export async function refreshBell() {
-  try { Object.assign(bell, await api.get<{ unread: number; items: Notification[] }>('/notifications')); }
-  catch { /* offline or signed out: keep what we have */ }
+  const token = auth.token;
+  if (!token) return false;
+  const run = ++generation;
+  try {
+    const data = await api.get<{ unread: number; items: Notification[] }>('/notifications');
+    if (run === generation && token === auth.token) Object.assign(bell, data, { error: '' });
+    return true;
+  } catch (e) {
+    if (run === generation && token === auth.token) bell.error = e instanceof Error ? e.message : t('common.somethingWrong');
+    return false;
+  }
 }
 
 export async function markRead(ids: string[] | 'all') {
@@ -107,7 +122,10 @@ export function pushText(): Record<string, string | Record<string, string>> {
 
 /** Opens what a notification is about: as the member's coach if it's a member's entry. */
 export async function openNotification(n: Notification) {
-  if (!n.read) markRead([n.id]).catch(() => {});
+  if (!n.read) {
+    const token = auth.token;
+    markRead([n.id]).catch((e) => { if (token && token === auth.token) bell.error = e.message; });
+  }
   const mine = n.member.id === session.me?.userId;
   if (n.recordKind === 'report') {
     if (session.viewing) stopViewing();
@@ -143,12 +161,12 @@ export async function openNotification(n: Notification) {
   }
   if (n.type === 'record') {
     if (mine && session.viewing) stopViewing();
-    else if (!mine && session.viewing?.id !== n.member.id) await viewMember(n.member);
+    else if (!mine && session.viewing?.id !== n.member.id && !await viewMember(n.member)) return;
     go('records');
     return;
   }
   if (mine && session.viewing) stopViewing();
-  else if (!mine && session.viewing?.id !== n.member.id) await viewMember(n.member);
+  else if (!mine && session.viewing?.id !== n.member.id && !await viewMember(n.member)) return;
   if (n.recordKind === 'exercise_session' || n.recordKind === 'nutrition' || n.recordKind === 'sleep_session') {
     const date = n.startTime ? isoToZoned(n.startTime, tz()).slice(0, 10) : undefined;
     go('log', { ...(date ? { date } : {}), ...(n.recordId ? { open: n.recordId } : {}) });

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Passkeys: sign in with the phone's or computer's lock (fingerprint, face, PIN) instead of a password. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { browserName } from '../lib/device';
@@ -15,11 +16,20 @@
   let error = $state('');
   let message = $state('');
 
-  async function load() { list = await api.get<Passkey[]>('/account/passkeys').catch(() => []); }
+  const gate = latestOnly();
+  async function load() {
+    const run = gate.start();
+    try {
+      const data = await api.get<Passkey[]>('/account/passkeys');
+      if (gate.stale(run)) return;
+      list = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('common.somethingWrong'); }
+  }
   load();
 
   async function add(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
     busy = true; error = ''; message = '';
     try {
       const p = await addPasskey(password, label);
@@ -32,6 +42,7 @@
 
   async function remove(p: Passkey) {
     if (!confirm(t('passkeys.confirmRemove', { label: p.label }))) return;
+    if (busy) return;
     busy = true; error = '';
     try { await api.del(`/account/passkeys/${p.id}`); await load(); }
     catch (err) { error = err instanceof Error ? err.message : t('passkeys.couldNotRemove'); }
@@ -43,7 +54,7 @@
   <h2 id="passkeys-h">{t('passkeys.passkeys')}</h2>
   <p class="small">{t('passkeys.signPhonesComputersScreen')}</p>
   {#if list === null}
-    <p class="muted small">{t('common.loading')}</p>
+    {#if !error}<p class="muted small">{t('common.loading')}</p>{/if}
   {:else}
     {#if list.length}
       <ul class="list">
@@ -73,7 +84,7 @@
       <button type="button" class="primary" onclick={() => { adding = true; message = ''; }}>{t('passkeys.addPasskeyDevice')}</button>
     {/if}
   {/if}
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
   {#if message}<p class="small" role="status">{message}</p>{/if}
 </section>
 

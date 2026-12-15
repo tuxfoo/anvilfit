@@ -50,23 +50,23 @@
       if (gate.stale(run)) return;
       comments = got;
       const ids = [recordId, ...got.map((c) => c.id)].join(',');
-      const r = await api.get<Record<string, ReactionCount[]>>(at(`/reactions?targets=${ids}`)).catch(() => ({}));
+      const r = await api.get<Record<string, ReactionCount[]>>(at(`/reactions?targets=${ids}`));
       if (gate.stale(run)) return;
       reactions = r;
       onchange?.();
-    }
-    catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('comments.couldNotLoad'); }
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('comments.couldNotLoad'); }
     finally { if (!gate.stale(run)) loading = false; }
   }
   // Reload only when the thread changes. A prop passed as an expression re-runs effects whenever the
   // parent's source changes, even to the same value; $derived only notifies on a real change.
   const threadId = $derived(recordId);
-  $effect(() => { void threadId; untrack(() => { loading = true; comments = []; load(); }); });
+  $effect(() => { void threadId; untrack(() => { loading = true; comments = []; reactions = {}; error = ''; load(); }); });
 
   async function addPhotos(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const files = [...(input.files ?? [])].slice(0, MAX_COMMENT_PHOTOS - photos.length);
     input.value = '';
+    if (busy) return;
     busy = true; error = '';
     try { for (const f of files) photos = [...photos, (await uploadPhoto(f, memberId ? { memberId } : { asMember: !!viewing })).id]; }
     catch (err) { error = err instanceof Error ? err.message : t('comments.couldNotUpload'); }
@@ -76,6 +76,7 @@
   async function send(e: SubmitEvent) {
     e.preventDefault();
     if (!body.trim() && !photos.length && !voice) return;
+    if (busy) return;
     busy = true; error = '';
     try {
       await api.post(at('/comments'), { recordId, body, photos, voice });
@@ -86,6 +87,7 @@
   }
 
   async function saveEdit(c: Comment) {
+    if (busy) return;
     busy = true; error = '';
     try { await api.put(at(`/comments/${c.id}`), { body: editBody, photos: c.photos }); editing = null; await load(); }
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
@@ -94,6 +96,7 @@
 
   async function remove(c: Comment) {
     if (!confirm(c.mine ? t('comments.confirmDeleteOwn') : t('comments.confirmDeleteOther', { name: c.author?.displayName || c.author?.email || t('comments.someone') }))) return;
+    if (busy) return;
     busy = true; error = '';
     try { await api.del(at(`/comments/${c.id}`)); await load(); }
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
@@ -159,7 +162,7 @@
       </div>
     </form>
   {/if}
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 </section>
 
 <ReportDialog bind:this={reportDialog} onblocked={load} />

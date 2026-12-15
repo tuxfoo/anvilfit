@@ -14,20 +14,23 @@
   $effect(() => { current = reactions; });
   let trigger: HTMLButtonElement;
   let picking = $state(false);
+  let error = $state('');
   let busy = $state(false);
 
   async function toggle(emoji: string) {
     if (picking) trigger.focus();
     picking = false;
     if (busy) return;
-    busy = true;
+    busy = true; error = '';
     const on = !current.find((r) => r.emoji === emoji)?.mine;
     try { current = await api.put<ReactionCount[]>(memberId ? `/reactions?member=${encodeURIComponent(memberId)}` : forMember('/reactions'), { targetId, emoji, on }); }
-    catch { /* leave as it was */ }
+    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
   const names = (r: ReactionCount) => r.who.map((p) => p.displayName || p.email).join(', ');
 </script>
+
+{#if error}<span class="error" role="alert">{error}</span>{/if}
 
 <div class="bar" class:small>
   {#each current as r (r.emoji)}

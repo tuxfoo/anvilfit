@@ -13,13 +13,20 @@
   let busy = $state(false);
   let error = $state('');
 
+  let attempt = $state(0);
   $effect(() => {
+    void attempt;
     if (rulesPrompt.open && session.me && !session.viewing) {
-      loadRules().then((r) => { rules = r; if (!dialog.open) showDialog(dialog); }).catch(() => {});
+      let live = true;
+      error = '';
+      queueMicrotask(() => { if (live && !dialog.open) showDialog(dialog); });
+      loadRules().then((r) => { if (live) rules = r; }).catch((e) => { if (live) error = e.message; });
+      return () => { live = false; };
     } else if (dialog?.open) dialog.close();
   });
 
   async function agree() {
+    if (busy) return;
     busy = true; error = '';
     try {
       await acceptRules();
@@ -36,7 +43,7 @@
   <h2 tabindex="-1" id="rules-title">{rules?.changedAt && !rules.isDefault ? t('rules.changed') : t('rules.title')}</h2>
   <p class="small muted">{t('rules.before')}</p>
   {#if rules}<div class="md rules">{@html renderMarkdown(rules.text)}</div>{/if}
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" role="alert">{error}{#if !rules} <button type="button" onclick={() => attempt++}>{t('common.retry')}</button>{/if}</p>{/if}
   <div class="row">
     <button type="button" onclick={() => dialog.close()}>{t('rules.notNow')}</button>
     <button type="button" class="primary" disabled={busy || !rules} onclick={agree}>{t('rules.agree')}</button>

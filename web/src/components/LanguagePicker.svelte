@@ -2,6 +2,7 @@
 <!-- Picks the website's language: one with a translation file, or the browser's. Applies at once; signed in,
      it's saved to the account (so it follows the person to other browsers). -->
 <script lang="ts">
+  import { onceWhileBusy } from '../lib/resilience';
   import { api } from '../lib/api';
   import { bestLanguage, i18n, languageName, LANGUAGES, setLanguage, t } from '../lib/i18n.svelte';
   import { session } from '../lib/session.svelte';
@@ -11,15 +12,16 @@
   let error = $state('');
   const browser = bestLanguage(navigator.languages ?? [navigator.language]);
 
-  async function choose(value: string) {
+  const choose = onceWhileBusy(async (value: string) => {
     error = '';
     const tag = value || null;
-    await setLanguage(tag);
+    try { await setLanguage(tag); }
+    catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); return; }
     if (session.me && session.settings && !session.viewing) {
       try { session.settings = await api.put<UserSettings>('/settings', { ...$state.snapshot(session.settings), language: tag }); }
       catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
     }
-  }
+  });
 </script>
 
 {#if compact}

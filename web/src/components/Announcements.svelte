@@ -13,10 +13,13 @@
   interface Post { id: string; group: { id: string; name: string } | null; author: PersonRef | null; body: string; createdAt: string; photos?: string[] }
   let posts = $state<Post[]>([]);
   const DAYS = 14;
-  const load = () => api.get<Post[]>('/announcements').then((p) => (posts = p.filter((x) => Date.now() - Date.parse(x.createdAt) < DAYS * 86_400_000).slice(0, 3))).catch(() => {});
+  let error = $state('');
+  const load = () => api.get<Post[]>('/announcements').then((p) => (posts = p.filter((x) => Date.now() - Date.parse(x.createdAt) < DAYS * 86_400_000).slice(0, 3))).catch((e) => (error = e.message));
   load();
   let reportDialog: ReportDialog;
 </script>
+
+{#if error}<p class="error" role="alert">{error} <button onclick={() => { error = ''; load(); }}>{t('common.retry')}</button></p>{/if}
 
 {#if posts.length}
   <section class="card ann" aria-labelledby="ann-h">

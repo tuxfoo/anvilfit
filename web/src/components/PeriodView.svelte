@@ -15,12 +15,16 @@
   let p = $state<PeriodSummary | null>(null);
   let error = $state('');
 
+  let attempt = $state(0);
   $effect(() => {
+    void attempt;
+    let live = true;
     const f = from, tt = to;
     p = null; error = '';
     api.get<PeriodSummary>(`/dashboard/period?from=${f}&to=${tt}`)
-      .then((r) => { if (f === from && tt === to) p = r; })
-      .catch((e) => (error = e instanceof Error ? e.message : t('period.couldNotLoad')));
+      .then((r) => { if (live) p = r; })
+       .catch((e) => { if (live) error = e instanceof Error ? e.message : t('period.couldNotLoad'); });
+    return () => { live = false; };
   });
 
   const dayFmt = $derived(new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }));
@@ -42,7 +46,7 @@
   const signed = (v: number) => new Intl.NumberFormat(intlLocale(), { signDisplay: 'exceptZero', maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(v);
 </script>
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
 {#if !p}
   {#if !error}<p class="muted">{t('common.loading')}</p>{/if}
 {:else}

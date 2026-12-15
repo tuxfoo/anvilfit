@@ -2,6 +2,9 @@
 <!-- Invite links: people sign up with them even when sign-ups are closed. Coaches invite members to
      themselves (optionally into a group); admins also pick the coach, or invite coaches. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import { onDestroy } from 'svelte';
+  import { onceWhileBusy } from '../lib/resilience';
   import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -43,11 +46,20 @@
   const details = (i: Invite) => (i.coach ? t('invites.coachPart', { name: name(i.coach) }) : '')
     + [i.group?.name, i.email, i.note].filter(Boolean).map((x) => t('invites.part', { text: x! })).join('');
 
-  async function load() { list = await api.get<Invite[]>('/invites').catch(() => list ?? []); }
+  const gate = latestOnly();
+  async function load() {
+    const run = gate.start();
+    try {
+      const data = await api.get<Invite[]>('/invites');
+      if (gate.stale(run)) return;
+      list = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('common.somethingWrong'); }
+  }
   load();
 
   async function create(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
     busy = true; error = ''; fresh = null;
     try {
       const body = { role: form.role, maxUses: form.maxUses, days: form.days, email: form.email.trim() || null, note: form.note.trim() || null,
@@ -58,15 +70,17 @@
     } catch (err) { error = err instanceof Error ? err.message : t('invites.couldNotCreate'); }
     finally { busy = false; }
   }
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(copyTimer));
   async function copy(i: Invite) {
-    try { await navigator.clipboard.writeText(linkOf(i)); copied = i.id; setTimeout(() => (copied = ''), 2000); }
+    try { await navigator.clipboard.writeText(linkOf(i)); copied = i.id; clearTimeout(copyTimer); copyTimer = setTimeout(() => (copied = ''), 2000); }
     catch { prompt(t('invites.copyPrompt'), linkOf(i)); }
   }
-  async function revoke(i: Invite) {
+  const revoke = onceWhileBusy(async (i: Invite) => {
     if (!confirm(t('invites.confirmRevoke'))) return;
     try { await api.del(`/invites/${i.id}`); if (fresh?.id === i.id) fresh = null; await load(); }
     catch (err) { error = err instanceof Error ? err.message : t('invites.couldNotRevoke'); }
-  }
+  });
   const status = (i: Invite) => i.revoked ? t('invites.revoked') : i.uses >= i.maxUses ? t('invites.usedUp') : Date.parse(i.expiresAt) <= Date.now() ? t('invites.expired') : t('invites.expires', { date: new Date(i.expiresAt).toLocaleDateString(intlLocale()) });
   const live = $derived((list ?? []).filter((i) => i.usable));
   const old = $derived((list ?? []).filter((i) => !i.usable));
@@ -110,7 +124,7 @@
       {/if}
       <label>{t('invites.noteYourselfOptional')} <input bind:value={form.note} maxlength="200" placeholder={t('invites.eGJanuaryIntake')} /></label>
     </div>
-    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
     <div><button class="primary" disabled={busy}>{t('invites.createInviteLink')}</button></div>
   </form>
 

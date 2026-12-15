@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Today: what the followed meal plan has for the day, next to what was eaten. Nothing without a plan. -->
 <script lang="ts">
+  import Resource from './Resource.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { num } from '../lib/format';
@@ -9,14 +10,11 @@
 
   let { date, eatenKcal }: { date: string; eatenKcal: number } = $props();
   let plan = $state<PlanDayView | null>(null);
-  $effect(() => {
-    let live = true; // a late answer for another day, or a page already gone, is dropped
-    plan = null;
-    api.get<PlanDayView | undefined>(`/meal-plans/day?date=${date}`).then((p) => { if (live) plan = p ?? null; }).catch(() => {});
-    return () => { live = false; };
-  });
+  $effect(() => { void date; plan = null; });
   const mealLabel = (m: string) => MEALS.find((x) => x.meal === m)?.label ?? m;
 </script>
+
+<Resource read={() => api.get<PlanDayView | undefined>(`/meal-plans/day?date=${date}`)} apply={(p) => { plan = p ?? null; }} />
 
 {#if plan}
   <section class="card plan" aria-labelledby="plan-today">

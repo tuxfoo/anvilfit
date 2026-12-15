@@ -5,6 +5,7 @@
   Recovery codes are shown once.
 -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -25,12 +26,21 @@
   let message = $state('');
   let copied = $state(false);
 
-  async function load() { status = await api.get<Status>('/account/two-factor').catch(() => null); }
+  const gate = latestOnly();
+  async function load() {
+    const run = gate.start();
+    try {
+      const data = await api.get<Status>('/account/two-factor');
+      if (gate.stale(run)) return;
+      status = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('common.somethingWrong'); }
+  }
   load();
 
   function reset() { password = ''; code = ''; error = ''; setup = null; }
 
   async function run(fn: () => Promise<void>) {
+    if (busy) return;
     busy = true; error = ''; message = '';
     try { await fn(); } catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
     finally { busy = false; }
@@ -75,7 +85,7 @@
 <section class="card section" aria-labelledby="twofactor-h">
   <h2 id="twofactor-h">{t('twoFactor.twoStepSign')}</h2>
   {#if !status}
-    <p class="muted small">{t('common.loading')}</p>
+    {#if !error}<p class="muted small">{t('common.loading')}</p>{/if}
   {:else if step === 'codes'}
     <p>{t('twoFactor.saveTheseRecoveryCodes')}</p>
     <ol class="codes">{#each codes as c}<li><code>{c}</code></li>{/each}</ol>
@@ -131,7 +141,7 @@
     <p class="small">{t('twoFactor.offSigningAlsoNeeds')}</p>
     <button type="button" class="primary" onclick={() => { step = 'password'; }}>{t('twoFactor.turn')}</button>
   {/if}
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
   {#if message}<p class="small" role="status">{message}</p>{/if}
 </section>
 

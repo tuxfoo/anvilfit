@@ -2,9 +2,10 @@
 <!-- Group chats: for each group whose coach turned it on, its coaches and members post (with pictures),
      comment on posts and react. Members see each other's names only. -->
 <script lang="ts">
+  import { poll, onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api';
   import { num, relativeTime } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
@@ -23,27 +24,38 @@
   let page = $state<ChatPage | null>(null);
   let error = $state('');
   let busy = $state(false);
-  let draft = $state(''); let draftPhotos = $state<string[]>([]); let draftVoice = $state<string | null>(null);
+  const selectedId = $derived(route.params.get('g'));
+  // A draft must stay with its group, even while a post is in flight.
+  type Draft = { body: string; photos: string[]; voice: string | null };
+  const drafts = $state<Record<string, Draft>>({});
+  const draft = $derived(drafts[selectedId ?? '']);
   let replies = $state<Record<string, string>>({});
   let editing = $state<{ id: string; body: string } | null>(null);
   let picking = $state<string | null>(null);
   let reportDialog: ReportDialog;
 
-  const selectedId = $derived(route.params.get('g'));
   const base = (g: string) => `/chats/${encodeURIComponent(g)}`;
 
+  const listGate = latestOnly();
+  let listError = $state('');
+  let pageError = $state('');
   async function loadChats() {
+    const run = listGate.start();
     try {
-      chats = await api.get<ChatSummary[]>('/chats');
+      const list = await api.get<ChatSummary[]>('/chats');
+      if (listGate.stale(run)) return;
+      chats = list;
+      listError = '';
       // One chat: open it straight away.
       if (!selectedId && chats.length === 1 && window.matchMedia('(min-width: 761px)').matches) go('groups', { g: chats[0].groupId });
-    } catch (e) { error = e instanceof Error ? e.message : t('groups.couldNotLoadChats'); }
+    } catch (e) { if (!listGate.stale(run)) listError = e instanceof Error ? e.message : t('groups.couldNotLoadChats'); }
   }
   // Another chat picked before this one answered: drop it.
   const gate = latestOnly();
   async function loadPage(keepOlder = false) {
     const run = gate.start();
-    if (!selectedId) { page = null; return; }
+    if (!keepOlder) { page = null; pageError = ''; }
+    if (!selectedId) return;
     try {
       const fresh = await api.get<ChatPage>(base(selectedId));
       if (gate.stale(run)) return;
@@ -53,25 +65,36 @@
         fresh.posts = [...fresh.posts, ...page.posts.filter((p) => !ids.has(p.id) && p.createdAt < (fresh.posts.at(-1)?.createdAt ?? ''))];
         fresh.more = page.more;
       }
+      pageError = '';
       page = fresh;
       if (chats) chats = chats.map((c) => (c.groupId === selectedId ? { ...c, unread: 0 } : c));
       refreshBell();
-    } catch (e) { if (!gate.stale(run)) { error = e instanceof Error ? e.message : t('groups.couldNotLoadChat'); page = null; } }
+    } catch (e) { if (!gate.stale(run)) { pageError = e instanceof Error ? e.message : t('groups.couldNotLoadChat'); } }
   }
-  async function older() {
+  const older = onceWhileBusy(async () => {
     if (!page || !selectedId) return;
     const last = page.posts.at(-1);
     if (!last) return;
-    const more = await api.get<ChatPage>(`${base(selectedId)}?before=${encodeURIComponent(last.createdAt)}`).catch(() => null);
-    if (more) page = { ...page, posts: [...page.posts, ...more.posts], more: more.more };
-  }
+    const current = page;
+    try {
+      const more = await api.get<ChatPage>(`${base(selectedId)}?before=${encodeURIComponent(last.createdAt)}`);
+      if (page === current) page = { ...page, posts: [...page.posts, ...more.posts], more: more.more };
+    } catch (e) { if (page === current) error = e instanceof Error ? e.message : t('groups.couldNotLoadChat'); }
+  });
   loadChats();
-  $effect(() => { void selectedId; error = ''; editing = null; loadPage(); });
+  $effect(() => {
+    const id = selectedId;
+    if (id) untrack(() => { drafts[id] ??= { body: '', photos: [], voice: null }; });
+    error = ''; editing = null; loadPage();
+  });
   // New posts from others show up while the page is open.
-  const timer = setInterval(() => { if (document.visibilityState === 'visible') { loadPage(true); loadChats(); } }, 30_000);
-  onDestroy(() => clearInterval(timer));
+  onDestroy(poll(30_000, async () => {
+    await Promise.all([loadPage(true), loadChats()]);
+    return !pageError && !listError;
+  }));
 
   async function act(fn: () => Promise<unknown>, after = true) {
+    if (busy) return false;
     busy = true; error = '';
     try { await fn(); if (after) await loadPage(true); return true; }
     catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); return false; }
@@ -79,8 +102,9 @@
   }
   async function post(e: SubmitEvent) {
     e.preventDefault();
-    if (!selectedId || (!draft.trim() && !draftPhotos.length && !draftVoice)) return;
-    if (await act(() => api.post(`${base(selectedId)}/posts`, { body: draft, photos: draftPhotos, voice: draftVoice }))) { draft = ''; draftPhotos = []; draftVoice = null; }
+    if (!selectedId || (!draft.body.trim() && !draft.photos.length && !draft.voice)) return;
+    const id = selectedId;
+    if (await act(() => api.post(`${base(id)}/posts`, draft))) drafts[id] = { body: '', photos: [], voice: null };
   }
   async function reply(p: ChatMessage) {
     const body = replies[p.id]?.trim();
@@ -153,6 +177,9 @@
 {/snippet}
 
 <h1>{t('groups.groups')}</h1>
+{#if listError || pageError}
+  <p class="error" role="alert">{listError || pageError} <button onclick={() => { loadChats(); loadPage(true); }}>{t('common.retry')}</button></p>
+{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if chats && !chats.length}
@@ -171,7 +198,7 @@
       {/each}
     </ul>
     <section class="feed">
-      {#if page}
+      {#if page && draft && page.chat.groupId === selectedId}
         <div class="card top">
           <div class="spread"><h2>{page.chat.name}</h2><button class="back" onclick={() => go('groups')}>{t('groups.allGroups')}</button></div>
           <p class="small muted">{t('groups.everyoneGroupCoachesCan')}</p>
@@ -179,10 +206,10 @@
             <p class="banner small"><Trans key="groups.noNameHint">{#snippet link(s: string)}<a href="#/account">{s}</a>{/snippet}</Trans></p>
           {/if}
           <form class="compose" onsubmit={post}>
-            <textarea bind:value={draft} rows="3" maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} aria-label={t('groups.newPost')}></textarea>
+            <textarea disabled={busy} bind:value={draft.body} rows="3" maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} aria-label={t('groups.newPost')}></textarea>
             <div class="spread">
-              <span class="adds"><PhotoAttach bind:photos={draftPhotos} disabled={busy} /><VoiceRecorder bind:voice={draftVoice} disabled={busy} /></span>
-              <button class="primary" disabled={busy || (!draft.trim() && !draftPhotos.length && !draftVoice)}>{t('groups.post')}</button>
+              <span class="adds"><PhotoAttach bind:photos={draft.photos} disabled={busy} /><VoiceRecorder bind:voice={draft.voice} disabled={busy} /></span>
+              <button class="primary" disabled={busy || (!draft.body.trim() && !draft.photos.length && !draft.voice)}>{t('groups.post')}</button>
             </div>
           </form>
         </div>

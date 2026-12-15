@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Scheduling: coaches publish sessions (classes or one-to-one slots); their members book them.
-import { auth } from './api';
+import { api } from './api';
 import type { PersonRef } from './session.svelte';
 
 export interface BookableSession {
@@ -21,9 +21,7 @@ export function feedUrls(token: string) {
 
 /** Downloads one session as a calendar file (it needs the sign-in, so not a plain link). */
 export async function downloadIcs(s: BookableSession) {
-  const res = await fetch(`/api/v1/bookings/sessions/${encodeURIComponent(s.id)}/ics`, { headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {} });
-  if (!res.ok) throw new Error(res.statusText);
-  const url = URL.createObjectURL(await res.blob());
+  const url = URL.createObjectURL(await api.blob(`/bookings/sessions/${encodeURIComponent(s.id)}/ics`));
   const a = Object.assign(document.createElement('a'), { href: url, download: `${s.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'session'}.ics` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);

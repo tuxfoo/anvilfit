@@ -2,6 +2,8 @@
 <!-- Workouts (library exercises with sets, reps, weights…) and programs (workouts over weeks). Put
      them on Today as tasks: for yourself, or (coaches) for members and groups. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import Resource from '../components/Resource.svelte';
   import { focusFirstField } from '../lib/focus';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -34,19 +36,19 @@
   let notice = $state('');
   let busy = $state(false);
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     try {
-      [workouts, programs] = await Promise.all([api.get<WorkoutView[]>('/workouts'), api.get<ProgramView[]>('/programs')]);
-    } catch (e) { error = e instanceof Error ? e.message : t('workouts.couldNotLoad'); }
+      const data = await Promise.all([api.get<WorkoutView[]>('/workouts'), api.get<ProgramView[]>('/programs')]);
+      if (gate.stale(run)) return;
+      [workouts, programs] = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('workouts.couldNotLoad'); }
   }
   load();
-  if (session.me?.isStaff) {
-    api.get<PersonRef[]>('/coach/members').then((m) => (members = m)).catch(() => {});
-    api.get<Group[]>('/coach/groups').then((g) => (groups = g)).catch(() => {});
-    api.get<PersonRef[]>('/coach/coaches').then((c) => (coaches = c.filter((x) => x.id !== session.me?.userId))).catch(() => {});
-  }
 
   async function act<T>(fn: () => Promise<T>, done?: string): Promise<T | null> {
+    if (busy) return null;
     busy = true; error = ''; notice = '';
     try { const r = await fn(); await load(); if (done) notice = done; return r; }
     catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); return null; }
@@ -93,7 +95,7 @@
       const id = f.exerciseId;
       api.get<ExerciseView>(`/exercises/${id}`).then((e) => {
         editingW?.items.filter((x) => x.exerciseId === id).forEach((x) => (x.kinds = e.exercise.equipment));
-      }).catch(() => {});
+      }).catch((e) => { if (editingW?.id === v.id) error = e.message; });
     }
   }
   function addExercise(e: ExerciseSummary) {
@@ -256,6 +258,12 @@
   const needsLine = (v: WorkoutView) => (v.equipment.length ? v.equipment.map(equipmentLabel).join(', ') : t('exercises.bodyweight'));
 </script>
 
+{#if session.me?.isStaff}
+  <Resource read={() => api.get<PersonRef[]>('/coach/members')} apply={(m) => { members = m; }} />
+  <Resource read={() => api.get<Group[]>('/coach/groups')} apply={(g) => { groups = g; }} />
+  <Resource read={() => api.get<PersonRef[]>('/coach/coaches')} apply={(c) => { coaches = c.filter((x) => x.id !== session.me?.userId); }} />
+{/if}
+
 {#snippet giveRow(kind: 'workout' | 'program', id: string)}
   {#if giving?.kind === kind && giving.id === id}
     <div class="row give">
@@ -326,7 +334,7 @@
     <button aria-pressed={tab === 'programs'} class:active={tab === 'programs'} onclick={() => go('workouts', { tab: 'programs' })}>{t('workouts.tabPrograms')}</button>
   </div>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 {#if notice}<p class="ok" role="status">{notice} <a href="#/today">{t('workouts.seeToday')}</a></p>{/if}
 
 {#if editingW}
@@ -463,7 +471,7 @@
       {/each}
     </div>
   {:else}
-    <p class="muted">{t('common.loading')}</p>
+    {#if !error}<p class="muted">{t('common.loading')}</p>{/if}
   {/if}
 {:else}
   {#if programs && !programs.length}
@@ -497,7 +505,7 @@
       {/each}
     </div>
   {:else}
-    <p class="muted">{t('common.loading')}</p>
+    {#if !error}<p class="muted">{t('common.loading')}</p>{/if}
   {/if}
 {/if}
 

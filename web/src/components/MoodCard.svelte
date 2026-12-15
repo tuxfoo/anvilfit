@@ -28,30 +28,37 @@
     return { d, avg };
   }));
 
+  let error = $state('');
   const gate = latestOnly();
   async function load() {
     const run = gate.start();
     const d = date;
     const from = new Date(zonedToIso(`${addDays(d, -6)}T00:00`, tz)).toISOString();
     const to = new Date(zonedToIso(`${addDays(d, 1)}T00:00`, tz)).toISOString();
-    const got = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.mood}&from=${from}&to=${to}`).catch(() => []);
-    if (gate.stale(run)) return;
-    records = got;
-    const ids = records.filter((r) => commentable(r) && dayOf(r.startTime) === d).map((r) => r.id);
-    const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`).catch(() => ({})) : {};
-    if (gate.stale(run)) return;
-    counts = c;
-    // ?mood=<id> (from a notification): open that check-in.
-    const want = route.params.get('mood');
-    if (want) {
-      const r = records.find((x) => x.id === want) ?? await api.get<SyncRecord>(`/records/${encodeURIComponent(want)}`).catch(() => null);
-      history.replaceState(null, '', location.hash.replace(/[?&]mood=[^&]*/, '').replace(/#\/today&/, '#/today?'));
-      if (r) dialog.open(r);
-    }
+    error = '';
+    try {
+      const got = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.mood}&from=${from}&to=${to}`);
+      if (gate.stale(run)) return;
+      records = got;
+      const ids = records.filter((r) => commentable(r) && dayOf(r.startTime) === d).map((r) => r.id);
+      const c = ids.length ? await api.get<Record<string, ThreadCount>>(`/comments/counts?records=${ids.join(',')}`) : {};
+      if (gate.stale(run)) return;
+      counts = c;
+      // ?mood=<id> (from a notification): open that check-in.
+      const want = route.params.get('mood');
+      if (want) {
+        const r = records.find((x) => x.id === want) ?? await api.get<SyncRecord>(`/records/${encodeURIComponent(want)}`);
+        if (gate.stale(run)) return;
+        history.replaceState(null, '', location.hash.replace(/[?&]mood=[^&]*/, '').replace(/#\/today&/, '#/today?'));
+        if (r) dialog.open(r);
+      }
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('common.somethingWrong'); }
   }
   $effect(() => { void date; untrack(load); });
   const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { weekday: 'short', timeZone: 'UTC' });
 </script>
+
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 
 <section class="card mood" aria-labelledby="mood-h">
   <div class="spread">

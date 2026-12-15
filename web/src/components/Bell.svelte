@@ -1,20 +1,24 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Notifications: comments, entries a coach added for you, and (for coaches) what members logged. -->
 <script lang="ts">
+  import { poll, onceWhileBusy } from '../lib/resilience';
   import { t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
   import { num, relativeTime } from '../lib/format';
-  import { bell, describe, markRead, openNotification, refreshBell, type Notification } from '../lib/notifications.svelte';
+  import { bell, resetBell, describe, markRead, openNotification, refreshBell, type Notification } from '../lib/notifications.svelte';
 
   let open = $state(false);
   let error = $state('');
   let root: HTMLDivElement;
 
-  refreshBell();
-  const timer = setInterval(refreshBell, 60_000);
-  const onFocus = () => refreshBell();
-  window.addEventListener('focus', onFocus);
-  onDestroy(() => { clearInterval(timer); window.removeEventListener('focus', onFocus); });
+  if (!document.hidden) refreshBell();
+  const stop = poll(60_000, refreshBell);
+  const readAll = onceWhileBusy(async () => {
+    error = '';
+    try { await markRead('all'); }
+    catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
+  });
+  onDestroy(() => { stop(); resetBell(); });
 
   function toggle() { open = !open; if (open) refreshBell(); }
   function onDocClick(e: MouseEvent) { if (open && !root.contains(e.target as Node)) open = false; }
@@ -43,8 +47,9 @@
     <div class="panel" role="region" aria-label={t('bell.title')}>
       <div class="spread head">
         <strong>{t('bell.title')}</strong>
-        {#if bell.unread}<button class="link small" onclick={() => markRead('all')}>{t('bell.markAll')}</button>{/if}
+        {#if bell.unread}<button class="link small" onclick={readAll}>{t('bell.markAll')}</button>{/if}
       </div>
+      {#if bell.error}<p class="error" role="alert">{bell.error} <button onclick={() => refreshBell()}>{t('common.retry')}</button></p>{/if}
       {#if bell.items.length}
         <ul>
           {#each bell.items as n (n.id)}
@@ -54,7 +59,7 @@
             </button></li>
           {/each}
         </ul>
-      {:else}
+      {:else if !bell.error}
         <p class="small muted empty">{t('bell.empty')}</p>
       {/if}
     </div>

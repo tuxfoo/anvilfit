@@ -75,7 +75,7 @@
 </div>
 {#if periodLabel}<p class="small muted period">{periodLabel}</p>{/if}
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 
 {#if data}
   <div class="tiles">

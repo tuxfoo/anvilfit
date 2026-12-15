@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Photos on records. They're private, so they're fetched with the sign-in token and shown from blob URLs.
-import { api, auth, forMember, withMember } from './api';
+import { api, forMember, withMember } from './api';
 import { t } from './i18n.svelte';
 
 export interface StoredImage { id: string; width: number; height: number; takenAt?: string | null }
@@ -24,12 +24,7 @@ function mediaUrl(base: string, memberId: string | undefined, missing: string): 
   const path = memberId ? `${base}${base.includes('?') ? '&' : '?'}member=${encodeURIComponent(memberId)}` : withMember(base);
   let p = cache.get(path);
   if (!p) {
-    p = fetch(`/api/v1${path}`, {
-      headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
-    }).then(async (res) => {
-      if (!res.ok) throw new Error(missing);
-      return URL.createObjectURL(await res.blob());
-    });
+    p = api.blob(path).then((blob) => URL.createObjectURL(blob), () => { throw new Error(missing); });
     p.catch(() => cache.delete(path));
     cache.set(path, p);
   }

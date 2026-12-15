@@ -13,8 +13,10 @@
   let src = $state<string | null>(null);
   let failed = $state(false);
   $effect(() => {
+    let live = true;
     src = null; failed = false;
-    voiceUrl(id, memberId).then((u) => (src = u), () => (failed = true));
+    voiceUrl(id, memberId).then((u) => { if (live) src = u; }, () => { if (live) failed = true; });
+    return () => { live = false; };
   });
 </script>
 

@@ -37,17 +37,19 @@ function rememberedViewing(by: string): PersonRef | null {
 }
 
 /** Shows a member's data instead of your own (coaches, for members assigned to them). */
+let viewRun = 0;
 export async function viewMember(m: PersonRef) {
+  const run = ++viewRun;
+  let settings: UserSettings;
+  try { settings = await api.get<UserSettings>(`/settings?member=${encodeURIComponent(m.id)}`); }
+  catch (e) { if (run !== viewRun) return false; throw e; }
+  if (run !== viewRun) return false;
   if (!session.viewing) ownSettings = session.settings;
   viewAs.memberId = m.id;
-  try {
-    session.settings = await api.get<UserSettings>('/settings'); // their time zone, units, zones
-    session.viewing = m;
-    rememberViewing(m);
-  } catch (e) {
-    viewAs.memberId = session.viewing?.id ?? null;
-    throw e;
-  }
+  session.settings = settings;
+  session.viewing = m;
+  rememberViewing(m);
+  return true;
 }
 
 /** Data categories a member can keep from their coaches (server: SHARE_CATEGORIES). */
@@ -68,6 +70,7 @@ export function enteredByLabel(enteredBy: string | undefined, coaches: PersonRef
 }
 
 export function stopViewing() {
+  ++viewRun;
   rememberViewing(null);
   viewAs.memberId = null;
   session.viewing = null;
@@ -75,24 +78,41 @@ export function stopViewing() {
   ownSettings = null;
 }
 
+export const sessionIssue = $state({ error: '', expired: false });
+
+export function expireSession() {
+  stopViewing();
+  session.me = null;
+  session.settings = null;
+  rulesPrompt.open = false;
+  sessionIssue.error = '';
+  sessionIssue.expired = true;
+  disablePush().catch(() => {});
+}
+
 export async function loadSession() {
-  if (!auth.token) { session.ready = true; return; }
+  const token = auth.token;
+  if (sessionIssue.error && !session.me) session.ready = false;
+  sessionIssue.error = '';
+  if (!token) { session.ready = true; return; }
   try {
     const [me, settings, nutrients] = await Promise.all([
       api.get<Me>('/me'), api.get<UserSettings>('/settings'), api.get<Nutrient[]>('/meta/nutrients'),
     ]);
+    if (auth.token !== token) return;
+    sessionIssue.expired = false;
     session.me = me;
     rulesPrompt.open = !!me.mustAcceptRules;
     session.settings = settings;
     // The account's language wins over this browser's (and is remembered here for the sign-in page).
-    if (settings.language) await setLanguage(settings.language);
+    if (settings.language) await setLanguage(settings.language).catch(() => { /* Keep the current language. */ });
+    if (auth.token !== token) return;
     session.nutrients = nutrients;
     // Back to the member this tab was viewing, unless that's no longer allowed.
     const was = rememberedViewing(me.userId);
     if (was) await viewMember(was).catch(() => rememberViewing(null));
-  } catch {
-    auth.clear();
-    session.me = null;
+  } catch (e) {
+    if (token === auth.token) sessionIssue.error = e instanceof Error ? e.message : t('common.somethingWrong');
   } finally {
     session.ready = true;
   }

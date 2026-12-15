@@ -10,9 +10,13 @@
   const token = route.params.get('token') ?? '';
   let phase = $state<'working' | 'done' | 'failed'>(token ? 'working' : 'failed');
   let error = $state(token ? '' : t('verifyEmail.incomplete'));
-  if (token) api.post('/auth/verify-email', { token })
-    .then(() => { phase = 'done'; })
-    .catch((e) => { phase = 'failed'; error = e instanceof Error ? e.message : t('common.somethingWrong'); });
+  function verify() {
+    phase = 'working';
+    api.post('/auth/verify-email', { token })
+      .then(() => { phase = 'done'; })
+      .catch((e) => { phase = 'failed'; error = e instanceof Error ? e.message : t('common.somethingWrong'); });
+  }
+  if (token) verify();
 </script>
 
 <div class="wrap">
@@ -24,7 +28,7 @@
       <p role="status">{t('verifyEmail.done')}</p>
       <button class="primary" onclick={() => go(session.me ? 'account' : 'today')}>{session.me ? t('verifyEmail.toAccount') : t('verifyEmail.signIn')}</button>
     {:else}
-      <p class="error" role="alert">{error}</p>
+      <p class="error" role="alert">{error}{#if token} <button onclick={verify}>{t('common.retry')}</button>{/if}</p>
       <button onclick={() => go(session.me ? 'account' : 'today')}>{session.me ? t('verifyEmail.toAccount') : t('verifyEmail.signIn')}</button>
     {/if}
   </div>

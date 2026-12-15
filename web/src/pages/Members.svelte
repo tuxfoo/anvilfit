@@ -2,6 +2,8 @@
 <!-- The members a coach is assigned to (by an admin). Viewing one shows their data, read-only. Several
      coaches can share a member; each chooses whether they're told about that member's entries. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import { onceWhileBusy } from '../lib/resilience';
   import Trans from '../components/Trans.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -14,17 +16,32 @@
   let error = $state('');
   let q = $state('');
   let onlyNotified = $state(false);
-  api.get<Member[]>('/coach/members').then((m) => (members = m)).catch((e) => (error = e instanceof Error ? e.message : t('members.couldNotLoad')));
+  const gate = latestOnly();
+  async function load() {
+    const run = gate.start();
+    try {
+      const list = await api.get<Member[]>('/coach/members');
+      if (!gate.stale(run)) members = list;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('members.couldNotLoad'); }
+  }
 
+  load();
   interface Summary {
     member: PersonRef; from: string; to: string; tasksDone: number; tasksTotal: number; workouts: number | null; workoutMinutes: number | null;
     foodDays: number | null; avgSteps: number | null; lastEntry: string | null; notShared: string[];
   }
+  let attempt = $state(0);
   let days = $state(7);
   let summaries = $state<Record<string, Summary>>({});
+  $effect(() => { void days; summaries = {}; });
   $effect(() => {
+    void attempt;
     const d = days;
-    api.get<Summary[]>(`/coach/overview?days=${d}`).then((list) => (summaries = Object.fromEntries(list.map((x) => [x.member.id, x])))).catch(() => {});
+    let live = true;
+    api.get<Summary[]>(`/coach/overview?days=${d}`).then((list) => {
+      if (live) summaries = Object.fromEntries(list.map((x) => [x.member.id, x]));
+    }).catch((e) => { if (live) error = e.message; });
+    return () => { live = false; };
   });
   function facts(x: Summary): string[] {
     const out: string[] = [];
@@ -38,15 +55,16 @@
   const shown = $derived((members ?? []).filter((m) => (!onlyNotified || m.notify !== false) && `${m.displayName} ${m.email}`.toLowerCase().includes(q.trim().toLowerCase())));
   const shared = $derived((members ?? []).some((m) => m.notify === false));
 
-  async function setNotify(m: Member, notify: boolean) {
+  const setNotify = onceWhileBusy(async (m: Member, notify: boolean) => {
     error = '';
+    gate.start();
     try { members = await api.put<Member[]>(`/coach/members/${m.id}/notify`, { notify }); }
     catch (e) { error = e instanceof Error ? e.message : t('members.couldNotChange'); }
-  }
+  });
 
   async function view(m: PersonRef) {
     error = '';
-    try { await viewMember(m); go('today'); }
+    try { if (await viewMember(m)) go('today'); }
     catch (e) { error = e instanceof Error ? e.message : t('members.couldNotOpen'); }
   }
 </script>
@@ -56,9 +74,9 @@
   {t('members.intro')}
   {#if session.me?.isAdmin}{t('members.introAdmin')}{/if}
 </p>
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; attempt++; load(); }}>{t('common.reload')}</button></p>{/if}
 <section class="card">
-  {#if members == null}<p class="muted small">{t('common.loading')}</p>
+  {#if members == null}{#if !error}<p class="muted small">{t('common.loading')}</p>{/if}
   {:else if !members.length}<p class="muted">{t('members.noMembersAreAssigned')}</p>
   {:else}
     <div class="spread top">

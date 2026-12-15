@@ -2,6 +2,8 @@
 <!-- Announcements from a coach to any mix of members and groups: written with formatting and videos,
      shown on the members' Today page. Members reply privately (Messages). -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import { onceWhileBusy } from '../lib/resilience';
   import Trans from './Trans.svelte';
   import { t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
@@ -29,7 +31,15 @@
   let saved = $state('');
   let formEl = $state<HTMLElement>();
 
-  async function load() { list = await api.get<Announcement[]>('/coach/announcements').catch(() => list ?? []); }
+  const gate = latestOnly();
+  async function load() {
+    const run = gate.start();
+    try {
+      const data = await api.get<Announcement[]>('/coach/announcements');
+      if (gate.stale(run)) return;
+      list = data;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('common.somethingWrong'); }
+  }
   load();
 
   const ready = $derived(body.trim().length > 0 && body.length <= MAX && (memberIds.length + groupIds.length) > 0);
@@ -37,6 +47,7 @@
   async function send(e: SubmitEvent) {
     e.preventDefault();
     if (!ready) { error = !body.trim() ? t('coachAnnouncements.writeFirst') : !(memberIds.length + groupIds.length) ? t('coachAnnouncements.chooseWho') : t('coachAnnouncements.tooLong'); return; }
+    if (busy) return;
     busy = true; error = ''; saved = '';
     try {
       const payload = { body, memberIds, groupIds, photos };
@@ -52,11 +63,11 @@
     editing = a; body = a.body; photos = a.photos ?? []; memberIds = a.members.map((m) => m.id); groupIds = a.groups.map((g) => g.id); saved = ''; error = '';
     formEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  async function remove(a: Announcement) {
+  const remove = onceWhileBusy(async (a: Announcement) => {
     if (!confirm(t('coachAnnouncements.confirmDelete'))) return;
     try { await api.del(`/coach/announcements/${a.id}`); if (editing?.id === a.id) reset(); await load(); }
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
-  }
+  });
 </script>
 
 <section class="card" aria-labelledby="ann-compose">
@@ -67,7 +78,7 @@
     <RichEditor required errorId={error === t('coachAnnouncements.writeFirst') || error === t('coachAnnouncements.tooLong') ? 'coachAnnouncements-error' : undefined}
       bind:value={body} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
     <PhotoAttach bind:photos />
-    {#if error}<p class="error small" id="coachAnnouncements-error" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" id="coachAnnouncements-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">
       <button class="primary" disabled={busy}>{editing ? t('coachAnnouncements.saveChanges') : t('coachAnnouncements.post')}</button>
@@ -78,7 +89,7 @@
 
 <section class="card" aria-labelledby="ann-sent">
   <h2 id="ann-sent">{t('coachAnnouncements.sent')}</h2>
-  {#if list == null}<p class="small muted">{t('common.loading')}</p>
+  {#if list == null}{#if !error}<p class="small muted">{t('common.loading')}</p>{/if}
   {:else if !list.length}<p class="small muted">{t('coachAnnouncements.nothingSentYet')}</p>
   {:else}
     <ul>

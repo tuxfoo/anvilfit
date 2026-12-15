@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Direct messages: a member with each of their coaches; a coach with each of their members. -->
 <script lang="ts">
+  import { latestOnly } from '../lib/latest';
+  import { onceWhileBusy } from '../lib/resilience';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { num, relativeTime } from '../lib/format';
@@ -13,26 +15,29 @@
 
   let reportDialog: ReportDialog;
   /** Blocking hides the conversation (and their comments); unblock from the Account page. */
-  async function block(p: PersonRef) {
+  const block = onceWhileBusy(async (p: PersonRef) => {
     if (!confirm(t('messages.confirmBlock', { name: name(p) }))) return;
     try { await api.post('/blocks', { userId: p.id }); go('messages'); await load(); }
     catch (e) { error = e instanceof Error ? e.message : t('messages.couldNotBlock'); }
-  }
+  });
 
   interface Conversation { id: string; with: PersonRef; memberId: string; unread: number; last?: Comment | null }
   let list = $state<Conversation[] | null>(null);
   let error = $state('');
   const selected = $derived(list?.find((c) => c.id === route.params.get('c')) ?? null);
 
+  const gate = latestOnly();
   async function load() {
+    const run = gate.start();
     try {
-      list = await api.get<Conversation[]>('/messages');
+      const data = await api.get<Conversation[]>('/messages');
+      if (gate.stale(run)) return;
+      list = data;
       // ?to=<person id> (from the Members page): open the conversation with them.
       const to = route.params.get('to');
       const c = to && list.find((x) => x.with.id === to);
       if (c) go('messages', { c: c.id });
-    }
-    catch (e) { error = e instanceof Error ? e.message : t('messages.couldNotLoad'); }
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('messages.couldNotLoad'); }
   }
   load();
 
@@ -42,7 +47,7 @@
 </script>
 
 <h1>{t('messages.messages')}</h1>
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 
 {#if list && !list.length}
   <p class="muted">{t('messages.noOneMessageYet')}</p>

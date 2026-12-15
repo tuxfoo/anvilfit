@@ -6,7 +6,7 @@ export interface MapSettings { enabled: boolean; tileUrl: string; attribution: s
 
 let settings: Promise<MapSettings> | null = null;
 export function mapSettings(): Promise<MapSettings> {
-  settings ??= api.get<MapSettings>('/meta/map').catch(() => ({ enabled: false, tileUrl: '', attribution: '', maxZoom: 19 }));
+  settings ??= api.get<MapSettings>('/meta/map').catch((e) => { settings = null; throw e; });
   return settings;
 }
 export function resetMapSettings() { settings = null; }

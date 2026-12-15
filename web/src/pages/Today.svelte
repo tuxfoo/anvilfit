@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import Resource from '../components/Resource.svelte';
   import { latestOnly } from '../lib/latest';
   import Trans from '../components/Trans.svelte';
   import { intlLocale, t, tx } from '../lib/i18n.svelte';
@@ -58,8 +59,10 @@
     } catch { return s; }
   }
 
+  const openGate = latestOnly();
   async function openSleep(s: { start: string; end: string }) {
     // Fetch the optional heart rate data while the dialog loads.
+    const run = openGate.start();
     const sleep = sleepWithHeartRate(s);
     if (!SleepDialog) {
       try {
@@ -68,7 +71,7 @@
       } catch { error = t('common.updated'); return; }
     }
     const entry = await sleep;
-    sleepDialog?.open(entry, sleepScore);
+    if (!openGate.stale(run)) sleepDialog?.open(entry, sleepScore);
   }
 
   async function openWorkout(id: string) {
@@ -92,21 +95,23 @@
       if (!dayLoad.stale(run)) day = d;
     } catch (e) { if (!dayLoad.stale(run)) error = e instanceof Error ? e.message : t('today.loadFailed'); }
   }
-  $effect(() => { void date; if (!period) load(); });
+  $effect(() => { void date; openGate.start(); day = null; if (!period) load(); else dayLoad.start(); });
 
   // The night's sleep score: judged against the week before, so that week's sleep is needed too.
+  let attempt = $state(0);
   let sleepScore = $state<SleepScore | null>(null);
   async function loadScore(d: string, zone: string): Promise<SleepScore | null> {
     const from = new Date(zonedToIso(`${addDays(d, -8)}T12:00`, zone)).toISOString();
     const to = new Date(zonedToIso(`${addDays(d, 1)}T00:00`, zone)).toISOString();
-    const recs = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.sleep}&from=${from}&to=${to}`).catch(() => []);
+    const recs = await api.get<SyncRecord[]>(`/records?kinds=${KINDS.sleep}&from=${from}&to=${to}`);
     return scoreNights(nights(recs, zone), zone).get(d) ?? null;
   }
   // A late answer for another day, or for a page already gone (switching member), is dropped.
   $effect(() => {
+    void attempt;
     let live = true;
     sleepScore = null;
-    loadScore(date, tz()).then((s) => { if (live) sleepScore = s; });
+    loadScore(date, tz()).then((s) => { if (live) sleepScore = s; }).catch((e) => { if (live) error = e.message; });
     return () => { live = false; };
   });
 
@@ -115,34 +120,39 @@
   let dayThread = $state<string | null>(null);
   let dayCard = $state<HTMLElement>();
   let hasCoach = $state(!!session.viewing);
-  if (!session.viewing) api.get<unknown[]>('/me/coaches').then((c) => (hasCoach = c.length > 0)).catch(() => {});
   $effect(() => {
     dayThread = null;
     if (!hasCoach) return;
+    void attempt;
     let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     api.get<{ id: string }>(`/days/thread?date=${date}`).then((t) => {
       if (!live) return;
       dayThread = t.id;
       // ?thread=1 (from a notification): scroll to it once it's there.
-      if (route.params.get('thread')) setTimeout(() => dayCard?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
-    }).catch(() => {});
-    return () => { live = false; };
+      if (route.params.get('thread')) timer = setTimeout(() => dayCard?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    }).catch((e) => { if (live) error = e.message; });
+    return () => { live = false; clearTimeout(timer); };
   });
 
   /** An instant on the viewed day: now if it's today, otherwise midday. */
   const entryTime = () => (isToday ? new Date().toISOString() : zonedToIso(`${date}T12:00`, tz()));
 
+  let saving = $state(false);
   async function addFood(e: SubmitEvent) {
     e.preventDefault();
     if (!quickKcal) return;
     const startTime = entryTime();
     const mealType = mealForTime(isoToZoned(startTime, tz()).slice(11, 16));
     error = '';
+    if (saving) return;
+    saving = true;
     try {
       await api.push([{ id: newId(), kind: KINDS.nutrition, provenance: { origin: ORIGIN_ANVILFIT }, startTime, payload: { kcal: quickKcal, name: quickName || undefined, mealType } }]);
       quickKcal = null; quickName = '';
       await load();
     } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
+    finally { saving = false; }
   }
   /** "P 114/170 g · C 261/217 g · F 73/72 g" when targets are set, otherwise just the grams. */
   function macroNote(d: DaySummary): string {
@@ -159,6 +169,8 @@
     return [note, d.rideM ? t('today.plusCycling', { d: distance(d.rideM, units()) }) : ''].filter(Boolean).join(' · ');
   }
 </script>
+
+{#if !session.viewing}<Resource read={() => api.get<unknown[]>('/me/coaches')} apply={(c) => { hasCoach = c.length > 0; }} />{/if}
 
 <div class="segmented periods" role="group" aria-label={t('period.choose')}>
   <button aria-pressed={!period} onclick={() => go('today', isToday ? {} : { date })}>{t('period.day')}</button>
@@ -185,7 +197,7 @@
   </div>
 </div>
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; attempt++; load(); }}>{t('common.reload')}</button></p>{/if}
 
 {#if day}
   {#if !day.profileComplete && session.viewing}

@@ -51,15 +51,17 @@
   const spreadNote = (min: number | null) => min == null ? '' : min <= 30 ? t('sleep.page.veryRegular') : min <= 60 ? t('sleep.page.fairlyRegular') : t('sleep.page.irregular');
 
   /** Opens a night's longest piece, with heart rate while asleep from the timeline. */
+  const openGate = latestOnly();
   async function open(n: Night) {
+    const run = openGate.start();
     const len = (p: { start: string; end: string }) => Date.parse(p.end) - Date.parse(p.start);
     const main = n.periods.reduce((a, b) => (len(b) > len(a) ? b : a));
     const s = { start: main.start, end: main.end, id: main.id, origin: main.origin };
     try {
       const from = new Date(Date.parse(s.start) - 60_000).toISOString(), to = new Date(Date.parse(s.end) + 60_000).toISOString();
       const tl = await api.get<HrTimelineResponse>(`/hr/timeline?from=${from}&to=${to}`);
-      sleepDialog.open({ ...s, ...(tl.sleeps.find((x) => x.start === s.start) ?? {}) }, scores.get(n.date) ?? null);
-    } catch { sleepDialog.open(s, scores.get(n.date) ?? null); }
+      if (!openGate.stale(run)) sleepDialog.open({ ...s, ...(tl.sleeps.find((x) => x.start === s.start) ?? {}) }, scores.get(n.date) ?? null);
+    } catch { if (!openGate.stale(run)) sleepDialog.open(s, scores.get(n.date) ?? null); }
   }
 </script>
 
@@ -73,7 +75,7 @@
   </div>
 </div>
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 
 {#if list == null}
   {#if !error}<p class="muted">{t('common.loading')}</p>{/if}

@@ -18,6 +18,7 @@
     e.preventDefault();
     error = '';
     if (password !== repeat) { error = t('resetPassword.noMatch'); return; }
+    if (busy) return;
     busy = true;
     try {
       await api.post('/auth/reset', { token, password });

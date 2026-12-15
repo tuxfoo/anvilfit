@@ -16,10 +16,11 @@
   let message = $state('');
   let error = $state('');
 
-  api.get<View>('/admin/email').then((v) => {
+  const load = () => api.get<View>('/admin/email').then((v) => {
     view = v;
     s = { ...v.settings, siteUrl: v.settings.siteUrl || location.origin };
   }).catch((e) => (error = e.message));
+  load();
 
   // The usual port for each kind of connection, unless one was typed.
   function setSecurity(sec: EmailSettings['security']) {
@@ -31,6 +32,7 @@
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (!s) return;
+    if (busy) return;
     busy = true; error = message = '';
     try {
       view = await api.put<View>('/admin/email', { settings: s, password: clearPassword ? '' : password || null });
@@ -40,6 +42,7 @@
     finally { busy = false; }
   }
   async function test() {
+    if (busy) return;
     busy = true; error = message = '';
     try { await api.post('/admin/email/test'); message = t('adminEmail.testSent', { address: session.me?.email ?? '' }); }
     catch (err) { error = err instanceof Error ? err.message : t('common.somethingWrong'); }
@@ -84,7 +87,7 @@
     </form>
   {/if}
   {#if message}<p class="small" role="status">{message}</p>{/if}
-  {#if error}<p class="small error" role="alert">{error}</p>{/if}
+  {#if error}<p class="small error" role="alert">{error}{#if !view} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button>{/if}</p>{/if}
 </section>
 
 <style>

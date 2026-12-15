@@ -6,7 +6,7 @@
 <script lang="ts">
   import { showDialog } from '../lib/dialog';
   import { t } from '../lib/i18n.svelte';
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { barcodeReader, cameraAvailable, looksLikeBarcode } from '../lib/barcode';
 
   let { onresult }: { onresult: (code: string) => void } = $props();
@@ -21,7 +21,10 @@
   let busy = $state(false);
   let live = $state(false);
 
+  let generation = 0;
+  onDestroy(stop);
   export async function open() {
+    const run = ++generation;
     error = ''; status = ''; typed = ''; live = false;
     showDialog(dialog);
     if (!cameraAvailable()) {
@@ -29,24 +32,27 @@
       return;
     }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
-      if (!dialog.open) { stop(); return; }
+      const camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+      if (run !== generation || !dialog.open) { camera.getTracks().forEach((track) => track.stop()); return; }
+      stream = camera;
       live = true;
       // The video element appears once `live` is set.
       await tick();
-      if (video) { video.srcObject = stream; await video.play().catch(() => {}); }
+      if (video) { video.srcObject = stream; await video.play(); }
       status = t('barcode.point');
       const read = await barcodeReader();
       const scan = async () => {
-        if (!stream) return;
+        if (!stream || run !== generation) return;
         if (!video || video.readyState < 2) { timer = setTimeout(scan, 300); return; }
         const code = await read(video).catch(() => null);
+        if (run !== generation) return;
         if (code && looksLikeBarcode(code)) { done(code); return; }
         if (stream) timer = setTimeout(scan, 250);
       };
       scan();
     } catch (e) {
-      live = false;
+      if (run !== generation) return;
+      stop();
       error = e instanceof DOMException && e.name === 'NotAllowedError'
         ? t('barcode.refused')
         : t('barcode.noCamera');
@@ -54,6 +60,7 @@
   }
 
   function stop() {
+    ++generation;
     if (timer) clearTimeout(timer);
     timer = null;
     stream?.getTracks().forEach((t) => t.stop());
@@ -71,10 +78,13 @@
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
+    const run = generation;
     if (!file) return;
+    if (busy) return;
     busy = true; error = '';
     try {
       const code = await (await barcodeReader())(file);
+      if (run !== generation) return;
       if (code && looksLikeBarcode(code)) done(code);
       else error = t('barcode.notFound');
     } catch { error = t('barcode.unreadable'); }

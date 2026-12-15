@@ -16,6 +16,7 @@
 
   async function revert() {
     if (!confirm(t('revert.confirm', { app }))) return;
+    if (busy) return;
     busy = true; error = '';
     try { onreverted?.(await api.post<SyncRecord>(`/records/${record.id}/revert`, {})); }
     catch (err) {

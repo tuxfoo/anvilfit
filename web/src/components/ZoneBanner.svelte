@@ -29,6 +29,7 @@
   const show = $derived(differs && !leftOnUtc && kept !== `${account}|${device}`);
 
   async function use() {
+    if (busy) return;
     busy = true; error = '';
     try { session.settings = await api.put<UserSettings>('/settings/time-zone', { timeZone: device }); }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }

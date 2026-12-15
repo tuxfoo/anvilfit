@@ -3,6 +3,7 @@
      with the efforts that held it before. A workout can be left out (a drive saved as a run), which
      brings back the record before it. -->
 <script lang="ts">
+  import { onceWhileBusy } from '../lib/resilience';
   import { intlLocale, t, type MessageKey } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { elapsed, isoToZoned, todayIn, zonedToIso } from '../lib/format';
@@ -59,29 +60,33 @@
   }
   const SOURCES = ['route', 'distance', 'average', 'manual'] as const;
 
-  async function remove(e: EffortView) {
+  const remove = onceWhileBusy(async (e: EffortView) => {
     if (!confirm(e.source === 'manual' ? t('records.confirmDeleteManual') : t('records.confirmLeaveOut'))) return;
     try { await api.del(`/personal-records/${e.id}`); await load(); } catch (err) { error = err instanceof Error ? err.message : String(err); }
-  }
-  async function restore(id: string) {
+  });
+  const restore = onceWhileBusy(async (id: string) => {
     try { await api.del(`/personal-records/excluded/${id}`); await load(); } catch (err) { error = err instanceof Error ? err.message : String(err); }
-  }
+  });
 
   // Entering one by hand (a race before the watch, a time from an event's results).
   let adding = $state(false);
   let form = $state({ sport: 'run' as RecordSport, distanceM: 5000, h: 0, m: 25, s: 0, date: '' });
   let formError = $state('');
   $effect(() => { if (!RECORD_DISTANCES[form.sport].includes(form.distanceM)) form.distanceM = RECORD_DISTANCES[form.sport][0]; });
+  let saving = $state(false);
   async function add(ev: SubmitEvent) {
     ev.preventDefault();
     formError = '';
     const seconds = (form.h || 0) * 3600 + (form.m || 0) * 60 + (form.s || 0);
     if (seconds <= 0) { formError = t('records.enterTime'); return; }
+    if (saving) return;
+    saving = true;
     try {
       await api.post('/personal-records', { sport: form.sport, distanceM: form.distanceM, seconds, achievedAt: zonedToIso(`${form.date || todayIn(tz())}T12:00`, tz()) });
       adding = false;
       await load();
     } catch (err) { formError = err instanceof Error ? err.message : String(err); }
+    finally { saving = false; }
   }
   const sportName = (s: RecordSport) => t(`records.sport.${s}` as MessageKey);
 </script>
@@ -96,7 +101,7 @@
   {/if}
 </div>
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 
 {#if adding}
   <form class="card add" onsubmit={add}>
