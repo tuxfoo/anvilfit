@@ -88,7 +88,7 @@
 
   keepDialog('sleepDialog', () => dialog, () => ({ sleep, record, editing, form, summary, score }), (fields) => {
     ({ sleep, record, editing, form, summary, score } = fields);
-  });
+  }, (r) => open({ id: r.id, start: r.startTime, end: r.endTime ?? r.startTime, origin: r.provenance.origin }));
 </script>
 
 {#snippet reading(value: string, caption: string)}

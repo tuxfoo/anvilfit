@@ -307,7 +307,7 @@
     other, showMore, barcode, brand, product, basis, photoCredits, fromMine, recentFrom } = fields);
     if (!record) loadRecent();
     loadFavourites();
-  });
+  }, open);
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="food-dialog-title">

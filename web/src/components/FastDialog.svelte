@@ -75,7 +75,7 @@
 
   keepDialog('fastDialog', () => dialog, () => ({ record, editing, form }), (fields) => {
     ({ record, editing, form } = fields);
-  });
+  }, open);
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="fast-title">

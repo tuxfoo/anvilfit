@@ -2,7 +2,7 @@
 <!-- The comment thread on one entry (workout or food): the member and their coaches talk about it.
      Coaches viewing a member can comment too; comments are saved on the member's entry. -->
 <script lang="ts">
-  import { keepDraft } from '../lib/recovery.svelte';
+  import { commentKey, keepDraft } from '../lib/recovery.svelte';
   import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
@@ -40,7 +40,7 @@
   let editing = $state<string | null>(null);
   let editBody = $state('');
   let section: HTMLElement;
-  keepDraft(() => `comment:${memberId ?? ''}:${recordId}`, () => {
+  keepDraft(() => commentKey(recordId, memberId), () => {
     // Native dialogs can stay mounted after Cancel.
     if (section.closest('dialog')?.open === false) return;
     if (body || photos.length || voice || editing) return { body, photos, voice, editing, editBody };

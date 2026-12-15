@@ -159,7 +159,7 @@
   keepDialog('workoutDialog', () => dialog, () => ({ record, title, type, shareRoute }), (fields) => {
     ({ record, title, type, shareRoute } = fields);
     if (record) loadDetail(record);
-  });
+  }, open);
 </script>
 
 {#snippet reading(value: string, caption: string)}

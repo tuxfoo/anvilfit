@@ -3,7 +3,7 @@
      in two minutes) with an optional timer, see how earlier attempts went, and talk about them. Coaches
      viewing a member see the coaches' tasks read-only (and can comment); a member's own tasks are theirs alone. -->
 <script lang="ts">
-  import { drafts } from '../lib/recovery.svelte';
+  import { commentKey, drafts } from '../lib/recovery.svelte';
   import { onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
@@ -43,7 +43,7 @@
       const got = await api.get<TaskDay[]>(`/tasks/day?date=${date}`);
       if (gate.stale(run)) return;
       items = got;
-      const thread = got.find((item) => drafts.has(`comment::${item.id}`));
+      const thread = got.find((item) => drafts.has(commentKey(item.id)));
       if (thread) open = thread.id;
       loaded = true;
       loadCounts();

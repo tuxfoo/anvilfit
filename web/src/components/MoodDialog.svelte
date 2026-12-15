@@ -80,7 +80,7 @@
 
   keepDialog('moodDialog', () => dialog, () => ({ record, editing, form, custom, at }), (fields) => {
     ({ record, editing, form, custom, at } = fields);
-  });
+  }, open);
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="mood-title">
