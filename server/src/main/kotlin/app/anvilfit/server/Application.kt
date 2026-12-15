@@ -910,7 +910,7 @@ fun Application.anvilfit(
                     val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                     val subject = call.subjectId()
                     val visible = id != null && (subject == p.userId ||
-                        media.coachMayView(subject, id, Payloads.coachTag(p.userId.toString()), settingsRepo.get(subject).shareProgressPhotos))
+                        settingsRepo.get(subject).let { s -> media.coachMayView(subject, id, Payloads.coachTag(p.userId.toString()), s.shareProgressPhotos, s.kindsHiddenFromCoaches()) })
                     val thumb = call.request.queryParameters["size"] == "thumb"
                     // Or a picture on a task, announcement or group chat message that reached the reader.
                     val img = if (id == null) null

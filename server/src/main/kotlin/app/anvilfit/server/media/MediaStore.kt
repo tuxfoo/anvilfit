@@ -154,20 +154,27 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
      * photos, which need the member's consent ([shared]) unless the coach took them ([coachTag]);
      * or one attached to a comment on the member's entries.
      */
-    fun coachMayView(member: UUID, id: UUID, coachTag: String, shared: Boolean): Boolean = ds.connection.use { c ->
+    fun coachMayView(member: UUID, id: UUID, coachTag: String, shared: Boolean, hiddenKinds: Set<String> = emptySet()): Boolean = ds.connection.use { c ->
+        // Kinds the member keeps from coaches stay hidden, photos and all, except entries this coach made.
         c.prepareStatement(
             """
             SELECT 1 FROM records r
             WHERE r.user_id = ? AND NOT r.deleted AND r.payload -> 'photos' @> jsonb_build_array(?::text)
               AND (r.kind <> 'progress_photo' OR ? OR r.payload ->> 'enteredBy' = ?)
+              AND (r.kind <> ALL (?) OR r.payload ->> 'enteredBy' = ?)
             UNION ALL
             SELECT 1 FROM comments c
             WHERE c.member_id = ? AND NOT c.deleted AND (c.photos @> jsonb_build_array(?::text) OR c.voice = ?::text)
+              AND NOT EXISTS (SELECT 1 FROM records h WHERE h.id = c.record_id AND h.user_id = c.member_id
+                              AND h.kind = ANY (?) AND h.payload ->> 'enteredBy' IS DISTINCT FROM ?)
             LIMIT 1
             """.trimIndent(),
         ).use { st ->
+            val hidden = c.createArrayOf("text", hiddenKinds.toTypedArray())
             st.setObject(1, member); st.setString(2, id.toString()); st.setBoolean(3, shared); st.setString(4, coachTag)
-            st.setObject(5, member); st.setString(6, id.toString()); st.setString(7, id.toString())
+            st.setArray(5, hidden); st.setString(6, coachTag)
+            st.setObject(7, member); st.setString(8, id.toString()); st.setString(9, id.toString())
+            st.setArray(10, hidden); st.setString(11, coachTag)
             st.executeQuery().use { it.next() }
         }
     }

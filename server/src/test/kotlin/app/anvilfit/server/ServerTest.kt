@@ -958,8 +958,12 @@ class ServerTest {
         client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
         client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
         val now = kotlin.time.Clock.System.now()
+        val jpeg = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()
+        suspend fun upload() = client.post("/api/v1/media") { bearerAuth(member); setBody(jpeg) }.body<app.anvilfit.server.media.StoredImage>().id
+        val toastPhoto = upload()
+        val commentPhoto = upload()
         val toast = SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), now,
-            payload = buildJsonObject { put("name", "Fake toast"); put("kcal", 200) })
+            payload = buildJsonObject { put("name", "Fake toast"); put("kcal", 200); put("photos", JsonArray(listOf(JsonPrimitive(toastPhoto)))) })
         val weigh = SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), now,
             payload = buildJsonObject { put("type", "WEIGHT"); put("value", 80.0) })
         client.push(member, toast, weigh)
@@ -985,7 +989,10 @@ class ServerTest {
         client.post("/api/v1/tasks/${todays.id}/done") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(DoneRequest(true)) }
         with(overview()) { assertEquals(1, tasksDone); assertEquals(3, tasksTotal) }
         // The member comments on their toast: it shows in the coach's inbox while food is shared.
-        client.post("/api/v1/comments") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(toast.id, "Was this too much?")) }
+        client.post("/api/v1/comments") { bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(toast.id, "Was this too much?", listOf(commentPhoto))) }
+        suspend fun coachPhoto(id: String) = client.get("/api/v1/media/$id?member=$memberId") { bearerAuth(coach) }.status
+        assertEquals(HttpStatusCode.OK, coachPhoto(toastPhoto))
+        assertEquals(HttpStatusCode.OK, coachPhoto(commentPhoto))
         suspend fun inbox() = client.get("/api/v1/comments/inbox") { bearerAuth(coach) }.body<List<InboxThread>>().map { it.recordId }
         assertEquals(listOf(toast.id), inbox())
 
@@ -997,6 +1004,9 @@ class ServerTest {
 
         assertTrue(coachSees(RecordKinds.NUTRITION).isEmpty())
         assertTrue(inbox().isEmpty(), "a thread on a hidden kind leaves the coach's inbox (title and last comment included)")
+        assertEquals(HttpStatusCode.NotFound, coachPhoto(toastPhoto), "a hidden entry's photo, even with its id")
+        assertEquals(HttpStatusCode.NotFound, coachPhoto(commentPhoto), "a photo in a comment on a hidden entry")
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/$toastPhoto") { bearerAuth(member) }.status)
         with(overview()) { assertNull(foodDays); assertEquals(0, workouts); assertEquals(listOf("food", "body"), notShared) }
         assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/coach/overview") { bearerAuth(member) }.status)
         assertEquals(setOf(coachWeigh.id), coachSees(RecordKinds.BODY_MEASUREMENT), "what the coach entered stays visible to them")
