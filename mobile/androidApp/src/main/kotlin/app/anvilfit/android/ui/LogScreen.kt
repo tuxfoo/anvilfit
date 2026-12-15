@@ -63,8 +63,8 @@ import kotlin.time.Instant
 
 
 /**
- * The everyday entries for someone without a scale, sleep tracker or mood app: weight, how they
- * feel, and last night's sleep. Saved on the phone and sent with the next sync.
+ * The everyday entries for someone without a scale, sleep tracker, mood or workout app: weight, how
+ * they feel, last night's sleep and a workout. Saved on the phone and sent with the next sync.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -87,6 +87,14 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
     var bed by remember { mutableStateOf(LocalTime.of(23, 0)) }
     var wake by remember { mutableStateOf(LocalTime.of(7, 0)) }
     var wakeDay by remember { mutableStateOf(LocalDate.now(zone)) }
+    // A workout typed in: started half an hour ago by default.
+    var wType by rememberSaveable { mutableStateOf("RUNNING") }
+    var wTitle by rememberSaveable { mutableStateOf("") }
+    var wDay by remember { mutableStateOf(LocalDate.now(zone)) }
+    var wStart by remember { mutableStateOf(LocalTime.now(zone).minusMinutes(30).withSecond(0).withNano(0)) }
+    var wMinutes by rememberSaveable { mutableStateOf("30") }
+    var wKcal by rememberSaveable { mutableStateOf("") }
+    var wDistance by rememberSaveable { mutableStateOf("") }
     var picking by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
 
@@ -208,6 +216,45 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.log_save_sleep)) }
 
+                HorizontalDivider()
+                Text(stringResource(R.string.log_workout), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.log_workout_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (type in WORKOUT_TYPES) FilterChip(selected = wType == type, onClick = { wType = type }, label = { Text(ctx.exerciseName(type)) })
+                }
+                OutlinedTextField(wTitle, { wTitle = it.take(200) }, label = { Text(stringResource(R.string.log_workout_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                val wAt = LocalDateTime.of(wDay, wStart)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.log_workout_started, ctx.dateTimeText(wAt)), Modifier.weight(1f))
+                    TextButton(onClick = { picking = "wdate" }) { Text(stringResource(R.string.log_pick_date)) }
+                    TextButton(onClick = { picking = "wtime" }) { Text(stringResource(R.string.log_pick_time)) }
+                }
+                val minutes = wMinutes.trim().toIntOrNull()?.takeIf { it in 1..1440 }
+                val kcal = wKcal.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..10_000.0 }
+                val dist = wDistance.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..1_000.0 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(wMinutes, { wMinutes = it.take(4) }, label = { Text(stringResource(R.string.log_workout_minutes)) }, singleLine = true,
+                        isError = minutes == null, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(wKcal, { wKcal = it.take(6) }, label = { Text(stringResource(R.string.log_workout_kcal)) }, singleLine = true,
+                        isError = wKcal.isNotBlank() && kcal == null, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(wDistance, { wDistance = it.take(6) }, label = { Text(stringResource(R.string.log_workout_distance)) }, suffix = { Text(if (imperial) "mi" else "km") }, singleLine = true,
+                        isError = wDistance.isNotBlank() && dist == null, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                }
+                val wFuture = wAt.isAfter(LocalDateTime.now(zone).plusMinutes(5))
+                if (wFuture) Text(stringResource(R.string.log_workout_future), color = MaterialTheme.colorScheme.error)
+                Button(
+                    onClick = {
+                        val start = Instant.fromEpochMilliseconds(wAt.atZone(zone).toInstant().toEpochMilli())
+                        val distanceM = dist?.takeIf { it > 0 }?.let { if (imperial) it * 1609.344 else it * 1000 }
+                        vm.addWorkout(accountId, start, start + kotlin.time.Duration.parse("${minutes}m"), app.anvilfit.core.sync.Payloads.Session(
+                            app.anvilfit.core.model.ExerciseType.valueOf(wType), wTitle.trim().ifEmpty { null }, activeKcal = kcal?.takeIf { it > 0 }, distanceM = distanceM))
+                        info = ctx.getString(R.string.log_workout_saved_detail, ctx.exerciseName(wType), ctx.hm(minutes!!.toLong()))
+                        wTitle = ""; wKcal = ""; wDistance = ""
+                    },
+                    enabled = minutes != null && !wFuture && (wKcal.isBlank() || kcal != null) && (wDistance.isBlank() || dist != null),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.log_save_workout)) }
+
                 info?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 Text(stringResource(R.string.log_saved_phone_sent_next),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -215,9 +262,10 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
         }
     }
 
-    if (picking == "date") {
+    if (picking == "date" || picking == "wdate") {
+        val forWorkout = picking == "wdate"
         val today = LocalDate.now(zone)
-        val initial = (takenAt?.toLocalDate() ?: today).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val initial = (if (forWorkout) wDay else takenAt?.toLocalDate() ?: today).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         val state = rememberDatePickerState(initialSelectedDateMillis = initial, selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         })
@@ -227,7 +275,8 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
                 TextButton(onClick = {
                     state.selectedDateMillis?.let { ms ->
                         val d = java.time.Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                        takenAt = LocalDateTime.of(d, (takenAt ?: LocalDateTime.now(zone)).toLocalTime().withSecond(0).withNano(0))
+                        if (forWorkout) wDay = d
+                        else takenAt = LocalDateTime.of(d, (takenAt ?: LocalDateTime.now(zone)).toLocalTime().withSecond(0).withNano(0))
                     }
                     picking = null
                 }) { Text(stringResource(R.string.common_ok)) }
@@ -235,8 +284,8 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
             dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(R.string.common_cancel)) } },
         ) { DatePicker(state) }
     }
-    picking?.takeIf { it != "date" }?.let { which ->
-        val initial = when (which) { "bed" -> bed; "wake" -> wake; else -> (takenAt ?: LocalDateTime.now(zone)).toLocalTime() }
+    picking?.takeIf { it != "date" && it != "wdate" }?.let { which ->
+        val initial = when (which) { "bed" -> bed; "wake" -> wake; "wtime" -> wStart; else -> (takenAt ?: LocalDateTime.now(zone)).toLocalTime() }
         val state = rememberTimePickerState(initial.hour, initial.minute, is24Hour = true)
         AlertDialog(
             onDismissRequest = { picking = null },
@@ -246,19 +295,24 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
                     when (which) {
                         "bed" -> bed = t
                         "wake" -> wake = t
+                        "wtime" -> wStart = t
                         else -> takenAt = LocalDateTime.of(takenAt?.toLocalDate() ?: LocalDate.now(zone), t)
                     }
                     picking = null
                 }) { Text(stringResource(R.string.common_ok)) }
             },
             dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(R.string.common_cancel)) } },
-            title = { Text(stringResource(when (which) { "bed" -> R.string.log_went_to_bed; "wake" -> R.string.log_woke_up; else -> R.string.log_pick_time })) },
+            title = { Text(stringResource(when (which) { "bed" -> R.string.log_went_to_bed; "wake" -> R.string.log_woke_up; "wtime" -> R.string.log_workout_start; else -> R.string.log_pick_time })) },
             text = { TimePicker(state) },
         )
     }
 }
 
 private const val LB_KG = 0.45359237
+
+/** The kinds offered for a workout typed in (the website's list). */
+private val WORKOUT_TYPES = listOf("RUNNING", "WALKING", "HIKING", "BIKING", "STRENGTH_TRAINING", "HIIT", "YOGA", "PILATES",
+    "GROUP_FITNESS", "SWIMMING", "ROWING", "ELLIPTICAL", "OTHER")
 
 internal val TAPE = listOf(
     MeasurementType.NECK to R.string.measure_neck, MeasurementType.CHEST to R.string.measure_chest,

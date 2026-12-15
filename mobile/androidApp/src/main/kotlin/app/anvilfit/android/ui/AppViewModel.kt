@@ -618,6 +618,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncNow()
     }
 
+    /** A workout typed in by hand (for members without a tracker app); works offline, like sleep. */
+    fun addWorkout(id: String, start: kotlin.time.Instant, end: kotlin.time.Instant, session: Payloads.Session) = entry {
+        record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), start, end,
+            payload = Payloads.encode(Payloads.Session.serializer(), session)))
+        message.value = str(R.string.log_workout_saved)
+        syncNow()
+    }
+
     /** Logs water for an account now (sent with the next sync, which starts straight away). */
     fun addWater(id: String, ml: Int) = entry {
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(), Clock.System.now(),

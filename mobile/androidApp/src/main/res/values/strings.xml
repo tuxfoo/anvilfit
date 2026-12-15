@@ -9,7 +9,7 @@
     <string name="accounts_choose_what_read">Choose what to read</string>
     <string name="common_change">Change</string>
     <string name="accounts_add_food">Add food</string>
-    <string name="accounts_weight_mood_sleep">Weight, mood, sleep</string>
+    <string name="accounts_weight_mood_sleep">Weight, mood, sleep, workouts</string>
     <string name="accounts_day_view">Day view</string>
     <string name="accounts_tasks">Tasks</string>
     <string name="accounts_sync_now">Sync now</string>
@@ -122,6 +122,20 @@
     <string name="food_added_unnamed">Food added</string>
     <string name="mood_saved">Mood saved</string>
     <string name="sleep_saved">Sleep saved</string>
+    <string name="log_workout">Workout</string>
+    <string name="log_workout_hint">For a workout no app recorded. Apps\' workouts come in by themselves.</string>
+    <string name="log_workout_title">Title (optional)</string>
+    <!-- %1$s is the date and time, e.g. "Dec 6, 7:30 AM". -->
+    <string name="log_workout_started">Started %1$s</string>
+    <string name="log_workout_start">Started at</string>
+    <string name="log_workout_minutes">Minutes</string>
+    <string name="log_workout_kcal">Active kcal</string>
+    <string name="log_workout_distance">Distance</string>
+    <string name="log_workout_future">That start is in the future.</string>
+    <string name="log_save_workout">Save workout</string>
+    <string name="log_workout_saved">Workout saved</string>
+    <!-- E.g. "Running, 30 min: saved." -->
+    <string name="log_workout_saved_detail">%1$s, %2$s: saved.</string>
     <string name="water_added">%1$d ml added</string>
     <string name="sync_hc_failed">Health Connect: %1$s</string>
     <string name="sync_signed_out">Signed out: sign in again</string>
