@@ -310,6 +310,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         api.personalRecords() to api.units()
     }
 
+    suspend fun countAgain(id: String, workoutId: String): String? =
+        runCatching { apiFor(id).countAgain(workoutId) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+
     /** Adds a record typed in by hand; an error message (the server's when it has one), or null. */
     suspend fun addRecord(id: String, m: app.anvilfit.android.net.ManualRecord): String? =
         runCatching { apiFor(id).addRecord(m) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
