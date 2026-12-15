@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One workout: its numbers, its route on a map, and editing (any workout, whichever app made it). -->
 <script lang="ts">
+  import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import RevertButton from './RevertButton.svelte';
   import { api } from '../lib/api';
@@ -64,7 +65,7 @@
     const p = r.payload as unknown as Session;
     title = p.title ?? ''; type = p.type; shareRoute = !!p.shareRoute;
     detail = null; detailError = '';
-    dialog.showModal();
+    showDialog(dialog);
     api.get<Detail>(`/dashboard/workout?id=${r.id}`).then((d) => { if (record?.id === r.id) detail = d; })
       .catch((e) => (detailError = e instanceof Error ? e.message : t('workout.dlg.couldNotLoadCharts')));
   }
@@ -146,9 +147,9 @@
     <form onsubmit={save}>
       <div class="spread">
         <!-- The kind first: apps' own titles are often just a date stamp. -->
-        <h2 id="workout-title">{exerciseLabel(s.type)}{#if workoutTitle(s.title, s.type)}{' '}<span class="muted small">{workoutTitle(s.title, s.type)}</span>{/if}</h2>
+        <h2 tabindex="-1" id="workout-title">{exerciseLabel(s.type)}{#if workoutTitle(s.title, s.type)}{' '}<span class="muted small">{workoutTitle(s.title, s.type)}</span>{/if}</h2>
         <div class="row">
-          <button type="button" class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('workout.comments')}</button>
+          <button type="button" class="small-btn" onclick={() => thread?.focus()}>{t('workout.comments')}</button>
           <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
         </div>
       </div>
@@ -177,7 +178,7 @@
         {#if zones.length}<p class="small muted">{session.viewing ? t('routePrivacy.coachNote', { name: session.viewing.displayName || t('workout.dlg.theMember') }) : t('routePrivacy.memberNote')}</p>{/if}
         <button class="link small gpx" onclick={() => record && api.download(`/records/${record.id}/gpx`, 'workout.gpx').catch((e) => (detailError = e instanceof Error ? e.message : t('workout.dlg.couldNotDownload')))}>{t('workout.downloadGpx')}</button>
       {/if}
-      {#if detailError}<p class="small error">{detailError}</p>{/if}
+      {#if detailError}<p class="small error" role="alert">{detailError}</p>{/if}
       {#if detail && zoneTotal > 0}
         <section aria-labelledby="zones-h">
           <h3 id="zones-h">{t('workout.heartRateZones')}</h3>
@@ -205,7 +206,7 @@
       {#if splits.length > 1}
         <section aria-labelledby="splits-h">
           <h3 id="splits-h">{t('workout.splits')}</h3>
-          <table class="splits">
+          <div class="table-scroll"><table class="splits">
             <thead><tr><th>{imperial ? t('workout.dlg.mile') : t('workout.dlg.km')}</th><th class="n">{t('workout.time')}</th><th class="n">{t('workout.pace')}</th><th class="n">{t('workout.climb')}</th><th class="n">{t('workout.avgHr')}</th></tr></thead>
             <tbody>
               {#each splits as sp (sp.index)}
@@ -218,7 +219,7 @@
                 </tr>
               {/each}
             </tbody>
-          </table>
+          </table></div>
           {#if fastest != null}<p class="small muted">{imperial ? t('workout.dlg.fastestMile') : t('workout.dlg.fastestKm')}</p>{/if}
         </section>
       {/if}
@@ -247,7 +248,7 @@
         </div>
       </div>
     </form>
-    <div bind:this={thread}><CommentThread recordId={record.id} onchange={oncomments} /></div>
+    <div tabindex="-1" bind:this={thread}><CommentThread recordId={record.id} onchange={oncomments} /></div>
   {/if}
 </dialog>
 
@@ -266,7 +267,7 @@
   form { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
   form > * { min-width: 0; }
   form > p { margin: 0; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; margin: 0; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 110px), 1fr)); gap: 12px; margin: 0; }
   dt { font-size: 0.8rem; color: var(--text-secondary); }
   dd { margin: 0; font-size: 1.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: 1fr 2fr; min-width: 0; }

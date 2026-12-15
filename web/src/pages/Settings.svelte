@@ -88,7 +88,7 @@
         <label>{t('settings.profile.sex')}
           <select bind:value={profile.sex}><option value="MALE">{t('settings.profile.male')}</option><option value="FEMALE">{t('settings.profile.female')}</option></select>
         </label>
-        <label>{t('settings.profile.birthDate')} <input type="date" bind:value={profile.birthDate} required /></label>
+        <label>{t('settings.profile.birthDate')} <input type="date" autocomplete="bday" bind:value={profile.birthDate} required /></label>
         <label>{t('settings.profile.height')} <input type="number" min="50" max="260" step="0.5" bind:value={profile.heightCm} required /></label>
         <label>{t('settings.profile.bmr')} <input type="number" min="500" max="5000" bind:value={profile.measuredBmr} /></label>
       </div>
@@ -146,16 +146,16 @@
             <input type="number" min={s.units === 'IMPERIAL' ? 0.23 : 0.5} max={s.units === 'IMPERIAL' ? 1.8 : 4} step="0.05" bind:value={proteinPerWeight} required />
           </label>
         {/if}
-        <label>{t('settings.nutrition.proteinPct')} <input type="number" min="0" max="100" bind:value={s.macros.proteinPct} required /></label>
-        <label>{t('settings.nutrition.carbsPct')} <input type="number" min="0" max="100" bind:value={s.macros.carbsPct} required /></label>
-        <label>{t('settings.nutrition.fatPct')} <input type="number" min="0" max="100" bind:value={s.macros.fatPct} required /></label>
+        <label>{t('settings.nutrition.proteinPct')} <input type="number" min="0" max="100" bind:value={s.macros.proteinPct} aria-invalid={pctSum !== 100} aria-describedby="macro-total" required /></label>
+        <label>{t('settings.nutrition.carbsPct')} <input type="number" min="0" max="100" bind:value={s.macros.carbsPct} aria-invalid={pctSum !== 100} aria-describedby="macro-total" required /></label>
+        <label>{t('settings.nutrition.fatPct')} <input type="number" min="0" max="100" bind:value={s.macros.fatPct} aria-invalid={pctSum !== 100} aria-describedby="macro-total" required /></label>
       </div>
-      <h3>{t('settings.nutrition.other')} <span class="small muted">{t('settings.nutrition.otherHelp')}</span></h3>
+      <h2>{t('settings.nutrition.other')} <span class="small muted">{t('settings.nutrition.otherHelp')}</span></h2>
       {#each goalGroups as g}
         {@const n = setCount(g.items.map((i) => i.key))}
         <details open={g.group === 'MACROS' || n > 0}>
           <summary>{g.label}{n ? t('settings.nutrition.setCount', { n }) : ''}</summary>
-          <table class="goals">
+          <div class="table-scroll"><table class="goals">
             <thead><tr><th>{t('settings.nutrition.nutrient')}</th><th>{t('settings.nutrition.dailyGoal')}</th><th>{t('settings.nutrition.dailyLimit')}</th></tr></thead>
             <tbody>
               {#each g.items as item}
@@ -166,10 +166,10 @@
                 </tr>
               {/each}
             </tbody>
-          </table>
+          </table></div>
         </details>
       {/each}
-      <p class="small" class:error={pctSum !== 100} class:muted={pctSum === 100}>
+      <p id="macro-total" aria-live="polite" class="small" class:error={pctSum !== 100} class:muted={pctSum === 100}>
         {pctSum !== 100 ? t('settings.nutrition.sumBad', { pct: pctSum }) : t('settings.nutrition.sum', { pct: pctSum })}
         {#if proteinBasis === 'weight'}{t('settings.nutrition.byWeightHelp')}{/if}
       </p>
@@ -250,17 +250,18 @@
 <style>
   form { margin-top: 16px; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); margin-bottom: 10px; }
-  h3 { font-size: 0.95rem; margin: 16px 0 8px; }
+  h2 { font-size: 0.95rem; margin: 16px 0 8px; }
   details { border-top: 1px solid var(--border); padding: 8px 0; }
   summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
   table.goals { width: 100%; max-width: 560px; border-collapse: collapse; margin-top: 8px; font-size: 0.9rem; }
   table.goals th { text-align: left; font-size: 0.75rem; font-weight: 500; color: var(--text-secondary); padding: 4px; }
   table.goals td { padding: 3px 4px; }
   table.goals input { width: 100%; max-width: 140px; }
-  .writes { display: flex; gap: 12px; align-items: center; }
+  .writes { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .writes.dirty {
     position: sticky; bottom: 0; z-index: 5; background: var(--surface-1); border: 1px solid var(--accent);
     border-radius: var(--radius); padding: 10px 14px; box-shadow: 0 -2px 10px rgb(0 0 0 / 0.08);
   }
+  @media (max-height: 30rem) { .writes.dirty { position: static; } }
   .small-btn { margin-top: 10px; padding: 4px 10px; font-size: 0.85rem; }
 </style>

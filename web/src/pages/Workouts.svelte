@@ -321,9 +321,9 @@
 </div>
 <p class="muted">{staff ? t('workouts.introCoach') : t('workouts.intro')}</p>
 {#if !editingW && !editingP}
-  <div class="tabs" role="tablist" aria-label={t('workouts.title')}>
-    <button role="tab" aria-selected={tab === 'workouts'} class:active={tab === 'workouts'} onclick={() => go('workouts')}>{t('workouts.tabWorkouts')}</button>
-    <button role="tab" aria-selected={tab === 'programs'} class:active={tab === 'programs'} onclick={() => go('workouts', { tab: 'programs' })}>{t('workouts.tabPrograms')}</button>
+  <div class="tabs" role="group" aria-label={t('workouts.title')}>
+    <button aria-pressed={tab === 'workouts'} class:active={tab === 'workouts'} onclick={() => go('workouts')}>{t('workouts.tabWorkouts')}</button>
+    <button aria-pressed={tab === 'programs'} class:active={tab === 'programs'} onclick={() => go('workouts', { tab: 'programs' })}>{t('workouts.tabPrograms')}</button>
   </div>
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -382,9 +382,9 @@
     <label>{t('workouts.description')}<textarea bind:value={p.description} rows="2" maxlength="2000"></textarea></label>
     <label class="weeks">{t('workouts.weeks')}<input type="number" min="1" max={MAX_WEEKS} value={p.weeks.length} onchange={(e) => setWeeks(+(e.currentTarget as HTMLInputElement).value)} /></label>
     {#if p.weeks.length > 1}
-      <div class="tabs weektabs" role="tablist" aria-label={t('workouts.weeks')}>
+      <div class="tabs weektabs" role="group" aria-label={t('workouts.weeks')}>
         {#each p.weeks as wk, i}
-          <button type="button" role="tab" aria-selected={i === weekIdx} class:active={i === weekIdx} onclick={() => (weekIdx = i)}>
+          <button type="button" aria-pressed={i === weekIdx} class:active={i === weekIdx} onclick={() => (weekIdx = i)}>
             {t('workouts.weekN', { n: i + 1 })}{#if wk.days.length}<span class="dot" aria-hidden="true"></span>{/if}
           </button>
         {/each}

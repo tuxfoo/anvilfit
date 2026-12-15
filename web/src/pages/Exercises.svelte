@@ -184,9 +184,9 @@
 </div>
 <p class="muted">{staff ? t('exercises.introCoach') : t('exercises.intro')}</p>
 {#if !editing && !openId}
-  <div class="tabs" role="tablist" aria-label={t('exercises.title')}>
-    <button role="tab" aria-selected={tab === 'library'} class:active={tab === 'library'} onclick={() => go('exercises')}>{t('exercises.tabLibrary')}</button>
-    <button role="tab" aria-selected={tab === 'equipment'} class:active={tab === 'equipment'} onclick={() => go('exercises', { tab: 'equipment' })}>
+  <div class="tabs" role="group" aria-label={t('exercises.title')}>
+    <button aria-pressed={tab === 'library'} class:active={tab === 'library'} onclick={() => go('exercises')}>{t('exercises.tabLibrary')}</button>
+    <button aria-pressed={tab === 'equipment'} class:active={tab === 'equipment'} onclick={() => go('exercises', { tab: 'equipment' })}>
       {t('exercises.tabEquipment')}{#if myEquipment.length}<span class="count-badge">{myEquipment.length}</span>{/if}
     </button>
   </div>
@@ -214,7 +214,8 @@
     {@render chips(ex.secondaryMuscles, MUSCLES.filter((m) => !ex.primaryMuscles.includes(m)), muscleLabel, t('exercises.secondary'))}
     {@render chips(ex.equipment, EQUIPMENT, equipmentLabel, t('exercises.equipmentNeeded'))}
     <label>{t('exercises.instructions')}<textarea bind:value={ex.instructions} rows="8" maxlength="10000" placeholder={t('exercises.instructionsHint')}></textarea></label>
-    <label>{t('exercises.video')}<input type="url" bind:value={ex.video} maxlength="500" placeholder="https://…" aria-invalid={!videoOk(ex.video)} /></label>
+    <label>{t('exercises.video')}<input type="url" bind:value={ex.video} maxlength="500" placeholder="https://…" aria-invalid={!videoOk(ex.video)} aria-describedby={!videoOk(ex.video) ? 'video-error' : undefined} /></label>
+    {#if !videoOk(ex.video)}<p class="error small" id="video-error" role="alert">{t('exercises.videoError')}</p>{/if}
     {#if ex.video && videoOk(ex.video) && !videoFor(ex.video)}<p class="small muted">{t('exercises.videoLinkOnly')}</p>{/if}
     {#if ex.source}<p class="small muted">{t('exercises.keepsCredit')}</p>{/if}
     <div class="row end">

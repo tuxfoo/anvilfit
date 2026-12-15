@@ -13,7 +13,7 @@
 <div class="mark {size}">
   {#if b.logoUrl}<img src={b.logoUrl} alt={b.name ? t('brand.logoOf', { name: b.name }) : t('brand.logo')} />{/if}
   <div class="text">
-    {#if size === 'login'}<h1>{name}</h1>{:else}<span class="name">{name}</span>{/if}
+    {#if size === 'login' && !preview}<h1>{name}</h1>{:else}<span class="name">{name}</span>{/if}
     {#if branded}<span class="powered">{t('brand.poweredAnvilfit')}</span>{/if}
   </div>
 </div>
@@ -26,6 +26,7 @@
   img { object-fit: contain; flex-shrink: 0; }
   .nav img { max-height: 44px; max-width: 88px; }
   .login { flex-direction: column; text-align: center; gap: 8px; }
-  .login img { max-height: 110px; max-width: 240px; }
+  .login img { max-height: 110px; max-width: min(240px, 100%); }
+  .login .name { font-size: 1.5rem; }
   .login h1 { margin: 0; }
 </style>

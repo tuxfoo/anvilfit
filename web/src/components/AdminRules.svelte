@@ -38,7 +38,7 @@
   </p>
   <form onsubmit={submit}>
     {#if preview}<div class="md box">{@html renderMarkdown(text)}</div>
-    {:else}<textarea bind:value={text} rows="12" maxlength="10000" aria-label={t('rules.communityRulesMarkdown')}></textarea>{/if}
+    {:else}<textarea required bind:value={text} rows="12" maxlength="10000" aria-label={t('rules.communityRulesMarkdown')}></textarea>{/if}
     <label class="opt"><input type="checkbox" bind:checked={askAgain} /> {t('rules.askEveryoneAgreeAgain')}</label>
     {#if rules?.changedAt}<p class="small muted">{t('rules.admin.lastAsked', { when: dateTime(rules.changedAt, tz()) })}</p>{/if}
     {#if error}<p class="error small" role="alert">{error}</p>{/if}

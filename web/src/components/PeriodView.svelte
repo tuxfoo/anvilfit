@@ -75,14 +75,14 @@
   {#if p.workouts.length}
     <section class="card">
       <h2>{t('period.workoutsByType')}</h2>
-      <table class="types">
+      <div class="table-scroll"><table class="types">
         <thead><tr><th>{t('period.type')}</th><th class="num">{t('period.count')}</th><th class="num">{t('period.time')}</th><th class="num">{t('period.distance')}</th><th class="num">{t('period.activeKcal')}</th></tr></thead>
         <tbody>
           {#each p.workouts as w (w.type)}
             <tr><td>{exerciseLabel(w.type)}</td><td class="num">{num(w.count)}</td><td class="num">{duration(w.minutes)}</td><td class="num">{w.distanceM ? distance(w.distanceM, units()) : '—'}</td><td class="num">{num(w.activeKcal)}</td></tr>
           {/each}
         </tbody>
-      </table>
+      </table></div>
     </section>
   {/if}
   {#if p.avgMacros}

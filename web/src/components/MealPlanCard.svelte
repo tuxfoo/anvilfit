@@ -32,7 +32,7 @@
     {/each}
     {#if plan.day.note}<p class="small muted">{plan.day.note}</p>{/if}
     {#if plan.totals.kcal}
-      <div class="meter" role="meter" aria-valuemin="0" aria-valuemax={plan.totals.kcal} aria-valuenow={eatenKcal} aria-label={t('mealPlans.plannedVsEaten', { planned: num(plan.totals.kcal), eaten: num(eatenKcal) })}>
+      <div class="meter" role="meter" aria-valuemin="0" aria-valuemax={plan.totals.kcal} aria-valuenow={Math.min(eatenKcal, plan.totals.kcal)} aria-label={t('mealPlans.plannedVsEaten', { planned: num(plan.totals.kcal), eaten: num(eatenKcal) })}>
         <div style:width={`${Math.min(100, (eatenKcal / plan.totals.kcal) * 100)}%`}></div>
       </div>
       <p class="small">{t('mealPlans.plannedVsEaten', { planned: num(plan.totals.kcal), eaten: num(eatenKcal) })}</p>

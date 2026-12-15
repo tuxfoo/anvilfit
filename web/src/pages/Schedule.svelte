@@ -105,6 +105,9 @@
     return per * Math.max(1, form.weeks || 1);
   });
 
+  const timeProblem = $derived(count > 200 ? t('schedule.tooMany') : count ? '' :
+    form.slots && form.end > form.start ? t('schedule.slotTooLong') : t('schedule.endAfterStart'));
+
   async function publish(e: SubmitEvent) {
     e.preventDefault();
     const body: SessionInput = {
@@ -136,9 +139,9 @@
 
 <h1>{t('schedule.title')}</h1>
 {#if isStaff}
-  <div class="tabs" role="tablist" aria-label={t('schedule.title')}>
-    <button role="tab" aria-selected={tab === 'book'} class:active={tab === 'book'} onclick={() => go('schedule')}>{t('schedule.tabBook')}</button>
-    <button role="tab" aria-selected={tab === 'run'} class:active={tab === 'run'} onclick={() => go('schedule', { tab: 'run' })}>{t('schedule.tabRun')}</button>
+  <div class="tabs" role="group" aria-label={t('schedule.title')}>
+    <button aria-pressed={tab === 'book'} class:active={tab === 'book'} onclick={() => go('schedule')}>{t('schedule.tabBook')}</button>
+    <button aria-pressed={tab === 'run'} class:active={tab === 'run'} onclick={() => go('schedule', { tab: 'run' })}>{t('schedule.tabRun')}</button>
   </div>
 {/if}
 {#if error}<p class="error schedule-error" role="alert">{error}</p>{/if}
@@ -202,8 +205,8 @@
       <label>{t('schedule.sessionTitle')}<input bind:value={form.title} maxlength="120" required placeholder={t('schedule.titlePlaceholder')} /></label>
       <label>{t('schedule.place')}<input bind:value={form.location} maxlength="200" placeholder={t('schedule.placePlaceholder')} /></label>
       <label>{t('schedule.date')}<input type="date" bind:value={form.date} required /></label>
-      <label>{t('schedule.from')}<input type="time" bind:value={form.start} required /></label>
-      <label>{t('schedule.to')}<input type="time" bind:value={form.end} required /></label>
+      <label>{t('schedule.from')}<input type="time" bind:value={form.start} aria-invalid={!!timeProblem} aria-describedby="session-count" required /></label>
+      <label>{t('schedule.to')}<input type="time" bind:value={form.end} aria-invalid={!!timeProblem} aria-describedby="session-count" required /></label>
       <label>{t('schedule.places')}<input type="number" min="1" max="500" bind:value={form.capacity} required /></label>
       <label>{t('schedule.whoCanBook')}
         <select bind:value={form.groupId}>
@@ -218,11 +221,11 @@
     </div>
     <label class="check"><input type="checkbox" bind:checked={form.slots} /> {t('schedule.splitSlots')}</label>
     {#if form.slots}
-      <label class="inline">{t('schedule.slotLength')}<input type="number" min="5" max="480" step="5" bind:value={form.slotMinutes} style="width: 90px" /></label>
+      <label class="inline">{t('schedule.slotLength')}<input type="number" min="5" max="480" step="5" required bind:value={form.slotMinutes} aria-invalid={!!timeProblem} aria-describedby="session-count" style="width: 90px" /></label>
     {/if}
     <label>{t('schedule.description')}<textarea bind:value={form.description} rows="2" maxlength="2000" placeholder={t('schedule.descriptionPlaceholder')}></textarea></label>
     <div class="row end">
-      <span class="small muted">{count ? t('schedule.willMake', { count }) : t('schedule.endAfterStart')}</span>
+      <span class="small muted" id="session-count" aria-live="polite">{timeProblem || t('schedule.willMake', { count })}</span>
       <button class="primary" disabled={busy || !count || count > 200 || !form.title.trim()}>{t('schedule.publish')}</button>
     </div>
   </form>
@@ -237,19 +240,19 @@
         {#each list as s (s.id)}
           <li class:cancelled={s.cancelled}>
             {#if editing?.id === s.id}
-              <div class="edit">
+              <form class="edit" onsubmit={(e) => { e.preventDefault(); saveEdit(); }}>
                 <div class="fields">
-                  <label>{t('schedule.sessionTitle')}<input bind:value={editing.title} maxlength="120" /></label>
+                  <label>{t('schedule.sessionTitle')}<input required bind:value={editing.title} maxlength="120" /></label>
                   <label>{t('schedule.place')}<input bind:value={editing.location} maxlength="200" /></label>
-                  <label>{t('schedule.date')}<input type="date" bind:value={editing.date} /></label>
-                  <label>{t('schedule.from')}<input type="time" bind:value={editing.start} /></label>
-                  <label>{t('schedule.to')}<input type="time" bind:value={editing.end} /></label>
-                  <label>{t('schedule.places')}<input type="number" min={Math.max(1, s.booked)} max="500" bind:value={editing.capacity} /></label>
+                  <label>{t('schedule.date')}<input type="date" required bind:value={editing.date} /></label>
+                  <label>{t('schedule.from')}<input type="time" required bind:value={editing.start} /></label>
+                  <label>{t('schedule.to')}<input type="time" required bind:value={editing.end} /></label>
+                  <label>{t('schedule.places')}<input type="number" min={Math.max(1, s.booked)} max="500" required bind:value={editing.capacity} /></label>
                 </div>
                 <label>{t('schedule.description')}<textarea bind:value={editing.description} rows="2" maxlength="2000"></textarea></label>
                 {#if s.booked}<p class="small muted">{t('schedule.movingTells', { count: s.booked })}</p>{/if}
-                <div class="row end"><button onclick={() => (editing = null)}>{t('common.cancel')}</button><button class="primary" disabled={busy} onclick={saveEdit}>{t('common.save')}</button></div>
-              </div>
+                <div class="row end"><button type="button" onclick={() => (editing = null)}>{t('common.cancel')}</button><button class="primary" disabled={busy} type="submit">{t('common.save')}</button></div>
+              </form>
             {:else}
               <div class="what">
                 <strong>{s.title}</strong>
@@ -283,7 +286,7 @@
   {#if feed?.url}
     <div class="feed">
       <input readonly value={feed.url} aria-label={t('schedule.feedAddress')} onfocus={(e) => e.currentTarget.select()} />
-      <button onclick={copy}>{copied ? t('schedule.copied') : t('schedule.copy')}</button>
+      <button aria-live="polite" onclick={copy}>{copied ? t('schedule.copied') : t('schedule.copy')}</button>
       <a class="button" href={feed.webcal}>{t('schedule.openInCalendar')}</a>
     </div>
     <p class="small muted">{t('schedule.feedPrivate')}</p>
@@ -318,7 +321,7 @@
   .publish, .edit { display: grid; gap: 10px; }
   .publish h2, .publish p { margin: 0; }
   .edit { flex: 1 1 100%; }
-  .fields { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .fields { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); }
   label { display: grid; gap: 4px; }
   label.check, label.inline { display: flex; gap: 8px; align-items: center; }
   .end { justify-content: flex-end; align-items: center; gap: 12px; }

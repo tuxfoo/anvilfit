@@ -4,6 +4,7 @@
   with the current goal or limit as a dashed line. Days with nothing logged, or without that nutrient recorded, are gaps, not zeros.
 -->
 <script lang="ts">
+  import ChartValues from './ChartValues.svelte';
   import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -116,11 +117,23 @@
         </svg>
       </div>
       <div class="value" class:over>
+        {#if over}<span class="small">{t('common.overLimit')}</span> {/if}
         <strong>{shown != null ? amount(shown) : '—'}</strong> <span class="small muted">{r.unit}</span>
         <div class="small muted">{t('food.trends.avg', { value: avg != null ? amount(avg) : '—' })}</div>
       </div>
     </div>
   {/each}
+  <ChartValues count={days} label={t('food.trends.lastDays', { count: days })}>
+    {#snippet children(i)}
+      <strong>{fmtDate(dates[i])}</strong>
+      {#each rows as r}
+        {@const v = perDay[i]?.[r.key]}
+        <div>{r.label} · {v == null ? '—' : amount(v) + ' ' + r.unit}
+          {#if r.goal?.limit && v != null && v > r.goal.value}{t('food.diary.overLimit', { value: amount(r.goal.value) })}{/if}
+        </div>
+      {/each}
+    {/snippet}
+  </ChartValues>
 </div>
 
 <style>

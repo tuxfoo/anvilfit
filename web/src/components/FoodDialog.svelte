@@ -6,6 +6,7 @@
   Photos, a Markdown note, and an optional clock time (Clear = just the day and meal).
 -->
 <script lang="ts">
+  import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import RevertButton from './RevertButton.svelte';
   import BarcodeScanner from './BarcodeScanner.svelte';
@@ -113,7 +114,7 @@
     kcalLocked = true;
     showMore = false;
     barcode = null; brand = ''; product = null; scanMsg = ''; photoCredits = {}; recentFrom = null;
-    dialog.showModal();
+    showDialog(dialog);
     api.get<SyncRecord[]>('/food/recent').then((r) => { recent = r; }).catch(() => { recent = []; });
     loadFavourites();
   }
@@ -204,7 +205,7 @@
     }));
     showMore = moreByGroup().some((g) => g.items.some((n) => values[n.key] != null)) || Object.keys(other).length > 0;
     lockIfMatches(kcal);
-    dialog.showModal();
+    showDialog(dialog);
     loadFavourites();
   }
 
@@ -288,7 +289,7 @@
 <dialog bind:this={dialog} aria-labelledby="food-dialog-title">
   <form onsubmit={save}>
     <div class="spread">
-      <h2 id="food-dialog-title">{record ? t('food.editFood') : t('food.addFood')}</h2>
+      <h2 tabindex="-1" id="food-dialog-title">{record ? t('food.editFood') : t('food.addFood')}</h2>
       <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
     </div>
     {#if external && record}
@@ -510,7 +511,7 @@
   h2 { margin: 0; }
   h3 { font-size: 0.85rem; margin: 4px 0 8px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   fieldset { border: 0; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; min-width: 0; }
-  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); margin: 0; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); margin: 0; }
   dl div { display: grid; gap: 2px; }
   dt { font-size: 0.8rem; color: var(--text-secondary); }
   dd { margin: 0; font-variant-numeric: tabular-nums; }

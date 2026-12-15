@@ -2,6 +2,7 @@
 <!-- One fast: when it started and ended, the goal, a note; change or delete it, and talk about it with a
      coach. Coaches viewing a member see it read-only and can comment. -->
 <script lang="ts">
+  import { showDialog } from '../lib/dialog';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { dateTime, isoToZoned, zonedToIso } from '../lib/format';
@@ -25,7 +26,7 @@
   export function open(r: SyncRecord, edit = false) {
     record = r; error = ''; editing = false;
     if (edit) startEdit();
-    dialog.showModal();
+    showDialog(dialog);
   }
   function startEdit() {
     if (!record) return;
@@ -72,7 +73,7 @@
 <dialog bind:this={dialog} aria-labelledby="fast-title">
   {#if record}
     <div class="spread">
-      <h2 id="fast-title">{editing ? t('fasting.dialog.titleChange') : record.endTime ? t('fasting.dialog.titleDone') : t('fasting.dialog.titleOngoing')}</h2>
+      <h2 tabindex="-1" id="fast-title">{editing ? t('fasting.dialog.titleChange') : record.endTime ? t('fasting.dialog.titleDone') : t('fasting.dialog.titleOngoing')}</h2>
       <div class="row">
         {#if !editing && !readOnly}
           <button class="small-btn" onclick={startEdit}>{t('common.edit')}</button>
@@ -85,15 +86,15 @@
 
     {#if editing}
       <form class="form" onsubmit={save}>
-        <label>{t('fasting.dialog.started')} <input type="datetime-local" bind:value={form.start} required /></label>
-        <label>{t('fasting.dialog.ended')} <span class="muted small">{t('fasting.dialog.endedHint')}</span> <input type="datetime-local" bind:value={form.end} /></label>
+        <label>{t('fasting.dialog.started')} <input type="datetime-local" bind:value={form.start} aria-invalid={!!problem} aria-describedby={problem ? 'fastdialog-time' : undefined} required /></label>
+        <label>{t('fasting.dialog.ended')} <span class="muted small">{t('fasting.dialog.endedHint')}</span> <input type="datetime-local" bind:value={form.end} aria-invalid={!!problem} aria-describedby={problem ? 'fastdialog-time' : undefined} /></label>
         <label>{t('fasting.goal')}
           <select bind:value={form.goal}>
             {#each [...new Set([...PRESETS, form.goal])].sort((a, b) => a - b) as h (h)}<option value={h}>{t('time.hoursCount', { count: h })}</option>{/each}
           </select>
         </label>
         <label>{t('fasting.dialog.note')} <span class="muted small">{t('common.optional')}</span><textarea bind:value={form.note} rows="2" maxlength="2000"></textarea></label>
-        <p class="small {problem ? 'error' : 'muted'}">{problem || (form.end ? hm((Date.parse(zonedToIso(form.end, tz)) - Date.parse(zonedToIso(form.start, tz))) / 3_600_000) : t('fasting.dialog.stillGoing'))}</p>
+        <p id="fastdialog-time" aria-live="polite" class="small {problem ? 'error' : 'muted'}">{problem || (form.end ? hm((Date.parse(zonedToIso(form.end, tz)) - Date.parse(zonedToIso(form.start, tz))) / 3_600_000) : t('fasting.dialog.stillGoing'))}</p>
         <div class="row">
           <button class="primary" disabled={busy || !!problem}>{t('common.save')}</button>
           <button type="button" onclick={() => (editing = false)}>{t('common.cancel')}</button>
@@ -121,7 +122,7 @@
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }
   .form { display: grid; gap: 10px; margin-top: 12px; }
   textarea { width: 100%; font: inherit; margin-top: 4px; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin: 12px 0; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 12px; margin: 12px 0; }
   dt { font-size: 0.8rem; color: var(--text-secondary); }
   dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
   .ok { font-size: 0.8rem; font-weight: 500; color: var(--good, #2e7d32); margin-left: 4px; }

@@ -137,9 +137,12 @@
     if (!quickKcal) return;
     const startTime = entryTime();
     const mealType = mealForTime(isoToZoned(startTime, tz()).slice(11, 16));
-    await api.push([{ id: newId(), kind: KINDS.nutrition, provenance: { origin: ORIGIN_ANVILFIT }, startTime, payload: { kcal: quickKcal, name: quickName || undefined, mealType } }]);
-    quickKcal = null; quickName = '';
-    await load();
+    error = '';
+    try {
+      await api.push([{ id: newId(), kind: KINDS.nutrition, provenance: { origin: ORIGIN_ANVILFIT }, startTime, payload: { kcal: quickKcal, name: quickName || undefined, mealType } }]);
+      quickKcal = null; quickName = '';
+      await load();
+    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
   }
   /** "P 114/170 g · C 261/217 g · F 73/72 g" when targets are set, otherwise just the grams. */
   function macroNote(d: DaySummary): string {
@@ -202,7 +205,7 @@
           <div class="big over">{num(-day.energy.remainingKcal)}</div>
         {/if}
         <div class="muted">{t('today.eatenOf', { eaten: num(day.intakeKcal), target: num(day.energy.target.targetKcal) })}</div>
-        <div class="meter" role="meter" aria-valuemin="0" aria-valuemax={day.energy.target.targetKcal} aria-valuenow={day.intakeKcal} aria-label={t('today.eatenLabel')}>
+        <div class="meter" role="meter" aria-valuemin="0" aria-valuemax={day.energy.target.targetKcal} aria-valuenow={Math.min(day.intakeKcal, day.energy.target.targetKcal)} aria-valuetext={t('today.eatenOf', { eaten: num(day.intakeKcal), target: num(day.energy.target.targetKcal) })} aria-label={t('today.eatenLabel')}>
           <div style:width={`${Math.min(100, (day.intakeKcal / day.energy.target.targetKcal) * 100)}%`} class:over={day.intakeKcal > day.energy.target.targetKcal}></div>
         </div>
         <details>
@@ -253,7 +256,7 @@
         <div class="grid">
           <form class="row" onsubmit={addFood}>
             <input placeholder={t('today.foodPlaceholder')} bind:value={quickName} aria-label={t('today.foodName')} />
-            <input type="number" min="1" max="10000" placeholder="kcal" bind:value={quickKcal} aria-label={t('today.calories')} style="width: 90px" />
+            <input type="number" min="1" max="10000" placeholder="kcal" required bind:value={quickKcal} aria-label={t('today.calories')} style="width: 90px" />
             <button class="primary">{t('today.addFood')}</button>
           </form>
           <p class="small muted"><Trans key="today.more">{#snippet log(text: string)}<a href="#/log">{text}</a>{/snippet}{#snippet checkins(text: string)}<a href="#/checkins">{text}</a>{/snippet}</Trans></p>
@@ -315,7 +318,7 @@
   @media (max-width: 480px) { .periods { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; } }
   .day { gap: 16px; }
   .banner { margin-bottom: 16px; }
-  .three-col { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .three-col { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
   .hero .big { font-size: 2.6rem; font-weight: 700; line-height: 1.1; }
   .hero .big.over { color: var(--danger); }
   .meter { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 10px 0; }

@@ -163,7 +163,7 @@
 <style>
   .coach { display: block; max-width: 520px; margin: 8px 0; }
   .coach select { display: block; width: 100%; max-width: 100%; }
-  .panes { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-top: 8px; }
+  .panes { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); margin-top: 8px; }
   .pane { display: grid; gap: 8px; align-content: start; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
   h3 { margin: 0; font-size: 1rem; }
   .list { list-style: none; padding: 0; margin: 0; max-height: 360px; overflow-y: auto; display: grid; gap: 2px; }

@@ -107,7 +107,7 @@
         <button class="link small" aria-expanded={!!open[v.type]} onclick={() => (open[v.type] = !open[v.type])}>{open[v.type] ? t('vitals.page.hideReadings') : t('vitals.page.showReadings')}</button>
         {#if open[v.type]}
           <ul class="readings">
-            {#each [...list].reverse().slice(0, 100) as r (r.id)}
+            {#each [...list].reverse() as r (r.id)}
               {@const p = r.payload as unknown as VitalPayload}
               <li><span class="num">{format(p, units())}</span> <span class="small muted">{dateTime(r.startTime, tz())}{detailText(p) ? ` · ${detailText(p)}` : ''} · {originLabel(r.provenance.origin)}</span></li>
             {/each}

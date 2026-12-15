@@ -36,12 +36,12 @@
       <p>{t('resetPassword.passwordChangedYouveBeen')}</p>
       <button type="button" class="primary" onclick={() => go('today')}>{t('resetPassword.sign')}</button>
     {:else if !token}
-      <p class="error">{t('resetPassword.linkIncompleteAskAdmin')}</p>
+      <p class="error" role="alert">{t('resetPassword.linkIncompleteAskAdmin')}</p>
     {:else}
       <p class="muted small">{t('resetPassword.chooseNewPasswordLeast')}</p>
       <label>{t('resetPassword.newPassword')} <input type="password" bind:value={password} required minlength="10" autocomplete="new-password" /></label>
-      <label>{t('resetPassword.newPasswordAgain')} <input type="password" bind:value={repeat} required minlength="10" autocomplete="new-password" /></label>
-      {#if error}<p class="error small" role="alert">{error}</p>{/if}
+      <label>{t('resetPassword.newPasswordAgain')} <input type="password" bind:value={repeat} aria-invalid={error === t('resetPassword.noMatch')} aria-describedby={error ? 'resetpassword-error' : undefined} required minlength="10" autocomplete="new-password" /></label>
+      {#if error}<p class="error small" id="resetpassword-error" role="alert">{error}</p>{/if}
       <button class="primary" disabled={busy}>{busy ? t('resetPassword.saving') : t('resetPassword.set')}</button>
     {/if}
   </form>

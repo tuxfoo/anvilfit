@@ -167,9 +167,9 @@
     </div>
 
     {#if p.days.length > 1}
-      <div class="tabs" role="tablist" aria-label={t('mealPlans.daysLabel')}>
+      <div class="tabs" role="group" aria-label={t('mealPlans.daysLabel')}>
         {#each p.days as day, i}
-          <button type="button" role="tab" aria-selected={i === dayIdx} class:active={i === dayIdx} onclick={() => (dayIdx = i)}>
+          <button type="button" aria-pressed={i === dayIdx} class:active={i === dayIdx} onclick={() => (dayIdx = i)}>
             {dayName(p.weekdays, i)}{#if hasFood(day)}<span class="dot" aria-hidden="true"></span>{/if}
           </button>
         {/each}
@@ -197,7 +197,7 @@
               <div class="item">
                 <input bind:value={f.name} maxlength="100" placeholder={t('mealPlans.foodPlaceholder')} aria-label={t('mealPlans.food')} />
                 <input bind:value={f.amount} maxlength="60" placeholder={t('mealPlans.amountPlaceholder')} aria-label={t('mealPlans.amount')} />
-                <input type="number" min="0" max="10000" step="any" bind:value={f.kcal} aria-label="kcal" placeholder="kcal" />
+                <input type="number" min="0" max="10000" step="any" bind:value={f.kcal} aria-label={t('food.caloriesKcal')} placeholder={t('food.kcal')} />
                 <input type="number" min="0" max="1000" step="any" bind:value={f.proteinG} aria-label={t('mealPlans.protein')} placeholder={t('mealPlans.p')} />
                 <input type="number" min="0" max="1000" step="any" bind:value={f.carbsG} aria-label={t('mealPlans.carbs')} placeholder={t('mealPlans.c')} />
                 <input type="number" min="0" max="1000" step="any" bind:value={f.fatG} aria-label={t('mealPlans.fat')} placeholder={t('mealPlans.f')} />
@@ -256,7 +256,7 @@
           {#if v.active}
             <button disabled={busy} onclick={stopFollowing}>{t('mealPlans.stop')}</button>
           {:else if following?.id === v.id}
-            <label class="small">{t('mealPlans.startOn')}<input type="date" bind:value={following.start} /></label>
+            <label class="small">{t('mealPlans.startOn')}<input type="date" required bind:value={following.start} /></label>
             <button class="primary" disabled={busy || !following.start} onclick={follow}>{t('mealPlans.follow')}</button>
             <button onclick={() => (following = null)}>{t('common.cancel')}</button>
           {:else}

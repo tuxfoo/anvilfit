@@ -16,7 +16,7 @@
   });
 </script>
 
-<svg width={size} height={size} viewBox={`0 0 ${qr.n} ${qr.n}`} role="img" aria-label={label} shape-rendering="crispEdges">
+<svg style="max-width: 100%; height: auto" width={size} height={size} viewBox={`0 0 ${qr.n} ${qr.n}`} role="img" aria-label={label} shape-rendering="crispEdges">
   <rect width={qr.n} height={qr.n} fill="#fff" />
   <path d={qr.d} fill="#000" />
 </svg>

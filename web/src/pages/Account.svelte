@@ -411,9 +411,9 @@
     <form class="grid" onsubmit={changePassword}>
       <label>{t('account.currentPassword')} <input type="password" autocomplete="current-password" bind:value={pw.current} required /></label>
       <label>{t('account.newPassword')} <input type="password" autocomplete="new-password" minlength="10" bind:value={pw.next} required /></label>
-      <label>{t('account.newPasswordAgain')} <input type="password" autocomplete="new-password" minlength="10" bind:value={pw.repeat} required /></label>
+      <label>{t('account.newPasswordAgain')} <input type="password" autocomplete="new-password" minlength="10" bind:value={pw.repeat} aria-invalid={pwError === t('account.passwordsDiffer')} aria-describedby={pwError ? 'account-error' : undefined} required /></label>
       <p class="muted small">{t('account.least10CharactersChanging')}</p>
-      {#if pwError}<p class="error small" role="alert">{pwError}</p>{/if}
+      {#if pwError}<p class="error small" id="account-error" role="alert">{pwError}</p>{/if}
       {#if pwMsg}<p class="small" role="status">{pwMsg}</p>{/if}
       <div><button class="primary" disabled={pwBusy}>{pwBusy ? t('account.changing') : t('account.changePassword')}</button></div>
     </form>
@@ -435,7 +435,7 @@
             <button type="button" onclick={doExport} disabled={exporting}>{exporting ? t('account.preparing') : t('account.downloadCopy')}</button>
           {/if}
         </div>
-        <label>{t('account.typeDeleteConfirm')} <input bind:value={delConfirm} autocomplete="off" /></label>
+        <label>{t('account.typeDeleteConfirm')} <input bind:value={delConfirm} required autocomplete="off" /></label>
         <label>{t('account.password')} <input type="password" autocomplete="current-password" bind:value={delPassword} required /></label>
         {#if delError}<p class="error small" role="alert">{delError}</p>{/if}
         <div class="row">

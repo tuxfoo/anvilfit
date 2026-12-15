@@ -11,10 +11,12 @@
   let { targetId, reactions = [], small = false, memberId }: { targetId: string; reactions?: ReactionCount[]; small?: boolean; memberId?: string } = $props();
   let current = $state<ReactionCount[]>([]);
   $effect(() => { current = reactions; });
+  let trigger: HTMLButtonElement;
   let picking = $state(false);
   let busy = $state(false);
 
   async function toggle(emoji: string) {
+    if (picking) trigger.focus();
     picking = false;
     if (busy) return;
     busy = true;
@@ -32,7 +34,7 @@
       aria-label={t(r.mine ? 'reactions.whoMine' : 'reactions.who', { emoji: r.emoji, count: r.count, names: names(r) })}>{r.emoji} {r.count}</button>
   {/each}
   <span class="pick">
-    <button type="button" class="chip add" aria-label={t('reactions.add')} aria-expanded={picking} onclick={() => (picking = !picking)}>+ 🙂</button>
+    <button type="button" class="chip add" bind:this={trigger} aria-label={t('reactions.add')} aria-expanded={picking} onclick={() => (picking = !picking)}>+ 🙂</button>
     {#if picking}
       <span class="menu" role="group" aria-label={t('reactions.group')}>
         {#each ALLOWED as e}<button type="button" onclick={() => toggle(e)} aria-label={t('reactions.react', { emoji: e })}>{e}</button>{/each}

@@ -6,12 +6,17 @@
   import type { PersonRef } from '../lib/session.svelte';
   import type { Group } from '../lib/tasks';
 
-  let { members, groups, memberIds = $bindable([]), groupIds = $bindable([]), label = t('audience.for') }: {
-    members: PersonRef[]; groups: Group[]; memberIds?: string[]; groupIds?: string[]; label?: string;
+  let { members, groups, memberIds = $bindable([]), groupIds = $bindable([]), label = t('audience.for'), errorId }: {
+    members: PersonRef[]; groups: Group[]; memberIds?: string[]; groupIds?: string[]; label?: string; errorId?: string;
   } = $props();
 
   let open = $state(false);
   let q = $state('');
+  let trigger: HTMLButtonElement;
+  function close() {
+    open = false;
+    trigger.focus();
+  }
   let root: HTMLDivElement;
   const name = (m: PersonRef) => m.displayName || m.email;
   const match = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase());
@@ -31,7 +36,7 @@
   function onWindowClick(e: MouseEvent) { if (open && root && !root.contains(e.target as Node)) open = false; }
 </script>
 
-<svelte:window onclick={onWindowClick} onkeydown={(e) => open && e.key === 'Escape' && (open = false)} />
+<svelte:window onclick={onWindowClick} onkeydown={(e) => open && e.key === 'Escape' && root.contains(document.activeElement) && close()} />
 
 <div class="picker" bind:this={root}>
   <span class="lbl">{label}</span>
@@ -43,7 +48,7 @@
         <button type="button" aria-label={t('audience.remove', { name: c.text })} onclick={() => (c.kind === 'g' ? (groupIds = groupIds.filter((x) => x !== c.id)) : (memberIds = memberIds.filter((x) => x !== c.id)))}>×</button>
       </span>
     {/each}
-    <button type="button" class="add" aria-expanded={open} aria-haspopup="true" onclick={() => (open = !open)}>{chips.length ? t('audience.add') : t('audience.choose')}</button>
+    <button type="button" class="add" bind:this={trigger} aria-haspopup="dialog" aria-describedby={errorId} aria-expanded={open} onclick={() => (open = !open)}>{chips.length ? t('audience.add') : t('audience.choose')}</button>
   </div>
   {#if chips.length}<span class="small muted reach">{t('audience.reaches', { count: reach })}</span>{/if}
 
@@ -68,7 +73,7 @@
             <span>{name(m)}{#if m.displayName && m.displayName !== m.email}<span class="small muted"> · {m.email}</span>{/if}</span></label>
         {:else}<p class="small muted">{t('audience.noMembersMatch')}</p>{/each}
       </div>
-      <div class="done"><button type="button" class="small-btn" onclick={() => (open = false)}>{t('audience.done')}</button></div>
+      <div class="done"><button type="button" class="small-btn" onclick={close}>{t('audience.done')}</button></div>
     </div>
   {/if}
 </div>
@@ -83,7 +88,7 @@
   .add { border: 0; background: none; color: var(--accent-text); padding: 2px 6px; cursor: pointer; font-size: 0.9rem; }
   .field.empty .add { color: var(--text-secondary); }
   .reach { justify-self: start; }
-  .pop { position: absolute; z-index: 20; top: 100%; left: 0; margin-top: 4px; width: min(420px, 100%); min-width: 260px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); padding: 8px; display: grid; gap: 6px; }
+  .pop { position: absolute; z-index: 20; top: 100%; left: 0; margin-top: 4px; width: min(420px, 100%); min-width: 0; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); padding: 8px; display: grid; gap: 6px; }
   .lists { max-height: 300px; overflow-y: auto; display: grid; gap: 2px; }
   .head { color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 6px; }
   .opt { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; color: var(--text-primary); padding: 2px 0; }

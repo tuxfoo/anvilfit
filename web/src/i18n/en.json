@@ -1,5 +1,9 @@
 {
   "common": {
+    "skip": "Skip to content",
+    "overLimit": "Over limit",
+    "readingRange": "Readings to show",
+    "chartValues": "Chart values",
     "loading": "Loading…",
     "save": "Save",
     "cancel": "Cancel",
@@ -879,6 +883,7 @@
   },
   "bell": {
     "couldNotOpen": "Could not open it",
+    "unread": "Unread",
     "labelUnread": "Notifications, {count} unread",
     "title": "Notifications",
     "markAll": "Mark all read",
@@ -1422,6 +1427,10 @@
     }
   },
   "map": {
+    "north": "Move map north",
+    "south": "Move map south",
+    "east": "Move map east",
+    "west": "Move map west",
     "zoom": "Zoom in",
     "zoomOut": "Zoom out",
     "start": "Start",
@@ -1583,6 +1592,7 @@
     },
     "confirmDelete": "Delete this photo?",
     "uploading": "Uploading…",
+    "removePose": "Remove {pose} photo",
     "addPose": "＋ {pose}",
     "viewerTitle": "{pose} · {day}",
     "show": "Show {pose} photo from {day}",
@@ -1839,6 +1849,7 @@
     "autoPart": " · {text}"
   },
   "coachAnnouncements": {
+    "to": "To",
     "eGCheckIns": "e.g. Check-ins this Saturday, 8:00–11:00. Here's the warm-up we'll do…",
     "pictureAnnouncement": "Picture in announcement",
     "showsTheirTodayPage": "Shows on their Today page as “From your coach”. Add pictures, or a video from YouTube, Vimeo or PeerTube; members reply to you privately.",
@@ -2304,6 +2315,7 @@
     "alsoBlock": "Also block {name}: you won't see their comments, messages or announcements, and you can't message each other"
   },
   "editor": {
+    "linkError": "Start the link with http:// or https://.",
     "boldCtrlB": "Bold (Ctrl+B)",
     "italicCtrlI": "Italic (Ctrl+I)",
     "heading": "Heading",
@@ -2818,6 +2830,7 @@
     "instructions": "Instructions",
     "instructionsHint": "1. One step per line\n2. Markdown works: **bold**, lists, links",
     "video": "Video link (optional)",
+    "videoError": "Use a link starting with https:// and remove any spaces.",
     "videoLinkOnly": "Not a YouTube, Vimeo or PeerTube link: it's shown as a link rather than a player.",
     "keepsCredit": "This is adapted from another source: its credit and licence stay with it.",
     "saved": "Saved.",
@@ -3042,6 +3055,8 @@
     "restTimer": "Rest {time}"
   },
   "schedule": {
+    "tooMany": "Publish up to 200 sessions at a time.",
+    "slotTooLong": "Choose a shorter slot or a longer session.",
     "title": "Schedule",
     "tabBook": "Book",
     "tabRun": "Your sessions",

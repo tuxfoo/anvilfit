@@ -253,13 +253,13 @@
       <form onsubmit={saveBranding}>
         <fieldset disabled={bBusy}>
           <div class="logo-row">
-            <div class="preview" aria-label={t('admin.preview')}>
+            <div class="preview" role="group" aria-label={t('admin.preview')}>
               <BrandMark size="login" preview={{ name: bName.trim() || null, logoUrl: branding.logoUrl }} />
             </div>
             <div class="logo-actions">
               <label class="filebtn">
                 {branding.logoUrl ? t('admin.replaceLogo') : t('admin.uploadLogo')}
-                <input bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/gif" onchange={uploadLogo} />
+                <input bind:this={fileInput} aria-invalid={bError === t('admin.imageTooBig')} aria-describedby={bError ? 'admin-error' : undefined} type="file" accept="image/png,image/jpeg,image/gif" onchange={uploadLogo} />
               </label>
               {#if branding.logoUrl}<button type="button" onclick={removeLogo}>{t('admin.removeLogo')}</button>{/if}
               <p class="small muted">{t('admin.pngJpegGifTransparent')}</p>
@@ -273,13 +273,13 @@
             <label class="check"><input type="checkbox" bind:checked={useAccent} /> {t('admin.ownColour')}</label>
             <input type="color" bind:value={bAccent} disabled={!useAccent} aria-label={t('admin.colour')} />
             <code class="small">{useAccent ? bAccent : t('admin.defaultAccent')}</code>
-            <button type="button" class="primary sample" tabindex="-1">{t('admin.sampleButton')}</button>
+            <button type="button" class="primary sample" inert>{t('admin.sampleButton')}</button>
           </div>
           {#if lowContrast}<p class="small warn">{t('admin.colourLightLinksMay')}</p>{/if}
           <div class="row"><button class="primary">{t('common.save')}</button></div>
         </fieldset>
       </form>
-      {#if bError}<p class="error small" role="alert">{bError}</p>{/if}
+      {#if bError}<p class="error small" id="admin-error" role="alert">{bError}</p>{/if}
       {#if bMessage}<p class="small" role="status">{bMessage}</p>{/if}
     </section>
 
@@ -421,7 +421,7 @@
       {#if resetFor}
         <div class="reset" role="status">
           <p class="small"><Trans key="admin.resetFor2" values={{ email: resetFor.email, until: new Date(resetFor.expiresAt).toLocaleString(intlLocale()) }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
-          <div class="row"><input readonly value={resetFor.url} aria-label={t('admin.resetLink')} onfocus={(e) => e.currentTarget.select()} /><button class="small-btn" onclick={copyLink}>{copied ? t('admin.copied') : t('admin.copy')}</button><button class="small-btn" onclick={() => (resetFor = null)}>{t('admin.done')}</button></div>
+          <div class="row"><input readonly value={resetFor.url} aria-label={t('admin.resetLink')} onfocus={(e) => e.currentTarget.select()} /><button aria-live="polite" class="small-btn" onclick={copyLink}>{copied ? t('admin.copied') : t('admin.copy')}</button><button class="small-btn" onclick={() => (resetFor = null)}>{t('admin.done')}</button></div>
         </div>
       {/if}
     </section>
