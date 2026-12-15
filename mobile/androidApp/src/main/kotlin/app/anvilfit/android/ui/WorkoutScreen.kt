@@ -104,7 +104,10 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
     val changes by vm.localChanges.collectAsState()
     // null while looking; then the record, or null inside when it was deleted.
     val lookup by produceState<Result<SyncRecord?>?>(null, id, recordId, changes) { value = Result.success(vm.workoutRecord(id, recordId)) }
-    val detail by produceState<Result<WorkoutDetail>?>(null, id, recordId) { value = vm.workoutDetail(id, recordId) }
+    // Asked again after each sync: a workout still waiting to be sent has none until then.
+    val accounts by vm.accounts.collectAsState()
+    val lastSync = accounts.firstOrNull { it.id == id }?.lastSyncAt
+    val detail by produceState<Result<WorkoutDetail>?>(null, id, recordId, lastSync) { value = vm.workoutDetail(id, recordId) }
     val map by produceState<MapSettingsRow?>(null, id) { value = vm.mapSettings(id) }
     val r = lookup?.getOrNull()
     val s = remember(r) { r?.let { runCatching { Payloads.decode(Payloads.Session.serializer(), it) }.getOrNull() } }
@@ -131,7 +134,15 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
                 if (s.route.size > 1) RouteCard(s.route, map, typeName)
                 when {
                     detail == null -> {}
-                    d == null -> Text(stringResource(R.string.wd_needs_connection), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    d == null -> {
+                        val e = detail?.exceptionOrNull()
+                        val why = when {
+                            e is app.anvilfit.android.net.ApiException && e.status == 404 -> stringResource(R.string.wd_not_sent)
+                            e is app.anvilfit.android.net.ApiException -> stringResource(R.string.wd_detail_failed, e.message ?: "")
+                            else -> stringResource(R.string.wd_needs_connection)
+                        }
+                        Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     else -> {
                         if (d.zones.sumOf { it.seconds } > 0) ZonesCard(d)
                         val charts = chartsOf(d, s.type.name, units, res)

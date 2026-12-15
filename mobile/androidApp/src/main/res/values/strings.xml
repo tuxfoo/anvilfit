@@ -1240,6 +1240,9 @@
     <string name="day_open_workout">see the workout</string>
     <string name="wd_gone">This workout isn\'t here any more: it was deleted.</string>
     <string name="wd_needs_connection">Heart-rate zones, charts and splits come from the server: they\'ll show when it can be reached.</string>
+    <string name="wd_not_sent">Heart-rate zones, charts and splits show once this workout has reached the server (at the next sync).</string>
+    <!-- %1$s is the server's message. -->
+    <string name="wd_detail_failed">Couldn\'t load the charts: %1$s</string>
     <string name="wd_nothing_recorded">No heart rate, speed or elevation was recorded during this workout.</string>
     <string name="wd_duration">Duration</string>
     <string name="wd_distance">Distance</string>
