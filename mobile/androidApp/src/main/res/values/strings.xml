@@ -1228,8 +1228,11 @@
     <string name="nutrition_fibre">Fibre</string>
     <string name="nutrition_sugars">Sugars</string>
     <string name="nutrition_avg">avg %1$s</string>
-    <string name="nutrition_row">%1$s: today %2$s %3$s, average %4$s.</string>
-    <string name="nutrition_row_goal">%1$s: today %2$s %3$s, average %4$s, goal %5$s.</string>
-    <string name="nutrition_row_limit">%1$s: today %2$s %3$s, average %4$s, limit %5$s.</string>
+    <!-- %2$s is "today" or the tapped day, e.g. "Sat, Dec 5". -->
+    <string name="nutrition_row">%1$s, %2$s: %3$s %4$s, average %5$s.</string>
+    <string name="nutrition_row_goal">%1$s, %2$s: %3$s %4$s, average %5$s, goal %6$s.</string>
+    <string name="nutrition_row_limit">%1$s, %2$s: %3$s %4$s, average %5$s, limit %6$s.</string>
+    <string name="nutrition_today">today</string>
+    <string name="nutrition_over_limit">Over the limit.</string>
     <string name="nutrition_none">Nothing logged in these days yet. Add food from Home.</string>
 </resources>

@@ -93,14 +93,14 @@ fun NutritionTrendsCard(vm: AppViewModel, id: String) {
             )
             for (r in rows) {
                 HorizontalDivider()
-                NutrientLine(r, days.map { d -> d?.get(r.key) }, index) { i -> picked = if (picked == i) null else i }
+                NutrientLine(r, days.map { d -> d?.get(r.key) }, index, index?.let { res.dateText(dates[it]) }) { i -> picked = if (picked == i) null else i }
             }
         }
     }
 }
 
 @Composable
-private fun NutrientLine(r: NutrientRow, vals: List<Double?>, index: Int?, onPick: (Int) -> Unit) {
+private fun NutrientLine(r: NutrientRow, vals: List<Double?>, index: Int?, dayLabel: String?, onPick: (Int) -> Unit) {
     val res = LocalResources.current
     val present = vals.filterNotNull()
     val avg = present.takeIf { it.isNotEmpty() }?.average()
@@ -110,11 +110,14 @@ private fun NutrientLine(r: NutrientRow, vals: List<Double?>, index: Int?, onPic
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val surface = MaterialTheme.colorScheme.surfaceContainerHighest
     val avgText = avg?.let { res.amount(it) } ?: "—"
-    val todayText = vals.last()?.let { res.amount(it) } ?: "—"
+    val shownText = shown?.let { res.amount(it) } ?: "—"
+    // Read out the day on screen (today, or the tapped one), and "over the limit", which is otherwise only red.
+    val day = dayLabel ?: stringResource(R.string.nutrition_today)
     val described = when {
-        r.goal == null -> stringResource(R.string.nutrition_row, r.label, todayText, r.unit, avgText)
-        r.goal.limit -> stringResource(R.string.nutrition_row_limit, r.label, todayText, r.unit, avgText, res.amount(r.goal.value))
-        else -> stringResource(R.string.nutrition_row_goal, r.label, todayText, r.unit, avgText, res.amount(r.goal.value))
+        r.goal == null -> stringResource(R.string.nutrition_row, r.label, day, shownText, r.unit, avgText)
+        r.goal.limit -> stringResource(R.string.nutrition_row_limit, r.label, day, shownText, r.unit, avgText, res.amount(r.goal.value)) +
+            if (over) " " + stringResource(R.string.nutrition_over_limit) else ""
+        else -> stringResource(R.string.nutrition_row_goal, r.label, day, shownText, r.unit, avgText, res.amount(r.goal.value))
     }
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = described }, verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -155,7 +158,7 @@ private fun NutrientLine(r: NutrientRow, vals: List<Double?>, index: Int?, onPic
             }
         }
         Column(Modifier.width(84.dp), horizontalAlignment = Alignment.End) {
-            Text((shown?.let { res.amount(it) } ?: "—") + " " + r.unit, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            Text(shownText + " " + r.unit, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                 color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
             Text(stringResource(R.string.nutrition_avg, avgText), style = MaterialTheme.typography.labelSmall, color = dim, textAlign = TextAlign.End)
         }
