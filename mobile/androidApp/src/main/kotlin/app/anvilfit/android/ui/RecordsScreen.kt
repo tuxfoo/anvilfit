@@ -86,6 +86,7 @@ fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<List<RecordRow>?>(null) }
+    var leftOut by remember { mutableStateOf<List<app.anvilfit.android.net.LeftOutRow>>(emptyList()) }
     var units by remember { mutableStateOf(UnitSystem.METRIC) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -93,7 +94,7 @@ fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     LaunchedEffect(reload) {
         error = null
-        vm.records(id).fold({ (r, u) -> data = r.records; units = u }, { error = res.errorText(it, R.string.records_load_failed); data = data ?: emptyList() })
+        vm.records(id).fold({ (r, u) -> data = r.records; leftOut = r.excluded; units = u }, { error = res.errorText(it, R.string.records_load_failed); data = data ?: emptyList() })
     }
     val zone = vm.zoneOf(id)
 
@@ -131,7 +132,19 @@ fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     }
                 }
                 if (!data.isNullOrEmpty()) HowWorkedOut()
-                Text(stringResource(R.string.records_left_out_on_website), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (leftOut.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.records_left_out), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                        Text(stringResource(R.string.records_left_out_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        for (w in leftOut) Row(verticalAlignment = Alignment.CenterVertically) {
+                            val day = res.dateText(w.start.toJavaInstant().atZone(zone).toLocalDate(), "EEEdMMMy")
+                            Text(listOfNotNull(w.title?.takeIf { it.isNotBlank() }, day).joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { scope.launch { vm.countAgain(id, w.workoutId)?.let { error = it } ?: reload++ } }) {
+                                Text(stringResource(R.string.records_count_again))
+                            }
+                        }
+                    }
+                }
             }
         }
     }

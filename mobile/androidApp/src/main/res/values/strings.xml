@@ -1010,7 +1010,9 @@
     <string name="records_delete">Delete</string>
     <string name="records_confirm_leave_out">Leave this workout out of personal records? None of its times will count, and the records before it come back. The workout itself stays.</string>
     <string name="records_confirm_delete">Delete this record you entered?</string>
-    <string name="records_left_out_on_website">To count a left-out workout again, use the website.</string>
+    <string name="records_left_out">Left out of records</string>
+    <string name="records_left_out_intro">Workouts you said shouldn\'t count (a drive saved as a run). Counting one again brings back its times.</string>
+    <string name="records_count_again">Count again</string>
     <string name="records_add">Add a record by hand</string>
     <string name="records_add_time">Time</string>
     <string name="records_add_time_hint">h:mm:ss or m:ss, e.g. 24:35</string>
