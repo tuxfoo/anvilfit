@@ -1,5 +1,8 @@
 {
   "common": {
+    "rangeOf": "{first}–{last} of {total}",
+    "downloadFailed": "download failed",
+    "member": "A member",
     "skip": "Skip to content",
     "overLimit": "Over limit",
     "readingRange": "Readings to show",
@@ -65,6 +68,7 @@
     "portal": "Portal"
   },
   "viewing": {
+    "readOnly": "You're viewing a member's data, which is read-only. Go back to your own data to make changes.",
     "banner": "Viewing <strong>{name}</strong>'s data · you can comment, react and add check-ins and progress photos; their own entries are read-only",
     "notShared": "Not shared with you: {list}.",
     "back": "Back to my data",
@@ -109,6 +113,41 @@
     }
   },
   "units": {
+    "withLabel": "{value} <label>{label}</label>",
+    "symbol": {
+      "kg": "kg",
+      "lb": "lb",
+      "mi": "mi",
+      "km": "km",
+      "ml": "ml",
+      "g": "g",
+      "mg": "mg",
+      "mcg": "µg",
+      "ms": "ms",
+      "mmHg": "mmHg",
+      "mgdl": "mg/dL",
+      "mmol": "mmol/L",
+      "perMinute": "/min",
+      "vo2": "mL/kg/min",
+      "fahrenheit": "°F",
+      "celsius": "°C",
+      "bpm": "bpm",
+      "minMi": "min/mi",
+      "minKm": "min/km",
+      "mph": "mph",
+      "kmh": "km/h",
+      "ft": "ft",
+      "m": "m",
+      "watts": "W",
+      "rpm": "rpm",
+      "spm": "spm"
+    },
+    "value": "{value} {unit}",
+    "metres": "{v} m",
+    "feet": "{v} ft",
+    "height": "{feet} ft {inches} in",
+    "cm": "{v} cm",
+    "percent": "{v} %",
     "kg": "{v} kg",
     "lb": "{v} lb",
     "km": "{v} km",
@@ -130,6 +169,7 @@
     "OTHER": "Workout"
   },
   "origin": {
+    "phone": "AnvilFit (phone)",
     "file": "{type} file"
   },
   "language": {
@@ -666,6 +706,8 @@
     "whoMine": "{emoji} {count}: {names} (including you; press to remove yours)"
   },
   "tasks": {
+    "ownUpdated": "\"{title}\" updated.",
+    "ownAdded": "\"{title}\" added.",
     "repeat": {
       "daily": "Every day",
       "weekdays": "Weekdays",
@@ -890,6 +932,7 @@
     "empty": "Nothing yet. Comments, and entries your coach adds for you, show up here."
   },
   "photos": {
+    "poseOn": "{pose} on {date}",
     "add": "Add a picture",
     "couldNotUpload": "Could not upload the picture",
     "toAttach": "Picture to attach",
@@ -1090,6 +1133,8 @@
     "mindfulness_session": "Mindfulness"
   },
   "admin": {
+    "deletedUser": "{email} was deleted.",
+    "megabytes": "{value} MB",
     "preview": "Preview",
     "anvilfit": "AnvilFit",
     "eGMembersSign": "e.g. Members: sign in with the email you gave at the front desk.",
@@ -1198,6 +1243,9 @@
     "bookingsOff": "Scheduling is off for this server."
   },
   "food": {
+    "noTime": "no time",
+    "barcodeExample": "e.g. 4006381333931",
+    "macroSummary": "P {protein} · C {carbs} · F {fat} g",
     "recentFoods": "Recent foods",
     "fromOpenFoodFacts": "From Open Food Facts",
     "fill": "Fill in for",
@@ -1439,6 +1487,7 @@
     "privacyZone": "Privacy zone"
   },
   "invites": {
+    "copyPrompt": "Copy this link:",
     "nameExampleCom": "name@example.com",
     "eGJanuaryIntake": "e.g. January intake",
     "inviteQrCode": "Invite QR code",
@@ -1505,6 +1554,7 @@
     "worksUntil": "Works until {date}, for up to {count} people."
   },
   "checkins": {
+    "measurement": "{name} {value}",
     "eGGripStrength": "e.g. Grip strength",
     "deleteMeasurement": "Delete measurement",
     "checkIns": "Check-ins",
@@ -1605,6 +1655,10 @@
     "noneThatDay": "No {pose} photo that day"
   },
   "groups": {
+    "newCount": {
+      "one": "{count} new",
+      "other": "{count} new"
+    },
     "editMessage": "Edit message",
     "addReaction": "Add a reaction",
     "reactions": "Reactions",
@@ -1767,6 +1821,8 @@
     "notShared": "Not shared with coaches: {list}"
   },
   "assignments": {
+    "alreadyAssigned": "already assigned",
+    "notNotified": "not notified",
     "searchMembersNameEmail": "Search members by name or email",
     "searchMembers": "Search members",
     "filter": "Filter",
@@ -1901,6 +1957,10 @@
     "couldNotLoad": "Could not load"
   },
   "sleep": {
+    "extraNaps": {
+      "one": "+{count} nap",
+      "other": "+{count} naps"
+    },
     "period": "Period",
     "sleep": "Sleep",
     "nightCountsDayWoke": "A night counts for the day you woke up; naps that day are added to it.",
@@ -1997,6 +2057,8 @@
     "leftOut": "Left out: {list}. The rest is scaled to 100."
   },
   "heart": {
+    "rangeHours": "{n}H",
+    "rangeDays": "{n}D",
     "timeRange": "Time range",
     "heartRate": "Heart rate",
     "continuousHeartRateWorkouts": "Continuous heart rate, workouts and sleep for the selected period.",
@@ -2315,6 +2377,9 @@
     "alsoBlock": "Also block {name}: you won't see their comments, messages or announcements, and you can't message each other"
   },
   "editor": {
+    "boldIcon": "B",
+    "italicIcon": "I",
+    "headingIcon": "H",
     "linkError": "Start the link with http:// or https://.",
     "boldCtrlB": "Bold (Ctrl+B)",
     "italicCtrlI": "Italic (Ctrl+I)",
@@ -2336,6 +2401,10 @@
     "toolbar": "{label}: formatting"
   },
   "messages": {
+    "unreadCount": {
+      "one": "{count} unread",
+      "other": "{count} unread"
+    },
     "conversations": "Conversations",
     "messages": "Messages",
     "noOneMessageYet": "No one to message yet. Once your gym assigns you a coach (or members, if you coach), you can message them here.",

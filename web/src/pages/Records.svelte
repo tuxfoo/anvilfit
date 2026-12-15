@@ -5,7 +5,7 @@
 <script lang="ts">
   import { intlLocale, t, type MessageKey } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { isoToZoned, todayIn, zonedToIso } from '../lib/format';
+  import { elapsed, isoToZoned, todayIn, zonedToIso } from '../lib/format';
   import WorkoutDialog from '../components/WorkoutDialog.svelte';
   import { session, tz, units } from '../lib/session.svelte';
   import { latestOnly } from '../lib/latest';
@@ -38,12 +38,7 @@
     return t('records.km', { km: new Intl.NumberFormat(intlLocale()).format(m / 1000) });
   }
   /** 4:32, 23:05, 1:42:10. */
-  function clock(seconds: number): string {
-    const s = Math.round(seconds);
-    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
-  }
+  const clock = elapsed;
   /** Pace for runs and walks (per km or mile), speed for rides. */
   function pace(sport: RecordSport, metres: number, seconds: number): string {
     const imperial = units() === 'IMPERIAL';

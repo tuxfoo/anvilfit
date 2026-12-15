@@ -57,7 +57,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bo
   if (token) headers.Authorization = `Bearer ${token}`;
   // Writes for a member are explicit (`member=` in the path: check-ins and progress photos only).
   if (viewAs.memberId && method !== 'GET' && !path.startsWith('/auth') && !/[?&]member=/.test(path)) {
-    throw new ApiError(403, "You're viewing a member's data, which is read-only. Go back to your own data to make changes.");
+    throw new ApiError(403, t('viewing.readOnly'));
   }
   if (method === 'GET') path = withMember(path);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -110,7 +110,7 @@ export const api = {
 
   async download(path: string, fallbackName: string): Promise<void> {
     const res = await reach(`/api/v1${withMember(path)}`, { headers: { Authorization: `Bearer ${auth.token}` } });
-    if (!res.ok) throw new ApiError(res.status, 'download failed');
+    if (!res.ok) throw new ApiError(res.status, t('common.downloadFailed'));
     const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
     const url = URL.createObjectURL(await res.blob());
     const a = Object.assign(document.createElement('a'), { href: url, download: name });

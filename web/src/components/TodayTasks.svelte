@@ -5,7 +5,7 @@
 <script lang="ts">
   import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
-  import { t as tr } from '../lib/i18n.svelte';
+  import { intlLocale, t as tr } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import Markdown from './Markdown.svelte';
@@ -19,7 +19,7 @@
   import CommentBadge from './CommentBadge.svelte';
   import TaskTimer from './TaskTimer.svelte';
   import { clock, closestWeight, targetText } from '../lib/workouts';
-  import { fromKg } from '../lib/format';
+  import { calendarDate, weightUnit, fromKg } from '../lib/format';
   import { equipmentLabel, type ExerciseView } from '../lib/exercises';
   import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
@@ -65,7 +65,7 @@
   /** The target weight in the box ("12 kg"), else the unit. */
   function targetHint(t: TaskDay, part: string, m: Measure): string {
     const kg = m.kind === 'weight' ? t.task.parts?.find((p) => p.id === part)?.target?.weightKg : null;
-    return kg ? `${Math.round(fromKg(kg, units()) * 100) / 100} ${inputUnit(m, units())}` : inputUnit(m, units());
+    return kg ? tr('units.value', { value: Math.round(fromKg(kg, units()) * 100) / 100, unit: inputUnit(m, units()) }) : inputUnit(m, units());
   }
   /** "Closest you have: 10 kg (kettlebells)", when it differs from the target. */
   function closestText(p: TaskPart): string {
@@ -75,7 +75,7 @@
       const c = closestWeight(owned, k, kg);
       if (c != null && Math.abs(c - kg) > 0.01) {
         const u = units();
-        return tr('workouts.closestYouHave', { v: Math.round(fromKg(c, u) * 100) / 100, unit: u === 'IMPERIAL' ? 'lb' : 'kg', what: equipmentLabel(k).toLocaleLowerCase() });
+        return tr('workouts.closestYouHave', { v: Math.round(fromKg(c, u) * 100) / 100, unit: weightUnit(u), what: equipmentLabel(k).toLocaleLowerCase(intlLocale()) });
       }
     }
     return '';
@@ -153,7 +153,7 @@
     const body = { title: ownTitle, details: ownDetails || null, ...fieldsBody(ownFields), parts: [] };
     try {
       if (ownEditing) await api.put(`/tasks/mine/${ownEditing.id}`, body); else await api.post('/tasks/mine', body);
-      ownMsg = ownEditing ? `"${ownTitle}" updated.` : `"${ownTitle}" added.`;
+      ownMsg = tr(ownEditing ? 'tasks.ownUpdated' : 'tasks.ownAdded', { title: ownTitle });
       resetOwn();
       own = await api.get<Task[]>('/tasks/mine').catch(() => own);
       await load();
@@ -203,7 +203,7 @@
         <button class="small-btn">{tr('common.save')}</button>
       </form>
       {#if m.timerSeconds || m.kind === 'time'}
-        <TaskTimer seconds={m.timerSeconds ?? null} onuse={(s) => { typed[k] = formatResult({ ...m, kind: 'time' }, s, units()); }} />
+        <TaskTimer seconds={m.timerSeconds ?? null} onuse={(s) => { typed[k] = resultInput({ ...m, kind: 'time' }, s, units()); }} />
       {/if}
     {:else}
       <span class="muted small">{tr('tasks.today.notRecorded')}</span>
@@ -241,7 +241,7 @@
           <ul class="own-list">
             {#each own as t (t.id)}
               <li class="spread">
-                <span><strong>{t.title}</strong> <span class="small muted">· {repeatLabel(t)}{t.until ? tr('tasks.today.until', { date: t.until }) : ''}</span></span>
+                <span><strong>{t.title}</strong> <span class="small muted">· {repeatLabel(t)}{t.until ? tr('tasks.today.until', { date: calendarDate(t.until) }) : ''}</span></span>
                 <span class="row">
                   <button type="button" class="small-btn" onclick={() => editOwn(t)}>{tr('common.edit')}</button>
                   <button type="button" class="small-btn danger" onclick={() => removeOwn(t)}>{tr('common.delete')}</button>
@@ -318,7 +318,7 @@
                 <tbody>
                   {#each [...h].reverse().slice(0, 20) as r (r.day + r.part)}
                     {@const m = measureOf(t.task, r.part)}
-                    <tr class:best={t.best?.[r.part] === r.value}><td>{r.day}</td>{#if parts.length}<td>{partName(t.task, r.part)}</td>{/if}<td class="num">{formatResult(m, r.value, units())}</td></tr>
+                    <tr class:best={t.best?.[r.part] === r.value}><td>{calendarDate(r.day)}</td>{#if parts.length}<td>{partName(t.task, r.part)}</td>{/if}<td class="num">{formatResult(m, r.value, units())}</td></tr>
                   {/each}
                 </tbody>
               </table></div>

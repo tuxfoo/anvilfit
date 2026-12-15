@@ -159,7 +159,7 @@
       {#each [cmpA, cmpB] as k, i (i)}
         {@const r = pick(k, cmpPose)}
         <figure>
-          {#if r}<Photo id={(r.payload as unknown as P).photos[0]} alt={`${label(cmpPose)} on ${day(r)}`} />
+          {#if r}<Photo id={(r.payload as unknown as P).photos[0]} alt={t('photos.poseOn', { pose: label(cmpPose), date: day(r) })} />
           {:else}<div class="none small muted">{t('progressPhotos.noneThatDay', { pose: label(cmpPose).toLocaleLowerCase(intlLocale()) })}</div>{/if}
           <figcaption class="small">{groups.find(([d]) => d === k) ? day(groups.find(([d]) => d === k)![1][0]) : ''}</figcaption>
         </figure>

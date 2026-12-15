@@ -6,7 +6,7 @@
 <script lang="ts">
   import ChartValues from './ChartValues.svelte';
   import { t } from '../lib/i18n.svelte';
-  import { num } from '../lib/format';
+  import { elapsed } from '../lib/format';
 
   export interface SeriesPoint { s: number; v: number }
   export interface Row { key: string; label: string; unit: string; points: SeriesPoint[]; fmt: (v: number) => string; area?: boolean; color: string;
@@ -23,10 +23,7 @@
   const plotW = $derived(Math.max(50, width - left));
   const x = (s: number) => left + (s / Math.max(1, durationS)) * plotW;
 
-  const clock = (s: number) => {
-    const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = Math.round(s % 60);
-    return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`;
-  };
+  const clock = elapsed;
 
   function scale(pts: SeriesPoint[]) {
     const vs = pts.map((p) => p.v);
@@ -97,7 +94,7 @@
     </svg>
     <ChartValues count={r.points.length} label={r.label}>
       {#snippet children(i)}
-        {t('workout.charts.at', { time: clock(r.points[i].s) })} · {r.fmt(r.points[i].v)} {r.unit}
+        {t('workout.charts.at', { time: clock(r.points[i].s) })} · {t('units.value', { value: r.fmt(r.points[i].v), unit: r.unit })}
       {/snippet}
     </ChartValues>
   {/each}

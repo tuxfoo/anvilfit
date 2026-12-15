@@ -2,6 +2,7 @@
 <!-- Records a short voice note for a message and uploads it (the server checks it and rebuilds the file,
      keeping only the audio). Hidden in browsers that can't record Opus. -->
 <script lang="ts">
+  import { elapsed } from '../lib/format';
   import { onDestroy } from 'svelte';
   import { t } from '../lib/i18n.svelte';
   import { MAX_VOICE_SECONDS, uploadVoice, voiceRecordingType } from '../lib/media';
@@ -23,7 +24,7 @@
   let timer: ReturnType<typeof setInterval> | undefined;
   let cancelled = false;
 
-  const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const clock = (s: number) => elapsed(s, false);
 
   async function start() {
     if (!type) return;

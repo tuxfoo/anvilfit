@@ -2,6 +2,7 @@
 <!-- Who an announcement or task is for: any mix of the coach's groups and members, picked from a
      searchable list. Shows how many people that reaches. -->
 <script lang="ts">
+  import { num } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
   import type { PersonRef } from '../lib/session.svelte';
   import type { Group } from '../lib/tasks';
@@ -25,7 +26,7 @@
 
   const reach = $derived(new Set([...memberIds, ...groups.filter((g) => groupIds.includes(g.id)).flatMap((g) => g.members.map((m) => m.id))]).size);
   const chips = $derived([
-    ...groups.filter((g) => groupIds.includes(g.id)).map((g) => ({ kind: 'g' as const, id: g.id, text: g.name, sub: `${g.members.length}` })),
+    ...groups.filter((g) => groupIds.includes(g.id)).map((g) => ({ kind: 'g' as const, id: g.id, text: g.name, sub: num(g.members.length) })),
     ...members.filter((m) => memberIds.includes(m.id)).map((m) => ({ kind: 'm' as const, id: m.id, text: name(m), sub: '' })),
   ]);
 

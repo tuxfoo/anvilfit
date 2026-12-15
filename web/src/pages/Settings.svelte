@@ -4,7 +4,7 @@
   import { api } from '../lib/api';
   import { fromKg, toKg, weightUnit } from '../lib/format';
   import { session } from '../lib/session.svelte';
-  import { groupLabel, nutrientName } from '../lib/nutrition';
+  import { nutrientUnit, groupLabel, nutrientName } from '../lib/nutrition';
   import type { UserSettings } from '../lib/types';
   import LanguagePicker from '../components/LanguagePicker.svelte';
 
@@ -142,7 +142,7 @@
           </select>
         </label>
         {#if proteinBasis === 'weight'}
-          <label>{t('settings.nutrition.proteinPerWeight', { unit: s.units === 'IMPERIAL' ? 'lb' : 'kg' })}
+          <label>{t('settings.nutrition.proteinPerWeight', { unit: weightUnit(s.units) })}
             <input type="number" min={s.units === 'IMPERIAL' ? 0.23 : 0.5} max={s.units === 'IMPERIAL' ? 1.8 : 4} step="0.05" bind:value={proteinPerWeight} required />
           </label>
         {/if}
@@ -160,9 +160,9 @@
             <tbody>
               {#each g.items as item}
                 <tr>
-                  <td>{nutrientName(item)} <span class="muted small">({item.unit})</span></td>
-                  <td><input type="number" min="0" step="any" bind:value={nutrientGoals[item.key]} aria-label={t('settings.nutrition.goalLabel', { name: nutrientName(item), unit: item.unit })} /></td>
-                  <td><input type="number" min="0" step="any" bind:value={nutrientLimits[item.key]} aria-label={t('settings.nutrition.limitLabel', { name: nutrientName(item), unit: item.unit })} /></td>
+                  <td>{nutrientName(item)} <span class="muted small">({nutrientUnit(item.unit)})</span></td>
+                  <td><input type="number" min="0" step="any" bind:value={nutrientGoals[item.key]} aria-label={t('settings.nutrition.goalLabel', { name: nutrientName(item), unit: nutrientUnit(item.unit) })} /></td>
+                  <td><input type="number" min="0" step="any" bind:value={nutrientLimits[item.key]} aria-label={t('settings.nutrition.limitLabel', { name: nutrientName(item), unit: nutrientUnit(item.unit) })} /></td>
                 </tr>
               {/each}
             </tbody>

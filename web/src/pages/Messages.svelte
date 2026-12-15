@@ -3,7 +3,7 @@
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { relativeTime } from '../lib/format';
+  import { num, relativeTime } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
   import { refreshBell } from '../lib/notifications.svelte';
   import type { Comment } from '../lib/comments';
@@ -53,7 +53,7 @@
         <li><button class:active={selected?.id === c.id} onclick={() => go('messages', { c: c.id })}>
           <span class="spread"><strong>{name(c.with)}</strong>{#if c.last}<span class="small muted">{relativeTime(c.last.createdAt)}</span>{/if}</span>
           <span class="small muted prev">{preview(c)}</span>
-          {#if c.unread}<span class="unread" aria-label={`${c.unread} unread`}>{c.unread}</span>{/if}
+          {#if c.unread}<span class="unread" aria-label={t('messages.unreadCount', { count: c.unread })}>{num(c.unread)}</span>{/if}
         </button></li>
       {/each}
     </ul>

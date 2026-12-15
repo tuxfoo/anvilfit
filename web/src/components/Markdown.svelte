@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Shows Markdown (see lib/markdown.ts). A video becomes a player only when someone presses play. -->
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte';
   import { renderMarkdown } from '../lib/markdown';
 
   let { source, class: cls = '' }: { source: string; class?: string } = $props();
@@ -13,7 +14,7 @@
     if (!box || !src || !/^https:\/\//.test(src)) return;
     const frame = document.createElement('iframe');
     frame.src = src;
-    frame.title = `${box.dataset.provider ?? ''} video`;
+    frame.title = t('video.chip', { provider: box.dataset.provider ?? '' });
     frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
     frame.allowFullscreen = true;
     frame.referrerPolicy = 'strict-origin-when-cross-origin';

@@ -5,7 +5,7 @@
   import Trans from './Trans.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { barPath, linear } from '../lib/chart';
-  import { duration } from '../lib/format';
+  import { num, duration } from '../lib/format';
   import { clockFromNoon, minutesFromNoon, scoreLabel, sleepPivot, STAGE_ROWS, type Night, type SleepScore, type StageKey } from '../lib/sleep';
 
   let { nights, tz, onopen, scores = new Map() }: { nights: Night[]; tz: string; onopen?: (n: Night) => void; scores?: Map<string, SleepScore> } = $props();
@@ -77,9 +77,9 @@
         <tbody>
           {#each [...nights].reverse() as x (x.date)}
             <tr>
-              <td>{#if onopen}<button class="entry" onclick={() => onopen(x)}>{fmtDate(x.date)}</button>{:else}{fmtDate(x.date)}{/if}{x.periods.length > 1 ? ` (+${x.periods.length - 1} nap${x.periods.length > 2 ? 's' : ''})` : ''}</td>
+              <td>{#if onopen}<button class="entry" onclick={() => onopen(x)}>{fmtDate(x.date)}</button>{:else}{fmtDate(x.date)}{/if}{x.periods.length > 1 ? ` (${t('sleep.extraNaps', { count: x.periods.length - 1 })})` : ''}</td>
               <td class="num">{clockFromNoon(minutesFromNoon(x.start, tz))}</td><td class="num">{clockFromNoon(minutesFromNoon(x.end, tz))}</td>
-              <td class="num">{scores.get(x.date)?.score ?? '—'}</td>
+              <td class="num">{num(scores.get(x.date)?.score)}</td>
               <td class="num">{duration(Math.round(x.asleepMin))}</td><td class="num">{duration(Math.round(x.inBedMin))}</td>
               {#each presentKeys as k (k)}<td class="num">{x.minutes[k] ? duration(Math.round(x.minutes[k]!)) : '—'}</td>{/each}
             </tr>
@@ -94,11 +94,11 @@
       onpointermove={onMove} onpointerleave={() => (hover = null)} onclick={onClick} style:cursor={onopen && hover !== null ? 'pointer' : undefined}>
       {#each hourTicks as v (v)}
         <line x1={m.l} x2={m.l + innerW} y1={y1(v)} y2={y1(v)} stroke="var(--grid)" />
-        <text x={m.l - 6} y={y1(v) + 4} text-anchor="end" class="tick">{v / 60} h</text>
+        <text x={m.l - 6} y={y1(v) + 4} text-anchor="end" class="tick">{t('time.hours', { h: v / 60 })}</text>
       {/each}
       {#if hover !== null}<rect x={m.l + slot * hover} y={m.t} width={slot} height={H1 - m.t - m.b} fill="var(--surface-2)" />{/if}
       <line x1={m.l} x2={m.l + innerW} y1={y1(7 * 60)} y2={y1(7 * 60)} stroke="var(--text-secondary)" stroke-dasharray="4 4" />
-      <text x={m.l + innerW + 4} y={y1(7 * 60) + 4} class="tick">7 h</text>
+      <text x={m.l + innerW + 4} y={y1(7 * 60) + 4} class="tick">{t('time.hours', { h: 7 })}</text>
       {#each nights as x, i (x.date)}
         {@const parts = segs(x)}
         {@const left = cx(i) - barW / 2}
@@ -138,7 +138,7 @@
       {@const x = nights[hover]}
       <div class="tooltip" style:left={tipLeft(hover)}>
         <div class="strong">{fmtDate(x.date)}</div>
-        <div>{clockFromNoon(beds[hover], pivot)}–{clockFromNoon(wakes[hover], pivot)}{x.periods.length > 1 ? ` · +${x.periods.length - 1} nap${x.periods.length > 2 ? 's' : ''}` : ''}</div>
+        <div>{clockFromNoon(beds[hover], pivot)}–{clockFromNoon(wakes[hover], pivot)}{x.periods.length > 1 ? ` · ${t('sleep.extraNaps', { count: x.periods.length - 1 })}` : ''}</div>
         <div>{t('sleep.trends.asleepInBed', { asleep: duration(Math.round(x.asleepMin)), inBed: duration(Math.round(x.inBedMin)) })}</div>
         {#if scores.get(x.date)}{@const sc = scores.get(x.date)!}<div><Trans key="sleep.trends.score" values={{ score: sc.score, rating: scoreLabel(sc.score) }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></div>{/if}
         {#each STACK.filter((k) => x.minutes[k]) as k (k)}<div><i class="sw st-{k}"></i> {label(k)} {duration(Math.round(x.minutes[k]!))}</div>{/each}

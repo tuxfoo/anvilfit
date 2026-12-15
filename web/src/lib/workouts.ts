@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Workouts (exercises with targets) and programs (workouts over weeks); see core exercises/Workouts.kt.
 import { intlLocale, t } from './i18n.svelte';
-import { fromKg, type Units } from './format';
+import { elapsed, fromKg, type Units } from './format';
 import type { OwnedEquipment } from './types';
 
 export interface ExerciseTarget {
@@ -25,9 +25,7 @@ const n = (v: number, digits = 1) => v.toLocaleString(intlLocale(), { maximumFra
 /** "1:30" for 90 s, "45 s" under a minute, "1:02:00" past an hour. */
 export function clock(seconds: number): string {
   if (seconds < 60) return t('workouts.seconds', { v: seconds });
-  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;
-  const pad = (x: number) => String(x).padStart(2, '0');
-  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  return elapsed(seconds);
 }
 
 /** "3 × 8–12 · 12 kg · rest 1:30". */

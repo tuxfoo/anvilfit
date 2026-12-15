@@ -16,7 +16,7 @@
   let editing = $state<{ id: string | null; name: string; memberIds: string[]; coachIds: string[]; others: PersonRef[] } | null>(null);
   let staff = $state<PersonRef[]>([]);
   const me = () => session.me?.userId ?? '';
-  const who = (p: PersonRef) => p.displayName || p.email || 'A member';
+  const who = (p: PersonRef) => p.displayName || p.email || t('common.member');
   const isAdmin = $derived(!!session.me?.isAdmin);
   /** One of its coaches: an admin can look after a group without coaching it. */
   const coaching = (g: Group) => (g.coaches ?? []).some((c) => c.id === me());

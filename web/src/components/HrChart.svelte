@@ -6,7 +6,7 @@
 <script lang="ts">
   import ChartValues from './ChartValues.svelte';
   import { intlLocale, t as tr, t } from '../lib/i18n.svelte';
-  import { dateTime, exerciseLabel, time } from '../lib/format';
+  import { num, dateTime, exerciseLabel, time } from '../lib/format';
   import { linear, nearestIndex, niceTicks, timeTicks } from '../lib/chart';
   import type { HrTimelineResponse, TimelineSleep } from '../lib/types';
 
@@ -151,7 +151,7 @@
     <!-- grid & axes -->
     {#each yTicks as v}
       <line x1={m.l} x2={m.l + innerW} y1={y(v)} y2={y(v)} stroke="var(--grid)" />
-      <text x={m.l - 6} y={y(v) + 4} text-anchor="end" class="tick">{v}</text>
+      <text x={m.l - 6} y={y(v) + 4} text-anchor="end" class="tick">{num(v)}</text>
     {/each}
     <line x1={m.l} x2={m.l + innerW} y1={height - m.b} y2={height - m.b} stroke="var(--axis)" />
     {#each xTicks as tk}

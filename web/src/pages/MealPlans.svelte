@@ -191,7 +191,7 @@
           </div>
           <div class="items">
             <div class="item hdr small muted" aria-hidden="true">
-              <span>{t('mealPlans.food')}</span><span>{t('mealPlans.amount')}</span><span>kcal</span><span>{t('mealPlans.p')}</span><span>{t('mealPlans.c')}</span><span>{t('mealPlans.f')}</span><span></span>
+              <span>{t('mealPlans.food')}</span><span>{t('mealPlans.amount')}</span><span>{t('food.kcal')}</span><span>{t('mealPlans.p')}</span><span>{t('mealPlans.c')}</span><span>{t('mealPlans.f')}</span><span></span>
             </div>
             {#each m.items as f, fi}
               <div class="item">

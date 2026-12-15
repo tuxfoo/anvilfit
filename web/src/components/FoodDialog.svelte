@@ -18,7 +18,7 @@
   import { renderMarkdown } from '../lib/markdown';
   import Photo from './Photo.svelte';
   import CommentThread from './CommentThread.svelte';
-  import { MEAL_TIMES, MEALS, allNutrients, amount, mainNutrients, mealOf, moreByGroup, nutrientName, payloadOf, shortLabel, type Meal, type NutritionPayload } from '../lib/nutrition';
+  import { nutrientUnit, MEAL_TIMES, MEALS, allNutrients, amount, mainNutrients, mealOf, moreByGroup, nutrientName, payloadOf, shortLabel, type Meal, type NutritionPayload } from '../lib/nutrition';
   import { tz } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
 
@@ -164,7 +164,8 @@
     kcal = p.per100.kcal != null ? Math.round(p.per100.kcal * f) : kcal;
     values = Object.fromEntries(allNutrients().map((n) => { const v = p.per100[n.key]; return [n.key, v == null ? null : round(v * f)]; }));
     servings = 1;
-    servingSize = basis === 'serving' && p.servingAmount ? (p.servingSize ?? `${p.servingAmount} ${p.unit}`) : `100 ${p.unit}`;
+    servingSize = basis === 'serving' && p.servingAmount && p.servingSize != null
+      ? p.servingSize : t('units.value', { value: amount, unit: nutrientUnit(p.unit) });
     showMore = moreByGroup().some((g) => g.items.some((n) => values[n.key] != null));
     lockIfMatches(p.per100.kcal != null ? kcal : null);
   }
@@ -173,9 +174,9 @@
     const parts = [p.per100.kcal != null ? t('food.kcalValue', { value: num(p.per100.kcal) }) : t('food.caloriesNotListed')];
     for (const n of mainNutrients().slice(0, 3)) {
       const v = p.per100[n.key];
-      if (v != null) parts.push(t('food.nutrientAmount', { amount: amount(v), unit: n.unit, name: shortLabel(n).toLocaleLowerCase(intlLocale()) }));
+      if (v != null) parts.push(t('food.nutrientAmount', { amount: amount(v), unit: nutrientUnit(n.unit), name: shortLabel(n).toLocaleLowerCase(intlLocale()) }));
     }
-    return t('food.per100', { unit: p.unit, parts: parts.join(' · ') });
+    return t('food.per100', { unit: nutrientUnit(p.unit), parts: parts.join(' · ') });
   }
 
   async function addPackagePhoto() {
@@ -221,10 +222,10 @@
 
   const perServing = $derived.by(() => {
     if (kcal == null || !(servings > 0)) return null;
-    const parts = [`${num(kcal / servings)} kcal`];
+    const parts = [t('food.kcalValue', { value: num(kcal / servings) })];
     for (const n of mainNutrients().slice(0, 3)) {
       const v = values[n.key];
-      if (v != null) parts.push(`${amount(v / servings)} ${n.unit} ${shortLabel(n).toLowerCase()}`);
+      if (v != null) parts.push(t('food.nutrientAmount', { amount: amount(v / servings), unit: nutrientUnit(n.unit), name: shortLabel(n).toLocaleLowerCase(intlLocale()) }));
     }
     return parts.join(' · ');
   });
@@ -315,7 +316,7 @@
           {#each favourites as f (f.id)}
             {@const p = payloadOf(f)}
             <button type="button" class="chip" aria-pressed={recentFrom === f.id} onclick={() => useRecent(f)}
-              title={`${Math.round(p.kcal)} kcal${p.servingSize ? ` · ${p.servingSize}` : ''}`}>{p.name}{p.brand ? ` (${p.brand})` : ''}</button>
+              title={`${t('food.kcalValue', { value: num(p.kcal) })}${p.servingSize ? ` · ${p.servingSize}` : ''}`}>{p.name}{p.brand ? ` (${p.brand})` : ''}</button>
           {/each}
         </div>
       {/if}
@@ -325,7 +326,7 @@
           {#each recentOnly.slice(0, 8) as r (r.id)}
             {@const p = payloadOf(r)}
             <button type="button" class="chip" aria-pressed={recentFrom === r.id} onclick={() => useRecent(r)}
-              title={`${Math.round(p.kcal)} kcal${p.servingSize ? ` · ${p.servingSize}` : ''}`}>{p.name}{p.brand ? ` (${p.brand})` : ''}</button>
+              title={`${t('food.kcalValue', { value: num(p.kcal) })}${p.servingSize ? ` · ${p.servingSize}` : ''}`}>{p.name}{p.brand ? ` (${p.brand})` : ''}</button>
           {/each}
         </div>
       {/if}
@@ -351,8 +352,8 @@
             {#if product.servingAmount}
               <span>{t('food.fill')}</span>
               <div class="segmented" role="group" aria-label={t('food.fill')}>
-                <button type="button" aria-pressed={basis === 'serving'} onclick={() => { basis = 'serving'; applyProduct(product!); }}>{t('food.serving1', { size: product.servingSize ?? `${product.servingAmount} ${product.unit}` })}</button>
-                <button type="button" aria-pressed={basis === '100'} onclick={() => { basis = '100'; applyProduct(product!); }}>100 {product.unit}</button>
+                <button type="button" aria-pressed={basis === 'serving'} onclick={() => { basis = 'serving'; applyProduct(product!); }}>{t('food.serving1', { size: product.servingSize ?? t('units.value', { value: product.servingAmount, unit: nutrientUnit(product.unit) }) })}</button>
+                <button type="button" aria-pressed={basis === '100'} onclick={() => { basis = '100'; applyProduct(product!); }}>{t('units.value', { value: 100, unit: nutrientUnit(product.unit) })}</button>
               </div>
             {/if}
             {#if fromMine}
@@ -419,7 +420,7 @@
         <label>{t('food.caloriesKcal')} <input type="number" min="0" max="20000" step="any" bind:value={kcal} required readonly={kcalLocked} class:locked={kcalLocked}
           title={kcalLocked ? t('food.kcalWorkedOut') : undefined} /></label>
         {#each mainNutrients() as n}
-          <label>{shortLabel(n)} ({n.unit}) <input type="number" min="0" step="any" bind:value={values[n.key]} /></label>
+          <label>{shortLabel(n)} ({nutrientUnit(n.unit)}) <input type="number" min="0" step="any" bind:value={values[n.key]} /></label>
         {/each}
       </div>
       <p class="small muted base">
@@ -439,7 +440,7 @@
             <h3>{g.label}</h3>
             <div class="grid">
               {#each g.items as n}
-                <label>{nutrientName(n)} ({n.unit}) <input type="number" min="0" step="any" bind:value={values[n.key]} /></label>
+                <label>{nutrientName(n)} ({nutrientUnit(n.unit)}) <input type="number" min="0" step="any" bind:value={values[n.key]} /></label>
               {/each}
             </div>
           </div>

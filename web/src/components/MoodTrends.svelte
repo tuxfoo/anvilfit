@@ -4,7 +4,7 @@
 <script lang="ts">
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { linear } from '../lib/chart';
-  import { addDays, time } from '../lib/format';
+  import { num, addDays, time } from '../lib/format';
   import { MOODS, moodOf, type MoodDay } from '../lib/mood';
 
   let { days, first, last, tz, selected = null, onpick }: {
@@ -65,8 +65,8 @@
           {#each [...days].reverse() as d (d.date)}
             <tr>
               <td>{#if onpick}<button class="entry" onclick={() => onpick(d.date)}>{fmtLong(d.date)}</button>{:else}{fmtLong(d.date)}{/if}</td>
-              <td class="num">{d.count}</td>
-              <td>{moodOf(Math.round(d.avg)).face} {d.avg.toFixed(1)}</td>
+              <td class="num">{num(d.count)}</td>
+              <td>{moodOf(Math.round(d.avg)).face} {num(d.avg, 1)}</td>
               <td>{d.records.map((x) => moodOf(x.payload.mood).label).join(', ')}</td>
             </tr>
           {/each}

@@ -13,7 +13,40 @@ export const num = (v: number | null | undefined, digits = 0) =>
 export const weight = (kg: number | null | undefined, units: Units) =>
   kg == null ? '—' : units === 'IMPERIAL' ? t('units.lb', { v: num(kg / KG_PER_LB, 1) }) : t('units.kg', { v: num(kg, 1) });
 
-export const weightUnit = (units: Units) => (units === 'IMPERIAL' ? 'lb' : 'kg');
+export const inputNumber = (v: number, digits = 20) =>
+  v.toLocaleString(intlLocale(), { useGrouping: false, maximumFractionDigits: digits });
+
+/** Text fields can contain local digits and a local decimal separator, unlike number inputs. */
+export function normalizeNumber(text: string): string {
+  const fmt = new Intl.NumberFormat(intlLocale(), { useGrouping: false });
+  const decimal = fmt.formatToParts(1.1).find((p) => p.type === 'decimal')?.value ?? '.';
+  const digits = Array.from(fmt.format(9_876_543_210)).reverse();
+  return Array.from(text, (c) => {
+    if (c === decimal) return '.';
+    const i = digits.indexOf(c);
+    return i < 0 ? c : String(i);
+  }).join('');
+}
+
+export function elapsed(seconds: number, hours = true, digits = 0): string {
+  const locale = intlLocale();
+  const scale = 10 ** digits;
+  const ticks = Math.round(seconds * scale);
+  const minutes = Math.floor(ticks / (60 * scale));
+  const h = hours ? Math.floor(minutes / 60) : 0;
+  const part = (v: number, width: number, decimals = 0) => v.toLocaleString(locale, {
+    useGrouping: false, minimumIntegerDigits: width, minimumFractionDigits: decimals, maximumFractionDigits: decimals,
+  });
+  const m = part(h ? minutes % 60 : minutes, h ? 2 : 1);
+  const s = part(ticks % (60 * scale) / scale, 2, digits);
+  return h ? `${part(h, 1)}:${m}:${s}` : `${m}:${s}`;
+}
+
+export const calendarDate = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString(intlLocale(), { timeZone: 'UTC' });
+
+export const distanceUnit = (units: Units) => t(units === 'IMPERIAL' ? 'units.symbol.mi' : 'units.symbol.km');
+export const weightUnit = (units: Units) => t(units === 'IMPERIAL' ? 'units.symbol.lb' : 'units.symbol.kg');
 export const toKg = (v: number, units: Units) => (units === 'IMPERIAL' ? v * KG_PER_LB : v);
 export const fromKg = (kg: number, units: Units) => (units === 'IMPERIAL' ? kg / KG_PER_LB : kg);
 /** The change between two weights as shown (one decimal, in the user's units), so "86.1 → 85.9" reads −0.2, not −0.3. */
@@ -91,7 +124,7 @@ export function workoutTitle(title: string | null | undefined, type?: string): s
 
 /** Common Health Connect apps by package (prefix), for showing where an entry came from. */
 const APPS: [string, string][] = [
-  ['app.anvilfit.android', 'AnvilFit (phone)'], ['de.dennisguse.opentracks', 'OpenTracks'], ['nodomain.freeyourgadget.gadgetbridge', 'Gadgetbridge'],
+  ['de.dennisguse.opentracks', 'OpenTracks'], ['nodomain.freeyourgadget.gadgetbridge', 'Gadgetbridge'],
   ['com.google.android.apps.fitness', 'Google Fit'], ['com.google.android.apps.healthdata', 'Health Connect'],
   ['com.sec.android.app.shealth', 'Samsung Health'], ['com.samsung.android.wear.shealth', 'Samsung Health'], ['com.fitbit.FitbitMobile', 'Fitbit'],
   ['com.garmin.android.apps.connectmobile', 'Garmin Connect'], ['com.ouraring.oura', 'Oura'], ['com.withings.wiscale2', 'Withings'],
@@ -101,7 +134,8 @@ const APPS: [string, string][] = [
 ];
 /** Friendly name for a data origin (HC package name); an unknown app keeps its package name. */
 export const originLabel = (origin: string) =>
-  origin === 'anvilfit' ? 'AnvilFit' : origin.startsWith('import:') ? t('origin.file', { type: origin.slice(7).toUpperCase() })
+  origin === 'app.anvilfit.android' || origin.startsWith('app.anvilfit.android.') ? t('origin.phone')
+    : origin === 'anvilfit' ? 'AnvilFit' : origin.startsWith('import:') ? t('origin.file', { type: origin.slice(7).toUpperCase() })
     : APPS.find(([p]) => origin === p || origin.startsWith(`${p}.`))?.[1] ?? origin;
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", or a date. */

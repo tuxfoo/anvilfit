@@ -3,7 +3,7 @@
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
-  import { relativeTime } from '../lib/format';
+  import { num, relativeTime } from '../lib/format';
   import { bell, describe, markRead, openNotification, refreshBell, type Notification } from '../lib/notifications.svelte';
 
   let open = $state(false);
@@ -37,7 +37,7 @@
   <button class="icon" onclick={toggle} aria-expanded={open}
     aria-label={bell.unread ? t('bell.labelUnread', { count: bell.unread }) : t('bell.title')}>
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z" /></svg>
-    {#if bell.unread}<span class="count" aria-hidden="true">{bell.unread > 99 ? '99+' : bell.unread}</span>{/if}
+    {#if bell.unread}<span class="count" aria-hidden="true">{bell.unread > 99 ? `${num(99)}+` : num(bell.unread)}</span>{/if}
   </button>
   {#if open}
     <div class="panel" role="region" aria-label={t('bell.title')}>

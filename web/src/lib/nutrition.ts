@@ -48,6 +48,16 @@ const SHORT = ['proteinG', 'carbsG', 'fatG', 'fiberG', 'sugarG'];
 
 export const allNutrients = (): Nutrient[] => session.nutrients;
 export const nutrient = (key: string) => session.nutrients.find((n) => n.key === key);
+export function nutrientUnit(unit: string): string {
+  switch (unit) {
+    case 'g': return t('units.symbol.g');
+    case 'mg': return t('units.symbol.mg');
+    case 'µg': return t('units.symbol.mcg');
+    case 'ml': return t('units.symbol.ml');
+    default: return unit;
+  }
+}
+
 /** A nutrient's name in the reader's language (the server's English name if there's no translation). */
 export const nutrientName = (n: Pick<Nutrient, 'key' | 'label'>) => tx(`nutrient.${n.key}`, n.label);
 /** Shorter names for table headers ("Carbs"). */

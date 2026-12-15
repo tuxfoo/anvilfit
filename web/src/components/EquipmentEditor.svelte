@@ -4,7 +4,7 @@
 <script lang="ts">
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { fromKg, toKg, weightUnit } from '../lib/format';
+  import { inputNumber, normalizeNumber, fromKg, toKg, weightUnit } from '../lib/format';
   import { session } from '../lib/session.svelte';
   import type { OwnedEquipment, UserSettings } from '../lib/types';
   import { EQUIPMENT, WEIGHTED, equipmentLabel } from '../lib/exercises';
@@ -24,7 +24,7 @@
     const range = e.minKg != null || e.maxKg != null;
     return {
       kind: e.kind, name: e.name ?? '', mode: list.length ? 'list' : range ? 'range' : 'none',
-      list: list.map((w) => String(show(w))).join(', '),
+      list: list.map((w) => inputNumber(show(w), 2)).join(', '),
       min: e.minKg != null ? show(e.minKg) : null, max: e.maxKg != null ? show(e.maxKg) : null, step: e.stepKg != null ? show(e.stepKg) : null,
     };
   }
@@ -52,7 +52,8 @@
 
   /** "5, 10 12.5" → numbers; null if something isn't one. */
   function parseList(s: string): number[] | null {
-    const parts = s.split(/[;,\s]+/).filter(Boolean);
+    // A comma before a space separates weights even in decimal-comma languages.
+    const parts = normalizeNumber(s.replace(/,(?=\s)/g, ' ')).split(/[;,،\s]+/).filter(Boolean);
     const out = parts.map(Number);
     return out.every((n) => Number.isFinite(n) && n > 0) ? out : null;
   }
@@ -99,7 +100,7 @@
   /** 5, 12.5: no trailing zeros. */
   const num = (v: number) => v.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
   const summary = (r: Row) => {
-    if (r.mode === 'list') { const l = parseList(r.list); return l?.length ? l.map((w) => num(w)).join(', ') + ` ${unit}` : ''; }
+    if (r.mode === 'list') { const l = parseList(r.list); return l?.length ? t('units.value', { value: l.map((w) => num(w)).join(', '), unit }) : ''; }
     if (r.mode === 'range' && r.min != null && r.max != null) {
       const range = t('equipment.rangeSummary', { min: num(r.min), max: num(r.max), unit });
       return r.step ? `${range} · ${t('equipment.stepSummary', { step: num(r.step), unit })}` : range;

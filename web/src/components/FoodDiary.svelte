@@ -7,7 +7,7 @@
   import Photo from './Photo.svelte';
   import CommentBadge from './CommentBadge.svelte';
   import type { ThreadCount } from '../lib/comments';
-  import { MEALS, amount, energySplit, goalsFrom, mainNutrients, mealOf, moreByGroup, nutrientName, payloadOf, shortLabel, totals, type Meal } from '../lib/nutrition';
+  import { nutrientUnit, MEALS, amount, energySplit, goalsFrom, mainNutrients, mealOf, moreByGroup, nutrientName, payloadOf, shortLabel, totals, type Meal } from '../lib/nutrition';
   import { ORIGIN_ANVILFIT, type MacroTargets, type SyncRecord } from '../lib/types';
   import { totalsOf, type PlanDayView, type PlannedFood } from '../lib/mealplans';
 
@@ -19,7 +19,7 @@
   } = $props();
   const plannedFor = (meal: Meal) => plan?.day.meals.filter((m) => m.meal === meal) ?? [];
   /** "(60 g) · 225 kcal" */
-  const plannedDetail = (f: PlannedFood) => [f.amount ? `(${f.amount})` : '', f.kcal != null ? `${num(f.kcal)} kcal` : ''].filter(Boolean).join(' · ');
+  const plannedDetail = (f: PlannedFood) => [f.amount ? `(${f.amount})` : '', f.kcal != null ? t('food.kcalValue', { value: num(f.kcal) }) : ''].filter(Boolean).join(' · ');
   /** A planned food counts as eaten once an entry in that meal starts with its name. */
   const eaten = (f: PlannedFood, items: SyncRecord[]) => items.some((r) => (payloadOf(r).name ?? '').toLowerCase().startsWith(f.name.toLowerCase()));
 
@@ -42,7 +42,7 @@
   let showAll = $state(false);
   const pctOf = (key: string) =>
     split ? { proteinG: split.protein, carbsG: split.carbs, fatG: split.fat }[key] ?? null : null;
-  const when = (r: SyncRecord) => (payloadOf(r).timeUnknown ? 'no time' : time(r.startTime, tz));
+  const when = (r: SyncRecord) => (payloadOf(r).timeUnknown ? t('food.noTime') : time(r.startTime, tz));
 </script>
 
 <section class="card summary" aria-label={t('food.dayTotals')}>
@@ -61,10 +61,10 @@
     {@const pct = pctOf(n.key)}
     <div>
       <div class="small muted">{shortLabel(n)}</div>
-      <div class="mid">{amount(day[n.key] ?? 0)} <span class="unit">{n.unit}</span></div>
+      <div class="mid">{amount(day[n.key] ?? 0)} <span class="unit">{nutrientUnit(n.unit)}</span></div>
       {#if goal}
         {@const ratio = goal.value > 0 ? (day[n.key] ?? 0) / goal.value : 0}
-        <div class="meter" role="img" aria-label={t(goal.limit ? 'food.diary.meterLimit' : 'food.diary.meter', { name: nutrientName(n), value: num(day[n.key], 0), goal: num(goal.value), unit: n.unit })}>
+        <div class="meter" role="img" aria-label={t(goal.limit ? 'food.diary.meterLimit' : 'food.diary.meter', { name: nutrientName(n), value: num(day[n.key], 0), goal: num(goal.value), unit: nutrientUnit(n.unit) })}>
           <div class:over={goal.limit && ratio > 1} style:width={`${Math.min(100, ratio * 100)}%`}></div>
         </div>
       {/if}
@@ -89,7 +89,7 @@
             {@const over = goal?.limit && (day[n.key] ?? 0) > goal.value}
             <div>
               <dt>{nutrientName(n)}</dt>
-              <dd class:over>{day[n.key] != null ? `${amount(day[n.key])} ${n.unit}` : '—'}{#if goal}<span class="muted">{' / '}{goal.limit ? t(over ? 'food.diary.overLimit' : 'food.diary.max', { value: amount(goal.value) }) : amount(goal.value)}</span>{/if}</dd>
+              <dd class:over>{day[n.key] != null ? t('units.value', { value: amount(day[n.key]), unit: nutrientUnit(n.unit) }) : '—'}{#if goal}<span class="muted">{' / '}{goal.limit ? t(over ? 'food.diary.overLimit' : 'food.diary.max', { value: amount(goal.value) }) : amount(goal.value)}</span>{/if}</dd>
             </div>
           {/each}
         </dl>
@@ -108,7 +108,7 @@
   {@const plannedKcal = totalsOf(planned.flatMap((p) => p.items)).kcal}
   <section class="card meal" aria-labelledby={`meal-${m.meal}`}>
     <div class="spread">
-      <h2 id={`meal-${m.meal}`}>{m.label} <span class="muted kcal-sum">{plannedKcal ? t('food.diary.kcalOfPlanned', { kcal: num(m.total.kcal), planned: num(plannedKcal) }) : `${num(m.total.kcal)} kcal`}</span></h2>
+      <h2 id={`meal-${m.meal}`}>{m.label} <span class="muted kcal-sum">{plannedKcal ? t('food.diary.kcalOfPlanned', { kcal: num(m.total.kcal), planned: num(plannedKcal) }) : t('food.kcalValue', { value: num(m.total.kcal) })}</span></h2>
       <button class="writes" onclick={() => onadd(m.meal)} aria-label={t('food.diary.addTo', { meal: m.label })}>{t('food.add')}</button>
     </div>
     {#each planned as pm}
@@ -134,7 +134,7 @@
             <tr>
               <th scope="col">{t('food.food')}</th>
               <th scope="col" class="num">{t('food.kcal')}</th>
-              {#each mainNutrients() as n}<th scope="col" class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{shortLabel(n)} ({n.unit})</th>{/each}
+              {#each mainNutrients() as n}<th scope="col" class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{shortLabel(n)} ({nutrientUnit(n.unit)})</th>{/each}
             </tr>
           </thead>
           <tbody>
@@ -181,16 +181,16 @@
                 {#if p.photos?.length}<Photo id={p.photos[0]} thumb alt="" size={32} />{/if}
                 <button class="entry" onclick={() => onopen(r)}>{p.name ?? t('food.diary.food')}</button><CommentBadge count={counts[r.id]} />
               </span>
-              <span class="strong num">{num(p.kcal)} kcal</span>
+              <span class="strong num">{t('food.kcalValue', { value: num(p.kcal) })}</span>
             </div>
             <div class="small muted">
-              P {g(p.proteinG)} · C {g(p.carbsG)} · F {g(p.fatG)} g · {when(r)}
+              {t('food.macroSummary', { protein: g(p.proteinG), carbs: g(p.carbsG), fat: g(p.fatG) })} · {when(r)}
             </div>
           </li>
         {/each}
         {#if m.items.length > 1}
-          <li class="spread nowrap strong"><span>{t('food.total')}</span><span class="num">{num(m.total.kcal)} kcal</span></li>
-          <li class="small muted total-macros">P {num(m.total.proteinG, 1)} · C {num(m.total.carbsG, 1)} · F {num(m.total.fatG, 1)} g</li>
+          <li class="spread nowrap strong"><span>{t('food.total')}</span><span class="num">{t('food.kcalValue', { value: num(m.total.kcal) })}</span></li>
+          <li class="small muted total-macros">{t('food.macroSummary', { protein: g(m.total.proteinG), carbs: g(m.total.carbsG), fat: g(m.total.fatG) })}</li>
         {/if}
       </ul>
     {:else}

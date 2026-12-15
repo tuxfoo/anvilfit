@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { num } from '../lib/format';
   import type { Snippet } from 'svelte';
   import { t } from '../lib/i18n.svelte';
 
@@ -20,7 +21,7 @@
         <label>{t('common.readingRange')}
           <select value={start / size} onchange={(e) => (page = Number(e.currentTarget.value))}>
             {#each Array(pages) as _, i}
-              <option value={i}>{i * size + 1}–{Math.min(count, (i + 1) * size)}</option>
+              <option value={i}>{num(i * size + 1)}–{num(Math.min(count, (i + 1) * size))}</option>
             {/each}
           </select>
         </label>

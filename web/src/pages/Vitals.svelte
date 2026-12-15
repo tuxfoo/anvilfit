@@ -7,7 +7,7 @@
   import Trans from '../components/Trans.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { addDays, dateTime, originLabel, todayIn, zonedToIso } from '../lib/format';
+  import { num, addDays, dateTime, originLabel, todayIn, zonedToIso } from '../lib/format';
   import { session, tz, units } from '../lib/session.svelte';
   import { convert, detailText, digits, format, unitOf, VITALS, type VitalPayload, type VitalType } from '../lib/vitals';
   import { KINDS, type SyncRecord } from '../lib/types';
@@ -51,7 +51,7 @@
     const v2 = list.map((r) => (r.payload as unknown as VitalPayload).value2).filter((v): v is number => v != null).map((v) => convert(t, v, u));
     const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
     const d = digits(t, u);
-    const one = (xs: number[]) => ({ avg: avg(xs).toFixed(d), lo: Math.min(...xs).toFixed(d), hi: Math.max(...xs).toFixed(d) });
+    const one = (xs: number[]) => ({ avg: num(avg(xs), d), lo: num(Math.min(...xs), d), hi: num(Math.max(...xs), d) });
     return { main: one(vs), second: v2.length ? one(v2) : null };
   }
   const pts = (list: SyncRecord[]) => list.map((r) => {

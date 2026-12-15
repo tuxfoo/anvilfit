@@ -5,7 +5,7 @@
   import Trans from '../components/Trans.svelte';
   import { t, tx } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
-  import { dateTime, fromKg, nowZoned, num, originLabel, toKg, weightUnit, zonedToIso } from '../lib/format';
+  import { weight, dateTime, fromKg, nowZoned, num, originLabel, toKg, weightUnit, zonedToIso } from '../lib/format';
   import { noFuture } from '../lib/noFuture';
   import { enteredByLabel, myCoachTag, session, tz, units, type PersonRef } from '../lib/session.svelte';
   import ProgressPhotos from '../components/ProgressPhotos.svelte';
@@ -75,11 +75,16 @@
   function show(r: SyncRecord): string {
     const p = r.payload as { type: string; value: number; customName?: string };
     const name = p.type === 'CUSTOM' ? p.customName ?? t('checkins.custom') : label(p.type);
-    if (['WEIGHT', 'LEAN_MASS', 'BONE_MASS', 'BODY_WATER_MASS'].includes(p.type)) return `${name} ${num(fromKg(p.value, units()), 1)} ${weightUnit(units())}`;
-    if (p.type === 'BODY_FAT_PCT') return `${name} ${num(p.value, 1)} %`;
-    if (p.type === 'BMR') return `${name} ${num(p.value)} kcal`;
-    if (p.type === 'HEIGHT' && units() === 'IMPERIAL') { const inch = Math.round(p.value / 2.54); return `${name} ${Math.floor(inch / 12)} ft ${inch % 12} in`; }
-    return `${name} ${num(p.value, 1)}${p.type === 'CUSTOM' ? '' : ' cm'}`;
+    const measurement = (value: string) => t('checkins.measurement', { name, value });
+    if (MASS.includes(p.type)) return measurement(weight(p.value, units()));
+    if (p.type === 'BODY_FAT_PCT') return measurement(t('units.percent', { v: num(p.value, 1) }));
+    if (p.type === 'BMR') return measurement(t('food.kcalValue', { value: num(p.value) }));
+    if (p.type === 'HEIGHT' && units() === 'IMPERIAL') {
+      const inch = Math.round(p.value / 2.54);
+      return measurement(t('units.height', { feet: Math.floor(inch / 12), inches: inch % 12 }));
+    }
+    const v = num(p.value, 1);
+    return measurement(p.type === 'CUSTOM' ? v : t('units.cm', { v }));
   }
 
   // Trends: one measurement over time (weight is on Energy too, but body fat, bone mass, BMR, waist… only here).

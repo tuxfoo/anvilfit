@@ -48,7 +48,7 @@
 
 <div class="card water">
   <h2>{t('water.title')}</h2>
-  <div class="big">{num(totalMl)}{#if goalMl}<span class="unit">{' / '}{num(goalMl)}</span>{/if} <span class="unit">ml</span></div>
+  <div class="big">{num(totalMl)}{#if goalMl}<span class="unit">{' / '}{num(goalMl)}</span>{/if} <span class="unit">{t('units.symbol.ml')}</span></div>
   {#if goalMl}
     <div class="meter" role="img" aria-label={t('water.meter', { total: num(totalMl), goal: num(goalMl), pct: pct ?? 0 })}>
       <div style:width={`${Math.min(100, pct ?? 0)}%`}></div>

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Admins: who coaches whom. Pick a coach, then tick members (searched on the server) or a whole group. -->
 <script lang="ts">
-  import { intlLocale, t } from '../lib/i18n.svelte';
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
 
   interface Person { id: string; email: string; displayName: string }
@@ -109,13 +109,13 @@
                 {@const has = assignedIds.has(u.id)}
                 <li><label class="check" class:muted={has}>
                   <input type="checkbox" disabled={has || u.id === coachId} checked={has || !!picked[u.id]} onchange={(e) => (picked[u.id] = e.currentTarget.checked)} />
-                  <span>{name(u)} <span class="small muted">{u.email}{has ? ' · already assigned' : ''}</span></span>
+                  <span>{name(u)} <span class="small muted">{u.email}{has ? ` · ${t('assignments.alreadyAssigned')}` : ''}</span></span>
                 </label></li>
               {:else}<li class="small muted">{t('assignments.noMembersMatch')}</li>{/each}
             </ul>
             {#if found.total > PAGE}
               <div class="pager small">
-                <span>{offset + 1}–{offset + found.users.length} of {found.total.toLocaleString(intlLocale())}</span>
+                <span>{t('common.rangeOf', { first: offset + 1, last: offset + found.users.length, total: found.total })}</span>
                 <button class="small-btn" disabled={offset === 0} onclick={() => (offset = Math.max(0, offset - PAGE))}>{t('assignments.previous')}</button>
                 <button class="small-btn" disabled={offset + PAGE >= found.total} onclick={() => (offset += PAGE)}>{t('assignments.next')}</button>
               </div>
@@ -143,7 +143,7 @@
             <ul class="list">
               {#each shownAssigned as m (m.id)}
                 <li><label class="check"><input type="checkbox" checked={!!unpick[m.id]} onchange={(e) => (unpick[m.id] = e.currentTarget.checked)} />
-                  <span>{name(m)} <span class="small muted">{m.email}{m.notify ? '' : ' · not notified'}</span></span></label></li>
+                  <span>{name(m)} <span class="small muted">{m.email}{m.notify ? '' : ` · ${t('assignments.notNotified')}`}</span></span></label></li>
               {/each}
             </ul>
             <div class="row wrap">

@@ -6,7 +6,7 @@
   import { t, tx } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { api } from '../lib/api';
-  import { dateTime } from '../lib/format';
+  import { num, dateTime } from '../lib/format';
   import { route } from '../lib/router.svelte';
   import { tz, type PersonRef } from '../lib/session.svelte';
 
@@ -44,7 +44,7 @@
 
 <section class="card reports" bind:this={el} aria-labelledby="reports-h">
   <div class="spread">
-    <h2 id="reports-h">{t('reports.title')} {#if open.length}<span class="badge">{open.length}</span>{/if}</h2>
+    <h2 id="reports-h">{t('reports.title')} {#if open.length}<span class="badge">{num(open.length)}</span>{/if}</h2>
     <button class="link small" onclick={() => (closed ? (closed = null) : showClosed())}>{closed ? t('reports.hideHandled') : t('reports.showHandled')}</button>
   </div>
   <p class="small muted">{t('reports.membersCoachesCanReport')}</p>

@@ -5,7 +5,7 @@
   import { t as tr, t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
-  import { todayIn } from '../lib/format';
+  import { calendarDate, todayIn } from '../lib/format';
   import { session, tz, units, type PersonRef } from '../lib/session.svelte';
   import { audienceLabel, autoLabel, formatResult, repeatLabel, streakLabel, type Group, type Task, type TaskProgress } from '../lib/tasks';
   import AudiencePicker from './AudiencePicker.svelte';
@@ -123,7 +123,7 @@
     <ul>
       {#each tasks as t (t.id)}
         <li class="spread">
-          <span><strong>{t.title}</strong> <span class="small muted">· {who(t)} · {repeatLabel(t)}{t.until ? tr('tasks.today.until', { date: t.until }) : ''}{t.auto ? tr('coachTasks.autoPart', { text: autoLabel(t.auto) ?? '' }) : ''}{shape(t)}{t.createdBy && t.createdBy.id !== session.me?.userId ? tr('coachTasks.setBy', { name: t.createdBy.displayName || t.createdBy.email }) : ''}</span></span>
+          <span><strong>{t.title}</strong> <span class="small muted">· {who(t)} · {repeatLabel(t)}{t.until ? tr('tasks.today.until', { date: calendarDate(t.until) }) : ''}{t.auto ? tr('coachTasks.autoPart', { text: autoLabel(t.auto) ?? '' }) : ''}{shape(t)}{t.createdBy && t.createdBy.id !== session.me?.userId ? tr('coachTasks.setBy', { name: t.createdBy.displayName || t.createdBy.email }) : ''}</span></span>
           <span class="row">
             <button class="small-btn" onclick={() => startEdit(t)}>{tr('common.edit')}</button>
             <button class="small-btn danger" onclick={() => remove(t)}>{tr('common.delete')}</button>
