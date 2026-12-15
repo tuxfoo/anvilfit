@@ -1010,7 +1010,11 @@
     <string name="records_delete">Delete</string>
     <string name="records_confirm_leave_out">Leave this workout out of personal records? None of its times will count, and the records before it come back. The workout itself stays.</string>
     <string name="records_confirm_delete">Delete this record you entered?</string>
-    <string name="records_add_on_website">Add a record by hand, or count a left-out workout again, on the website.</string>
+    <string name="records_left_out_on_website">To count a left-out workout again, use the website.</string>
+    <string name="records_add">Add a record by hand</string>
+    <string name="records_add_time">Time</string>
+    <string name="records_add_time_hint">h:mm:ss or m:ss, e.g. 24:35</string>
+    <string name="records_add_too_fast">That\'s faster than the world record pace for this sport.</string>
     <string name="home_records">Records</string>
     <string name="schedule_title">Schedule</string>
     <string name="schedule_intro">Sessions and open slots from your coaches. Book a place, or cancel before it starts.</string>
