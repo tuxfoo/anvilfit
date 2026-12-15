@@ -1218,4 +1218,18 @@
     <string name="goals_save_failed">Couldn\'t save your goal.</string>
     <string name="home_set_goal">Set up your goal</string>
     <string name="home_change_goal">Change goal</string>
+    <!-- Nutrition small multiples (Energy) -->
+    <string name="nutrition_title">Nutrition, day by day</string>
+    <plurals name="nutrition_help">
+        <item quantity="one">The last %1$d day: tap a chart to see a day. Dashed lines are your goals and limits.</item>
+        <item quantity="other">The last %1$d days: tap a chart to see a day. Dashed lines are your goals and limits.</item>
+    </plurals>
+    <string name="nutrition_day">%1$s: tap again to go back to today.</string>
+    <string name="nutrition_fibre">Fibre</string>
+    <string name="nutrition_sugars">Sugars</string>
+    <string name="nutrition_avg">avg %1$s</string>
+    <string name="nutrition_row">%1$s: today %2$s %3$s, average %4$s.</string>
+    <string name="nutrition_row_goal">%1$s: today %2$s %3$s, average %4$s, goal %5$s.</string>
+    <string name="nutrition_row_limit">%1$s: today %2$s %3$s, average %4$s, limit %5$s.</string>
+    <string name="nutrition_none">Nothing logged in these days yet. Add food from Home.</string>
 </resources>

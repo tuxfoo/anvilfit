@@ -131,6 +131,7 @@ fun EnergyScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         WeightChart(days, units, goalKg)
                     }
                 }
+                NutritionTrendsCard(vm, id)
             }
         }
     }

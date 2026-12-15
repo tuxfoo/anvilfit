@@ -1,14 +1,14 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!--
   Daily totals for the last N days as small multiples: one row per nutrient, each on its own scale,
-  with the current goal or limit as a dashed line. Days with nothing logged are gaps, not zeros.
+  with the current goal or limit as a dashed line. Days with nothing logged, or without that nutrient recorded, are gaps, not zeros.
 -->
 <script lang="ts">
   import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, isoToZoned, num, todayIn, zonedToIso } from '../lib/format';
-  import { MAIN_KEYS, allNutrients, amount, goalsFrom, shortLabel, totals } from '../lib/nutrition';
+  import { MAIN_KEYS, allNutrients, amount, goalsFrom, shortLabel, trendTotals } from '../lib/nutrition';
   import { KINDS, type DaySummary, type SyncRecord } from '../lib/types';
 
   let { tz, days = 14 }: { tz: string; days?: number } = $props();
@@ -42,7 +42,7 @@
       const d = isoToZoned(r.startTime, tz).slice(0, 10);
       byDate.set(d, [...(byDate.get(d) ?? []), r]);
     }
-    return dates.map((d) => (byDate.has(d) ? totals(byDate.get(d)!) : null));
+    return dates.map((d) => (byDate.has(d) ? trendTotals(byDate.get(d)!) : null));
   });
 
   const goals = $derived(goalsFrom(today?.energy?.macroTargets));
@@ -62,7 +62,7 @@
   let hover = $state<number | null>(null);
   const x = (i: number) => pad + (i * (width - 2 * pad)) / Math.max(1, days - 1);
 
-  function series(key: string) { return perDay.map((t) => (t ? (t[key] ?? 0) : null)); }
+  function series(key: string) { return perDay.map((t) => t?.[key] ?? null); }
 
   function path(vals: (number | null)[], y: (v: number) => number) {
     let d = ''; let pen = false;

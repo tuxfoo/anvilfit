@@ -721,6 +721,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return DayView.of(byId.values.toList(), kd, tz, now)
     }
 
+    /**
+     * Daily nutrient totals for the last [days] days from the phone's copy, unsent entries included
+     * (works offline): the website's small multiples on the Energy page. Null for a day with nothing.
+     */
+    suspend fun nutritionDays(id: String, days: Int): Pair<List<java.time.LocalDate>, List<Map<String, Double>?>> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val zone = zoneOf(id)
+        val tz = kotlinx.datetime.TimeZone.of(zone.id)
+        val today = java.time.LocalDate.now(zone)
+        val dates = (days - 1 downTo 0).map { today.minusDays(it.toLong()) }
+        fun at(d: java.time.LocalDate) = d.atStartOfDay(zone).toInstant().toString()
+        val byId = LinkedHashMap<String, app.anvilfit.core.sync.SyncRecord>()
+        for (r in a.db.records(id, listOf(RecordKinds.NUTRITION), at(dates.first()), at(today.plusDays(1)))) byId[r.id] = r
+        val now = Clock.System.now()
+        for (c in a.db.pendingChanges(id)) if (c.kind == RecordKinds.NUTRITION) {
+            byId[c.id] = app.anvilfit.core.sync.SyncRecord(c.id, c.kind, c.provenance, c.startTime, c.endTime, c.payload, c.deleted, 0, 0, now, "this phone")
+        }
+        val kdates = dates.map { kotlinx.datetime.LocalDate(it.year, it.monthValue, it.dayOfMonth) }
+        dates to app.anvilfit.core.food.NutritionTrends.daily(byId.values.toList(), kdates, tz)
+    }
+
     /** Check-ins of the last 400 days from the phone's copy, unsent ones included, newest first (works offline). */
     suspend fun checkIns(id: String): List<app.anvilfit.core.sync.SyncRecord> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val now = Clock.System.now()

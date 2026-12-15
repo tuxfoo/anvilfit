@@ -64,7 +64,7 @@ export function moreByGroup(): { group: NutrientGroup; label: string; items: Nut
 
 /** Formats an amount with sensible precision: 152, 13.2, 0.45. */
 export const amount = (v: number | null | undefined) =>
-  v == null ? '—' : num(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 2);
+  v == null ? '—' : num(v, v === 0 || Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 2);
 
 export type Goal = { value: number; limit: boolean };
 
@@ -111,6 +111,16 @@ export function totals(entries: SyncRecord[]): Totals {
     }
     for (const [k, v] of Object.entries(p.other ?? {})) out[`other.${k}`] = (out[`other.${k}`] ?? 0) + v;
   }
+  return out;
+}
+
+/**
+ * A day's totals for the trend charts: like [totals], but a main nutrient no entry recorded is left
+ * out (a gap), so a day without fibre data doesn't chart as 0 g of fibre.
+ */
+export function trendTotals(entries: SyncRecord[]): Totals {
+  const out = totals(entries);
+  for (const k of MAIN_KEYS) if (!entries.some((r) => payloadOf(r)[k] != null)) delete out[k];
   return out;
 }
 

@@ -54,7 +54,11 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class DayTargetRow(val profileComplete: Boolean = false, val energy: DayEnergyRow? = null)
 @Serializable data class DayEnergyRow(val target: CalorieTargetRow, val macroTargets: MacroTargetRow? = null)
 @Serializable data class CalorieTargetRow(val targetKcal: Int)
-@Serializable data class MacroTargetRow(val proteinG: Double, val carbsG: Double, val fatG: Double)
+@Serializable data class MacroTargetRow(
+    val proteinG: Double, val carbsG: Double, val fatG: Double,
+    /** Other nutrients' daily goals (reach at least) and limits (stay under), by catalog key. */
+    val goals: Map<String, Double> = emptyMap(), val limits: Map<String, Double> = emptyMap(),
+)
 /** POST /goals/preview: the target a draft of the settings would give (the goal wizard's last step). */
 @Serializable data class GoalPreviewRow(
     val weightKg: Double? = null,
