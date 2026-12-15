@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { assert, record, test } from './testSupport';
+import { linear, linePath, sampleLine, nearestIndex, workoutGap } from './chart';
+import { fitZoom } from './map';
+import { addDays, dateTime, num } from './format';
+import { scoreNights } from './sleep';
+
+function timed<T>(name: string, run: () => T, budget = 500): T {
+  const start = performance.now();
+  const result = run();
+  const ms = performance.now() - start;
+  console.log(`${name}: ${ms.toFixed(2)} ms`);
+  assert.ok(ms < budget, `${name} exceeded ${budget} ms`);
+  return result;
+}
+
+test('30 days of five-second heart readings on a phone', () => {
+  const count = 30 * 86400 / 5;
+  const points = Array.from({ length: count }, (_, i) => ({ t: i * 5000, bpm: 80 + Math.round(20 * Math.sin(i / 50)) }));
+  const x = linear(0, count * 5000, 0, 360);
+  const y = linear(35, 170, 246, 0);
+  const path = timed('heart path', () => {
+    const px = (p: typeof points[number]) => x(p.t);
+    const gap = (a: typeof points[number], b: typeof points[number]) => b.t - a.t > 900000;
+    return linePath(sampleLine(points, px, p => p.bpm, gap), px, p => y(p.bpm), gap);
+  });
+  assert.ok(path.startsWith('M'));
+  assert.equal(path.match(/M/g)?.length, 1);
+  // Keep enough points within each column to avoid introducing 15-minute gaps.
+  assert.ok(path.length < (360 + 30 * 96) * 4 * 16);
+});
+
+test('100 pointer moves across a long workout', () => {
+  const pts = Array.from({ length: 10000 }, (_, i) => ({ s: i * 2, v: i % 100 }));
+  const found = timed('workout hover', () => {
+    const gap = workoutGap(pts);
+    return Array.from({ length: 100 }, (_, i) => {
+      const s = i * 199;
+      const best = pts[nearestIndex(pts, p => p.s, s, true)];
+      return Math.abs(best.s - s) <= gap ? best : null;
+    });
+  });
+  assert.equal(found[1]?.s, 198);
+});
+
+test('fit a 10,000-point GPS route', () => {
+  const route = Array.from({ length: 10000 }, (_, i) => ({ lat: -36 + Math.sin(i / 500) / 100, lon: 174 + i / 50000 }));
+  const z = timed('fit route', () => fitZoom(route, 360, 320, 18));
+  assert.equal(z, 11);
+});
+
+test('group a month of five-minute glucose readings', () => {
+  const rows = Array.from({ length: 30 * 288 }, (_, i) => record('vital', new Date(i * 300000).toISOString(), { type: 'BLOOD_GLUCOSE', value: 5 }));
+  const groups = timed('group vitals', () => {
+    const m = new Map<unknown, typeof rows>();
+    for (const r of rows) m.set(r.payload.type, [...(m.get(r.payload.type) ?? []), r]);
+    for (const list of m.values()) list.sort((a, b) => a.startTime.localeCompare(b.startTime));
+    return m;
+  });
+  assert.equal(groups.get('BLOOD_GLUCOSE')?.length, rows.length);
+});
+
+test('score 90 nights including the previous week', () => {
+  const nights = Array.from({ length: 97 }, (_, i) => ({
+    date: addDays('2026-01-01', i), start: addDays('2026-01-01', i) + 'T10:00:00Z',
+    end: addDays('2026-01-01', i) + 'T18:00:00Z', inBedMin: 480, asleepMin: 460, minutes: { awake: 20 }, periods: [],
+  }));
+  assert.equal(timed('score nights', () => scoreNights(nights, 'Pacific/Auckland')).size, nights.length);
+});
+
+test('format a year of daily labels and values', () => {
+  const days = Array.from({ length: 365 }, (_, i) => addDays('2026-01-01', i) + 'T00:00:00Z');
+  const labels = timed('format days', () => days.map((d, i) => [dateTime(d, 'Pacific/Auckland'), num(i * 10), num(i / 3, 1)]));
+  assert.equal(labels.length, 365);
+});

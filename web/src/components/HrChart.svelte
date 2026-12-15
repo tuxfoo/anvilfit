@@ -7,7 +7,7 @@
   import ChartValues from './ChartValues.svelte';
   import { intlLocale, t as tr, t } from '../lib/i18n.svelte';
   import { num, dateTime, exerciseLabel, time } from '../lib/format';
-  import { linear, nearestIndex, niceTicks, timeTicks } from '../lib/chart';
+  import { linear, linePath, sampleLine, nearestIndex, niceTicks, timeTicks } from '../lib/chart';
   import type { HrTimelineResponse, TimelineSleep } from '../lib/types';
 
   let { data, tz, onworkout, onsleep }: {
@@ -33,26 +33,24 @@
   /** Watches often read heart rate only every 5–10 minutes outside workouts, so a line breaks only after 15. */
   const GAP = 15 * 60_000;
 
-  /** Base line, broken where samples are missing for more than [GAP]. */
-  const basePath = $derived.by(() => {
-    let d = '';
-    let prev = -Infinity;
-    for (const p of points) {
-      d += `${p.t - prev > GAP ? 'M' : 'L'}${x(p.t).toFixed(1)},${y(p.bpm).toFixed(1)}`;
-      prev = p.t;
-    }
-    return d;
+  type Point = (typeof points)[number];
+  const gap = (a: Point, b: Point) => b.t - a.t > GAP;
+  const drawn = $derived.by(() => {
+    const scale = x;
+    return sampleLine(points, p => scale(p.t), p => p.bpm,
+      (a, b) => gap(a, b) || a.sessionId !== b.sessionId || (b.sessionId != null && a.zone !== b.zone));
   });
+  const basePath = $derived(linePath(drawn, p => x(p.t), p => y(p.bpm), gap));
 
   /** Readings with no neighbour within [GAP]: a line can't show them, so they get a dot. */
-  const lone = $derived(points.filter((p, i) =>
-    (i === 0 || p.t - points[i - 1].t > GAP) && (i === points.length - 1 || points[i + 1].t - p.t > GAP)));
+  const lone = $derived(drawn.filter((p, i) =>
+    (i === 0 || p.t - drawn[i - 1].t > GAP) && (i === drawn.length - 1 || drawn[i + 1].t - p.t > GAP)));
 
   /** Workout segments, one path per zone. */
   const zonePaths = $derived.by(() => {
     const paths = ['', '', '', '', '', ''];
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1], b = points[i];
+    for (let i = 1; i < drawn.length; i++) {
+      const a = drawn[i - 1], b = drawn[i];
       if (!b.sessionId || a.sessionId !== b.sessionId || b.t - a.t > GAP || b.zone === 0) continue;
       paths[b.zone] += `M${x(a.t).toFixed(1)},${y(a.bpm).toFixed(1)}L${x(b.t).toFixed(1)},${y(b.bpm).toFixed(1)}`;
     }
@@ -62,11 +60,13 @@
   const bucketArea = $derived.by(() => {
     if (!buckets.length) return { area: '', avg: '' };
     const w = (data.bucketMinutes ?? 5) * 60_000;
-    const top = buckets.map((b) => `${x(b.t + w / 2).toFixed(1)},${y(b.max).toFixed(1)}`);
-    const bottom = buckets.map((b) => `${x(b.t + w / 2).toFixed(1)},${y(b.min).toFixed(1)}`).reverse();
+    const scale = x;
+    const px = (b: (typeof buckets)[number]) => scale(b.t + w / 2);
+    const edge = (key: 'max' | 'min' | 'avg') => sampleLine(buckets, px, b => b[key])
+      .map(b => `${px(b).toFixed(1)},${y(b[key]).toFixed(1)}`);
     return {
-      area: `M${top.join('L')}L${bottom.join('L')}Z`,
-      avg: 'M' + buckets.map((b) => `${x(b.t + w / 2).toFixed(1)},${y(b.avg).toFixed(1)}`).join('L'),
+      area: `M${edge('max').join('L')}L${edge('min').reverse().join('L')}Z`,
+      avg: 'M' + edge('avg').join('L'),
     };
   });
 
@@ -78,9 +78,10 @@
 
   /** The workout (or else sleep) under a point in time, for clicks and the pointer. */
   function bandAt(t: number) {
-    const w = data.sessions.find((s) => Date.parse(s.start) <= t && t <= Date.parse(s.end));
+    const px = x(t);
+    const w = workoutBands.find(b => b.x0 <= px && px <= b.x1)?.s;
     if (w) return { workout: w };
-    const s = data.sleeps.find((s) => Date.parse(s.start) <= t && t <= Date.parse(s.end));
+    const s = sleepBands.find(b => b.x0 <= px && px <= b.x1)?.s;
     return s ? { sleep: s } : null;
   }
   let overBand = $state(false);

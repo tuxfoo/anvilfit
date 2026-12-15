@@ -31,7 +31,7 @@
     const next = (endMs ?? Date.now()) + dir * hoursOf(range) * 3_600_000;
     endMs = next >= Date.now() ? null : next;
   }
-  let data = $state<HrTimelineResponse | null>(null);
+  let data = $state.raw<HrTimelineResponse | null>(null);
   let error = $state('');
   let workoutDialog: WorkoutDialog;
   let sleepDialog: SleepDialog;

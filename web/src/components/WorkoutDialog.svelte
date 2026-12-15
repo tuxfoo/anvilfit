@@ -43,13 +43,13 @@
 
   let dialog: HTMLDialogElement;
   let thread = $state<HTMLElement>();
-  let record = $state<SyncRecord | null>(null);
+  let record = $state.raw<SyncRecord | null>(null);
   let title = $state('');
   let type = $state('OTHER');
   let shareRoute = $state(false);
   let busy = $state(false);
   let error = $state('');
-  let detail = $state<Detail | null>(null);
+  let detail = $state.raw<Detail | null>(null);
   let detailError = $state('');
 
   const raw = $derived((record?.payload ?? {}) as unknown as Session);
