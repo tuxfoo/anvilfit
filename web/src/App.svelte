@@ -15,7 +15,6 @@
   import Bell from './components/Bell.svelte';
   import { brandName, loadBranding } from './lib/branding.svelte';
 
-  window.addEventListener('hashchange', () => { if (session.me) clearDrafts(); });
   setUnauthorizedHandler(expireSession);
   setRulesNeededHandler(() => { if (session.me) session.me.mustAcceptRules = true; rulesPrompt.open = true; });
   loadSession();
@@ -106,6 +105,8 @@
   /** From a member's data to writing them a task or announcement. */
   const coachFor = (tab: string) => { const id = session.viewing!.id; stopViewing(); go('coaching', { tab, to: `m:${id}` }); };
 </script>
+
+<svelte:window onhashchange={() => { if (session.me) clearDrafts(); }} />
 
 {#snippet lazy(module: PageModule, loading = false)}
   {#await module}

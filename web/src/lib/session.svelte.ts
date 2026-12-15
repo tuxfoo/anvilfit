@@ -46,6 +46,7 @@ export async function viewMember(m: PersonRef) {
   try { settings = await api.get<UserSettings>(`/settings?member=${encodeURIComponent(m.id)}`); }
   catch (e) { if (run !== viewRun) return false; throw e; }
   if (run !== viewRun) return false;
+  if (session.ready && session.viewing?.id !== m.id) clearDrafts();
   if (!session.viewing) ownSettings = session.settings;
   viewAs.memberId = m.id;
   session.settings = settings;
@@ -72,6 +73,11 @@ export function enteredByLabel(enteredBy: string | undefined, coaches: PersonRef
 }
 
 export function stopViewing() {
+  clearDrafts();
+  resetViewing();
+}
+
+function resetViewing() {
   ++viewRun;
   rememberViewing(null);
   viewAs.memberId = null;
@@ -88,7 +94,7 @@ export function expireSession() {
   }
   recovery.visible = false;
   recovery.dialog = '';
-  stopViewing();
+  resetViewing();
   session.me = null;
   session.settings = null;
   rulesPrompt.open = false;
@@ -140,7 +146,7 @@ export async function signOut() {
   try { await doSignOut(); } finally { signingOut = false; }
 }
 async function doSignOut() {
-  stopViewing();
+  resetViewing();
   // This device shouldn't keep getting the account's notifications once signed out.
   await Promise.race([disablePush().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   if (auth.token) api.post('/auth/logout').catch(() => {});

@@ -19,8 +19,10 @@ export function createDraftStore<Context>() {
     discard();
     const fields = new Map<string, unknown>();
     for (const read of forms) {
-      const entry = read();
-      if (entry) fields.set(...entry);
+      try {
+        const entry = read();
+        if (entry) fields.set(...entry);
+      } catch { /* A form tearing down must never prevent sign-out. */ }
     }
     if (!fields.size) return;
     held = { owner, context, fields, expires: Date.now() + lifetime };
@@ -36,10 +38,14 @@ export function createDraftStore<Context>() {
     return held.context;
   }
 
-  function take<T>(key: string): T | undefined {
-    if (!unlocked || !held) return;
+  function has(key: string) {
     // Timers can be delayed while a tab is asleep.
-    if (Date.now() >= held.expires) { discard(); return; }
+    if (held && Date.now() >= held.expires) discard();
+    return unlocked && !!held?.fields.has(key);
+  }
+
+  function take<T>(key: string): T | undefined {
+    if (!has(key) || !held) return;
     const value = held.fields.get(key);
     held.fields.delete(key);
     if (!held.fields.size) discard();
@@ -51,5 +57,5 @@ export function createDraftStore<Context>() {
     return () => { forms.delete(read); };
   }
 
-  return { register, capture, resume, take, discard, has: (key: string) => unlocked && !!held?.fields.has(key) };
+  return { register, capture, resume, has, take, discard };
 }

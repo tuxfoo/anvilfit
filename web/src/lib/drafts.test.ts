@@ -19,6 +19,22 @@ test('only the same user can recover a form, once, after signing in', () => {
   assert.equal(store.take('food'), undefined);
 });
 
+test('late threads only receive their own fields, even if another form failed to capture', () => {
+  const store = createDraftStore<string>();
+  store.register(() => ['dialog', 'record-1']);
+  store.register(() => { throw new Error('detached'); });
+  store.register(() => ['comment:record-1', 'reply']);
+  store.register(() => undefined);
+  store.capture('alice', 'today');
+  assert.equal(store.has('dialog'), false);
+  store.resume('alice');
+  assert.equal(store.take('dialog'), 'record-1');
+  assert.equal(store.has('comment:record-1'), true);
+  assert.equal(store.take('comment:record-2'), undefined);
+  assert.equal(store.take('comment:record-1'), 'reply');
+  assert.equal(store.resume('alice'), undefined);
+});
+
 test('a different sign-in discards the draft even if the owner returns', () => {
   const store = expired();
   assert.equal(store.resume('bob'), undefined);
