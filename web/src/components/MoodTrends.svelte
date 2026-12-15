@@ -54,7 +54,7 @@
 
 <div class="trend" bind:clientWidth={width}>
   <div class="spread top">
-    <h3>{t('mood.moodEachDay')}</h3>
+    <h2>{t('mood.moodEachDay')}</h2>
     <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? t('mood.trends.showChart') : t('mood.trends.showTable')}</button>
   </div>
   {#if showTable}
@@ -116,7 +116,7 @@
 <style>
   .trend { position: relative; width: 100%; --mood-line: #2370cd; }
   @media (prefers-color-scheme: dark) { .trend { --mood-line: #519ced; } }
-  h3 { font-size: 0.85rem; margin: 0; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  h2 { font-size: 0.85rem; margin: 0; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   .top { align-items: center; margin-bottom: 4px; }
   svg { display: block; touch-action: pan-y; }
   .tick { font-size: 11px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }

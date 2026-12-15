@@ -80,7 +80,7 @@
     <p>{t('twoFactor.saveTheseRecoveryCodes')}</p>
     <ol class="codes">{#each codes as c}<li><code>{c}</code></li>{/each}</ol>
     <div class="row">
-      <button type="button" onclick={copyCodes}>{copied ? t('twoFactor.copied') : t('twoFactor.copy')}</button>
+      <button aria-live="polite" type="button" onclick={copyCodes}>{copied ? t('twoFactor.copied') : t('twoFactor.copy')}</button>
       <button type="button" onclick={downloadCodes}>{t('twoFactor.download')}</button>
       <button type="button" class="primary" onclick={() => { codes = []; copied = false; step = 'idle'; }}>{t('twoFactor.iveSavedThem')}</button>
     </div>

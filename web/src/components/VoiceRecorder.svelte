@@ -68,7 +68,7 @@
     {#if voice}
       <span class="pending"><VoiceNote id={voice} {memberId} label={t('voice.toSend')} /><button type="button" class="x" aria-label={t('voice.remove')} onclick={() => (voice = null)}>✕</button></span>
     {:else if phase === 'recording'}
-      <span class="rec small" role="status"><span class="dot" aria-hidden="true"></span>{t('voice.recording', { time: clock(seconds), max: clock(MAX_VOICE_SECONDS) })}</span>
+      <span class="rec small" role="timer"><span class="dot" aria-hidden="true"></span>{t('voice.recording', { time: clock(seconds), max: clock(MAX_VOICE_SECONDS) })}</span>
       <button type="button" class="small-btn primary" onclick={stop}>{t('voice.stop')}</button>
       <button type="button" class="small-btn" onclick={cancel}>{t('common.cancel')}</button>
     {:else}

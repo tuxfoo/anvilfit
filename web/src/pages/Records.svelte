@@ -113,16 +113,16 @@
     </label>
     <fieldset class="time">
       <legend>{t('records.timeLabel')}</legend>
-      <label><input type="number" min="0" max="167" bind:value={form.h} aria-label={t('records.hours')} /> {t('records.h')}</label>
-      <label><input type="number" min="0" max="59" bind:value={form.m} aria-label={t('records.minutes')} /> {t('records.m')}</label>
-      <label><input type="number" min="0" max="59" bind:value={form.s} aria-label={t('records.seconds')} /> {t('records.s')}</label>
+      <label><input type="number" min="0" max="167" bind:value={form.h} aria-invalid={formError === t('records.enterTime')} aria-describedby={formError ? 'records-error' : undefined} aria-label={t('records.hours')} /> {t('records.h')}</label>
+      <label><input type="number" min="0" max="59" bind:value={form.m} aria-invalid={formError === t('records.enterTime')} aria-describedby={formError ? 'records-error' : undefined} aria-label={t('records.minutes')} /> {t('records.m')}</label>
+      <label><input type="number" min="0" max="59" bind:value={form.s} aria-invalid={formError === t('records.enterTime')} aria-describedby={formError ? 'records-error' : undefined} aria-label={t('records.seconds')} /> {t('records.s')}</label>
     </fieldset>
     <label>{t('records.dateLabel')} <input type="date" bind:value={form.date} max={todayIn(tz())} required /></label>
     <div class="actions">
       <button class="primary" type="submit">{t('common.save')}</button>
       <button type="button" onclick={() => (adding = false)}>{t('common.cancel')}</button>
     </div>
-    {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+    {#if formError}<p class="error" id="records-error" role="alert">{formError}</p>{/if}
   </form>
 {/if}
 
@@ -134,7 +134,7 @@
   {#each bySport as g (g.sport)}
     <section class="card block">
       <h2>{sportName(g.sport)}</h2>
-      <table>
+      <div class="table-scroll"><table>
         <thead><tr><th scope="col">{t('records.distance')}</th><th scope="col">{t('records.time')}</th><th scope="col">{g.sport === 'ride' ? t('records.speed') : t('records.pace')}</th><th scope="col">{t('records.date')}</th><th scope="col">{t('records.source')}</th><th scope="col"><span class="sr-only">{t('records.history')}</span></th></tr></thead>
         <tbody>
           {#each g.records as r (key(r))}
@@ -168,7 +168,7 @@
             {/if}
           {/each}
         </tbody>
-      </table>
+      </table></div>
     </section>
   {/each}
   {#if data.records.some((r) => r.best.source === 'average')}

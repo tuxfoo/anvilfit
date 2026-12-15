@@ -137,15 +137,15 @@
                 </select>
               </label>
               {#if r.mode === 'list'}
-                <label class="small grow">{t('equipment.listLabel', { unit })}<input bind:value={r.list} inputmode="decimal" placeholder={t('equipment.listHint')} aria-invalid={!!problems[i]} oninput={() => (dirty = true)} /></label>
+                <label class="small grow">{t('equipment.listLabel', { unit })}<input bind:value={r.list} inputmode="decimal" placeholder={t('equipment.listHint')} required aria-invalid={!!problems[i] && problems[i] !== t('equipment.badStep')} aria-describedby={problems[i] ? `equipment-error-${i}` : undefined} oninput={() => (dirty = true)} /></label>
               {:else if r.mode === 'range'}
-                <label class="small">{t('equipment.min', { unit })}<input type="number" min="0" step="any" bind:value={r.min} aria-invalid={!!problems[i]} oninput={() => (dirty = true)} /></label>
-                <label class="small">{t('equipment.max', { unit })}<input type="number" min="0" step="any" bind:value={r.max} aria-invalid={!!problems[i]} oninput={() => (dirty = true)} /></label>
-                <label class="small">{t('equipment.step', { unit })}<input type="number" min="0" step="any" bind:value={r.step} placeholder={t('equipment.anyWeight')} oninput={() => (dirty = true)} /></label>
+                <label class="small">{t('equipment.min', { unit })}<input type="number" min="0" step="any" bind:value={r.min} required aria-invalid={!!problems[i] && problems[i] !== t('equipment.badStep')} aria-describedby={problems[i] ? `equipment-error-${i}` : undefined} oninput={() => (dirty = true)} /></label>
+                <label class="small">{t('equipment.max', { unit })}<input type="number" min="0" step="any" bind:value={r.max} required aria-invalid={!!problems[i] && problems[i] !== t('equipment.badStep')} aria-describedby={problems[i] ? `equipment-error-${i}` : undefined} oninput={() => (dirty = true)} /></label>
+                <label class="small">{t('equipment.step', { unit })}<input type="number" min="0" step="any" bind:value={r.step} aria-invalid={problems[i] === t('equipment.badStep')} aria-describedby={problems[i] ? `equipment-error-${i}` : undefined} placeholder={t('equipment.anyWeight')} oninput={() => (dirty = true)} /></label>
               {/if}
             </div>
             <div class="spread foot">
-              <span class="small" class:error={!!problems[i]} class:muted={!problems[i]}>{problems[i] || summary(r)}</span>
+              <span class="small" id={`equipment-error-${i}`} aria-live="polite" class:error={!!problems[i]} class:muted={!problems[i]}>{problems[i] || summary(r)}</span>
               <span class="row">
                 <button type="button" class="small-btn" onclick={() => another(r.kind)}>{t('equipment.another')}</button>
                 {#if rows.filter((x) => x.kind === r.kind).length > 1}

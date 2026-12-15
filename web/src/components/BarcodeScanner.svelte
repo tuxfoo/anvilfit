@@ -4,6 +4,7 @@
   or by typing the number. Calls onresult with the digits.
 -->
 <script lang="ts">
+  import { showDialog } from '../lib/dialog';
   import { t } from '../lib/i18n.svelte';
   import { tick } from 'svelte';
   import { barcodeReader, cameraAvailable, looksLikeBarcode } from '../lib/barcode';
@@ -22,7 +23,7 @@
 
   export async function open() {
     error = ''; status = ''; typed = ''; live = false;
-    dialog.showModal();
+    showDialog(dialog);
     if (!cameraAvailable()) {
       status = window.isSecureContext ? '' : t('barcode.needsHttps');
       return;
@@ -89,7 +90,7 @@
 
 <dialog bind:this={dialog} aria-labelledby="scan-title" onclose={stop}>
   <div class="spread">
-    <h2 id="scan-title">{t('barcode.scanBarcode')}</h2>
+    <h2 tabindex="-1" id="scan-title">{t('barcode.scanBarcode')}</h2>
     <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
   </div>
   {#if live}
@@ -100,7 +101,7 @@
     </div>
   {/if}
   {#if status}<p class="small muted" role="status">{status}</p>{/if}
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" id="barcodescanner-error" role="alert">{error}</p>{/if}
   <div class="ways">
     <label class="button-like">
       {busy ? t('barcode.reading') : t('barcode.takePhoto')}
@@ -108,7 +109,7 @@
     </label>
     <form class="typed" onsubmit={submitTyped}>
       <label>{t('barcode.typeNumber')}
-        <input bind:value={typed} inputmode="numeric" autocomplete="off" maxlength="20" placeholder="e.g. 4006381333931" />
+        <input bind:value={typed} required aria-invalid={error === t('barcode.digits')} aria-describedby={error ? 'barcodescanner-error' : undefined} inputmode="numeric" autocomplete="off" maxlength="20" placeholder="e.g. 4006381333931" />
       </label>
       <button class="primary" type="submit">{t('barcode.lookUp')}</button>
     </form>

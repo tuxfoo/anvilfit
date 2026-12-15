@@ -7,14 +7,15 @@
   import { onMount } from 'svelte';
   import { htmlToMarkdown, renderMarkdown, videoFor } from '../lib/markdown';
 
-  let { value = $bindable(''), label, placeholder = '', maxlength = 10000, rows = 6 }: {
-    value?: string; label: string; placeholder?: string; maxlength?: number; rows?: number;
+  let { value = $bindable(''), label, placeholder = '', maxlength = 10000, rows = 6, required = false, errorId }: {
+    value?: string; label: string; placeholder?: string; maxlength?: number; rows?: number; required?: boolean; errorId?: string;
   } = $props();
 
   let box: HTMLDivElement;
   let saved: Range | null = null;
   let tool = $state<'link' | 'video' | null>(null);
   let toolUrl = $state('');
+  const uid = $props.id();
   let toolError = $state('');
   let active = $state({ bold: false, italic: false, ul: false, ol: false, h: false });
   /** The Markdown the box last produced: when value changes to something else, the box is reloaded. */
@@ -62,7 +63,7 @@
   function applyTool() {
     const url = toolUrl.trim();
     if (tool === 'link') {
-      if (!/^https?:\/\/\S+$/.test(url)) { toolError = 'Links start with https://'; return; }
+      if (!/^https?:\/\/\S+$/.test(url)) { toolError = t('editor.linkError'); return; }
       restore();
       const sel = getSelection();
       if (sel && !sel.isCollapsed) document.execCommand('createLink', false, url);
@@ -107,10 +108,10 @@
 </script>
 
 <div class="editor" class:over>
-  <div class="bar" role="toolbar" aria-label={t('editor.toolbar', { label })}>
-    <button type="button" class:on={active.bold} aria-pressed={active.bold} title={t('editor.boldCtrlB')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('bold')}><b>B</b></button>
-    <button type="button" class:on={active.italic} aria-pressed={active.italic} title={t('editor.italicCtrlI')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('italic')}><i>I</i></button>
-    <button type="button" class:on={active.h} aria-pressed={active.h} title={t('editor.heading')} onmousedown={(e) => e.preventDefault()} onclick={heading}>H</button>
+  <div class="bar" role="group" aria-label={t('editor.toolbar', { label })}>
+    <button type="button" class:on={active.bold} aria-pressed={active.bold} aria-label={t('editor.boldCtrlB')} title={t('editor.boldCtrlB')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('bold')}><b>B</b></button>
+    <button type="button" class:on={active.italic} aria-pressed={active.italic} aria-label={t('editor.italicCtrlI')} title={t('editor.italicCtrlI')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('italic')}><i>I</i></button>
+    <button type="button" class:on={active.h} aria-pressed={active.h} aria-label={t('editor.heading')} title={t('editor.heading')} onmousedown={(e) => e.preventDefault()} onclick={heading}>H</button>
     <span class="sep" aria-hidden="true"></span>
     <button type="button" class:on={active.ul} aria-pressed={active.ul} title={t('editor.bulletedList')} aria-label={t('editor.bulletedList')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertUnorderedList')}>{t('editor.nbspList')}</button>
     <button type="button" class:on={active.ol} aria-pressed={active.ol} title={t('editor.numberedList')} aria-label={t('editor.numberedList')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertOrderedList')}>{t('editor.n1NbspList')}</button>
@@ -121,18 +122,18 @@
   {#if tool}
     <div class="tool">
       <!-- svelte-ignore a11y_autofocus -->
-      <input type="url" bind:value={toolUrl} autofocus aria-label={tool === 'link' ? t('editor.linkAddress') : t('editor.videoLink')}
+      <input type="url" bind:value={toolUrl} aria-invalid={!!toolError} aria-describedby={toolError ? uid : undefined} autofocus aria-label={tool === 'link' ? t('editor.linkAddress') : t('editor.videoLink')}
         placeholder={tool === 'link' ? 'https://…' : 'https://www.youtube.com/watch?v=…'} onkeydown={(e) => { if (e.key === 'Escape') tool = null; else if (e.key === 'Enter') { e.preventDefault(); applyTool(); } }} />
       <button type="button" class="primary small-btn" onclick={applyTool}>{tool === 'link' ? t('editor.addLink') : t('editor.addVideo')}</button>
       <button type="button" class="small-btn" onclick={() => (tool = null)}>{t('common.cancel')}</button>
-      {#if toolError}<span class="small error" role="alert">{toolError}</span>
+      {#if toolError}<span class="small error" id={uid} role="alert">{toolError}</span>
       {:else if tool === 'video'}<span class="small muted">{t('editor.membersSeePlayButton')}</span>{/if}
     </div>
   {/if}
-  <div bind:this={box} class="box md" contenteditable="true" role="textbox" aria-multiline="true" aria-label={label} tabindex="0"
+  <div bind:this={box} class="box md" contenteditable="true" role="textbox" aria-multiline="true" aria-required={required} aria-invalid={over || !!errorId} aria-describedby={errorId ?? uid + "-count"} aria-label={label} tabindex="0"
     data-placeholder={placeholder} style:min-height={`${rows * 1.5}em`}
     oninput={sync} onkeyup={() => { keep(); refresh(); }} onmouseup={() => { keep(); refresh(); }} onblur={keep} onfocus={onFocus} onpaste={onPaste} onkeydown={onKey}></div>
-  <div class="foot small muted"><span class:error={over}>{value.length.toLocaleString(intlLocale())} / {maxlength.toLocaleString(intlLocale())}</span></div>
+  <div class="foot small muted"><span id={uid + "-count"} class:error={over}>{#if over}<span role="alert">{t('common.overLimit')} </span>{/if}{value.length.toLocaleString(intlLocale())} / {maxlength.toLocaleString(intlLocale())}</span></div>
 </div>
 
 <style>
@@ -141,13 +142,14 @@
   .editor.over { border-color: var(--danger); }
   .bar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
   .bar button { border: 1px solid transparent; background: none; padding: 3px 9px; font-size: 0.85rem; border-radius: 6px; color: var(--text-primary); min-width: 32px; }
+  .bar button:focus-visible, .box:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
   .bar button:hover { background: var(--surface-1); }
   .bar button.on { background: var(--surface-1); border-color: var(--border); }
   .sep { width: 1px; background: var(--border); margin: 3px 4px; }
   .tool { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px; border-bottom: 1px solid var(--border); }
   .tool input { flex: 1; min-width: 200px; }
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }
-  .box { padding: 8px 10px; outline: none; overflow-y: auto; max-height: 60vh; line-height: 1.5; }
+  .box { padding: 8px 10px; overflow-y: auto; max-height: 60vh; line-height: 1.5; }
   .box:empty::before { content: attr(data-placeholder); color: var(--text-secondary); pointer-events: none; }
   .box :global(p) { margin: 0.3em 0; }
   .box :global(h3) { font-size: 1.05rem; margin: 0.6em 0 0.2em; }

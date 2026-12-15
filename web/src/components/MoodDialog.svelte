@@ -2,6 +2,7 @@
 <!-- One mood check-in: add or change how you feel (mood, energy, stress, symptoms, a note), and talk
      about it with your coach. Coaches viewing a member see it read-only and can comment. -->
 <script lang="ts">
+  import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
   import { time } from '../lib/format';
@@ -30,11 +31,11 @@
   export function add(mood: number, when: string) {
     record = null; editing = true; error = ''; custom = ''; at = when;
     form = { mood, energy: null, stress: null, symptoms: [], note: '' };
-    dialog.showModal();
+    showDialog(dialog);
   }
   export function open(r: SyncRecord) {
     record = r; editing = false; error = ''; custom = '';
-    dialog.showModal();
+    showDialog(dialog);
   }
   function startEdit() {
     form = { mood: p.mood, energy: p.energy ?? null, stress: p.stress ?? null, symptoms: (p.symptoms ?? []).map(symptomLabel), note: p.note ?? '' };
@@ -78,7 +79,7 @@
 
 <dialog bind:this={dialog} aria-labelledby="mood-title">
   <div class="spread">
-    <h2 id="mood-title">{editing ? (record ? t('mood.dialog.change') : t('mood.dialog.howNow')) : readOnly ? t('mood.dialog.theyFelt') : t('mood.dialog.youFelt')}</h2>
+    <h2 tabindex="-1" id="mood-title">{editing ? (record ? t('mood.dialog.change') : t('mood.dialog.howNow')) : readOnly ? t('mood.dialog.theyFelt') : t('mood.dialog.youFelt')}</h2>
     <div class="row">
       {#if record && !editing && !readOnly}
         <button class="small-btn" onclick={startEdit}>{t('common.edit')}</button>

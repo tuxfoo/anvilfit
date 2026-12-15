@@ -63,10 +63,11 @@
   <h2 id="ann-compose">{editing ? t('coachAnnouncements.edit') : t('coachAnnouncements.new')}</h2>
   <p class="small muted">{t('coachAnnouncements.showsTheirTodayPage')}</p>
   <form class="form" onsubmit={send} bind:this={formEl}>
-    <AudiencePicker {members} {groups} bind:memberIds bind:groupIds label="To" />
-    <RichEditor bind:value={body} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
+    <AudiencePicker errorId={error === t('coachAnnouncements.chooseWho') ? 'coachAnnouncements-error' : undefined} {members} {groups} bind:memberIds bind:groupIds label={t('coachAnnouncements.to')} />
+    <RichEditor required errorId={error === t('coachAnnouncements.writeFirst') || error === t('coachAnnouncements.tooLong') ? 'coachAnnouncements-error' : undefined}
+      bind:value={body} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
     <PhotoAttach bind:photos />
-    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" id="coachAnnouncements-error" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">
       <button class="primary" disabled={busy}>{editing ? t('coachAnnouncements.saveChanges') : t('coachAnnouncements.post')}</button>

@@ -119,7 +119,7 @@
 {#if viewing}
   <p class="small"><Trans key="checkins.forMember" values={{ name: viewing.displayName || viewing.email }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
 {/if}
-<form class="card form" onsubmit={submit}>
+<form class="card form" aria-describedby={error === t('checkins.enterOne') ? 'measurement-error' : undefined} onsubmit={submit}>
   <label class="when">{t('checkins.dateTime')} <input type="datetime-local" bind:value={at} use:noFuture={tz()} required /></label>
   <fieldset>
     <legend>{t('checkins.body')}</legend>
@@ -143,7 +143,7 @@
       <label>{t('checkins.value')} <input type="number" step="any" bind:value={customVal} /></label>
     </div>
   </fieldset>
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" id="measurement-error" role="alert">{error}</p>{/if}
   {#if saved}<p class="small" role="status">{saved}</p>{/if}
   <div><button class="primary" disabled={busy}>{t('checkins.saveCheck')}</button></div>
 </form>

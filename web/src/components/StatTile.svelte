@@ -19,7 +19,7 @@
 {/if}
 
 <style>
-  .tile { display: grid; gap: 2px; align-content: start; }
+  .tile { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 2px; align-content: start; }
   .value { font-size: 1.6rem; font-weight: 650; }
   .clickable { text-align: left; font: inherit; color: inherit; cursor: pointer; }
   .clickable:hover { border-color: var(--accent); }

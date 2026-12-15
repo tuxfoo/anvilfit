@@ -95,9 +95,9 @@
     if (a && links && links.scrollWidth > links.clientWidth) links.scrollLeft = a.offsetLeft - (links.clientWidth - a.offsetWidth) / 2;
   });
   // The tab title names the page (history, bookmarks, screen readers): "Sleep · Gym name".
+  const pageLabel = $derived(session.me ? (route.page === 'goals' ? 'goals.title' as MessageKey : nav.find((n) => n.page === route.page)?.label) : undefined);
   $effect(() => {
-    const label = session.me ? (route.page === 'goals' ? 'goals.title' as MessageKey : nav.find((n) => n.page === route.page)?.label) : undefined;
-    document.title = label ? `${t(label)} · ${brandName()}` : brandName();
+    document.title = pageLabel ? `${t(pageLabel)} · ${brandName()}` : brandName();
   });
   const backToMine = () => { stopViewing(); go('members'); };
   /** From a member's data to writing them a task or announcement. */
@@ -117,11 +117,12 @@
 {#if !session.ready}
   <p class="muted loading">{t('common.loading')}</p>
 {:else if publicPage}
-  {@render lazy(pageLoaders[publicPage](), true)}
+  <main>{@render lazy(pageLoaders[publicPage](), true)}</main>
 {:else if !session.me}
-  {@render lazy(pageLoaders.login(), true)}
+  <main>{@render lazy(pageLoaders.login(), true)}</main>
 {:else}
   <div class="shell">
+    <button class="skip" onclick={() => document.getElementById('content')?.focus()}>{t('common.skip')}</button>
     <nav aria-label={t('nav.main')}>
       <div class="top"><div class="brand"><BrandMark /></div><Bell /></div>
       <ul bind:this={links}>
@@ -134,7 +135,7 @@
         <button onclick={signOut}>{t('common.signOut')}</button>
       </div>
     </nav>
-    <main data-readonly={session.viewing ? '' : undefined}>
+    <main id="content" tabindex="-1" data-readonly={session.viewing ? '' : undefined}>
       {#if session.viewing}
         <div class="viewing" role="status">
           <span><Trans key="viewing.banner" values={{ name: session.viewing.displayName || session.viewing.email }}>{#snippet strong(text: string)}<strong>{text}</strong>{/snippet}</Trans></span>
@@ -148,7 +149,7 @@
       {/if}
       <ZoneBanner />
       {#key session.viewing?.id}
-      {#if hiddenPage}<p class="banner">{t('viewing.pageNotShared', { name: session.viewing?.displayName || session.viewing?.email || ''})}</p>
+      {#if hiddenPage}<h1>{pageLabel ? t(pageLabel) : brandName()}</h1><p class="banner">{t('viewing.pageNotShared', { name: session.viewing?.displayName || session.viewing?.email || ''})}</p>
       {:else if shown}
         {@render lazy(pageLoaders[shown](), shown === 'today')}
       {/if}
@@ -161,6 +162,9 @@
 {/if}
 
 <style>
+  .skip { position: fixed; top: 6px; left: 6px; z-index: 100; }
+  .skip:not(:focus) { transform: translateY(-150%); }
+  ul a:focus-visible { outline-offset: -3px; }
   .loading { padding: 24px; }
   .viewing {
     display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
@@ -188,7 +192,7 @@
   /* Shorter screens: tighter links so staff's longer menu still fits with Sign out showing. */
   @media (min-width: 761px) and (max-height: 1000px) { ul a { padding: 5px 10px; } nav { gap: 10px; } }
   .who { margin-top: auto; display: grid; gap: 6px; padding: 0 8px; word-break: break-all; }
-  main { padding: 24px; min-width: 0; max-width: 1400px; }
+  .shell main { padding: 24px; min-width: 0; max-width: 1400px; }
 
   /* Phones and narrow windows: brand, bell and sign out on one row, the links on a sideways-scrolling
      row under it that fades at the edge so it reads as "more this way". */
@@ -213,6 +217,10 @@
     .brand :global(.powered) { display: none; }
     .brand :global(img) { max-height: 32px; }
     .brand :global(.name) { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    main { padding: 16px; }
+    .shell main { padding: 16px; }
+    nav:focus-within ul { mask-image: none; }
+  }
+  @media (max-width: 760px) and (max-height: 30rem) {
+    nav { position: static; }
   }
 </style>

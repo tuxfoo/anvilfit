@@ -18,7 +18,12 @@
 
   function toggle() { open = !open; if (open) refreshBell(); }
   function onDocClick(e: MouseEvent) { if (open && !root.contains(e.target as Node)) open = false; }
-  function onKey(e: KeyboardEvent) { if (open && e.key === 'Escape') open = false; }
+  function onKey(e: KeyboardEvent) {
+    if (open && e.key === 'Escape' && root.contains(document.activeElement)) {
+      open = false;
+      root.querySelector('button')?.focus();
+    }
+  }
 
   async function choose(n: Notification) {
     open = false; error = '';
@@ -29,7 +34,7 @@
 <svelte:document onclick={onDocClick} onkeydown={onKey} />
 
 <div class="bell" bind:this={root}>
-  <button class="icon" onclick={toggle} aria-expanded={open} aria-haspopup="true"
+  <button class="icon" onclick={toggle} aria-expanded={open}
     aria-label={bell.unread ? t('bell.labelUnread', { count: bell.unread }) : t('bell.title')}>
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z" /></svg>
     {#if bell.unread}<span class="count" aria-hidden="true">{bell.unread > 99 ? '99+' : bell.unread}</span>{/if}
@@ -44,7 +49,7 @@
         <ul>
           {#each bell.items as n (n.id)}
             <li><button class="item" class:unread={!n.read} onclick={() => choose(n)}>
-              <span>{describe(n)}</span>
+              <span>{#if !n.read}<span class="sr-only">{t('bell.unread')} </span>{/if}{describe(n)}</span>
               <span class="small muted">{relativeTime(n.updatedAt)}</span>
             </button></li>
           {/each}
@@ -61,8 +66,8 @@
   .bell { position: relative; }
   .icon { position: relative; border: 0; background: none; padding: 6px; border-radius: 8px; color: var(--text-primary); cursor: pointer; line-height: 0; }
   .icon:hover { background: var(--surface-2); }
-  .count { position: absolute; top: 0; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
-    background: var(--accent); color: var(--accent-ink); font-size: 0.65rem; font-weight: 700; line-height: 16px; text-align: center; }
+  .count { position: absolute; top: 0; right: -2px; min-width: 16px; min-height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
+    background: var(--accent); color: var(--accent-ink); font-size: 0.65rem; font-weight: 700; line-height: max(16px, 1.2em); text-align: center; }
   .panel { position: absolute; z-index: 50; top: calc(100% + 6px); left: 0; width: min(340px, calc(100vw - 24px)); max-height: 70vh; overflow: auto;
     background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,0.18); }
   .head { padding: 10px 12px; border-bottom: 1px solid var(--border); }

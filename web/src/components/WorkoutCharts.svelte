@@ -4,6 +4,7 @@
   cadence. Each row has its own scale; one crosshair moves across all rows and shows each value.
 -->
 <script lang="ts">
+  import ChartValues from './ChartValues.svelte';
   import { t } from '../lib/i18n.svelte';
   import { num } from '../lib/format';
 
@@ -94,6 +95,11 @@
         {#if hv}<circle cx={x(hv.s)} cy={y(hv.v)} r="4" fill={r.color} stroke="var(--surface-1)" stroke-width="2" />{/if}
       {/if}
     </svg>
+    <ChartValues count={r.points.length} label={r.label}>
+      {#snippet children(i)}
+        {t('workout.charts.at', { time: clock(r.points[i].s) })} · {r.fmt(r.points[i].v)} {r.unit}
+      {/snippet}
+    </ChartValues>
   {/each}
   <svg {width} height="18" aria-hidden="true">
     {#each ticks as t}<text x={x(t)} y="13" text-anchor={t === 0 ? 'start' : 'middle'} class="tick">{clock(t)}</text>{/each}

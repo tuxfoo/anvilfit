@@ -89,7 +89,7 @@
             {@const over = goal?.limit && (day[n.key] ?? 0) > goal.value}
             <div>
               <dt>{nutrientName(n)}</dt>
-              <dd class:over>{day[n.key] != null ? `${amount(day[n.key])} ${n.unit}` : '—'}{#if goal}<span class="muted">{' / '}{goal.limit ? t('food.diary.max', { value: amount(goal.value) }) : amount(goal.value)}</span>{/if}</dd>
+              <dd class:over>{day[n.key] != null ? `${amount(day[n.key])} ${n.unit}` : '—'}{#if goal}<span class="muted">{' / '}{goal.limit ? t(over ? 'food.diary.overLimit' : 'food.diary.max', { value: amount(goal.value) }) : amount(goal.value)}</span>{/if}</dd>
             </div>
           {/each}
         </dl>
@@ -144,7 +144,7 @@
                 <td>
                   <div class="food">
                     {#if p.photos?.length}
-                      <button class="pic" onclick={() => onopen(r)} tabindex="-1" aria-hidden="true"><Photo id={p.photos[0]} thumb alt="" size={40} /></button>
+                      <button class="pic" onclick={() => onopen(r)} aria-label={p.name || t('food.diary.food')}><Photo id={p.photos[0]} thumb alt="" size={40} /></button>
                     {/if}
                     <div>
                       <button class="entry" onclick={() => onopen(r)}>{p.name ?? t('food.diary.food')}</button><CommentBadge count={counts[r.id]} />
@@ -200,7 +200,7 @@
 {/each}
 
 <style>
-  .summary { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin-bottom: 12px; }
+  .summary { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); margin-bottom: 12px; }
   .big { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
   .mid { font-size: 1.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .unit { font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); }
@@ -208,7 +208,7 @@
   .all { grid-column: 1 / -1; }
   .all h3 { font-size: 0.8rem; margin: 14px 0 4px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
   .all dd.over { color: var(--danger); font-weight: 600; }
-  .all dl { display: grid; gap: 8px 16px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 8px 0 0; }
+  .all dl { display: grid; gap: 8px 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); margin: 8px 0 0; }
   .all dl div { display: grid; gap: 2px; }
   .all dt { font-size: 0.8rem; color: var(--text-secondary); }
   .all dd { margin: 0; font-variant-numeric: tabular-nums; }

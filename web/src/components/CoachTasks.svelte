@@ -83,7 +83,7 @@
   <h2>{tr('coachTasks.tasks')}</h2>
   <form class="form" onsubmit={create} bind:this={formEl}>
     {#if editing}<p class="small editing"><Trans key="coachTasks.editing" values={{ title: editing.title }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>{/if}
-    <AudiencePicker {members} {groups} bind:memberIds bind:groupIds />
+    <AudiencePicker errorId={error === tr('coachTasks.chooseWho') ? 'coachTasks-error' : undefined} {members} {groups} bind:memberIds bind:groupIds />
     <div class="form-grid">
       <label>{tr('coachTasks.task')} <input bind:value={form.title} maxlength="120" required placeholder={tr('coachTasks.eG20Min')} /></label>
       {#if canAuto}
@@ -97,7 +97,7 @@
     <div class="details"><span class="lbl">{tr('coachTasks.detailsOptional')}</span>
       <RichEditor bind:value={form.details} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
     <PhotoAttach bind:photos={fields.photos} label={tr('coachTasks.addPicture')} />
-    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" id="coachTasks-error" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div class="row">
       <button class="primary" disabled={busy || !members.length}>{editing ? tr('coachTasks.saveChanges') : tr('coachTasks.setTask')}</button>

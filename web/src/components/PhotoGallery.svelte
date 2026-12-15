@@ -1,13 +1,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Pictures on a post, task or announcement: thumbnails that open full size. -->
 <script lang="ts">
+  import { showDialog } from '../lib/dialog';
   import { t } from '../lib/i18n.svelte';
   import Photo from './Photo.svelte';
 
   let { photos, alt = t('photos.picture'), size = 96 }: { photos: string[]; alt?: string; size?: number } = $props();
+  const headingId = $props.id();
   let dialog: HTMLDialogElement;
   let open = $state<string | null>(null);
-  function show(p: string) { open = p; dialog.showModal(); }
+  function show(p: string) { open = p; showDialog(dialog); }
 </script>
 
 {#if photos.length}
@@ -19,7 +21,8 @@
     {/each}
   </div>
 {/if}
-<dialog bind:this={dialog} onclose={() => (open = null)} aria-label={alt}>
+<dialog bind:this={dialog} onclose={() => (open = null)} aria-labelledby={headingId}>
+  <h2 id={headingId} class="sr-only">{alt}</h2>
   {#if open}<Photo id={open} {alt} />{/if}
   <button type="button" class="close" onclick={() => dialog.close()}>{t('common.close')}</button>
 </dialog>

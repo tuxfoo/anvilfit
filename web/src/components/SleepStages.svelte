@@ -2,6 +2,7 @@
 <!-- Hypnogram: one row per stage (awake on top, deep at the bottom), over the night's hours.
      Position says the stage; one blue ramp (deeper = stronger) backs it up, so it reads without colour. -->
 <script lang="ts">
+  import ChartValues from './ChartValues.svelte';
   import { t } from '../lib/i18n.svelte';
   import { duration, time } from '../lib/format';
   import { STAGE_ROWS, type SleepSummary } from '../lib/sleep';
@@ -48,6 +49,12 @@
         </rect>
       {/each}
     </svg>
+    <ChartValues count={summary.segments.length} label={t('sleep.stages')}>
+      {#snippet children(i)}
+        {@const s = summary.segments[i]}
+        {STAGE_ROWS.find((r) => r.key === s.key)?.label} · {time(iso(s.start), tz)}–{time(iso(s.end), tz)} · {duration(Math.round((s.end - s.start) / 60_000))}
+      {/snippet}
+    </ChartValues>
   </figure>
 {/if}
 

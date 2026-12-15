@@ -91,16 +91,16 @@
   /** Why the current step can't go on yet ('' when it can). */
   const blocker = $derived.by(() => {
     if (step === 'about') {
-      if (!profile.birthDate) return t('goals.needBirthDate');
-      if (!(profile.heightCm >= 50 && profile.heightCm <= 260)) return t('goals.needHeight');
-      if (weightNow == null || toKg(weightNow, units) < 20 || toKg(weightNow, units) > 400) return t('goals.needWeight');
+      if (!profile.birthDate) return 'goals.needBirthDate';
+      if (!(profile.heightCm >= 50 && profile.heightCm <= 260)) return 'goals.needHeight';
+      if (weightNow == null || toKg(weightNow, units) < 20 || toKg(weightNow, units) > 400) return 'goals.needWeight';
       if (aim !== 'keep' && goalWeight != null) {
         const g = toKg(goalWeight, units), w = toKg(weightNow, units);
-        if (aim === 'lose' && g >= w) return t('goals.goalBelow');
-        if (aim === 'gain' && g <= w) return t('goals.goalAbove');
+        if (aim === 'lose' && g >= w) return 'goals.goalBelow';
+        if (aim === 'gain' && g <= w) return 'goals.goalAbove';
       }
     }
-    if (step === 'floor' && floorType === 'custom' && !(floorKcal >= 800 && floorKcal <= 5000)) return t('goals.needFloor');
+    if (step === 'floor' && floorType === 'custom' && !(floorKcal >= 800 && floorKcal <= 5000)) return 'goals.needFloor';
     return '';
   });
 
@@ -171,11 +171,11 @@
       <label>{t('settings.profile.sex')}
         <select bind:value={profile.sex}><option value="FEMALE">{t('settings.profile.female')}</option><option value="MALE">{t('settings.profile.male')}</option></select>
       </label>
-      <label>{t('settings.profile.birthDate')} <input type="date" bind:value={profile.birthDate} max={todayIn(tz())} /></label>
-      <label>{t('settings.profile.height')} <input type="number" min="50" max="260" step="0.5" bind:value={profile.heightCm} /></label>
-      <label>{t('goals.weightNow', { unit })} <input type="number" min="20" max="900" step="0.1" bind:value={weightNow} /></label>
+      <label>{t('settings.profile.birthDate')} <input type="date" autocomplete="bday" bind:value={profile.birthDate} required aria-invalid={blocker === 'goals.needBirthDate'} aria-describedby={blocker === 'goals.needBirthDate' ? 'goal-error' : undefined} max={todayIn(tz())} /></label>
+      <label>{t('settings.profile.height')} <input type="number" min="50" max="260" step="0.5" bind:value={profile.heightCm} required aria-invalid={blocker === 'goals.needHeight'} aria-describedby={blocker === 'goals.needHeight' ? 'goal-error' : undefined} /></label>
+      <label>{t('goals.weightNow', { unit })} <input type="number" min="20" max="900" step="0.1" bind:value={weightNow} required aria-invalid={blocker === 'goals.needWeight'} aria-describedby={blocker === 'goals.needWeight' ? 'goal-error' : undefined} /></label>
       {#if aim !== 'keep'}
-        <label>{t('goals.goalWeight', { unit })} <input type="number" min="20" max="900" step="0.1" bind:value={goalWeight} placeholder={t('goals.optional')} /></label>
+        <label>{t('goals.goalWeight', { unit })} <input type="number" min="20" max="900" step="0.1" bind:value={goalWeight} aria-invalid={blocker === 'goals.goalBelow' || blocker === 'goals.goalAbove'} aria-describedby={blocker === 'goals.goalBelow' || blocker === 'goals.goalAbove' ? 'goal-error' : undefined} placeholder={t('goals.optional')} /></label>
       {/if}
     </div>
     {#if knownKg != null && weightNow != null && Math.abs(toKg(weightNow, units) - knownKg) > 0.05}
@@ -222,7 +222,7 @@
     <label class="radio"><input type="radio" name="floor" value="standard" bind:group={floorType} /> <span><strong>{t('goals.floor.standard')}</strong><br /><span class="small muted">{t('goals.floor.standardNote')}</span></span></label>
     <label class="radio"><input type="radio" name="floor" value="custom" bind:group={floorType} /> <span><strong>{t('goals.floor.custom')}</strong><br /><span class="small muted">{t('goals.floor.customNote')}</span></span></label>
     {#if floorType === 'custom'}
-      <label class="inline">{t('settings.goals.minimum')} <input type="number" min="800" max="5000" bind:value={floorKcal} /></label>
+      <label class="inline">{t('settings.goals.minimum')} <input type="number" min="800" max="5000" bind:value={floorKcal} required aria-invalid={blocker === 'goals.needFloor'} aria-describedby={blocker === 'goals.needFloor' ? 'goal-error' : undefined} /></label>
     {/if}
     <label class="radio"><input type="radio" name="floor" value="disabled" bind:group={floorType} /> <span><strong>{t('goals.floor.off')}</strong><br /><span class="small warn">{t('goals.floor.offNote')}</span></span></label>
 
@@ -258,14 +258,14 @@
       {#if reachBy}<p>{t('goals.reachBy', { weeks: reachBy.weeks, date: fullDate(reachBy.date) })}</p>{/if}
       <p class="small muted">{t('goals.editLater')}</p>
     {:else if preview?.missing}
-      <p class="error">{t(preview.missing === 'profile' ? 'goals.missingProfile' : 'goals.missingWeight')}</p>
+      <p class="error" role="alert">{t(preview.missing === 'profile' ? 'goals.missingProfile' : 'goals.missingWeight')}</p>
     {:else if !error}
       <p class="muted">{t('common.loading')}</p>
     {/if}
   {/if}
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if blocker}<p class="small warn" role="status">{blocker}</p>{/if}
+  {#if blocker}<p class="small warn" id="goal-error" role="status">{t(blocker)}</p>{/if}
 
   <div class="nav">
     {#if index > 0}<button onclick={back} disabled={busy}>{t('goals.back')}</button>{:else}<button onclick={() => go('settings')}>{t('common.cancel')}</button>{/if}
@@ -286,7 +286,7 @@
   .progress li.current { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .wizard { max-width: 720px; display: grid; gap: 12px; }
   h2 { margin: 0; font-size: 1.2rem; }
-  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; }
   .choice { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; color: var(--text-primary); font-size: 1rem; }
   .choice.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .choice input { position: absolute; opacity: 0; pointer-events: none; }

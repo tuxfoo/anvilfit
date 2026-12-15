@@ -2,6 +2,7 @@
 <!-- Invite links: people sign up with them even when sign-ups are closed. Coaches invite members to
      themselves (optionally into a group); admins also pick the coach, or invite coaches. -->
 <script lang="ts">
+  import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { relativeTime } from '../lib/format';
@@ -32,7 +33,7 @@
   let showOld = $state(false);
   let qrFor = $state<Invite | null>(null);
   let qrDialog = $state<HTMLDialogElement>();
-  function showQr(i: Invite) { qrFor = i; queueMicrotask(() => qrDialog?.showModal()); }
+  function showQr(i: Invite) { qrFor = i; if (qrDialog) showDialog(qrDialog); }
 
   const linkOf = (i: Invite) => `${location.origin}/#/join?invite=${encodeURIComponent(i.token)}`;
   // Groups the chosen coach coaches; an admin inviting without a coach can use any group.
@@ -117,7 +118,7 @@
     <div class="fresh" role="status">
       <span class="small">{fresh.email ? t('invites.newLinkFor', { email: fresh.email }) : t('invites.newLink')}</span>
       <code>{linkOf(fresh)}</code>
-      <button class="small-btn" onclick={() => copy(fresh!)}>{copied === fresh.id ? t('invites.copied') : t('invites.copy')}</button>
+      <button aria-live="polite" class="small-btn" onclick={() => copy(fresh!)}>{copied === fresh.id ? t('invites.copied') : t('invites.copy')}</button>
       <button class="small-btn" onclick={() => showQr(fresh!)}>{t('invites.qrCode')}</button>
     </div>
   {/if}
@@ -132,7 +133,7 @@
             <span class="small muted">{t('invites.usedOf', { uses: i.uses, max: i.maxUses, status: status(i) })}{isAdmin && i.createdBy ? t('invites.byName', { name: name(i.createdBy) }) : ''}</span>
           </span>
           <span class="row">
-            <button class="small-btn" onclick={() => copy(i)}>{copied === i.id ? t('invites.copied') : t('invites.copyLink')}</button>
+            <button aria-live="polite" class="small-btn" onclick={() => copy(i)}>{copied === i.id ? t('invites.copied') : t('invites.copyLink')}</button>
             <button class="small-btn" onclick={() => showQr(i)}>{t('invites.qrCode')}</button>
             <button class="small-btn danger" onclick={() => revoke(i)}>{t('invites.revoke')}</button>
           </span>
@@ -152,10 +153,10 @@
   {/if}
 </section>
 
-<dialog bind:this={qrDialog} class="qr-dialog" aria-label={t('invites.inviteQrCode')} onclose={() => (qrFor = null)}>
+<dialog bind:this={qrDialog} class="qr-dialog" aria-labelledby="invite-qr-title" onclose={() => (qrFor = null)}>
   {#if qrFor}
     <div class="qr-print">
-      <h2>{branding.name || 'AnvilFit'}</h2>
+      <h2 id="invite-qr-title" tabindex="-1"><span class="sr-only">{t('invites.inviteQrCode')} </span>{branding.name || 'AnvilFit'}</h2>
       <p>{qrFor.role === 'COACH' ? t('invites.scanCoach') : t('invites.scan')}{qrFor.coach ? t('invites.coachPart', { name: name(qrFor.coach) }) : ''}{qrFor.group ? t('invites.part', { text: qrFor.group.name }) : ''}</p>
       <QrCode text={linkOf(qrFor)} size={280} label={t('invites.qrLabel')} />
       <p class="small url">{linkOf(qrFor)}</p>
@@ -171,7 +172,7 @@
 <style>
   .qr-dialog { border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; background: var(--surface-1); color: var(--text-primary); width: min(420px, calc(100vw - 24px)); }
   .qr-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
-  .qr-print { display: grid; justify-items: center; gap: 8px; text-align: center; }
+  .qr-print { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 8px; text-align: center; }
   .qr-print h2, .qr-print p { margin: 0; }
   .url { word-break: break-all; }
   .no-print { justify-content: center; margin-top: 14px; }

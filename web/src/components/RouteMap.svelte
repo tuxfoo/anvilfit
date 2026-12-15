@@ -62,6 +62,9 @@
     if (!drag) return;
     const wx = drag.c[0] - (e.clientX - drag.x);
     const wy = drag.c[1] - (e.clientY - drag.y);
+    moveTo(wx, wy);
+  }
+  function moveTo(wx: number, wy: number) {
     const size = TILE * 2 ** zoom;
     const lon = (wx / size) * 360 - 180;
     const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * wy) / size))) * 180) / Math.PI;
@@ -90,12 +93,16 @@
       <path d={path} fill="none" stroke="var(--surface-1)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" />
       <path d={path} fill="none" stroke="var(--series-1)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
       {#if start}<circle cx={start[0]} cy={start[1]} r="6" fill="var(--good-text)" stroke="var(--surface-1)" stroke-width="2" />{/if}
-      {#if finish}<circle cx={finish[0]} cy={finish[1]} r="6" fill="var(--text-primary)" stroke="var(--surface-1)" stroke-width="2" />{/if}
+      {#if finish}<rect x={finish[0] - 6} y={finish[1] - 6} width="12" height="12" fill="var(--text-primary)" stroke="var(--surface-1)" stroke-width="2" />{/if}
     </svg>
   </div>
   <div class="zoom">
     <button type="button" aria-label={t('map.zoom')} onclick={() => setZoom(zoom + 1)}>+</button>
     <button type="button" aria-label={t('map.zoomOut')} onclick={() => setZoom(zoom - 1)}>−</button>
+    <button type="button" aria-label={t('map.north')} onclick={() => moveTo(c[0], c[1] - height / 3)}>↑</button>
+    <button type="button" aria-label={t('map.south')} onclick={() => moveTo(c[0], c[1] + height / 3)}>↓</button>
+    <button type="button" aria-label={t('map.west')} onclick={() => moveTo(c[0] - width / 3, c[1])}>←</button>
+    <button type="button" aria-label={t('map.east')} onclick={() => moveTo(c[0] + width / 3, c[1])}>→</button>
   </div>
   <div class="legend small"><span class="dot start"></span>{t('map.start')} <span class="dot end"></span>{t('map.finish')}{#if zones.length}<span class="dot zone"></span>{t('map.privacyZone')}{/if}</div>
   {#if cfg?.enabled}<div class="attr">{cfg.attribution}</div>
@@ -108,12 +115,12 @@
   .pane:active { cursor: grabbing; }
   img { position: absolute; width: 256px; height: 256px; user-select: none; pointer-events: none; }
   svg { position: absolute; inset: 0; pointer-events: none; }
-  .zoom { position: absolute; top: 8px; right: 8px; display: grid; gap: 4px; }
+  .zoom { position: absolute; top: 8px; right: 8px; display: grid; gap: 4px; max-height: calc(100% - 16px); overflow: auto; padding: 4px; }
   .zoom button { width: 32px; height: 32px; padding: 0; font-size: 1.1rem; background: var(--surface-1); }
-  .legend { position: absolute; top: 8px; left: 8px; background: var(--surface-1); border-radius: 6px; padding: 2px 8px; display: flex; gap: 6px; align-items: center; }
+  .legend { position: absolute; top: 8px; left: 8px; max-width: calc(100% - 64px); flex-wrap: wrap; background: var(--surface-1); border-radius: 6px; padding: 2px 8px; display: flex; gap: 6px; align-items: center; }
   .dot { width: 10px; height: 10px; border-radius: 999px; display: inline-block; }
   .dot.start { background: var(--good-text); }
-  .dot.end { background: var(--text-primary); margin-left: 6px; }
+  .dot.end { border-radius: 0; background: var(--text-primary); margin-left: 6px; }
   .dot.zone { background: color-mix(in srgb, var(--text-secondary) 30%, transparent); border: 1.5px dashed var(--text-secondary); margin-left: 6px; }
   .attr { position: absolute; right: 0; bottom: 0; font-size: 0.7rem; background: var(--surface-1); color: var(--text-secondary); padding: 1px 6px; opacity: 0.9; }
 </style>

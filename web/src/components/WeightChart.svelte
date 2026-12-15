@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Daily weigh-ins (dots) with the smoothed trend (line) and optional goal weight. -->
 <script lang="ts">
+  import ChartValues from './ChartValues.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { linear, niceTicks } from '../lib/chart';
   import { fromKg, num, weightUnit } from '../lib/format';
@@ -79,6 +80,13 @@
         <line x1={cx(hover)} x2={cx(hover)} y1={m.t} y2={height - m.b} stroke="var(--text-secondary)" />
       {/if}
     </svg>
+    <ChartValues count={days.length} label={t('energy.weightChart.label', { unit })}>
+      {#snippet children(i)}
+        {@const d = days[i]}
+        {fmtDate(d.date)} · {t('energy.weightChart.weighInValue', { value: d.weightKg != null ? `${num(conv(d.weightKg), 1)} ${unit}` : '—' })}
+        · {t('energy.weightChart.trendValue', { value: d.trendKg != null ? `${num(conv(d.trendKg), 1)} ${unit}` : '—' })}
+      {/snippet}
+    </ChartValues>
     {#if hover !== null}
       {@const d = days[hover]}
       <div class="tooltip" style:left={`${Math.min(cx(hover) + 12, width - 160)}px`}>
@@ -94,7 +102,7 @@
   .chart { position: relative; width: 100%; }
   svg { display: block; touch-action: pan-y; }
   .tick { font-size: 11px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
-  .legend { display: flex; gap: 16px; color: var(--text-secondary); margin-bottom: 4px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--text-secondary); margin-bottom: 4px; }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hr-line); display: inline-block; }
   .ln { width: 16px; border-top: 2px solid var(--series-1); display: inline-block; }

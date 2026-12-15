@@ -95,7 +95,7 @@
   {#if data.sessions.length}
     <div class="card">
       <h2>{t('heart.workoutsPeriod')}</h2>
-      <table>
+      <div class="table-scroll"><table>
         <thead><tr><th>{t('heart.when')}</th><th>{t('heart.type')}</th><th class="num">{t('heart.minutes')}</th></tr></thead>
         <tbody>
           {#each [...data.sessions].reverse() as s}
@@ -106,13 +106,13 @@
             </tr>
           {/each}
         </tbody>
-      </table>
+      </table></div>
     </div>
   {/if}
   {#if data.sleeps.length}
     <div class="card">
       <h2>{t('heart.sleepPeriod')}</h2>
-      <table>
+      <div class="table-scroll"><table>
         <thead><tr><th>{t('heart.night')}</th><th class="num">{t('heart.duration')}</th><th class="num">{t('heart.avgHr')}</th></tr></thead>
         <tbody>
           {#each [...data.sleeps].reverse() as s}
@@ -123,7 +123,7 @@
             </tr>
           {/each}
         </tbody>
-      </table>
+      </table></div>
     </div>
   {/if}
 {:else if !error}

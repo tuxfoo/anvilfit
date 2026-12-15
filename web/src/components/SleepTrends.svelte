@@ -88,7 +88,7 @@
       </table>
     </div>
   {:else}
-    <h3>{t('sleep.timeBedStage')}</h3>
+    <h2>{t('sleep.timeBedStage')}</h2>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (keyboard and screen readers: the table view opens each night) -->
     <svg {width} height={H1} role="img" aria-label={t('sleep.trends.chartLabel', { count: nights.length })}
       onpointermove={onMove} onpointerleave={() => (hover = null)} onclick={onClick} style:cursor={onopen && hover !== null ? 'pointer' : undefined}>
@@ -117,7 +117,7 @@
       <line x1={m.l} x2={m.l + innerW} y1={H1 - m.b} y2={H1 - m.b} stroke="var(--axis)" />
     </svg>
 
-    <h3>{t('sleep.bedtimeWaking')}</h3>
+    <h2>{t('sleep.bedtimeWaking')}</h2>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (keyboard and screen readers: the table view opens each night) -->
     <svg {width} height={H2} role="img" aria-label={t('sleep.whenEachNightsSleep')}
       onpointermove={onMove} onpointerleave={() => (hover = null)} onclick={onClick} style:cursor={onopen && hover !== null ? 'pointer' : undefined}>
@@ -161,7 +161,7 @@
   .st-light, .st-asleep { fill: var(--st-light); background: var(--st-light); } .st-deep { fill: var(--st-deep); background: var(--st-deep); }
   .st-none { fill: var(--st-none); background: var(--st-none); }
   .sched { fill: var(--st-sched); }
-  h3 { font-size: 0.85rem; margin: 14px 0 4px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  h2 { font-size: 0.85rem; margin: 14px 0 4px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   svg { display: block; touch-action: pan-y; }
   .tick { font-size: 11px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
   .top { align-items: start; gap: 12px; }

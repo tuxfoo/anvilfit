@@ -137,7 +137,7 @@
     {#if needCode}
       <p class="small">{t('login.twoStepOn', { email })}</p>
       <label>{t('login.code')}
-        <input bind:this={codeInput} bind:value={code} required autocomplete="one-time-code" maxlength="20" spellcheck="false" placeholder="123456" />
+        <input bind:this={codeInput} bind:value={code} aria-invalid={error === t('login.badCode')} aria-describedby={error ? 'login-error' : undefined} required autocomplete="one-time-code" maxlength="20" spellcheck="false" placeholder="123456" />
       </label>
       <p class="muted small">{t('login.lostPhone')}</p>
     {:else}
@@ -153,7 +153,7 @@
         <details class="rules small"><summary>{t('login.readRules')}</summary><div class="md">{@html renderMarkdown(rules.text)}</div></details>
       {/if}
     {/if}
-    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" id="login-error" role="alert">{error}</p>{/if}
     <button class="primary" disabled={busy}>{needCode ? t('common.continue') : mode === 'signin' ? t('login.signIn') : t('login.createAccount')}</button>
     {#if mode === 'signin' && !needCode && passkeysAvailable()}
       <button type="button" disabled={busy} onclick={withPasskey}>{t('login.passkey')}</button>

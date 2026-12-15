@@ -6,6 +6,7 @@
   Private by default: coaches see only the ones they took unless the member shares them (Account).
 -->
 <script lang="ts">
+  import { showDialog } from '../lib/dialog';
   import Trans from './Trans.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
@@ -36,6 +37,11 @@
   let uploading = $state<Pose | null>(null);
   let note = $state('');
 
+  let dialog: HTMLDialogElement;
+  function showPhoto(id: string, title: string) {
+    viewer = { id, title };
+    showDialog(dialog);
+  }
   let viewer = $state<{ id: string; title: string } | null>(null);
   let cmpA = $state('');
   let cmpB = $state('');
@@ -121,12 +127,12 @@
       {#each POSES.slice(0, 3).concat(slots.OTHER ? [POSES[3]] : []) as p (p.pose)}
         <div class="slot">
           {#if slots[p.pose]}
-            <Photo id={slots[p.pose]!} thumb alt={`${p.label} photo`} size={100} height={150} />
-            <button type="button" class="small-btn" onclick={() => (slots[p.pose] = null)}>{t('progressPhotos.remove')}</button>
+            <Photo id={slots[p.pose]!} thumb alt={p.label} size={100} height={150} />
+            <button type="button" class="small-btn" aria-label={t('progressPhotos.removePose', { pose: p.label })} onclick={() => (slots[p.pose] = null)}>{t('progressPhotos.remove')}</button>
           {:else}
             <label class="add" class:busy={uploading === p.pose}>
               <span>{uploading === p.pose ? t('progressPhotos.uploading') : t('progressPhotos.addPose', { pose: p.label })}</span>
-              <input type="file" accept="image/*" onchange={(e) => choose(p.pose, e)} disabled={uploading != null} />
+              <input type="file" aria-invalid={error === t('progressPhotos.addOne')} aria-describedby={error === t('progressPhotos.addOne') ? 'photos-error' : undefined} accept="image/*" onchange={(e) => choose(p.pose, e)} disabled={uploading != null} />
             </label>
           {/if}
         </div>
@@ -137,7 +143,7 @@
       <label class="grow">{t('progressPhotos.note')} <input bind:value={note} maxlength="2000" placeholder={t('progressPhotos.optionalEGStart')} /></label>
     </div>
     {#if atFromPhoto && at === atFromPhoto}<p class="small muted">{t('progressPhotos.dateTimeFromPhoto')}</p>{/if}
-    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" id="photos-error" role="alert">{error}</p>{/if}
     {#if saved}<p class="small" role="status">{saved}</p>{/if}
     <div><button class="primary" disabled={busy || uploading != null}>{t('progressPhotos.savePhotos')}</button></div>
   </form>
@@ -172,7 +178,7 @@
         {#each rs as r (r.id)}
           {@const p = r.payload as unknown as P}
           <div class="t">
-            <button type="button" class="open" onclick={() => (viewer = { id: p.photos[0], title: t('progressPhotos.viewerTitle', { pose: label(p.pose), day: day(r) }) })} aria-label={t('progressPhotos.show', { pose: label(p.pose), day: day(r) })}>
+            <button type="button" class="open" onclick={() => showPhoto(p.photos[0], t('progressPhotos.viewerTitle', { pose: label(p.pose), day: day(r) }))} aria-label={t('progressPhotos.show', { pose: label(p.pose), day: day(r) })}>
               <Photo id={p.photos[0]} thumb alt="" size={90} height={135} />
             </button>
             <span class="small muted">{label(p.pose)}</span>
@@ -185,12 +191,12 @@
     <p class="small muted">{t('progressPhotos.noProgressPhotosYet')}</p>
   {/each}
 
-  {#if viewer}
-    <div class="viewer" role="dialog" aria-label={viewer.title}>
-      <div class="spread"><strong>{viewer.title}</strong><button type="button" onclick={() => (viewer = null)}>{t('common.close')}</button></div>
+  <dialog bind:this={dialog} class="viewer" aria-labelledby="photo-title" onclose={() => (viewer = null)}>
+    {#if viewer}
+      <div class="spread"><h2 id="photo-title" tabindex="-1">{viewer.title}</h2><button type="button" onclick={() => dialog.close()}>{t('common.close')}</button></div>
       <Photo id={viewer.id} alt={viewer.title} />
-    </div>
-  {/if}
+    {/if}
+  </dialog>
 </section>
 
 <style>
@@ -209,7 +215,7 @@
   .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   figure { margin: 0; display: grid; gap: 4px; }
   figure :global(img) { max-height: 420px; object-fit: contain; width: 100%; background: var(--surface-2); }
-  .none { height: 200px; display: grid; place-items: center; background: var(--surface-2); border-radius: 8px; text-align: center; padding: 8px; }
+  .none { min-height: 200px; display: grid; place-items: center; background: var(--surface-2); border-radius: 8px; text-align: center; padding: 8px; }
   .day { border-top: 1px solid var(--border); padding-top: 8px; display: grid; gap: 6px; }
   .badge { margin-left: 8px; font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); }
   .thumbs { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -218,6 +224,6 @@
   .del:hover { text-decoration: underline; }
   .open { border: 0; padding: 0; background: none; cursor: zoom-in; }
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }
-  .viewer { position: fixed; inset: 16px; z-index: 50; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: grid; grid-template-rows: auto 1fr; gap: 8px; overflow: auto; }
+  .viewer[open] { width: calc(100% - 32px); height: calc(100% - 32px); color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: grid; grid-template-rows: auto 1fr; gap: 8px; overflow: auto; }
   .viewer :global(img) { max-height: calc(100vh - 110px); margin: 0 auto; object-fit: contain; }
 </style>

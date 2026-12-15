@@ -4,8 +4,9 @@
   inside workouts the line is coloured by HR zone. Long ranges show min–max with the average.
 -->
 <script lang="ts">
+  import ChartValues from './ChartValues.svelte';
   import { intlLocale, t as tr, t } from '../lib/i18n.svelte';
-  import { exerciseLabel, time } from '../lib/format';
+  import { dateTime, exerciseLabel, time } from '../lib/format';
   import { linear, nearestIndex, niceTicks, timeTicks } from '../lib/chart';
   import type { HrTimelineResponse, TimelineSleep } from '../lib/types';
 
@@ -206,6 +207,24 @@
       <span><i class="sw" style:background={`var(--zone-${z.number})`}></i>{z.number === 5 ? tr('heart.chart.zoneTop', { n: z.number, from: z.minBpm }) : tr('heart.chart.zoneRange', { n: z.number, from: z.minBpm, to: z.maxBpm })}</span>
     {/each}
   </div>
+  <ChartValues count={points.length || buckets.length} label={tr('heart.heartRate')}>
+    {#snippet children(i)}
+      {#if points.length}
+        {@const p = points[i]}
+        {@const session = p.sessionId ? sessionsById.get(p.sessionId) : undefined}
+        {dateTime(p.time, tz)} · {tr('heart.chart.bpm', { value: p.bpm })}
+        {#if session} · {p.zone ? tr('heart.chart.zone', { name: exerciseLabel(session.type), n: p.zone }) : exerciseLabel(session.type)}{/if}
+      {:else}
+        {@const b = buckets[i]}
+        {dateTime(b.start, tz)} · {tr('heart.chart.avg', { value: b.avg })} · {tr('heart.chart.range', { min: b.min, max: b.max })}
+      {/if}
+    {/snippet}
+  </ChartValues>
+  <ChartValues count={data.elevated.length} label={tr('heart.chart.elevated')}>
+    {#snippet children(i)}
+      {dateTime(data.elevated[i].time, tz)} · {tr('heart.chart.bpm', { value: data.elevated[i].bpm })}
+    {/snippet}
+  </ChartValues>
   <p class="small muted">{tr('heart.chart.maxHr', { value: data.maxHr })}</p>
 </div>
 

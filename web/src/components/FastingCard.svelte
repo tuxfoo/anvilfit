@@ -102,7 +102,7 @@
       <span class="small muted">{t('fasting.week', { reached: week.reachedCount, count: week.count })}</span>
     {/if}
   </div>
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<p class="error small" id="fastingcard-error" role="alert">{error}</p>{/if}
 
   {#if ongoing}
     {@const h = hoursOf(ongoing, now)}
@@ -136,7 +136,7 @@
         <select bind:value={goal}>{#each [...new Set([...PRESETS, defaultGoal])].sort((a, b) => a - b) as g (g)}<option value={g}>{t('time.hoursCount', { count: g })}</option>{/each}</select>
       </label>
       {#if earlier}
-        <label class="small">{t('fasting.startedAt')} <input type="datetime-local" bind:value={startAt} /></label>
+        <label class="small">{t('fasting.startedAt')} <input type="datetime-local" bind:value={startAt} aria-invalid={error === t('fasting.futureStart')} aria-describedby={error ? 'fastingcard-error' : undefined} /></label>
         <button class="primary" disabled={busy} onclick={start}>{t('fasting.start')}</button>
         <button onclick={() => (earlier = false)}>{t('common.cancel')}</button>
       {:else}

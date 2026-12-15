@@ -33,9 +33,9 @@
 <p class="muted">{session.me?.isAdmin ? t('coaching.introAdmin') : t('coaching.announcementsTasksGroupsMembers')}</p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-<div class="tabs" role="tablist" aria-label={t('coaching.coaching')}>
+<div class="tabs" role="group" aria-label={t('coaching.coaching')}>
   {#each TABS as [t, label] (t)}
-    <button role="tab" aria-selected={tab === t} class:active={tab === t} onclick={() => show(t)}>{label}</button>
+    <button aria-pressed={tab === t} class:active={tab === t} onclick={() => show(t)}>{label}</button>
   {/each}
 </div>
 

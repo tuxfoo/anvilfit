@@ -30,6 +30,7 @@
   let counts = $state<Record<string, ThreadCount>>({});
   let open = $state<string | null>(null);
   let error = $state('');
+  let invalidResult = $state<string | null>(null);
   let loaded = $state(false);
   const viewing = $derived(session.viewing);
 
@@ -96,10 +97,11 @@
 
   async function record(t: TaskDay, part: string, measure: Measure | null | undefined, done = true) {
     error = '';
+    invalidResult = null;
     let value: number | null = null;
     if (done && measure) {
       value = parseResult(measure, typed[key(t, part)] ?? '', units());
-      if (value == null) { error = measure.kind === 'time' ? tr('tasks.today.enterTime') : tr('tasks.today.enterNumber'); return; }
+      if (value == null) { invalidResult = key(t, part); error = measure.kind === 'time' ? tr('tasks.today.enterTime') : tr('tasks.today.enterNumber'); return; }
     }
     try {
       await api.post(`/tasks/${t.id}/result`, { part, value, done });
@@ -195,7 +197,8 @@
       {/if}
     {:else if !viewing}
       <form class="entry" onsubmit={(e) => { e.preventDefault(); record(t, part, m); }}>
-        <input aria-label={tr('tasks.today.resultLabel', { name: partName(t.task, part) || t.task.title, unit: inputUnit(m, units()) })} bind:value={typed[k]}
+        <input aria-label={tr('tasks.today.resultLabel', { name: partName(t.task, part) || t.task.title, unit: inputUnit(m, units()) })} required bind:value={typed[k]} aria-invalid={!!error && invalidResult === k}
+          aria-describedby={error && invalidResult === k ? 'task-error' : undefined} oninput={() => { if (invalidResult === k) { error = ''; invalidResult = null; } }}
           inputmode={m.kind === 'time' ? 'text' : 'decimal'} placeholder={targetHint(t, part, m)} size="8" />
         <button class="small-btn">{tr('common.save')}</button>
       </form>
@@ -310,7 +313,7 @@
             {@const h = history[t.id]!}
             {#if !h.length}<p class="small muted body">{tr('tasks.today.noResults')}</p>
             {:else}
-              <table class="history small body">
+              <div class="table-scroll"><table class="history small body">
                 <thead><tr><th scope="col">{tr('tasks.today.day')}</th>{#if parts.length}<th scope="col">{tr('tasks.today.part')}</th>{/if}<th scope="col" class="num">{tr('tasks.today.result')}</th></tr></thead>
                 <tbody>
                   {#each [...h].reverse().slice(0, 20) as r (r.day + r.part)}
@@ -318,14 +321,14 @@
                     <tr class:best={t.best?.[r.part] === r.value}><td>{r.day}</td>{#if parts.length}<td>{partName(t.task, r.part)}</td>{/if}<td class="num">{formatResult(m, r.value, units())}</td></tr>
                   {/each}
                 </tbody>
-              </table>
+              </table></div>
             {/if}
           {/if}
           {#if open === t.id}<CommentThread recordId={t.id} onchange={loadCounts} />{/if}
         </li>
       {/each}
     </ul>
-    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" id="task-error" role="alert">{error}</p>{/if}
   </section>
 {/if}
 

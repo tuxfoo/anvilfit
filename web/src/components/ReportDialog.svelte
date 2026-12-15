@@ -2,6 +2,7 @@
 <!-- Report a comment, message, announcement or person to this server's admins, and (for a person)
      block them. Use: bind:this, then .open({ kind, id, label, person }). -->
 <script lang="ts">
+  import { showDialog } from '../lib/dialog';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import type { PersonRef } from '../lib/session.svelte';
@@ -9,6 +10,7 @@
   type Kind = 'comment' | 'announcement' | 'chat' | 'user';
   let { onblocked }: { onblocked?: () => void } = $props();
 
+  const headingId = $props.id();
   let dialog: HTMLDialogElement;
   let target = $state<{ kind: Kind; id: string; label: string; person?: PersonRef | null } | null>(null);
   let reason = $state('harassment');
@@ -22,7 +24,7 @@
 
   export function open(t: { kind: Kind; id: string; label: string; person?: PersonRef | null }) {
     target = t; reason = 'harassment'; details = ''; alsoBlock = false; error = ''; done = '';
-    dialog.showModal();
+    showDialog(dialog);
   }
   const personName = $derived(target?.person ? target.person.displayName || target.person.email : '');
 
@@ -39,9 +41,9 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="report-title">
+<dialog bind:this={dialog} aria-labelledby={headingId}>
   <div class="spread">
-    <h2 id="report-title">{t('report.title', { what: target?.label ?? '' })}</h2>
+    <h2 tabindex="-1" id={headingId}>{t('report.title', { what: target?.label ?? '' })}</h2>
     <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
   </div>
   {#if done}

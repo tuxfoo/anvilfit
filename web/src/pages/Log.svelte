@@ -278,11 +278,11 @@
 <section class="card sleep-card">
   <h2>{t('log.sleep')}</h2>
   <form class="sleep-form writes" onsubmit={addSleep}>
-    <label>{t('log.wentBed')} <input type="datetime-local" bind:value={sleep.bed} use:noFuture={tz()} required /></label>
-    <label>{t('log.wokeUp')} <input type="datetime-local" bind:value={sleep.wake} use:noFuture={tz()} required /></label>
+    <label>{t('log.wentBed')} <input type="datetime-local" bind:value={sleep.bed} aria-invalid={!!sleepProblem} aria-describedby={sleepProblem ? 'log-time' : undefined} use:noFuture={tz()} required /></label>
+    <label>{t('log.wokeUp')} <input type="datetime-local" bind:value={sleep.wake} aria-invalid={!!sleepProblem} aria-describedby={sleepProblem ? 'log-time' : undefined} use:noFuture={tz()} required /></label>
     <div class="sleep-add">
       <button class="primary" disabled={busy || !!sleepProblem}>{t('log.addSleep')}</button>
-      {#if sleepProblem}<span class="small error">{sleepProblem}</span>{:else if sleepMinutes}<span class="small muted">{duration(sleepMinutes)}</span>{/if}
+      {#if sleepProblem}<span id="log-time" role="alert" class="small error">{sleepProblem}</span>{:else if sleepMinutes}<span class="small muted">{duration(sleepMinutes)}</span>{/if}
     </div>
   </form>
   <p class="small muted">{t('log.nightsNapsPhoneWatch')}</p>

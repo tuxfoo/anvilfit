@@ -2,6 +2,7 @@
 <!-- One sleep period: when, how long, time asleep, heart rate while asleep, and a stage chart if the app
      that recorded it sent stages. It can be corrected or deleted (sleep from other apps too). -->
 <script lang="ts">
+  import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { duration, isoToZoned, originLabel, time, zonedToIso } from '../lib/format';
@@ -30,7 +31,7 @@
   export function open(s: TimelineSleep, sc: SleepScore | null = null) {
     sleep = s; record = null; editing = false; error = ''; score = sc;
     summary = summarize(s.start, s.end, null);
-    dialog.showModal();
+    showDialog(dialog);
     if (s.id) api.get<SyncRecord>(`/records/${encodeURIComponent(s.id)}`).then((r) => {
       record = r;
       summary = summarize(r.startTime, r.endTime ?? r.startTime, r.payload);
@@ -80,10 +81,10 @@
 <dialog bind:this={dialog} aria-labelledby="sleep-title">
   {#if sleep && summary}
     <div class="spread">
-      <h2 id="sleep-title">{t('sleep.sleep')}</h2>
+      <h2 tabindex="-1" id="sleep-title">{t('sleep.sleep')}</h2>
       <div class="row">
         {#if record && !editing}
-          <button class="small-btn" onclick={() => thread?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('sleep.comments')}</button>
+          <button class="small-btn" onclick={() => thread?.focus()}>{t('sleep.comments')}</button>
           <RevertButton {record} onreverted={(r) => { record = r; sleep = { ...sleep!, start: r.startTime, end: r.endTime ?? r.startTime, avgHr: null, minHr: null }; summary = summarize(r.startTime, r.endTime ?? r.startTime, r.payload); score = null; onchanged?.(); }} />
           <button class="small-btn writes" onclick={startEdit}>{t('common.edit')}</button>
           <button class="small-btn danger writes" disabled={busy} onclick={remove}>{t('common.delete')}</button>
@@ -99,9 +100,9 @@
 
     {#if editing}
       <form class="edit" onsubmit={saveEdit}>
-        <label>{t('sleep.wentBed')} <input type="datetime-local" bind:value={form.bed} use:noFuture={tz} required /></label>
-        <label>{t('sleep.wokeUp')} <input type="datetime-local" bind:value={form.wake} use:noFuture={tz} required /></label>
-        <p class="small {formProblem ? 'error' : 'muted'}">{formProblem || duration(formMinutes)}</p>
+        <label>{t('sleep.wentBed')} <input type="datetime-local" bind:value={form.bed} aria-invalid={!!formProblem} aria-describedby={formProblem ? 'sleepdialog-time' : undefined} use:noFuture={tz} required /></label>
+        <label>{t('sleep.wokeUp')} <input type="datetime-local" bind:value={form.wake} aria-invalid={!!formProblem} aria-describedby={formProblem ? 'sleepdialog-time' : undefined} use:noFuture={tz} required /></label>
+        <p id="sleepdialog-time" aria-live="polite" class="small {formProblem ? 'error' : 'muted'}">{formProblem || duration(formMinutes)}</p>
         <div class="row">
           <button class="primary" disabled={busy || !!formProblem}>{t('common.save')}</button>
           <button type="button" onclick={() => (editing = false)}>{t('common.cancel')}</button>
@@ -125,7 +126,7 @@
       {:else}
         <p class="small muted">{t('sleep.noSleepStagesWere')}</p>
       {/if}
-      {#if record}<div bind:this={thread}><CommentThread recordId={record.id} onchange={oncomments} /></div>{/if}
+      {#if record}<div tabindex="-1" bind:this={thread}><CommentThread recordId={record.id} onchange={oncomments} /></div>{/if}
     {/if}
   {/if}
 </dialog>
@@ -138,7 +139,7 @@
   .icon { border: 0; background: none; font-size: 1rem; }
   .row { display: flex; gap: 6px; align-items: center; }
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; margin: 12px 0 0; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 120px), 1fr)); gap: 12px; margin: 12px 0 0; }
   dt { font-size: 0.8rem; color: var(--text-secondary); }
   dd { margin: 0; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .sub { font-size: 0.75rem; font-weight: 400; color: var(--text-secondary); }

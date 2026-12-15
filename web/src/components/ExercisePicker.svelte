@@ -34,20 +34,21 @@
     return () => clearTimeout(timer);
   });
 
-  function pick(e: ExerciseSummary) { onpick(e); q = ''; results = []; searched = false; }
+  let search: HTMLInputElement;
+  function pick(e: ExerciseSummary) { search.focus(); onpick(e); q = ''; results = []; searched = false; }
   const line = (e: ExerciseSummary) =>
     [e.primaryMuscles.map(muscleLabel).join(', '), e.equipment.length ? e.equipment.map(equipmentLabel).join(', ') : t('exercises.bodyweight')].filter(Boolean).join(' · ');
 </script>
 
 <div class="picker">
   <div class="row">
-    <input type="search" bind:value={q} maxlength="100" placeholder={t('workouts.findExercise')} aria-label={t('workouts.findExercise')} />
+    <input type="search" bind:this={search} bind:value={q} maxlength="100" placeholder={t('workouts.findExercise')} aria-label={t('workouts.findExercise')} />
     {#if hasEquipment}<label class="small"><input type="checkbox" bind:checked={doable} />{t('exercises.doable')}</label>{/if}
   </div>
   {#if results.length}
-    <ul class="results" role="listbox" aria-label={t('workouts.findExercise')}>
+    <ul class="results" aria-label={t('workouts.findExercise')}>
       {#each results as e (e.id)}
-        <li><button type="button" role="option" aria-selected="false" onclick={() => pick(e)}><strong>{e.name}</strong> <span class="small muted">{line(e)}</span></button></li>
+        <li><button type="button" onclick={() => pick(e)}><strong>{e.name}</strong> <span class="small muted">{line(e)}</span></button></li>
       {/each}
     </ul>
   {:else if searched}
@@ -62,5 +63,6 @@
   .results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
   .results li + li { border-top: 1px solid var(--border); }
   .results button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 7px 10px; cursor: pointer; }
+  .results button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
   .results button:hover, .results button:focus-visible { background: var(--surface-2); }
 </style>
