@@ -221,6 +221,10 @@ object WorkoutAnalysis {
         }
     }
 
+    /** A route's length in metres (point to point, as the workout view measures it); null without one. */
+    fun routeLength(route: List<app.anvilfit.core.model.RoutePoint>): Double? =
+        route.zipWithNext { a, b -> metres(a.latitude, a.longitude, b.latitude, b.longitude) }.sum().takeIf { it > 0 }
+
     /** Great-circle distance in metres. */
     fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2)

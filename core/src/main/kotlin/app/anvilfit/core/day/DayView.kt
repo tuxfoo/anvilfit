@@ -48,6 +48,7 @@ data class DayView(
     val weightOrigin: String? = null,
 ) {
     data class Night(val start: Instant, val end: Instant, val asleepMin: Long, val origin: String)
+    /** [distanceM]: the workout's own, else its route's length (Health Connect workouts carry none). */
     data class Workout(val id: String, val type: ExerciseType, val title: String?, val start: Instant, val end: Instant, val distanceM: Double?, val activeKcal: Double?, val origin: String)
     data class Food(val id: String, val time: Instant, val name: String?, val kcal: Double, val origin: String)
     data class Meal(val type: MealType, val kcal: Double, val items: List<Food>)
@@ -107,7 +108,7 @@ data class DayView(
                 start, end, kind(RecordKinds.DISTANCE).mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }, sessions,
             ).onFootM
             val workouts = kind(RecordKinds.EXERCISE_SESSION).filter(::inDay).mapNotNull { r ->
-                runCatching { Payloads.session(r) }.getOrNull()?.let { s -> Workout(r.id, s.type, s.title, s.start, s.end, s.distanceM, s.activeKcal, r.provenance.origin) }
+                runCatching { Payloads.session(r) }.getOrNull()?.let { s -> Workout(r.id, s.type, s.title, s.start, s.end, s.distanceM ?: app.anvilfit.core.hr.WorkoutAnalysis.routeLength(s.route), s.activeKcal, r.provenance.origin) }
             }.sortedBy { it.start }
 
             val meals = food.groupBy { it.second.mealType }.map { (type, items) ->

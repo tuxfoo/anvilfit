@@ -79,4 +79,21 @@ class DayViewTest {
         assertTrue(DayView.own(Provenance.IMPORT_PREFIX + "sparky"))
         assertTrue(!DayView.own("com.example.scale"))
     }
+
+    @Test
+    fun `a workout without its own distance takes its route's length`() {
+        val t0 = Instant.parse("2026-11-04T07:00:00Z")
+        // Two points 0.009° of latitude apart: about 1 km.
+        val route = listOf(app.anvilfit.core.sync.Payloads.Point(t0, -41.29, 174.77), app.anvilfit.core.sync.Payloads.Point(t0 + kotlin.time.Duration.parse("6m"), -41.281, 174.77))
+        fun run(id: String, distanceM: Double?, points: List<app.anvilfit.core.sync.Payloads.Point>) = SyncRecord(
+            id, RecordKinds.EXERCISE_SESSION, Provenance("com.example.tracker"), t0, t0 + kotlin.time.Duration.parse("6m"),
+            app.anvilfit.core.sync.Payloads.encode(app.anvilfit.core.sync.Payloads.Session.serializer(),
+                app.anvilfit.core.sync.Payloads.Session(ExerciseType.RUNNING, distanceM = distanceM, route = points)),
+            false, 1, 1, t0, "test")
+        val d = DayView.of(listOf(run("routed", null, route), run("own", 5000.0, route), run("bare", null, emptyList())), LocalDate(2026, 11, 4), tz, t0 + kotlin.time.Duration.parse("1h"))
+        val byId = d.workouts.associateBy { it.id }
+        assertEquals(1001.0, byId.getValue("routed").distanceM!!, 2.0)
+        assertEquals(5000.0, byId.getValue("own").distanceM)
+        assertNull(byId.getValue("bare").distanceM)
+    }
 }

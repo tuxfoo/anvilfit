@@ -164,9 +164,7 @@ private fun Summary(r: SyncRecord, s: Payloads.Session, d: WorkoutDetail?, units
     val minutes = (end - r.startTime).inWholeSeconds / 60.0
     // Health Connect workouts carry no distance or climb of their own: the server works them out.
     // Offline, the route's length (the server's own fallback) keeps distance and pace showing.
-    val distanceM = s.distanceM ?: d?.distanceM ?: s.route.zipWithNext { a, b ->
-        app.anvilfit.core.hr.WorkoutAnalysis.metres(a.lat, a.lon, b.lat, b.lon)
-    }.sum().takeIf { it > 0 }
+    val distanceM = s.distanceM ?: d?.distanceM ?: app.anvilfit.core.hr.WorkoutAnalysis.routeLength(Payloads.session(r).route)
     val climbM = s.elevationGainM ?: d?.climbM
     val imperial = units == UnitSystem.IMPERIAL
     val pace = if (distanceM != null && distanceM > 0 && minutes > 0 && s.type.name in PACE_TYPES)
