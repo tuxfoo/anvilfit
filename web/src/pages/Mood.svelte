@@ -135,7 +135,7 @@
           <li>
             <span class="cl">{s.name}</span>
             <span class="bar-wrap" aria-hidden="true"><i class="bar" style:width={`${(s.count / maxSym) * 100}%`}></i></span>
-            <span class="cv">{s.count}</span>
+            <span class="cv">{num(s.count)}</span>
           </li>
         {/each}
       </ul>
@@ -149,7 +149,7 @@
       <li>
         <span class="cl">{c.label}</span>
         <span class="track" aria-hidden="true"><i class="dot" style:left={pct(c.avg)}></i></span>
-        <span class="cv">{moodOf(Math.round(c.avg)).face} {c.avg.toFixed(1)}</span>
+        <span class="cv">{moodOf(Math.round(c.avg)).face} {num(c.avg, 1)}</span>
         <span class="small muted cn">{t('common.days', { count: c.days })}</span>
       </li>
     {/each}

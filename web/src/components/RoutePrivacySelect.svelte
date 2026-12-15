@@ -12,7 +12,7 @@
   let busy = $state(false);
   let error = $state('');
   let saved = $state(false);
-  const name = (m: number) => (m === 0 ? t('account.dontHide') : m === 1000 ? t('account.n1Km') : `${m} m`);
+  const name = (m: number) => (m === 0 ? t('account.dontHide') : m === 1000 ? t('account.n1Km') : t('units.metres', { v: m }));
 
   async function set(m: number) {
     if (!session.settings) return;

@@ -6,7 +6,7 @@
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api';
-  import { relativeTime } from '../lib/format';
+  import { num, relativeTime } from '../lib/format';
   import { go, route } from '../lib/router.svelte';
   import { refreshBell } from '../lib/notifications.svelte';
   import { session } from '../lib/session.svelte';
@@ -138,7 +138,7 @@
   <div class="tools small">
     {#each m.reactions as r (r.emoji)}
       <button type="button" class="chip" class:mine={r.mine} aria-pressed={r.mine} title={r.names.join(', ')} onclick={() => react(m, r.emoji)}
-        aria-label={t(r.mine ? 'reactions.whoMine' : 'reactions.who', { emoji: r.emoji, count: r.count, names: r.names.join(', ') })}>{r.emoji} {r.count}</button>
+        aria-label={t(r.mine ? 'reactions.whoMine' : 'reactions.who', { emoji: r.emoji, count: r.count, names: r.names.join(', ') })}>{r.emoji} {num(r.count)}</button>
     {/each}
     <span class="pick">
       <button type="button" class="chip" aria-label={t('groups.addReaction')} aria-expanded={picking === m.id} onclick={() => (picking = picking === m.id ? null : m.id)}>+ 🙂</button>
@@ -166,7 +166,7 @@
         <li><button class:active={selectedId === c.groupId} onclick={() => go('groups', { g: c.groupId })}>
           <span class="spread"><strong>{c.name}</strong>{#if c.lastAt}<span class="small muted">{relativeTime(c.lastAt)}</span>{/if}</span>
           <span class="small muted">{preview(c)}</span>
-          {#if c.unread}<span class="unread" aria-label={`${c.unread} new`}>{c.unread}</span>{/if}
+          {#if c.unread}<span class="unread" aria-label={t('groups.newCount', { count: c.unread })}>{num(c.unread)}</span>{/if}
         </button></li>
       {/each}
     </ul>

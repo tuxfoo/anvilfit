@@ -109,7 +109,7 @@
     </label>
     <form class="typed" onsubmit={submitTyped}>
       <label>{t('barcode.typeNumber')}
-        <input bind:value={typed} required aria-invalid={error === t('barcode.digits')} aria-describedby={error ? 'barcodescanner-error' : undefined} inputmode="numeric" autocomplete="off" maxlength="20" placeholder="e.g. 4006381333931" />
+        <input bind:value={typed} required aria-invalid={error === t('barcode.digits')} aria-describedby={error ? 'barcodescanner-error' : undefined} inputmode="numeric" autocomplete="off" maxlength="20" placeholder={t('food.barcodeExample')} />
       </label>
       <button class="primary" type="submit">{t('barcode.lookUp')}</button>
     </form>

@@ -60,7 +60,7 @@
   }
   async function copy(i: Invite) {
     try { await navigator.clipboard.writeText(linkOf(i)); copied = i.id; setTimeout(() => (copied = ''), 2000); }
-    catch { prompt('Copy this link:', linkOf(i)); }
+    catch { prompt(t('invites.copyPrompt'), linkOf(i)); }
   }
   async function revoke(i: Invite) {
     if (!confirm(t('invites.confirmRevoke'))) return;

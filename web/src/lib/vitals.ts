@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Vital signs from the phone (Health Connect): what each type is called and how it's shown.
 
+import { num } from './format';
 import type { UserSettings } from './types';
 import { t, tx } from './i18n.svelte';
 
@@ -26,15 +27,15 @@ export const VITALS: VitalInfo[] = [
 export const infoOf = (t: VitalType) => VITALS.find((v) => v.type === t)!;
 
 /** Unit shown for a type, given the person's unit setting. */
-export function unitOf(t: VitalType, units: Units): string {
-  switch (t) {
-    case 'HRV_RMSSD': return 'ms';
-    case 'BLOOD_PRESSURE': return 'mmHg';
-    case 'BLOOD_GLUCOSE': return units === 'IMPERIAL' ? 'mg/dL' : 'mmol/L';
+export function unitOf(type: VitalType, units: Units): string {
+  switch (type) {
+    case 'HRV_RMSSD': return t('units.symbol.ms');
+    case 'BLOOD_PRESSURE': return t('units.symbol.mmHg');
+    case 'BLOOD_GLUCOSE': return units === 'IMPERIAL' ? t('units.symbol.mgdl') : t('units.symbol.mmol');
     case 'OXYGEN_SATURATION': return '%';
-    case 'RESPIRATORY_RATE': return '/min';
-    case 'VO2_MAX': return 'mL/kg/min';
-    default: return units === 'IMPERIAL' ? '°F' : '°C';
+    case 'RESPIRATORY_RATE': return t('units.symbol.perMinute');
+    case 'VO2_MAX': return t('units.symbol.vo2');
+    default: return units === 'IMPERIAL' ? t('units.symbol.fahrenheit') : t('units.symbol.celsius');
   }
 }
 
@@ -56,10 +57,10 @@ export function digits(t: VitalType, units: Units): number {
 /** "122/79 mmHg", "5.4 mmol/L", "+0.3 °C". */
 export function format(p: VitalPayload, units: Units, withUnit = true): string {
   const d = digits(p.type, units);
-  const f = (v: number) => convert(p.type, v, units).toFixed(d);
+  const f = (v: number) => num(convert(p.type, v, units), d);
   const sign = p.type === 'SKIN_TEMPERATURE_DELTA' && p.value > 0 ? '+' : '';
   const main = p.type === 'BLOOD_PRESSURE' && p.value2 != null ? `${f(p.value)}/${f(p.value2)}` : `${sign}${f(p.value)}`;
-  return withUnit ? `${main} ${unitOf(p.type, units)}` : main;
+  return withUnit ? t('units.value', { value: main, unit: unitOf(p.type, units) }) : main;
 }
 
 const detailWord = (v: string) => (v === 'GENERAL' ? '' : tx(`vitals.detail.${v}`, v.toLowerCase().replaceAll('_', ' ')));

@@ -2,7 +2,7 @@
 <!-- One vital over time: a dot per reading, joined in time order; blood pressure has two lines
      (systolic and diastolic). Hover for the nearest reading. -->
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { linear, niceTicks, timeTicks } from '../lib/chart';
   import { dateTime } from '../lib/format';
 
@@ -53,7 +53,7 @@
   <svg {width} height={H} role="img" aria-label={t('vitals.page.readings', { count: points.length })} onpointermove={move} onpointerleave={() => (hover = null)}>
     {#each ticks as v (v)}
       <line x1={m.l} x2={m.l + innerW} y1={y(v)} y2={y(v)} stroke="var(--grid)" />
-      <text x={m.l - 6} y={y(v) + 4} text-anchor="end" class="tick">{Number(v.toFixed(2))}</text>
+      <text x={m.l - 6} y={y(v) + 4} text-anchor="end" class="tick">{v.toLocaleString(intlLocale(), { maximumFractionDigits: 2 })}</text>
     {/each}
     {#each xt as tk (tk.t)}
       <text x={x(tk.t)} y={H - 6} text-anchor="middle" class="tick">{tk.label}</text>

@@ -3,9 +3,9 @@
      them on Today as tasks: for yourself, or (coaches) for members and groups. -->
 <script lang="ts">
   import { focusFirstField } from '../lib/focus';
-  import { t } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { fromKg, toKg, todayIn, weightUnit } from '../lib/format';
+  import { distanceUnit, num as formatNumber, fromKg, toKg, todayIn, weightUnit } from '../lib/format';
   import { session, tz, type PersonRef } from '../lib/session.svelte';
   import { route, go } from '../lib/router.svelte';
   import { dayNames, type Group } from '../lib/tasks';
@@ -20,7 +20,7 @@
   const staff = $derived(!!session.me?.isStaff);
   const units = $derived(session.settings?.units ?? 'METRIC');
   const wUnit = $derived(weightUnit(units));
-  const dUnit = $derived(units === 'IMPERIAL' ? 'mi' : 'km');
+  const dUnit = $derived(distanceUnit(units));
   const M_PER = $derived(units === 'IMPERIAL' ? 1609.344 : 1000);
   const tab = $derived(route.params.get('tab') === 'programs' ? 'programs' : 'workouts');
   const myKinds = $derived(new Set((session.settings?.equipment ?? []).map((e) => e.kind)));
@@ -127,7 +127,7 @@
     const kg = toKg(f.weight, units);
     for (const k of f.kinds) {
       const c = closestWeight(session.settings?.equipment ?? [], k, kg);
-      if (c != null && Math.abs(c - kg) > 0.01) return t('workouts.closestYouHave', { v: r1(fromKg(c, units)), unit: wUnit, what: equipmentLabel(k).toLocaleLowerCase() });
+      if (c != null && Math.abs(c - kg) > 0.01) return t('workouts.closestYouHave', { v: r1(fromKg(c, units)), unit: wUnit, what: equipmentLabel(k).toLocaleLowerCase(intlLocale()) });
     }
     return '';
   }
@@ -341,7 +341,7 @@
         <legend class="sr-only">{f.name || t('workouts.step')}</legend>
         <div class="spread">
           {#if f.exerciseId}
-            <a class="name" href={`#/exercises?id=${f.exerciseId}`} target="_blank" rel="noopener">{i + 1}. {f.name}</a>
+            <a class="name" href={`#/exercises?id=${f.exerciseId}`} target="_blank" rel="noopener">{formatNumber(i + 1)}. {f.name}</a>
           {:else}
             <label class="grow">{t('workouts.stepName')}<input bind:value={f.name} maxlength="120" required placeholder={t('workouts.stepHint')} /></label>
           {/if}
@@ -353,7 +353,7 @@
         </div>
         <div class="fields">
           <label class="small">{t('workouts.setsLabel')}<input type="number" min="1" max="20" bind:value={f.sets} /></label>
-          <label class="small">{t('workouts.repsLabel')}<input bind:value={f.reps} maxlength="20" placeholder="8–12" /></label>
+          <label class="small">{t('workouts.repsLabel')}<input bind:value={f.reps} maxlength="20" placeholder={`${formatNumber(8)}–${formatNumber(12)}`} /></label>
           <label class="small">{t('workouts.weight', { unit: wUnit })}<input type="number" min="0" step="any" bind:value={f.weight} /></label>
           <label class="small">{t('workouts.time')}<input type="number" min="0" max="36000" bind:value={f.seconds} /></label>
           <label class="small">{t('workouts.distance', { unit: dUnit })}<input type="number" min="0" step="any" bind:value={f.distance} /></label>

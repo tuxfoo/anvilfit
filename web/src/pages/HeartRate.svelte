@@ -63,7 +63,7 @@
   <div class="controls">
     <div class="segmented" role="group" aria-label={t('heart.timeRange')}>
       {#each ranges as r}
-        <button aria-pressed={range === r.key} onclick={() => (range = r.key)}>{r.key}</button>
+        <button aria-pressed={range === r.key} onclick={() => (range = r.key)}>{r.hours === 24 ? t('heart.rangeHours', { n: r.hours }) : t('heart.rangeDays', { n: r.hours / 24 })}</button>
       {/each}
     </div>
     <div class="row">
@@ -102,7 +102,7 @@
             <tr>
               <td>{dateTime(s.start, tz())}</td>
               <td><button class="entry" onclick={() => openWorkout(s.id)}>{exerciseLabel(s.type)}</button>{#if workoutTitle(s.title, s.type)}{' '}<span class="small muted">{workoutTitle(s.title, s.type)}</span>{/if}</td>
-              <td class="num">{Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000)}</td>
+              <td class="num">{num(Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000))}</td>
             </tr>
           {/each}
         </tbody>
@@ -119,7 +119,7 @@
             <tr>
               <td><button class="entry" onclick={() => sleepDialog.open(s)}>{dateTime(s.start, tz())}</button></td>
               <td class="num">{duration((Date.parse(s.end) - Date.parse(s.start)) / 60000)}</td>
-              <td class="num">{s.avgHr ?? '—'}</td>
+              <td class="num">{num(s.avgHr)}</td>
             </tr>
           {/each}
         </tbody>

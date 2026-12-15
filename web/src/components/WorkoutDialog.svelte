@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One workout: its numbers, its route on a map, and editing (any workout, whichever app made it). -->
 <script lang="ts">
+  import Trans from './Trans.svelte';
   import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import RevertButton from './RevertButton.svelte';
   import { api } from '../lib/api';
-  import { distance, duration, exerciseLabel, num, originLabel, time, workoutTitle } from '../lib/format';
+  import { elapsed, distance, duration, exerciseLabel, num, originLabel, time, workoutTitle } from '../lib/format';
   import { session, tz, units } from '../lib/session.svelte';
   import { ORIGIN_ANVILFIT, type SyncRecord } from '../lib/types';
   import RouteMap from './RouteMap.svelte';
@@ -54,11 +55,10 @@
   const pace = $derived.by(() => {
     if (!s.distanceM || !minutes || !['RUNNING', 'WALKING', 'HIKING'].includes(s.type)) return null;
     const per = units() === 'IMPERIAL' ? minutes / (s.distanceM / 1609.344) : minutes / (s.distanceM / 1000);
-    const m = Math.floor(per); const sec = Math.round((per - m) * 60);
-    return `${m}:${String(sec === 60 ? 0 : sec).padStart(2, '0')} /${units() === 'IMPERIAL' ? 'mi' : 'km'}`;
+    return t(units() === 'IMPERIAL' ? 'records.perMile' : 'records.perKm', { pace: elapsed(per * 60, false) });
   });
   const speed = $derived(s.distanceM && minutes && s.type === 'BIKING'
-    ? `${num((units() === 'IMPERIAL' ? s.distanceM / 1609.344 : s.distanceM / 1000) / (minutes / 60), 1)} ${units() === 'IMPERIAL' ? 'mph' : 'km/h'}` : null);
+    ? t(units() === 'IMPERIAL' ? 'records.mph' : 'records.kmh', { speed: num((units() === 'IMPERIAL' ? s.distanceM / 1609.344 : s.distanceM / 1000) / (minutes / 60), 1) }) : null);
 
   export function open(r: SyncRecord) {
     record = r; error = '';
@@ -108,25 +108,25 @@
   const usePace = $derived(['RUNNING', 'WALKING', 'HIKING'].includes(s.type));
   const paceStr = (secPerUnit: number) => {
     if (!isFinite(secPerUnit) || secPerUnit <= 0) return '—';
-    const m = Math.floor(secPerUnit / 60); const sec = Math.round(secPerUnit % 60);
-    return `${m + (sec === 60 ? 1 : 0)}:${String(sec === 60 ? 0 : sec).padStart(2, '0')}`;
+    return elapsed(secPerUnit, false);
   };
   const unitM = $derived(imperial ? 1609.344 : 1000);
-  const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  const fmtClock = (s: number) => elapsed(s, false);
+  const climb = (m: number) => t(imperial ? 'units.feet' : 'units.metres', { v: num(imperial ? m * 3.28084 : m) });
 
   const rows = $derived.by((): Row[] => {
     if (!detail) return [];
     const out: Row[] = [];
-    if (detail.heartRate.length > 1) out.push({ key: 'hr', label: t('workout.dlg.heartRate'), unit: 'bpm', points: detail.heartRate, fmt: (v) => num(v), color: 'var(--series-2)' });
+    if (detail.heartRate.length > 1) out.push({ key: 'hr', label: t('workout.dlg.heartRate'), unit: t('units.symbol.bpm'), points: detail.heartRate, fmt: (v) => num(v), color: 'var(--series-2)' });
     // Pace is shown as speed on the chart (up = faster); the value reads as pace for runs and walks.
     const sp = detail.speed.filter((p) => p.v > 0.3);
     if (sp.length > 1) out.push(usePace
-      ? { key: 'pace', label: t('workout.dlg.pace'), unit: imperial ? 'min/mi' : 'min/km', points: sp, fmt: (v) => paceStr(unitM / v), color: 'var(--series-1)', higherFirst: true }
-      : { key: 'speed', label: t('workout.dlg.speed'), unit: imperial ? 'mph' : 'km/h', points: sp, fmt: (v) => num(v * (imperial ? 2.236936 : 3.6), 1), color: 'var(--series-1)' });
-    if (detail.elevation.length > 1) out.push({ key: 'ele', label: t('workout.dlg.elevation'), unit: imperial ? 'ft' : 'm', points: detail.elevation,
+      ? { key: 'pace', label: t('workout.dlg.pace'), unit: t(imperial ? 'units.symbol.minMi' : 'units.symbol.minKm'), points: sp, fmt: (v) => paceStr(unitM / v), color: 'var(--series-1)', higherFirst: true }
+      : { key: 'speed', label: t('workout.dlg.speed'), unit: t(imperial ? 'units.symbol.mph' : 'units.symbol.kmh'), points: sp, fmt: (v) => num(v * (imperial ? 2.236936 : 3.6), 1), color: 'var(--series-1)' });
+    if (detail.elevation.length > 1) out.push({ key: 'ele', label: t('workout.dlg.elevation'), unit: t(imperial ? 'units.symbol.ft' : 'units.symbol.m'), points: detail.elevation,
       fmt: (v) => num(imperial ? v * 3.28084 : v), area: true, color: 'var(--series-3)' });
-    if ((detail.power?.length ?? 0) > 1) out.push({ key: 'pow', label: t('workout.dlg.power'), unit: 'W', points: detail.power!, fmt: (v) => num(v), color: 'var(--series-2)' });
-    if (detail.cadence.length > 1) out.push({ key: 'cad', label: t('workout.dlg.cadence'), unit: detail.cadenceUnit === 'rpm' ? 'rpm' : t('workout.dlg.stepsPerMin'), points: detail.cadence, fmt: (v) => num(v), color: 'var(--text-secondary)' });
+    if ((detail.power?.length ?? 0) > 1) out.push({ key: 'pow', label: t('workout.dlg.power'), unit: t('units.symbol.watts'), points: detail.power!, fmt: (v) => num(v), color: 'var(--series-2)' });
+    if (detail.cadence.length > 1) out.push({ key: 'cad', label: t('workout.dlg.cadence'), unit: detail.cadenceUnit === 'rpm' ? t('units.symbol.rpm') : t('workout.dlg.stepsPerMin'), points: detail.cadence, fmt: (v) => num(v), color: 'var(--text-secondary)' });
     return out;
   });
   const zoneTotal = $derived(detail?.zones.reduce((a, z) => a + z.seconds, 0) ?? 0);
@@ -141,6 +141,12 @@
     finally { busy = false; }
   }
 </script>
+
+{#snippet reading(value: string, caption: string)}
+  <Trans key="units.withLabel" values={{ value, label: caption }}>
+    {#snippet label(text: string)}<span class="sub">{text}</span>{/snippet}
+  </Trans>
+{/snippet}
 
 <dialog bind:this={dialog} aria-labelledby="workout-title">
   {#if record}
@@ -163,12 +169,12 @@
         {#if s.distanceM}<div><dt>{t('workout.distance')}</dt><dd>{distance(s.distanceM, units())}</dd></div>{/if}
         {#if pace}<div><dt>{t('workout.pace')}</dt><dd>{pace}</dd></div>{/if}
         {#if speed}<div><dt>{t('workout.speed')}</dt><dd>{speed}</dd></div>{/if}
-        {#if s.elevationGainM != null}<div><dt>{t('workout.climb')}</dt><dd>{units() === 'IMPERIAL' ? `${num(s.elevationGainM * 3.28084)} ft` : `${num(s.elevationGainM)} m`}</dd></div>{/if}
-        {#if s.activeKcal != null}<div><dt>{t('workout.activeCalories')}</dt><dd>{num(s.activeKcal)} kcal</dd></div>{/if}
-        {#if detail?.avgHr}<div><dt>{t('workout.heartRate')}</dt><dd>{detail.avgHr} <span class="sub">{t('workout.avg')}</span> · {detail.maxHr} <span class="sub">{t('workout.max')}</span>{#if detail.hrSamples}<br /><span class="sub">{t('workout.hrSamples', { count: detail.hrSamples })}</span>{/if}</dd></div>{/if}
+        {#if s.elevationGainM != null}<div><dt>{t('workout.climb')}</dt><dd>{climb(s.elevationGainM)}</dd></div>{/if}
+        {#if s.activeKcal != null}<div><dt>{t('workout.activeCalories')}</dt><dd>{t('food.kcalValue', { value: num(s.activeKcal) })}</dd></div>{/if}
+        {#if detail?.avgHr}<div><dt>{t('workout.heartRate')}</dt><dd>{@render reading(num(detail.avgHr), t('workout.avg'))} · {@render reading(num(detail.maxHr), t('workout.max'))}{#if detail.hrSamples}<br /><span class="sub">{t('workout.hrSamples', { count: detail.hrSamples })}</span>{/if}</dd></div>{/if}
         {#if detail?.steps}<div><dt>{t('workout.steps')}</dt><dd>{num(detail.steps)}</dd></div>{/if}
-        {#if detail?.avgPowerW}<div><dt>{t('workout.powerW')}</dt><dd>{detail.avgPowerW} <span class="sub">{t('workout.avg')}</span> · {detail.maxPowerW} <span class="sub">{t('workout.max')}</span></dd></div>{/if}
-        {#if detail?.avgCadence}<div><dt>{t('workout.cadence')}</dt><dd>{detail.avgCadence} <span class="sub">{t('workout.dlg.avgUnit', { unit: detail.cadenceUnit === 'rpm' ? 'rpm' : 'spm' })}</span></dd></div>{/if}
+        {#if detail?.avgPowerW}<div><dt>{t('workout.powerW')}</dt><dd>{@render reading(num(detail.avgPowerW), t('workout.avg'))} · {@render reading(num(detail.maxPowerW), t('workout.max'))}</dd></div>{/if}
+        {#if detail?.avgCadence}<div><dt>{t('workout.cadence')}</dt><dd>{@render reading(num(detail.avgCadence), t('workout.dlg.avgUnit', { unit: detail.cadenceUnit === 'rpm' ? t('units.symbol.rpm') : t('units.symbol.spm') }))}</dd></div>{/if}
       </dl>
       {#if s.routeHidden}
         <p class="small muted">{t('workout.dlg.routeNotShared', { name: session.viewing?.displayName || t('workout.dlg.theMember') })}</p>
@@ -186,9 +192,9 @@
             {#each [...detail.zones].reverse() as z (z.zone)}
               {@const pct = (z.seconds / zoneTotal) * 100}
               <li>
-                <span class="zl">{z.zone ? t('workout.dlg.zone', { n: z.zone }) : t('workout.dlg.below')} <span class="muted small">{z.zone === 5 ? `${z.minBpm}+` : z.zone ? `${z.minBpm}–${z.maxBpm}` : `< ${z.maxBpm + 1}`}</span></span>
+                <span class="zl">{z.zone ? t('workout.dlg.zone', { n: z.zone }) : t('workout.dlg.below')} <span class="muted small">{z.zone === 5 ? `${num(z.minBpm)}+` : z.zone ? `${num(z.minBpm)}–${num(z.maxBpm)}` : `< ${num(z.maxBpm + 1)}`}</span></span>
                 <span class="bar" aria-hidden="true"><span style:width={`${pct}%`} style:background={z.zone ? `var(--zone-${z.zone})` : 'var(--axis)'}></span></span>
-                <span class="zt">{fmtClock(z.seconds)} <span class="muted small">{Math.round(pct)}%</span></span>
+                <span class="zt">{fmtClock(z.seconds)} <span class="muted small">{num(Math.round(pct))}%</span></span>
               </li>
             {/each}
           </ul>
@@ -211,11 +217,11 @@
             <tbody>
               {#each splits as sp (sp.index)}
                 <tr class:best={sp.seconds === fastest && sp.distanceM >= unitM * 0.99}>
-                  <td>{sp.distanceM >= unitM * 0.99 ? sp.index : num(sp.distanceM / unitM, 2)}</td>
+                  <td>{sp.distanceM >= unitM * 0.99 ? num(sp.index) : num(sp.distanceM / unitM, 2)}</td>
                   <td class="n">{fmtClock(sp.seconds)}</td>
                   <td class="n">{paceStr(sp.seconds / (sp.distanceM / unitM))}</td>
-                  <td class="n">{sp.climbM != null ? `${num(imperial ? sp.climbM * 3.28084 : sp.climbM)} ${imperial ? 'ft' : 'm'}` : '—'}</td>
-                  <td class="n">{sp.avgHr ?? '—'}</td>
+                  <td class="n">{sp.climbM != null ? climb(sp.climbM) : '—'}</td>
+                  <td class="n">{num(sp.avgHr)}</td>
                 </tr>
               {/each}
             </tbody>

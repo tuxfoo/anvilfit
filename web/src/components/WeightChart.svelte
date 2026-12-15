@@ -4,7 +4,7 @@
   import ChartValues from './ChartValues.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { linear, niceTicks } from '../lib/chart';
-  import { fromKg, num, weightUnit } from '../lib/format';
+  import { weight, fromKg, num, weightUnit } from '../lib/format';
   import type { EnergyDay, UserSettings } from '../lib/types';
 
   let { days, units, goalKg }: { days: EnergyDay[]; units: UserSettings['units']; goalKg: number | null } = $props();
@@ -83,16 +83,16 @@
     <ChartValues count={days.length} label={t('energy.weightChart.label', { unit })}>
       {#snippet children(i)}
         {@const d = days[i]}
-        {fmtDate(d.date)} · {t('energy.weightChart.weighInValue', { value: d.weightKg != null ? `${num(conv(d.weightKg), 1)} ${unit}` : '—' })}
-        · {t('energy.weightChart.trendValue', { value: d.trendKg != null ? `${num(conv(d.trendKg), 1)} ${unit}` : '—' })}
+        {fmtDate(d.date)} · {t('energy.weightChart.weighInValue', { value: weight(d.weightKg, units) })}
+        · {t('energy.weightChart.trendValue', { value: weight(d.trendKg, units) })}
       {/snippet}
     </ChartValues>
     {#if hover !== null}
       {@const d = days[hover]}
       <div class="tooltip" style:left={`${Math.min(cx(hover) + 12, width - 160)}px`}>
         <div class="strong">{fmtDate(d.date)}</div>
-        <div>{t('energy.weightChart.weighInValue', { value: d.weightKg != null ? `${num(conv(d.weightKg), 1)} ${unit}` : '—' })}</div>
-        <div>{t('energy.weightChart.trendValue', { value: d.trendKg != null ? `${num(conv(d.trendKg), 1)} ${unit}` : '—' })}</div>
+        <div>{t('energy.weightChart.weighInValue', { value: weight(d.weightKg, units) })}</div>
+        <div>{t('energy.weightChart.trendValue', { value: weight(d.trendKg, units) })}</div>
       </div>
     {/if}
   {/if}

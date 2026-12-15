@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- A night's sleep score and what made it up, part by part. -->
 <script lang="ts">
+  import { num } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
   import { scoreLabel, type SleepScore } from '../lib/sleep';
   let { score }: { score: SleepScore } = $props();
@@ -8,7 +9,7 @@
 
 <div class="score">
   <div class="head">
-    <span class="num">{score.score}</span>
+    <span class="num">{num(score.score)}</span>
     <span><strong>{scoreLabel(score.score)}</strong><br /><span class="small muted">{t('sleep.sleepScoreOut100')}</span></span>
   </div>
   <ul>
@@ -16,7 +17,7 @@
       <li>
         <span class="lbl">{p.label}</span>
         <span class="bar" aria-hidden="true"><i style:width={`${(p.points / p.max) * 100}%`}></i></span>
-        <span class="pts">{Math.round(p.points)}<span class="muted">/{p.max}</span></span>
+        <span class="pts">{num(Math.round(p.points))}<span class="muted">/{num(p.max)}</span></span>
         <span class="small muted detail">{p.detail}</span>
       </li>
     {/each}

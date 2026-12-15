@@ -3,6 +3,7 @@
      stopwatch for timed results (a plank, a 1 km run) whose time can be used as the result. Nothing is saved
      until the member saves a result; it's only there for convenience. -->
 <script lang="ts">
+  import { elapsed } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
   import { onDestroy } from 'svelte';
 
@@ -55,8 +56,7 @@
   }
   const fmt = (s: number) => {
     const t = countdown ? Math.ceil(s) : Math.floor(s * 10) / 10;
-    const m = Math.floor(t / 60), sec = t - m * 60;
-    return `${m}:${(countdown ? String(Math.round(sec)) : sec.toFixed(1)).padStart(countdown ? 2 : 4, '0')}`;
+    return elapsed(t, false, countdown ? 0 : 1);
   };
 </script>
 

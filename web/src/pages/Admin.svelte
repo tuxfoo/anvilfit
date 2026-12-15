@@ -4,6 +4,7 @@
   Admins only: sign-ups and account roles. The server enforces all of this too.
 -->
 <script lang="ts">
+  import { num } from '../lib/format';
   import Trans from '../components/Trans.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import CoachAssignments from '../components/CoachAssignments.svelte';
@@ -57,7 +58,7 @@
   let storage = $state<Record<string, number>>({});
   let quota = $state<number | null>(null);
   let quotaMessage = $state('');
-  const mb = (b: number | undefined) => (b ? `${(b / 1_048_576).toFixed(b < 10_485_760 ? 1 : 0)} MB` : '—');
+  const mb = (b: number | undefined) => (b ? t('admin.megabytes', { value: num(b / 1_048_576, b < 10_485_760 ? 1 : 0) }) : '—');
   let error = $state('');
   let message = $state('');
   let busy = $state(false);
@@ -205,7 +206,7 @@
       users = await api.del<UserSummary[]>(`/admin/users/${u.id}`);
       refreshTable();
       assignments = await api.get<Assignment[]>('/admin/assignments');
-      message = `${u.email} was deleted.`;
+      message = t('admin.deletedUser', { email: u.email });
     } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
@@ -365,7 +366,7 @@
     <AdminRules />
     <AdminEmail />
     <section class="card">
-      <h2>{t('admin.accounts')} <span class="muted small">({tpage?.total ?? users.length})</span></h2>
+      <h2>{t('admin.accounts')} <span class="muted small">({num(tpage?.total ?? users.length)})</span></h2>
       <div class="filters">
         <label class="grow">{t('admin.search')} <input type="search" placeholder={t('admin.nameEmail')} bind:value={tq} oninput={() => (toffset = 0)} /></label>
         <label>{t('admin.role')}
@@ -409,7 +410,7 @@
         {#if !tpage.users.length}<p class="small muted">{t('admin.noAccountsMatch')}</p>
         {:else}
           <div class="pager small">
-            <span>{toffset + 1}–{toffset + tpage.users.length} of {tpage.total.toLocaleString(intlLocale())}</span>
+            <span>{t('common.rangeOf', { first: toffset + 1, last: toffset + tpage.users.length, total: tpage.total })}</span>
             <button class="small-btn" disabled={toffset === 0} onclick={() => (toffset = Math.max(0, toffset - PAGE_SIZE))}>{t('admin.previous')}</button>
             <button class="small-btn" disabled={toffset + PAGE_SIZE >= tpage.total} onclick={() => (toffset += PAGE_SIZE)}>{t('admin.next')}</button>
           </div>

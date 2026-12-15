@@ -4,7 +4,7 @@
   import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
-  import { addDays, dateTime, duration, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance, workoutTitle } from '../lib/format';
+  import { distanceUnit, addDays, dateTime, duration, exerciseLabel, isoToZoned, nowZoned, num, zonedToIso, originLabel, time, todayIn, distance, workoutTitle } from '../lib/format';
   import { noFuture } from '../lib/noFuture';
   import { go, route } from '../lib/router.svelte';
   import { notSharedWithMe, tz, units } from '../lib/session.svelte';
@@ -223,7 +223,7 @@
     <ul class="entries">
       {#each byKind(KINDS.hydration) as r}
         <li class="spread">
-          <span>{num(p(r).volumeMl)} ml <span class="small muted">{time(r.startTime, tz())} · {originLabel(r.provenance.origin)}</span></span>
+          <span>{t('water.ml', { ml: num(p(r).volumeMl) })} <span class="small muted">{time(r.startTime, tz())} · {originLabel(r.provenance.origin)}</span></span>
           <button class="danger small-btn writes" onclick={() => save(() => api.remove(r))}>{t('common.delete')}</button>
         </li>
       {:else}<li class="muted small">{t('log.noWaterLoggedDay')}</li>{/each}
@@ -242,7 +242,7 @@
       <label>{t('log.start')} <input type="datetime-local" bind:value={workout.at} use:noFuture={tz()} required /></label>
       <label>{t('log.durationMin')} <input type="number" min="1" max="1440" bind:value={workout.minutes} required /></label>
       <label>{t('log.activeCalories')} <input type="number" min="0" bind:value={workout.activeKcal} /></label>
-      <label>{t('log.distanceUnit', { unit: units() === 'IMPERIAL' ? 'mi' : 'km' })} <input type="number" min="0" step="0.01" bind:value={workout.distanceKm} /></label>
+      <label>{t('log.distanceUnit', { unit: distanceUnit(units()) })} <input type="number" min="0" step="0.01" bind:value={workout.distanceKm} /></label>
       <div><button class="primary" disabled={busy}>{t('log.addWorkout')}</button></div>
     </form>
     <div class="import writes">

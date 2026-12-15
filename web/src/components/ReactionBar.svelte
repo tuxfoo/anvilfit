@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Quick reactions on an entry or comment: existing ones as toggles, plus a picker. -->
 <script lang="ts">
+  import { num } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
   import { api, forMember } from '../lib/api';
   import type { PersonRef } from '../lib/session.svelte';
@@ -31,7 +32,7 @@
 <div class="bar" class:small>
   {#each current as r (r.emoji)}
     <button type="button" class="chip" class:mine={r.mine} aria-pressed={r.mine} title={names(r)} onclick={() => toggle(r.emoji)}
-      aria-label={t(r.mine ? 'reactions.whoMine' : 'reactions.who', { emoji: r.emoji, count: r.count, names: names(r) })}>{r.emoji} {r.count}</button>
+      aria-label={t(r.mine ? 'reactions.whoMine' : 'reactions.who', { emoji: r.emoji, count: r.count, names: names(r) })}>{r.emoji} {num(r.count)}</button>
   {/each}
   <span class="pick">
     <button type="button" class="chip add" bind:this={trigger} aria-label={t('reactions.add')} aria-expanded={picking} onclick={() => (picking = !picking)}>+ 🙂</button>

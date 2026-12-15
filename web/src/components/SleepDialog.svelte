@@ -2,10 +2,11 @@
 <!-- One sleep period: when, how long, time asleep, heart rate while asleep, and a stage chart if the app
      that recorded it sent stages. It can be corrected or deleted (sleep from other apps too). -->
 <script lang="ts">
+  import Trans from './Trans.svelte';
   import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { duration, isoToZoned, originLabel, time, zonedToIso } from '../lib/format';
+  import { num, duration, isoToZoned, originLabel, time, zonedToIso } from '../lib/format';
   import { noFuture } from '../lib/noFuture';
   import { STAGE_ROWS, summarize, type SleepScore, type SleepSummary } from '../lib/sleep';
   import type { SyncRecord, TimelineSleep } from '../lib/types';
@@ -78,6 +79,12 @@
   }
 </script>
 
+{#snippet reading(value: string, caption: string)}
+  <Trans key="units.withLabel" values={{ value, label: caption }}>
+    {#snippet label(text: string)}<span class="sub">{text}</span>{/snippet}
+  </Trans>
+{/snippet}
+
 <dialog bind:this={dialog} aria-labelledby="sleep-title">
   {#if sleep && summary}
     <div class="spread">
@@ -114,7 +121,7 @@
         <div><dt>{t('sleep.wokeUp')}</dt><dd>{time(sleep.end, tz)}</dd></div>
         <div><dt>{t('sleep.bed')}</dt><dd>{duration(Math.round(summary.totalMin))}</dd></div>
         {#if summary.segments.length}<div><dt>{t('sleep.asleep')}</dt><dd>{duration(Math.round(summary.asleepMin))}</dd></div>{/if}
-        {#if sleep.avgHr}<div><dt>{t('sleep.heartRate')}</dt><dd>{sleep.avgHr} <span class="sub">{t('sleep.avg')}</span> · {sleep.minHr} <span class="sub">{t('sleep.min')}</span></dd></div>{/if}
+        {#if sleep.avgHr}<div><dt>{t('sleep.heartRate')}</dt><dd>{@render reading(num(sleep.avgHr), t('sleep.avg'))} · {@render reading(num(sleep.minHr), t('sleep.min'))}</dd></div>{/if}
         {#each STAGE_ROWS.filter((r) => summary!.minutes[r.key]) as r (r.key)}
           <div><dt>{r.label}</dt><dd>{duration(Math.round(summary.minutes[r.key]!))}</dd></div>
         {/each}

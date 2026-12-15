@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Tasks a coach sets for members and groups, and members' own tasks.
 import type { PersonRef } from './session.svelte';
-import { num, type Units } from './format';
+import { inputNumber, normalizeNumber, distance, weight, elapsed, calendarDate, weightUnit, distanceUnit, num, type Units } from './format';
 import { intlLocale, t as tr, type MessageKey } from './i18n.svelte';
 
 export type Repeat = 'ONCE' | 'DAILY' | 'WEEKDAYS' | 'WEEKLY' | 'DAYS';
@@ -42,7 +42,7 @@ const weekdayOf = (iso: string) => ((new Date(`${iso}T12:00:00Z`).getUTCDay() + 
 export const repeatLabel = (t: Task) =>
   t.repeat === 'DAILY' ? tr('tasks.repeat.daily') : t.repeat === 'WEEKDAYS' ? tr('tasks.repeat.weekdays')
     : t.repeat === 'WEEKLY' ? tr('tasks.repeat.weekly', { day: dayNames()[weekdayOf(t.date) - 1] })
-      : t.repeat === 'DAYS' ? new Intl.ListFormat(intlLocale(), { style: 'narrow', type: 'unit' }).format((t.weekdays ?? []).map((d) => dayNames()[d - 1])) : tr('tasks.repeat.once', { date: t.date });
+      : t.repeat === 'DAYS' ? new Intl.ListFormat(intlLocale(), { style: 'narrow', type: 'unit' }).format((t.weekdays ?? []).map((d) => dayNames()[d - 1])) : tr('tasks.repeat.once', { date: calendarDate(t.date) });
 
 /** Streaks count weeks for weekly tasks. */
 export const streakLabel = (t: Task, n: number) => tr(t.repeat === 'WEEKLY' ? 'tasks.streakWeeks' : 'tasks.streakDays', { count: n });
@@ -55,8 +55,8 @@ export function inputUnit(m: Measure, units: Units): string {
   switch (m.kind) {
     case 'time': return tr('tasks.unit.time');
     case 'reps': return tr('tasks.unit.reps');
-    case 'distance': return units === 'IMPERIAL' ? 'mi' : 'km';
-    case 'weight': return units === 'IMPERIAL' ? 'lb' : 'kg';
+    case 'distance': return distanceUnit(units);
+    case 'weight': return weightUnit(units);
     default: return m.unit ?? '';
   }
 }
@@ -65,20 +65,20 @@ export function inputUnit(m: Measure, units: Units): string {
 export function formatResult(m: Measure | null | undefined, v: number | null | undefined, units: Units): string {
   if (v == null || !m) return '—';
   switch (m.kind) {
-    case 'time': {
-      const s = Math.round(v), h = Math.floor(s / 3600), mi = Math.floor((s % 3600) / 60), sec = s % 60;
-      return h ? `${h}:${String(mi).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${mi}:${String(sec).padStart(2, '0')}`;
-    }
+    case 'time': return elapsed(v);
     case 'reps': return tr('tasks.repsValue', { count: v });
-    case 'distance': return units === 'IMPERIAL' ? `${num(v / 1609.344, 2)} mi` : `${num(v / 1000, 2)} km`;
-    case 'weight': return units === 'IMPERIAL' ? `${num(v / 0.45359237, 1)} lb` : `${num(v, 1)} kg`;
-    default: return `${Number.isInteger(v) ? num(v) : num(v, 2)} ${m.unit ?? ''}`.trim();
+    case 'distance': return distance(v, units);
+    case 'weight': return weight(v, units);
+    default: {
+      const value = num(v, Number.isInteger(v) ? 0 : 2);
+      return m.unit ? tr('units.value', { value, unit: m.unit }) : value;
+    }
   }
 }
 
 /** Parses what the member typed into the stored value, or null if it doesn't make sense. "1:45" or "105" for a time. */
 export function parseResult(m: Measure, text: string, units: Units): number | null {
-  const t = text.trim().replace(',', '.');
+  const t = normalizeNumber(text.trim()).replace(',', '.');
   if (!t) return null;
   if (m.kind === 'time') {
     if (!/^\d+(:\d{1,2}){0,2}(\.\d+)?$/.test(t)) return null;
@@ -95,10 +95,10 @@ export function parseResult(m: Measure, text: string, units: Units): number | nu
 
 /** The value as it would be typed back in (for editing). */
 export function resultInput(m: Measure, v: number, units: Units): string {
-  if (m.kind === 'time') return formatResult(m, v, units);
-  if (m.kind === 'distance') return String(+(v / (units === 'IMPERIAL' ? 1609.344 : 1000)).toFixed(3));
-  if (m.kind === 'weight') return String(+(units === 'IMPERIAL' ? v / 0.45359237 : v).toFixed(1));
-  return String(v);
+  if (m.kind === 'time') return elapsed(v);
+  if (m.kind === 'distance') return inputNumber(v / (units === 'IMPERIAL' ? 1609.344 : 1000), 3);
+  if (m.kind === 'weight') return inputNumber(units === 'IMPERIAL' ? v / 0.45359237 : v, 1);
+  return inputNumber(v);
 }
 
 export const autoLabel = (a: AutoCheck | null) =>

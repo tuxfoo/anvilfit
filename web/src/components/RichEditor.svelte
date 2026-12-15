@@ -109,9 +109,9 @@
 
 <div class="editor" class:over>
   <div class="bar" role="group" aria-label={t('editor.toolbar', { label })}>
-    <button type="button" class:on={active.bold} aria-pressed={active.bold} aria-label={t('editor.boldCtrlB')} title={t('editor.boldCtrlB')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('bold')}><b>B</b></button>
-    <button type="button" class:on={active.italic} aria-pressed={active.italic} aria-label={t('editor.italicCtrlI')} title={t('editor.italicCtrlI')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('italic')}><i>I</i></button>
-    <button type="button" class:on={active.h} aria-pressed={active.h} aria-label={t('editor.heading')} title={t('editor.heading')} onmousedown={(e) => e.preventDefault()} onclick={heading}>H</button>
+    <button type="button" class:on={active.bold} aria-pressed={active.bold} aria-label={t('editor.boldCtrlB')} title={t('editor.boldCtrlB')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('bold')}><b>{t('editor.boldIcon')}</b></button>
+    <button type="button" class:on={active.italic} aria-pressed={active.italic} aria-label={t('editor.italicCtrlI')} title={t('editor.italicCtrlI')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('italic')}><i>{t('editor.italicIcon')}</i></button>
+    <button type="button" class:on={active.h} aria-pressed={active.h} aria-label={t('editor.heading')} title={t('editor.heading')} onmousedown={(e) => e.preventDefault()} onclick={heading}>{t('editor.headingIcon')}</button>
     <span class="sep" aria-hidden="true"></span>
     <button type="button" class:on={active.ul} aria-pressed={active.ul} title={t('editor.bulletedList')} aria-label={t('editor.bulletedList')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertUnorderedList')}>{t('editor.nbspList')}</button>
     <button type="button" class:on={active.ol} aria-pressed={active.ol} title={t('editor.numberedList')} aria-label={t('editor.numberedList')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertOrderedList')}>{t('editor.n1NbspList')}</button>

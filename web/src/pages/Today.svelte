@@ -2,7 +2,7 @@
 <script lang="ts">
   import { latestOnly } from '../lib/latest';
   import Trans from '../components/Trans.svelte';
-  import { t, tx } from '../lib/i18n.svelte';
+  import { intlLocale, t, tx } from '../lib/i18n.svelte';
   import { mealForTime } from '../lib/nutrition';
   import { api, newId } from '../lib/api';
   import { addDays, distance, duration, exerciseLabel, longDate, num, originLabel, stepLabel, time, todayIn, weight, zonedToIso, isoToZoned, workoutTitle } from '../lib/format';
@@ -240,7 +240,7 @@
       {#if notSharedWithMe('activity')}<StatTile label={t('today.tiles.steps')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.steps')} value={num(day.steps)} />{/if}
       {#if notSharedWithMe('activity')}<StatTile label={t('today.tiles.onFoot')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.onFoot')} value={day.distanceOnFootM ? distance(day.distanceOnFootM, units()) : '—'} note={distanceNote(day)} />{/if}
       {#if notSharedWithMe('heart')}<StatTile label={t('today.tiles.restingHr')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.restingHr')} value={day.restingHr ? t('today.bpm', { v: day.restingHr }) : '—'} />{/if}
-      {#if notSharedWithMe('sleep')}<StatTile label={t('today.tiles.sleep')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.sleep')} value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}${sleepScore ? t('today.sleepScore', { score: sleepScore.score, label: scoreLabel(sleepScore.score).toLocaleLowerCase() }) : ''}` : t('today.sleepNone')}
+      {#if notSharedWithMe('sleep')}<StatTile label={t('today.tiles.sleep')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.sleep')} value={day.sleep ? duration(day.sleep.minutes) : '—'} note={day.sleep ? `${time(day.sleep.start, tz())}–${time(day.sleep.end, tz())}${sleepScore ? t('today.sleepScore', { score: sleepScore.score, label: scoreLabel(sleepScore.score).toLocaleLowerCase(intlLocale()) }) : ''}` : t('today.sleepNone')}
         onclick={day.sleep ? () => openSleep(day!.sleep!) : () => go('log', { date })} />{/if}
       {#if notSharedWithMe('body')}<StatTile label={t('today.tiles.weight')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.weight')} value={weight(day.latestWeightKg, units())} note={day.weightTrendKg ? t('today.trend', { w: weight(day.weightTrendKg, units()) }) : ''} />{/if}
       {#if notSharedWithMe('body')}<StatTile label={t('today.tiles.bodyFat')} value="—" note={t('viewing.tileNotShared')} />{:else}<StatTile label={t('today.tiles.bodyFat')} value={day.latestBodyFatPct ? t('today.pct', { v: num(day.latestBodyFatPct, 1) }) : '—'} />{/if}
@@ -256,7 +256,7 @@
         <div class="grid">
           <form class="row" onsubmit={addFood}>
             <input placeholder={t('today.foodPlaceholder')} bind:value={quickName} aria-label={t('today.foodName')} />
-            <input type="number" min="1" max="10000" placeholder="kcal" required bind:value={quickKcal} aria-label={t('today.calories')} style="width: 90px" />
+            <input type="number" min="1" max="10000" placeholder={t('food.kcal')} required bind:value={quickKcal} aria-label={t('today.calories')} style="width: 90px" />
             <button class="primary">{t('today.addFood')}</button>
           </form>
           <p class="small muted"><Trans key="today.more">{#snippet log(text: string)}<a href="#/log">{text}</a>{/snippet}{#snippet checkins(text: string)}<a href="#/checkins">{text}</a>{/snippet}</Trans></p>

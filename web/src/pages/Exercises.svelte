@@ -187,7 +187,7 @@
   <div class="tabs" role="group" aria-label={t('exercises.title')}>
     <button aria-pressed={tab === 'library'} class:active={tab === 'library'} onclick={() => go('exercises')}>{t('exercises.tabLibrary')}</button>
     <button aria-pressed={tab === 'equipment'} class:active={tab === 'equipment'} onclick={() => go('exercises', { tab: 'equipment' })}>
-      {t('exercises.tabEquipment')}{#if myEquipment.length}<span class="count-badge">{myEquipment.length}</span>{/if}
+      {t('exercises.tabEquipment')}{#if myEquipment.length}<span class="count-badge">{num(myEquipment.length)}</span>{/if}
     </button>
   </div>
 {/if}

@@ -9,7 +9,7 @@
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { addDays, isoToZoned, num, todayIn, zonedToIso } from '../lib/format';
-  import { MAIN_KEYS, allNutrients, amount, goalsFrom, shortLabel, trendTotals } from '../lib/nutrition';
+  import { nutrientUnit, MAIN_KEYS, allNutrients, amount, goalsFrom, shortLabel, trendTotals } from '../lib/nutrition';
   import { KINDS, type DaySummary, type SyncRecord } from '../lib/types';
 
   let { tz, days = 14 }: { tz: string; days?: number } = $props();
@@ -51,10 +51,10 @@
 
   // Calories and the main five always; any other nutrient once it has a goal or limit (Settings).
   const rows = $derived([
-    { key: 'kcal', label: t('food.trends.calories'), unit: 'kcal', goal: kcalGoal != null ? { value: kcalGoal, limit: false } : null },
+    { key: 'kcal', label: t('food.trends.calories'), unit: t('food.kcal'), goal: kcalGoal != null ? { value: kcalGoal, limit: false } : null },
     ...allNutrients()
       .filter((n) => MAIN_KEYS.includes(n.key) || goals[n.key])
-      .map((n) => ({ key: n.key, label: shortLabel(n), unit: n.unit, goal: goals[n.key] ?? null })),
+      .map((n) => ({ key: n.key, label: shortLabel(n), unit: nutrientUnit(n.unit), goal: goals[n.key] ?? null })),
   ]);
 
   let width = $state(600);
@@ -128,7 +128,7 @@
       <strong>{fmtDate(dates[i])}</strong>
       {#each rows as r}
         {@const v = perDay[i]?.[r.key]}
-        <div>{r.label} · {v == null ? '—' : amount(v) + ' ' + r.unit}
+        <div>{r.label} · {v == null ? '—' : t('units.value', { value: amount(v), unit: r.unit })}
           {#if r.goal?.limit && v != null && v > r.goal.value}{t('food.diary.overLimit', { value: amount(r.goal.value) })}{/if}
         </div>
       {/each}
