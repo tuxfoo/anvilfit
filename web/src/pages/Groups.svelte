@@ -101,28 +101,39 @@
     return !pageError && !listError;
   }));
 
-  async function act(fn: () => Promise<unknown>, after = true) {
-    if (busy) return false;
+  async function act(fn: () => Promise<unknown>, sent?: () => void) {
+    if (busy) return;
     busy = true; error = '';
-    try { await fn(); if (after) await loadPage(true); return true; }
-    catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); return false; }
+    try {
+      await fn();
+      // A 401 on the refresh mustn't bring back a message that was sent.
+      sent?.();
+      await loadPage(true);
+    } catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
     finally { busy = false; }
   }
   async function post(e: SubmitEvent) {
     e.preventDefault();
     if (!selectedId || (!draft.body.trim() && !draft.photos.length && !draft.voice)) return;
     const id = selectedId;
-    if (await act(() => api.post(`${base(id)}/posts`, draft))) drafts[id] = { body: '', photos: [], voice: null };
+    await act(() => api.post(`${base(id)}/posts`, draft), () => {
+      drafts[id] = { body: '', photos: [], voice: null };
+    });
   }
   async function reply(p: ChatMessage) {
     const body = replies[p.id]?.trim();
     if (!selectedId || !body) return;
-    if (await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body }))) replies[p.id] = '';
+    await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body }), () => {
+      if (replies[p.id]?.trim() === body) replies[p.id] = '';
+    });
   }
   async function saveEdit() {
     if (!selectedId || !editing) return;
     const e = editing;
-    if (await act(() => api.put(`${base(selectedId)}/messages/${e.id}`, { body: e.body }))) editing = null;
+    const body = e.body;
+    await act(() => api.put(`${base(selectedId)}/messages/${e.id}`, { body }), () => {
+      if (editing === e && editing.body === body) editing = null;
+    });
   }
   async function remove(m: ChatMessage, isPost: boolean) {
     if (!selectedId) return;
