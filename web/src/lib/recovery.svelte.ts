@@ -39,6 +39,19 @@ export function keepDraft<T>(key: string | (() => string), read: () => T | undef
   });
 }
 
+// Default times and amounts alone don't mean someone started an entry.
+export function trackForm<T>(key: string, read: () => T, restore: (fields: T) => void) {
+  let changed = false;
+  keepDraft(key, () => changed ? read() : undefined, (fields) => {
+    changed = true;
+    restore(fields);
+  });
+  return {
+    input() { changed = true; },
+    saved() { changed = false; },
+  };
+}
+
 /** Closed native dialogs stay mounted. Only reopen the one that was on screen. */
 export function keepDialog<T extends { record: SyncRecord | null }>(
   key: string, element: () => HTMLDialogElement, read: () => T,
