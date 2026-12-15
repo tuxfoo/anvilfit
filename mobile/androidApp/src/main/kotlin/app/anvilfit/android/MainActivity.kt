@@ -130,7 +130,11 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("goals:") -> app.anvilfit.android.ui.GoalsScreen(vm, screen.removePrefix("goals:"), back)
                         screen.startsWith("checkins:") -> app.anvilfit.android.ui.CheckInsScreen(vm, screen.removePrefix("checkins:"), back)
                         screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
-                        screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back) { d -> go("heart:$id/$d") } }
+                        screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back, onWorkout = { w -> go("workout:$id/$w") }) { d -> go("heart:$id/$d") } }
+                        // The account id has no "/"; the workout's id may.
+                        screen.startsWith("workout:") -> screen.removePrefix("workout:").let { rest ->
+                            app.anvilfit.android.ui.WorkoutScreen(vm, rest.substringBefore('/'), rest.substringAfter('/'), back)
+                        }
                         screen == "routes" -> app.anvilfit.android.ui.RoutesScreen(vm, back, askOne, askEach, allowAll)
                         screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:"), back)
                         screen.startsWith("workouts:") -> screen.removePrefix("workouts:").let { id -> app.anvilfit.android.ui.WorkoutsScreen(vm, id, back) { reset(stack.dropLast(1) + "tasks:$id") } }

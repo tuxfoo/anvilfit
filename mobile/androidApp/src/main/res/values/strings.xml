@@ -1235,4 +1235,51 @@
     <string name="nutrition_today">today</string>
     <string name="nutrition_over_limit">Over the limit.</string>
     <string name="nutrition_none">Nothing logged in these days yet. Add food from Home.</string>
+    <!-- One workout (wd_): summary, route map, heart-rate zones, charts and splits. -->
+    <string name="wd_title">Workout</string>
+    <string name="day_open_workout">see the workout</string>
+    <string name="wd_gone">This workout isn\'t here any more: it was deleted.</string>
+    <string name="wd_needs_connection">Heart-rate zones, charts and splits come from the server: they\'ll show when it can be reached.</string>
+    <string name="wd_nothing_recorded">No heart rate, speed or elevation was recorded during this workout.</string>
+    <string name="wd_duration">Duration</string>
+    <string name="wd_distance">Distance</string>
+    <string name="wd_pace">Pace</string>
+    <string name="wd_pace_km">%1$s /km</string>
+    <string name="wd_pace_mi">%1$s /mi</string>
+    <string name="wd_speed">Speed</string>
+    <string name="wd_speed_kmh">%1$s km/h</string>
+    <string name="wd_speed_mph">%1$s mph</string>
+    <string name="wd_climb">Climb</string>
+    <string name="wd_active">Active calories</string>
+    <string name="wd_heart_rate">Heart rate</string>
+    <!-- Average and maximum, e.g. "142 avg · 171 max"; the unit follows. -->
+    <string name="wd_avg_max">%1$s avg · %2$s max</string>
+    <string name="wd_steps">Steps</string>
+    <string name="wd_power">Power</string>
+    <string name="wd_cadence">Cadence</string>
+    <string name="wd_elevation">Elevation</string>
+    <string name="wd_route">Route</string>
+    <string name="wd_route_desc">Map of the %1$s route, from the green start dot to the red finish ring.</string>
+    <string name="wd_start">Start</string>
+    <string name="wd_finish">Finish</string>
+    <string name="wd_no_map">No map: the server has map tiles turned off, or can\'t be reached.</string>
+    <string name="wd_zones">Heart-rate zones</string>
+    <string name="wd_zone">Zone %1$d</string>
+    <string name="wd_zone_below">Below zone 1</string>
+    <string name="wd_zones_note">Zones from your max heart rate (Settings on the website). Gaps in the readings of more than 2 minutes only count 2 minutes.</string>
+    <string name="wd_over">Over the workout</string>
+    <string name="wd_tap_hint">Tap a chart for the values at that moment; the numbers are averages until then.</string>
+    <!-- %1$s is how far into the workout, e.g. "12:30". -->
+    <string name="wd_at">At %1$s: tap again to go back to the averages.</string>
+    <string name="wd_avg">avg</string>
+    <string name="wd_chart_desc">%1$s over the workout: from %2$s to %3$s, average %4$s %5$s.</string>
+    <!-- After a chart's summary once a moment is picked: "At 7:13: 147 bpm." -->
+    <string name="wd_chart_at_value">At %1$s: %2$s %3$s.</string>
+    <string name="wd_splits">Splits</string>
+    <string name="wd_km">Km</string>
+    <string name="wd_mile">Mile</string>
+    <string name="wd_time">Time</string>
+    <string name="wd_avg_hr">Avg HR</string>
+    <string name="wd_fastest_km">Bold = fastest full kilometre.</string>
+    <string name="wd_fastest_mi">Bold = fastest full mile.</string>
 </resources>

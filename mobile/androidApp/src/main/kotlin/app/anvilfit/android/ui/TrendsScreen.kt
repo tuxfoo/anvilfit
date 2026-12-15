@@ -87,9 +87,6 @@ private fun Span.from(today: LocalDate): LocalDate = when (this) {
     Span.WEEK -> today.minusDays(6); Span.MONTH -> today.minusDays(29); Span.QUARTER -> today.minusDays(89); Span.YEAR -> today.withDayOfYear(1)
 }
 
-private fun Resources.distance(m: Double, units: UnitSystem): String =
-    if (units == UnitSystem.IMPERIAL) getString(R.string.unit_mi, dec(m / 1609.344)) else getString(R.string.unit_km, dec(m / 1000))
-
 /**
  * Totals and averages over a period, like the website's "Last 30 days": tiles, day-by-day bars (tap
  * one for its value) and workouts by type. From the server (needs a connection), so the numbers match.

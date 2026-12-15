@@ -292,6 +292,11 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun dayThread(date: java.time.LocalDate): String =
         call("GET", "/days/thread?date=$date", IdRow.serializer()).id
     /** Plain-language comments on the heart rate of the last weeks (English, like the website's). */
+    /** A workout's charts, zones and splits, worked out by the server from what was recorded during it. */
+    suspend fun workoutDetail(id: String): app.anvilfit.core.hr.WorkoutDetail =
+        call("GET", "/dashboard/workout?id=${enc(id)}", app.anvilfit.core.hr.WorkoutDetail.serializer())
+    /** The instance's map tiles (set by its admin), for route maps. */
+    suspend fun mapSettings(): MapSettingsRow = call("GET", "/meta/map", MapSettingsRow.serializer())
     suspend fun hrInsights(): List<app.anvilfit.core.hr.Insight> = call("GET", "/hr/insights", ListSerializer(app.anvilfit.core.hr.Insight.serializer()))
     suspend fun period(from: java.time.LocalDate, to: java.time.LocalDate): PeriodRow =
         call("GET", "/dashboard/period?from=$from&to=$to", PeriodRow.serializer())
@@ -499,3 +504,7 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
         }
     }
 }
+
+/** The instance's map tile server: {z}, {x} and {y} in [tileUrl] are replaced. */
+@Serializable
+data class MapSettingsRow(val enabled: Boolean = false, val tileUrl: String = "", val attribution: String = "", val maxZoom: Int = 19)

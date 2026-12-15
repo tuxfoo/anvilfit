@@ -742,6 +742,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Check-ins of the last 400 days from the phone's copy, unsent ones included, newest first (works offline). */
+    /** A workout from the phone's copy, or still waiting to be sent; null once deleted. Works offline. */
+    suspend fun workoutRecord(id: String, recordId: String): app.anvilfit.core.sync.SyncRecord? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val pending = a.db.pendingChanges(id).lastOrNull { it.id == recordId }
+        if (pending != null) {
+            if (pending.deleted) null
+            else app.anvilfit.core.sync.SyncRecord(pending.id, pending.kind, pending.provenance, pending.startTime, pending.endTime, pending.payload, false, 0, 0, Clock.System.now(), "this phone")
+        } else a.db.record(id, recordId)?.takeUnless { it.deleted }
+    }
+    /** Charts, zones and splits for a workout (needs the server). */
+    suspend fun workoutDetail(id: String, recordId: String): Result<app.anvilfit.core.hr.WorkoutDetail> = runCatching { apiFor(id).workoutDetail(recordId) }
+    private val maps = java.util.concurrent.ConcurrentHashMap<String, app.anvilfit.android.net.MapSettingsRow>()
+    /** The account's map tiles, asked once per run; null when its server can't be reached. */
+    suspend fun mapSettings(id: String): app.anvilfit.android.net.MapSettingsRow? =
+        maps[id] ?: runCatching { apiFor(id).mapSettings() }.getOrNull()?.also { maps[id] = it }
     suspend fun checkIns(id: String): List<app.anvilfit.core.sync.SyncRecord> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val now = Clock.System.now()
         val byId = LinkedHashMap<String, app.anvilfit.core.sync.SyncRecord>()

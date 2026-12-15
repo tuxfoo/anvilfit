@@ -75,6 +75,10 @@ fun Resources.originLabel(origin: String): String = when {
 
 fun Resources.dec(x: Double, digits: Int = 1): String = String.format(locale(), "%.${digits}f", x)
 
+/** A distance in the account's units: "5.2 km" or "3.2 mi" ([digits] decimals). */
+fun Resources.distance(m: Double, units: app.anvilfit.core.model.UnitSystem, digits: Int = 1): String =
+    if (units == app.anvilfit.core.model.UnitSystem.IMPERIAL) getString(R.string.unit_mi, dec(m / 1609.344, digits)) else getString(R.string.unit_km, dec(m / 1000, digits))
+
 /** A weight in the account's units: "82.4 kg" or "181.7 lb". */
 fun Resources.weight(kg: Double, units: app.anvilfit.core.model.UnitSystem): String =
     if (units == app.anvilfit.core.model.UnitSystem.IMPERIAL) getString(R.string.unit_lb, dec(kg / 0.45359237)) else getString(R.string.unit_kg, dec(kg))

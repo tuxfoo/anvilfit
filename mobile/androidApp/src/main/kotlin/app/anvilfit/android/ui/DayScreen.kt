@@ -5,6 +5,7 @@ import app.anvilfit.android.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +67,7 @@ import kotlin.time.Instant
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: (LocalDate) -> Unit = {}) {
+fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (String) -> Unit = {}, onHeart: (LocalDate) -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     val syncing by vm.syncing.collectAsState()
     val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
@@ -127,7 +128,7 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: (LocalD
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Tile(stringResource(R.string.day_steps), ctx.num(day.steps.toLong()))
-                    if (day.distanceOnFootM > 0) Tile(stringResource(R.string.day_walked_ran), stringResource(R.string.unit_km, ctx.dec(day.distanceOnFootM / 1000, 2)))
+                    if (day.distanceOnFootM > 0) Tile(stringResource(R.string.day_walked_ran), ctx.distance(day.distanceOnFootM, vm.unitsOf(id), 2))
                     Tile(stringResource(R.string.day_eaten), stringResource(R.string.unit_kcal, ctx.num(day.intakeKcal.toLong())), if (day.intakeKcal > 0) stringResource(R.string.day_macros, day.proteinG.toInt(), day.carbsG.toInt(), day.fatG.toInt()) else null)
                     Tile(stringResource(R.string.day_water), stringResource(R.string.unit_ml_text, ctx.num(day.waterMl.toLong())))
                     day.sleep?.let { Tile(stringResource(R.string.day_sleep), ctx.hm(it.asleepMin), "${ctx.clock(zone, it.start)}–${ctx.clock(zone, it.end)}") }
@@ -148,8 +149,9 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: (LocalD
                         val title = ctx.exerciseName(w.type.name)
                         Line(
                             title,
-                            listOfNotNull(app.anvilfit.core.activity.WorkoutTitle.shown(w.title, title), "${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { ctx.getString(R.string.unit_km, ctx.dec(it / 1000, 2)) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
+                            listOfNotNull(app.anvilfit.core.activity.WorkoutTitle.shown(w.title, title), "${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { ctx.distance(it, vm.unitsOf(id), 2) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
                             del(w.id, w.origin, title),
+                            onOpen = { onWorkout(w.id) },
                         )
                     }
                 }
@@ -232,9 +234,9 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Line(title: String, detail: String, onDelete: (() -> Unit)? = null) {
+private fun Line(title: String, detail: String, onDelete: (() -> Unit)? = null, onOpen: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).then(if (onOpen != null) Modifier.clickable(onClickLabel = stringResource(R.string.day_open_workout), role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen).padding(vertical = 4.dp) else Modifier)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
