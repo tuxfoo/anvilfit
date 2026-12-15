@@ -17,8 +17,10 @@ jobs:
       - run: ./gradlew build --console=plain
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - run: cd web && npm ci && npx svelte-check --threshold warning && node scripts/i18n-check.mjs && npm run build
+          node-version: 26
+      - run: cd web && npm ci
+      - run: cd web && npm test
+      - run: cd web && npx svelte-check --threshold warning && node scripts/i18n-check.mjs && npm run build
   # The Android app: build, Android lint (errors fail it) and unit tests. The runner's SDK fetches
   # the platform it needs.
   android:
