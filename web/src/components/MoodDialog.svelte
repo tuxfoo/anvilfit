@@ -2,6 +2,8 @@
 <!-- One mood check-in: add or change how you feel (mood, energy, stress, symptoms, a note), and talk
      about it with your coach. Coaches viewing a member see it read-only and can comment. -->
 <script lang="ts">
+  import { keepDialog } from '../lib/recovery.svelte';
+  import DraftNotice from './DraftNotice.svelte';
   import { showDialog } from '../lib/dialog';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
@@ -75,9 +77,14 @@
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
+
+  keepDialog('moodDialog', () => dialog, () => ({ record, editing, form, custom, at }), (fields) => {
+    ({ record, editing, form, custom, at } = fields);
+  }, open);
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="mood-title">
+  <DraftNotice dialog="moodDialog" />
   <div class="spread">
     <h2 tabindex="-1" id="mood-title">{editing ? (record ? t('mood.dialog.change') : t('mood.dialog.howNow')) : readOnly ? t('mood.dialog.theyFelt') : t('mood.dialog.youFelt')}</h2>
     <div class="row">

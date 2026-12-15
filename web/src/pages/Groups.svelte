@@ -2,6 +2,7 @@
 <!-- Group chats: for each group whose coach turned it on, its coaches and members post (with pictures),
      comment on posts and react. Members see each other's names only. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { poll, onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
@@ -27,12 +28,19 @@
   const selectedId = $derived(route.params.get('g'));
   // A draft must stay with its group, even while a post is in flight.
   type Draft = { body: string; photos: string[]; voice: string | null };
-  const drafts = $state<Record<string, Draft>>({});
+  let drafts = $state<Record<string, Draft>>({});
   const draft = $derived(drafts[selectedId ?? '']);
   let replies = $state<Record<string, string>>({});
   let editing = $state<{ id: string; body: string } | null>(null);
   let picking = $state<string | null>(null);
   let reportDialog: ReportDialog;
+
+  keepDraft('groups', () => {
+    const composing = Object.values(drafts).some((d) => d.body || d.photos.length || d.voice);
+    if (composing || editing || Object.values(replies).some(Boolean)) return { drafts, replies, editing };
+  }, (fields) => {
+    ({ drafts, replies, editing } = fields);
+  });
 
   const base = (g: string) => `/chats/${encodeURIComponent(g)}`;
 
@@ -93,28 +101,39 @@
     return !pageError && !listError;
   }));
 
-  async function act(fn: () => Promise<unknown>, after = true) {
-    if (busy) return false;
+  async function act(fn: () => Promise<unknown>, sent?: () => void) {
+    if (busy) return;
     busy = true; error = '';
-    try { await fn(); if (after) await loadPage(true); return true; }
-    catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); return false; }
+    try {
+      await fn();
+      // A 401 on the refresh mustn't bring back a message that was sent.
+      sent?.();
+      await loadPage(true);
+    } catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
     finally { busy = false; }
   }
   async function post(e: SubmitEvent) {
     e.preventDefault();
     if (!selectedId || (!draft.body.trim() && !draft.photos.length && !draft.voice)) return;
     const id = selectedId;
-    if (await act(() => api.post(`${base(id)}/posts`, draft))) drafts[id] = { body: '', photos: [], voice: null };
+    await act(() => api.post(`${base(id)}/posts`, draft), () => {
+      drafts[id] = { body: '', photos: [], voice: null };
+    });
   }
   async function reply(p: ChatMessage) {
     const body = replies[p.id]?.trim();
     if (!selectedId || !body) return;
-    if (await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body }))) replies[p.id] = '';
+    await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body }), () => {
+      if (replies[p.id]?.trim() === body) replies[p.id] = '';
+    });
   }
   async function saveEdit() {
     if (!selectedId || !editing) return;
     const e = editing;
-    if (await act(() => api.put(`${base(selectedId)}/messages/${e.id}`, { body: e.body }))) editing = null;
+    const body = e.body;
+    await act(() => api.put(`${base(selectedId)}/messages/${e.id}`, { body }), () => {
+      if (editing === e && editing.body === body) editing = null;
+    });
   }
   async function remove(m: ChatMessage, isPost: boolean) {
     if (!selectedId) return;

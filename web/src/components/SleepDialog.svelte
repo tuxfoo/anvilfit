@@ -2,6 +2,8 @@
 <!-- One sleep period: when, how long, time asleep, heart rate while asleep, and a stage chart if the app
      that recorded it sent stages. It can be corrected or deleted (sleep from other apps too). -->
 <script lang="ts">
+  import { keepDialog } from '../lib/recovery.svelte';
+  import DraftNotice from './DraftNotice.svelte';
   import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
   import { showDialog } from '../lib/dialog';
@@ -83,6 +85,10 @@
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
+
+  keepDialog('sleepDialog', () => dialog, () => ({ sleep, record, editing, form, summary, score }), (fields) => {
+    ({ sleep, record, editing, form, summary, score } = fields);
+  }, (r) => open({ id: r.id, start: r.startTime, end: r.endTime ?? r.startTime, origin: r.provenance.origin }));
 </script>
 
 {#snippet reading(value: string, caption: string)}
@@ -92,6 +98,7 @@
 {/snippet}
 
 <dialog bind:this={dialog} aria-labelledby="sleep-title">
+  <DraftNotice dialog="sleepDialog" />
   {#if sleep && summary}
     <div class="spread">
       <h2 tabindex="-1" id="sleep-title">{t('sleep.sleep')}</h2>

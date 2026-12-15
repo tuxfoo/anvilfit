@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One workout: its numbers, its route on a map, and editing (any workout, whichever app made it). -->
 <script lang="ts">
+  import { keepDialog } from '../lib/recovery.svelte';
+  import DraftNotice from './DraftNotice.svelte';
   import Resource from './Resource.svelte';
   import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
@@ -70,6 +72,10 @@
     title = p.title ?? ''; type = p.type; shareRoute = !!p.shareRoute;
     detail = null; detailError = '';
     showDialog(dialog);
+    loadDetail(r);
+  }
+
+  function loadDetail(r: SyncRecord) {
     api.get<Detail>(`/dashboard/workout?id=${r.id}`).then((d) => { if (record?.id === r.id) detail = d; })
       .catch((e) => { if (record?.id === r.id) detailError = e instanceof Error ? e.message : t('workout.dlg.couldNotLoadCharts'); });
   }
@@ -149,6 +155,11 @@
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
     finally { busy = false; }
   }
+
+  keepDialog('workoutDialog', () => dialog, () => ({ record, title, type, shareRoute }), (fields) => {
+    ({ record, title, type, shareRoute } = fields);
+    if (record) loadDetail(record);
+  }, open);
 </script>
 
 {#snippet reading(value: string, caption: string)}
@@ -158,6 +169,7 @@
 {/snippet}
 
 <dialog bind:this={dialog} aria-labelledby="workout-title">
+  <DraftNotice dialog="workoutDialog" />
   {#if !session.viewing}<Resource read={() => api.get<unknown[]>('/me/coaches')} apply={(c) => { coachCount = c.length; }} />{/if}
   {#if record}
     <form onsubmit={save}>

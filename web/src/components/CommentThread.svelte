@@ -2,6 +2,7 @@
 <!-- The comment thread on one entry (workout or food): the member and their coaches talk about it.
      Coaches viewing a member can comment too; comments are saved on the member's entry. -->
 <script lang="ts">
+  import { commentKey, keepDraft } from '../lib/recovery.svelte';
   import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
@@ -38,6 +39,15 @@
   let busy = $state(false);
   let editing = $state<string | null>(null);
   let editBody = $state('');
+  let section: HTMLElement;
+  keepDraft(() => commentKey(recordId, memberId), () => {
+    // Native dialogs can stay mounted after Cancel.
+    if (section.closest('dialog')?.open === false) return;
+    if (body || photos.length || voice || editing) return { body, photos, voice, editing, editBody };
+  }, (fields) => {
+    ({ body, photos, voice, editing, editBody } = fields);
+  });
+
   const viewing = $derived(session.viewing);
   const ownEntry = $derived(memberId ? memberId === session.me?.userId : !viewing);
 
@@ -60,7 +70,12 @@
   // Reload only when the thread changes. A prop passed as an expression re-runs effects whenever the
   // parent's source changes, even to the same value; $derived only notifies on a real change.
   const threadId = $derived(recordId);
-  $effect(() => { void threadId; untrack(() => { loading = true; comments = []; reactions = {}; error = ''; load(); }); });
+  $effect(() => {
+    void threadId;
+    body = ''; photos = []; voice = null; editing = null; editBody = '';
+    loading = true; comments = []; reactions = {}; error = '';
+    untrack(load);
+  });
 
   async function addPhotos(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
@@ -107,7 +122,7 @@
   let reportDialog: ReportDialog;
 </script>
 
-<section class="thread" aria-label={t('comments.title')}>
+<section bind:this={section} class="thread" aria-label={t('comments.title')}>
   <div class="spread head">
     <h3>{comments.length ? t('comments.titleCount', { title, count: comments.length }) : title}</h3>
     {#if !loading && reactToThread}<ReactionBar targetId={recordId} reactions={reactions[recordId]} {memberId} />{/if}

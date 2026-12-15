@@ -18,3 +18,10 @@ export function go(page: Page, params: Record<string, string> = {}) {
   const q = new URLSearchParams(params).toString();
   location.hash = `#/${page}${q ? `?${q}` : ''}`;
 }
+
+/** Re-read the original page before mounting forms. Notification links may
+ * already have removed their one-shot "open" parameter with replaceState. */
+export function restorePage(hash: string) {
+  if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+  Object.assign(route, parse());
+}
