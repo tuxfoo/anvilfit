@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Food diary (by meal), water, workouts and sleep for any day. Everything syncs to the phone like any other change. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import Resource from '../components/Resource.svelte';
   import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
@@ -94,6 +95,16 @@
   let workout = $state({ type: 'RUNNING', title: '', at: '', minutes: 30 as number | null, activeKcal: null as number | null, distanceKm: null as number | null });
   const types = ['RUNNING', 'WALKING', 'HIKING', 'BIKING', 'STRENGTH_TRAINING', 'HIIT', 'YOGA', 'PILATES', 'GROUP_FITNESS', 'SWIMMING', 'ROWING', 'ELLIPTICAL', 'OTHER'];
 
+  const changed = { water: false, workout: false, sleep: false };
+  keepDraft('log', () => changed.water || changed.workout || changed.sleep
+    ? { water, workout, sleep, changed } : undefined, (fields) => {
+    Object.assign(changed, fields.changed);
+    // Keep the same objects so the date effect doesn't reset restored times.
+    Object.assign(water, fields.water);
+    Object.assign(workout, fields.workout);
+    Object.assign(sleep, fields.sleep);
+  });
+
   const gate = latestOnly();
   async function load() {
     const run = gate.start();
@@ -168,8 +179,10 @@
 
   const own = { origin: ORIGIN_ANVILFIT };
 
-  const addWater = (e: SubmitEvent) => { e.preventDefault(); save(() =>
-    api.push([{ id: newId(), kind: KINDS.hydration, provenance: own, startTime: zonedToIso(water.at, tz()), payload: { volumeMl: water.ml } }])); };
+  const addWater = (e: SubmitEvent) => { e.preventDefault(); save(async () => {
+    await api.push([{ id: newId(), kind: KINDS.hydration, provenance: own, startTime: zonedToIso(water.at, tz()), payload: { volumeMl: water.ml } }]);
+    changed.water = false;
+  }); };
 
   const addWorkout = (e: SubmitEvent) => { e.preventDefault(); save(async () => {
     const start = new Date(zonedToIso(workout.at, tz()));
@@ -178,6 +191,7 @@
     await api.push([{ id: newId(), kind: KINDS.session, provenance: own, startTime: start.toISOString(), endTime: end.toISOString(), payload: {
       type: workout.type, title: workout.title || undefined, activeKcal: workout.activeKcal ?? undefined, distanceM: km != null ? km * 1000 : undefined,
     } }]);
+    changed.workout = false;
     workout = { ...workout, title: '', activeKcal: null, distanceKm: null };
   }); };
 
@@ -187,7 +201,10 @@
     // Two records for the same night would count it twice.
     const clash = records.find((r) => r.kind === KINDS.sleep && r.endTime && r.startTime < end && r.endTime > start);
     if (clash && !confirm(t('log.confirmOverlap', { from: time(clash.startTime, tz()), to: time(clash.endTime!, tz()), origin: originLabel(clash.provenance.origin) }))) return;
-    save(() => api.push([{ id: newId(), kind: KINDS.sleep, provenance: own, startTime: start, endTime: end, payload: {} }]));
+    save(async () => {
+      await api.push([{ id: newId(), kind: KINDS.sleep, provenance: own, startTime: start, endTime: end, payload: {} }]);
+      changed.sleep = false;
+    });
   };
   const openSleep = (r: SyncRecord) => sleepDialog.open({ start: r.startTime, end: r.endTime!, id: r.id, origin: r.provenance.origin });
 
@@ -222,7 +239,7 @@
   <section class="card">
     <h2>{t('log.water')}</h2>
     {#if notSharedWithMe('food')}<p class="muted small">{t('viewing.notSharedHere')}</p>{:else}
-    <form class="form-grid writes" onsubmit={addWater}>
+    <form class="form-grid writes" oninput={() => (changed.water = true)} onsubmit={addWater}>
       <label>{t('log.amountMl')} <input type="number" min="1" max="5000" bind:value={water.ml} required /></label>
       <label>{t('log.when')} <input type="datetime-local" bind:value={water.at} use:noFuture={tz()} required /></label>
       <div><button class="primary" disabled={busy}>{t('log.addWater')}</button></div>
@@ -241,7 +258,7 @@
   <section class="card">
     <h2>{t('log.workout')}</h2>
     {#if notSharedWithMe('workouts')}<p class="muted small">{t('viewing.notSharedHere')}</p>{:else}
-    <form class="form-grid writes" onsubmit={addWorkout}>
+    <form class="form-grid writes" oninput={() => (changed.workout = true)} onsubmit={addWorkout}>
       <label>{t('log.type')}
         <select bind:value={workout.type}>{#each types as t}<option value={t}>{exerciseLabel(t)}</option>{/each}</select>
       </label>
@@ -284,7 +301,7 @@
 
 <section class="card sleep-card">
   <h2>{t('log.sleep')}</h2>
-  <form class="sleep-form writes" onsubmit={addSleep}>
+  <form class="sleep-form writes" oninput={() => (changed.sleep = true)} onsubmit={addSleep}>
     <label>{t('log.wentBed')} <input type="datetime-local" bind:value={sleep.bed} aria-invalid={!!sleepProblem} aria-describedby={sleepProblem ? 'log-time' : undefined} use:noFuture={tz()} required /></label>
     <label>{t('log.wokeUp')} <input type="datetime-local" bind:value={sleep.wake} aria-invalid={!!sleepProblem} aria-describedby={sleepProblem ? 'log-time' : undefined} use:noFuture={tz()} required /></label>
     <div class="sleep-add">

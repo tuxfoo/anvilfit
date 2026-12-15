@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import Resource from '../components/Resource.svelte';
   import { latestOnly } from '../lib/latest';
   import Trans from '../components/Trans.svelte';
@@ -47,6 +48,9 @@
   let error = $state('');
   let quickKcal = $state<number | null>(null);
   let quickName = $state('');
+  keepDraft('quickFood', () => quickName || quickKcal != null ? { quickName, quickKcal } : undefined, (fields) => {
+    ({ quickName, quickKcal } = fields);
+  });
   let WorkoutDialog = $state<typeof Workout>();
   let workoutDialog = $state.raw<Workout>();
   let SleepDialog = $state<typeof Sleep>();

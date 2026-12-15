@@ -2,6 +2,7 @@
 <!-- Check-ins: body measurements for any date and time (including the past). Scale readings from
      Health Connect appear here automatically; deleting one removes it from AnvilFit only. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { latestOnly } from '../lib/latest';
   import Resource from '../components/Resource.svelte';
   import Trans from '../components/Trans.svelte';
@@ -28,6 +29,12 @@
   let error = $state('');
   let saved = $state('');
   let busy = $state(false);
+
+  let changed = false;
+  keepDraft('checkins', () => changed ? { at, weightVal, bodyFat, tapeVals, customName, customVal } : undefined, (fields) => {
+    ({ at, weightVal, bodyFat, tapeVals, customName, customVal } = fields);
+    changed = true;
+  });
 
   const viewing = $derived(session.viewing);
   let coaches = $state<PersonRef[]>([]);
@@ -71,6 +78,7 @@
     try {
       await api.push(changes, { asMember: !!viewing });
       saved = viewing ? t('checkins.savedFor', { count: changes.length, name: viewing.displayName || viewing.email }) : t('checkins.saved', { count: changes.length });
+      changed = false;
       weightVal = bodyFat = customVal = null; tapeVals = {}; customName = '';
       await load();
     } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
@@ -141,7 +149,7 @@
 {#if viewing}
   <p class="small"><Trans key="checkins.forMember" values={{ name: viewing.displayName || viewing.email }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
 {/if}
-<form class="card form" aria-describedby={error === t('checkins.enterOne') ? 'measurement-error' : undefined} onsubmit={submit}>
+<form class="card form" aria-describedby={error === t('checkins.enterOne') ? 'measurement-error' : undefined} oninput={() => (changed = true)} onsubmit={submit}>
   <label class="when">{t('checkins.dateTime')} <input type="datetime-local" bind:value={at} use:noFuture={tz()} required /></label>
   <fieldset>
     <legend>{t('checkins.body')}</legend>
