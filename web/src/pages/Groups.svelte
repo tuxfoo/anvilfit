@@ -21,8 +21,8 @@
   import ReportDialog from '../components/ReportDialog.svelte';
   import Trans from '../components/Trans.svelte';
 
-  let chats = $state<ChatSummary[] | null>(null);
-  let page = $state<ChatPage | null>(null);
+  let chats = $state.raw<ChatSummary[] | null>(null);
+  let page = $state.raw<ChatPage | null>(null);
   let error = $state('');
   let busy = $state(false);
   const selectedId = $derived(route.params.get('g'));
@@ -30,6 +30,8 @@
   type Draft = { body: string; photos: string[]; voice: string | null };
   let drafts = $state<Record<string, Draft>>({});
   const draft = $derived(drafts[selectedId ?? '']);
+  const replyBatch = 20;
+  let replyLimits = $state<Record<string, number>>({});
   let replies = $state<Record<string, string>>({});
   let editing = $state<{ id: string; body: string } | null>(null);
   let picking = $state<string | null>(null);
@@ -70,8 +72,16 @@
       // Keep posts already loaded with "Show older" (refreshing the newest page only).
       if (keepOlder && page && page.chat.groupId === fresh.chat.groupId) {
         const ids = new Set(fresh.posts.map((p) => p.id));
-        fresh.posts = [...fresh.posts, ...page.posts.filter((p) => !ids.has(p.id) && p.createdAt < (fresh.posts.at(-1)?.createdAt ?? ''))];
+        const oldest = fresh.posts.at(-1)?.createdAt ?? '';
+        fresh.posts = [...fresh.posts, ...page.posts.filter((p) => p.createdAt < oldest && !ids.has(p.id))];
         fresh.more = page.more;
+      }
+      // Keep a restored or in-progress edit visible when new replies arrive.
+      if (editing) {
+        for (const post of fresh.posts) {
+          const index = post.comments.findIndex(c => c.id === editing?.id);
+          if (index >= 0) replyLimits[post.id] = Math.max(replyLimits[post.id] ?? replyBatch, post.comments.length - index);
+        }
       }
       pageError = '';
       page = fresh;
@@ -93,7 +103,7 @@
   $effect(() => {
     const id = selectedId;
     if (id) untrack(() => { drafts[id] ??= { body: '', photos: [], voice: null }; });
-    error = ''; editing = null; loadPage();
+    error = ''; editing = null; replyLimits = {}; loadPage();
   });
   // New posts from others show up while the page is open.
   onDestroy(poll(30_000, async () => {
@@ -176,7 +186,7 @@
   {:else}
     {#if m.body}<Markdown source={m.body} />{/if}
   {/if}
-  <PhotoGallery photos={m.photos} alt={t('groups.pictureFrom', { name: m.author.name })} size={isPost ? 140 : 80} />
+  {#if m.photos.length}<PhotoGallery photos={m.photos} alt={t('groups.pictureFrom', { name: m.author.name })} size={isPost ? 140 : 80} />{/if}
   {#if m.voice}<VoiceNote id={m.voice} label={t('voice.from', { name: m.author.name })} />{/if}
   <div class="tools small">
     {#each m.reactions as r (r.emoji)}
@@ -237,7 +247,11 @@
           <article class="card post">
             {@render message(p, true)}
             {#if p.comments.length}
-              <ul class="comments">{#each p.comments as c (c.id)}<li>{@render message(c, false)}</li>{/each}</ul>
+              {@const limit = replyLimits[p.id] ?? replyBatch}
+              {#if p.comments.length > limit}
+                <button type="button" class="link" onclick={() => (replyLimits[p.id] = limit + replyBatch)}>{t('checkins.showMore', { count: p.comments.length - limit })}</button>
+              {/if}
+              <ul class="comments">{#each p.comments.slice(-limit) as c (c.id)}<li>{@render message(c, false)}</li>{/each}</ul>
             {/if}
             <form class="reply" onsubmit={(e) => { e.preventDefault(); reply(p); }}>
               <input bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder={t('groups.writeComment')} aria-label={t('groups.commentOn', { name: p.author.name })} />
