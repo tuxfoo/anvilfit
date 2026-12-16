@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { memberSearch } from './members';
 import { chartDate, periodBars, vitalDots, vitalPath, weightTrendPath } from './trends';
 import { assert, record, test } from './testSupport';
 import { linear, linePath, sampleLine, nearestIndex, workoutGap } from './chart';
@@ -163,4 +164,16 @@ test('keep distinct dots and sample each blood pressure line independently', () 
   for (const i of [0, 10, 20, 50, 99]) assert.ok(dots.includes(points[i]));
   assert.match(vitalPath(points, 'v', identity, identity), /130\.0/);
   assert.match(vitalPath(points, 'v2', identity, identity), /70\.0/);
+});
+
+test('search 10,000 coach members as a name is typed', () => {
+  const members = Array.from({ length: 10000 }, (_, i) => ({
+    id: String(i), displayName: `Member ${i}`, email: `test${i}@example.invalid`, notify: i % 2 === 0,
+  }));
+  const search = memberSearch(members);
+  const query = 'Member 9999';
+  const matches = timed('member search', () => Array.from(query, (_, i) => search(query.slice(0, i + 1), false)));
+  assert.deepEqual(matches.at(-1), [members[9999]]);
+  assert.deepEqual(search(' TEST9999@ ', true), []);
+  assert.deepEqual(search(' TEST9998@ ', true), [members[9998]]);
 });
