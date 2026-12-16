@@ -106,7 +106,7 @@
   {@const eaten = planned.length ? loggedFoodSearch(m.items) : null}
   {@const width = sizes[m.meal]?.width}
   {@const plannedKcal = totalsOf(planned.flatMap((p) => p.items)).kcal}
-  <section class="card meal" bind:contentRect={sizes[m.meal]} aria-labelledby={`meal-${m.meal}`}>
+  <section class="card meal" class:unmeasured={width == null} bind:contentRect={sizes[m.meal]} aria-labelledby={`meal-${m.meal}`}>
     <div class="spread">
       <h2 id={`meal-${m.meal}`}>{m.label} <span class="muted kcal-sum">{plannedKcal ? t('food.diary.kcalOfPlanned', { kcal: num(m.total.kcal), planned: num(plannedKcal) }) : t('food.kcalValue', { value: num(m.total.kcal) })}</span></h2>
       <button class="writes" onclick={() => onadd(m.meal)} aria-label={t('food.diary.addTo', { meal: m.label })}>{t('food.add')}</button>
@@ -129,7 +129,7 @@
     {/each}
     {#if !m.items.length}
       <p class="small muted">{t('food.nothingLogged')}</p>
-    {:else if width != null && width > 460}
+    {:else if width == null || width > 460}
       <div class="table-wrap">
         <table>
           <thead>
@@ -173,7 +173,8 @@
           {/if}
         </table>
       </div>
-    {:else if width != null}
+    {/if}
+    {#if m.items.length && (width == null || width <= 460)}
       <!-- Narrow screens: one stacked row per entry instead of the table. -->
       <ul class="compact">
         {#each m.items as r (r.id)}
@@ -248,4 +249,10 @@
   .nowrap { flex-wrap: nowrap; align-items: baseline; }
   /* Medium cards: drop fibre and sugar. Narrow cards: stacked rows instead of the table. */
   @container (max-width: 640px) { .extra { display: none; } }
+  /* Before ResizeObserver reports the content width, let CSS choose the visible layout. */
+  .unmeasured .compact { display: none; }
+  @container (max-width: 460px) {
+    .unmeasured .table-wrap { display: none; }
+    .unmeasured .compact { display: block; }
+  }
 </style>
