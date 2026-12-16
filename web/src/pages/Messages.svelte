@@ -22,7 +22,7 @@
   });
 
   interface Conversation { id: string; with: PersonRef; memberId: string; unread: number; last?: Comment | null }
-  let list = $state<Conversation[] | null>(null);
+  let list = $state.raw<Conversation[] | null>(null);
   let error = $state('');
   const selected = $derived(list?.find((c) => c.id === route.params.get('c')) ?? null);
 
@@ -40,6 +40,15 @@
     } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('messages.couldNotLoad'); }
   }
   load();
+
+  // Opening a thread marks it read. Keep the inbox if its preview is already current.
+  function read(last?: Comment) {
+    const preview = selected?.last;
+    if (selected?.unread || preview?.id !== last?.id || preview?.body !== last?.body || preview?.voice !== last?.voice) {
+      load();
+    }
+    refreshBell();
+  }
 
   const name = (p: PersonRef) => p.displayName || p.email;
   const plain = (md: string) => md.replace(/[*_`#>]+/g, '').replace(/^\s*[-+]\s+/gm, '').replace(/\s+/g, ' ').trim();
@@ -75,7 +84,7 @@
         {#key selected.id}
           <CommentThread recordId={selected.id} memberId={selected.memberId} title={t('messages.messages')} reactToThread={false}
             placeholder={t('messages.placeholder', { name: name(selected.with) })} empty={t('messages.empty')}
-            onchange={() => { load(); refreshBell(); }} />
+            onread={read} onchange={() => { load(); refreshBell(); }} />
         {/key}
       {:else}
         <p class="muted">{t('messages.chooseConversation')}</p>

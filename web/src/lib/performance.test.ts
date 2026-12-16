@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { diaryMeals, loggedFoodSearch } from './diary';
+import { memberSearch } from './members';
 import { chartDate, periodBars, vitalDots, vitalPath, weightTrendPath } from './trends';
 import { assert, record, test } from './testSupport';
 import { linear, linePath, sampleLine, nearestIndex, workoutGap } from './chart';
@@ -163,4 +165,35 @@ test('keep distinct dots and sample each blood pressure line independently', () 
   for (const i of [0, 10, 20, 50, 99]) assert.ok(dots.includes(points[i]));
   assert.match(vitalPath(points, 'v', identity, identity), /130\.0/);
   assert.match(vitalPath(points, 'v2', identity, identity), /70\.0/);
+});
+
+test('search 10,000 coach members as a name is typed', () => {
+  const members = Array.from({ length: 10000 }, (_, i) => ({
+    id: String(i), displayName: `Member ${i}`, email: `test${i}@example.invalid`, notify: i % 2 === 0,
+  }));
+  const query = 'Member 9999';
+  const { search, matches } = timed('member search', () => {
+    const search = memberSearch(members);
+    return { search, matches: Array.from(query, (_, i) => search(query.slice(0, i + 1), false)) };
+  });
+  assert.deepEqual(matches.at(-1), [members[9999]]);
+  assert.deepEqual(search(' TEST9999@ ', true), []);
+  assert.deepEqual(search(' TEST9998@ ', true), [members[9998]]);
+});
+
+test('group a busy food diary and match planned foods', () => {
+  const entries = Array.from({ length: 80 }, (_, i) =>
+    record('nutrition', new Date(Date.UTC(2025, 0, 1, 8, i)).toISOString(), { name: `Food ${i} (50 g)`, kcal: 100 })).reverse();
+  const meals = timed('20 busy diary days', () => Array.from({ length: 20 }, () => diaryMeals(entries, 'UTC')));
+  const breakfast = meals[0].find(m => m.meal === 'BREAKFAST')!;
+  assert.equal(breakfast.total.kcal, 8000);
+  assert.equal(breakfast.items[0], entries.at(-1));
+  const planned = Array.from({ length: 80 }, (_, i) => `Food ${i + 40}`);
+  const matched = timed('100 meal plans', () => Array.from({ length: 100 }, () => planned.map(loggedFoodSearch(breakfast.items))));
+  assert.equal(matched[0].filter(Boolean).length, 40);
+  const logged = loggedFoodSearch(breakfast.items);
+  assert.equal(logged('FOOD 7'), true);
+  assert.equal(logged('food 80'), false);
+  assert.equal(logged('50 g'), false);
+  assert.equal(loggedFoodSearch([])(''), false);
 });

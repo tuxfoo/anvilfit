@@ -11,8 +11,8 @@
   import { go } from '../lib/router.svelte';
   import { session, viewMember, type PersonRef } from '../lib/session.svelte';
 
-  type Member = PersonRef & { notify?: boolean };
-  let members = $state<Member[] | null>(null);
+  import { memberSearch, type Member } from '../lib/members';
+  let members = $state.raw<Member[] | null>(null);
   let error = $state('');
   let q = $state('');
   let onlyNotified = $state(false);
@@ -32,7 +32,7 @@
   }
   let attempt = $state(0);
   let days = $state(7);
-  let summaries = $state<Record<string, Summary>>({});
+  let summaries = $state.raw<Record<string, Summary>>({});
   $effect(() => { void days; summaries = {}; });
   $effect(() => {
     void attempt;
@@ -52,7 +52,11 @@
     out.push(x.lastEntry ? t('members.lastEntry', { when: relativeTime(x.lastEntry) }) : t('members.nothing', { days }));
     return out;
   }
-  const shown = $derived((members ?? []).filter((m) => (!onlyNotified || m.notify !== false) && `${m.displayName} ${m.email}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const search = $derived(memberSearch(members ?? []));
+  const matches = $derived(search(q, onlyNotified));
+  const batch = 50;
+  let limit = $state(batch);
+  const shown = $derived(matches.slice(0, limit));
   const shared = $derived((members ?? []).some((m) => m.notify === false));
 
   const setNotify = onceWhileBusy(async (m: Member, notify: boolean) => {
@@ -80,12 +84,12 @@
   {:else if !members.length}<p class="muted">{t('members.noMembersAreAssigned')}</p>
   {:else}
     <div class="spread top">
-      {#if members.length > 8}<label class="search">{t('members.search')} <input bind:value={q} placeholder={t('members.nameEmail')} /></label>{:else}<span></span>{/if}
+      {#if members.length > 8}<label class="search">{t('members.search')} <input bind:value={q} oninput={() => (limit = batch)} placeholder={t('members.nameEmail')} /></label>{:else}<span></span>{/if}
       <div class="row">
       {#if shared}
         <div class="seg small" role="group" aria-label={t('members.whichMembers')}>
-          <button class:active={!onlyNotified} aria-pressed={!onlyNotified} onclick={() => (onlyNotified = false)}>{t('members.all')}</button>
-          <button class:active={onlyNotified} aria-pressed={onlyNotified} onclick={() => (onlyNotified = true)} title={t('members.membersWhoseEntriesYoure')}>{t('members.notified')}</button>
+          <button class:active={!onlyNotified} aria-pressed={!onlyNotified} onclick={() => { onlyNotified = false; limit = batch; }}>{t('members.all')}</button>
+          <button class:active={onlyNotified} aria-pressed={onlyNotified} onclick={() => { onlyNotified = true; limit = batch; }} title={t('members.membersWhoseEntriesYoure')}>{t('members.notified')}</button>
         </div>
       {/if}
       <div class="seg small" role="group" aria-label={t('members.summaryPeriod')}>
@@ -115,6 +119,9 @@
         </li>
       {/each}
     </ul>
+    {#if matches.length > limit}
+      <button onclick={() => (limit += batch)}>{t('exercises.more')}</button>
+    {/if}
   {/if}
 </section>
 
