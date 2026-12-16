@@ -249,7 +249,7 @@
             {#if p.comments.length}
               {@const limit = replyLimits[p.id] ?? replyBatch}
               {#if p.comments.length > limit}
-                <button type="button" class="link" onclick={() => (replyLimits[p.id] = limit + replyBatch)}>{t('checkins.showMore', { count: p.comments.length - limit })}</button>
+                <button type="button" class="link" onclick={() => (replyLimits[p.id] = limit + replyBatch)}>{t('groups.showMoreReplies', { count: p.comments.length - limit })}</button>
               {/if}
               <ul class="comments">{#each p.comments.slice(-limit) as c (c.id)}<li>{@render message(c, false)}</li>{/each}</ul>
             {/if}

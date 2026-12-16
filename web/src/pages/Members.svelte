@@ -120,7 +120,7 @@
       {/each}
     </ul>
     {#if matches.length > limit}
-      <button onclick={() => (limit += batch)}>{t('exercises.more')}</button>
+      <button onclick={() => (limit += batch)}>{t('members.showMore')}</button>
     {/if}
   {/if}
 </section>
