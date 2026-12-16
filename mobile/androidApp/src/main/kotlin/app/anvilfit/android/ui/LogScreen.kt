@@ -37,6 +37,8 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -97,6 +99,20 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
     var wDistance by rememberSaveable { mutableStateOf("") }
     var picking by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
+    // What's already recorded (another app through Health Connect, or an earlier entry), so nothing is
+    // entered twice: the latest weight and body fat, and the sleep for the chosen waking day.
+    // Read again after an entry is written on the phone or a sync brings new data.
+    val changes by vm.localChanges.collectAsState()
+    val syncing by vm.syncing.collectAsState()
+    val lastMeasures by produceState(emptyMap<MeasurementType, Pair<app.anvilfit.core.sync.SyncRecord, Double>>(), accountId, changes, syncing) {
+        val now = kotlin.time.Clock.System.now()
+        value = vm.checkIns(accountId).filter { it.startTime <= now }.mapNotNull { r -> runCatching { app.anvilfit.core.sync.Payloads.measurement(r) }.getOrNull()?.let { it.type to (r to it.value) } }
+            .filter { it.first == MeasurementType.WEIGHT || it.first == MeasurementType.BODY_FAT_PCT }
+            .distinctBy { it.first }.toMap()
+    }
+    val sleptAlready by produceState(emptyList<app.anvilfit.core.day.SleepNights.Night>(), accountId, wakeDay, changes, syncing) {
+        value = vm.sleepEnding(accountId, wakeDay)
+    }
 
     // A bedtime after the waking time is the evening before (most nights); otherwise the same day (a nap).
     val wakeAt = LocalDateTime.of(wakeDay, wake)
@@ -129,6 +145,12 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
             ) {
                 Text(stringResource(R.string.log_checkin), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.log_checkin_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                lastMeasures[MeasurementType.WEIGHT]?.let { (r, kg) ->
+                    Already(stringResource(R.string.log_last_weight, ctx.weight(kg, units), ctx.clock(zone, r.startTime, withDay = true), ctx.originLabel(r.provenance.origin)))
+                }
+                lastMeasures[MeasurementType.BODY_FAT_PCT]?.let { (r, pct) ->
+                    Already(stringResource(R.string.log_last_body_fat, ctx.dec(pct), ctx.clock(zone, r.startTime, withDay = true), ctx.originLabel(r.provenance.origin)))
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.log_checkin_when, takenAt?.let { ctx.dateTimeText(it) } ?: stringResource(R.string.log_now)), Modifier.weight(1f))
                     TextButton(onClick = { picking = "date" }) { Text(stringResource(R.string.log_pick_date)) }
@@ -199,6 +221,14 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
                     TextButton(onClick = { wakeDay = wakeDay.minusDays(1) }) { Text(stringResource(R.string.log_day_before)) }
                     Text(stringResource(R.string.log_woke, ctx.dateText(wakeDay)), Modifier.weight(1f))
                     TextButton(onClick = { wakeDay = wakeDay.plusDays(1) }, enabled = wakeDay.isBefore(LocalDate.now(zone))) { Text(stringResource(R.string.log_day_after)) }
+                }
+                if (sleptAlready.isEmpty()) Already(stringResource(R.string.log_sleep_none_yet))
+                else {
+                    Already(stringResource(R.string.log_sleep_already, ctx.hm(sleptAlready.sumOf { it.asleepMin })))
+                    for (piece in sleptAlready.flatMap { it.pieces }.sortedBy { it.start }) Already(
+                        stringResource(R.string.log_sleep_session, ctx.clock(zone, piece.start, withDay = true), ctx.clock(zone, piece.end),
+                            ctx.hm((piece.end - piece.start).inWholeMinutes), ctx.originLabel(piece.origin)),
+                    )
                 }
                 Text("${ctx.dateTimeText(bedAt)} → ${ctx.dateTimeText(wakeAt)} · ${ctx.hm(slept.toMinutes())}",
                     style = MaterialTheme.typography.bodyMedium)
@@ -325,6 +355,11 @@ internal val TAPE = listOf(
 private class Field(val type: MeasurementType, val label: String, val text: String, val range: ClosedFloatingPointRange<Double>) {
     val value: Double? = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in range }
 }
+
+/** A line about what's already recorded, quieter than the form around it. */
+@Composable
+private fun Already(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 private fun NumberField(f: Field, onChange: (String) -> Unit, modifier: Modifier) {

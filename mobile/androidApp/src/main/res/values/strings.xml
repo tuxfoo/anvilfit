@@ -649,6 +649,11 @@
     <string name="log_to_bed">To bed %1$s</string>
     <string name="log_woke">Woke %1$s</string>
     <string name="log_sleep_saved">Sleep saved: %1$s</string>
+    <string name="log_last_weight">Last weight: %1$s · %2$s · %3$s</string>
+    <string name="log_last_body_fat">Last body fat: %1$s%% · %2$s · %3$s</string>
+    <string name="log_sleep_none_yet">No sleep recorded yet for this day.</string>
+    <string name="log_sleep_already">Already recorded: %1$s asleep. Add more below if something is missing (a nap, a part not tracked).</string>
+    <string name="log_sleep_session">%1$s → %2$s (%3$s) · %4$s</string>
     <string name="log_went_to_bed">Went to bed</string>
     <string name="log_woke_up">Woke up</string>
     <string name="date_time">%1$s, %2$s</string>
@@ -681,6 +686,10 @@
     <string name="food_scan_barcode">Scan barcode</string>
     <string name="food_barcode">Barcode %1$s</string>
     <string name="food_unnamed_product">Unnamed product</string>
+    <string name="food_today_none">Nothing logged yet today.</string>
+    <string name="food_today_total">Today so far: %1$s kcal</string>
+    <string name="food_today_meal">%1$s · %2$s kcal</string>
+    <string name="food_today_item">%1$s (%2$s)</string>
     <string name="food_per_100">Per 100 %1$s: %2$s</string>
     <string name="food_g_protein">%1$s g protein</string>
     <string name="food_g_carbs">%1$s g carbs</string>

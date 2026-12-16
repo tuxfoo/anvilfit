@@ -49,7 +49,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -135,9 +134,12 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     // The followed meal plan's day (needs a connection), and what's been eaten (the phone's copy).
     val accounts by vm.accounts.collectAsState()
     var plan by remember { mutableStateOf<app.anvilfit.android.net.PlanDayOnly?>(null) }
-    var logged by remember { mutableIntStateOf(0) }
     LaunchedEffect(accountId) { plan = vm.planToday(accountId).getOrNull() }
-    val eatenToday by produceState<DayView?>(null, logged, plan) { value = if (plan == null) null else vm.dayAsync(accountId, java.time.LocalDate.now(vm.zoneOf(accountId))) }
+    // What's been eaten today (the phone's copy, so it works offline), shown first so nothing is
+    // entered twice; read again after an entry is written or a sync brings new data.
+    val changes by vm.localChanges.collectAsState()
+    val syncing by vm.syncing.collectAsState()
+    val eatenToday by produceState<DayView?>(null, accountId, changes, syncing) { value = vm.dayAsync(accountId, java.time.LocalDate.now(vm.zoneOf(accountId))) }
 
     fun fill(n: Payloads.Nutrition) {
         base = n.copy(photos = emptyList(), photoCredits = emptyMap())
@@ -212,6 +214,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                eatenToday?.let { EatenToday(it) }
                 if (scanning) {
                     CameraScanner(::onCode, Modifier.fillMaxWidth().aspectRatio(4f / 3f))
                     Text(stringResource(R.string.food_point_camera_barcode), style = MaterialTheme.typography.bodySmall)
@@ -319,7 +322,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 }
                 plan?.let { p ->
                     PlanCard(p, meal, eatenToday, writable = accounts.firstOrNull { it.id == accountId }?.paused != true) { f ->
-                        vm.logPlanned(accountId, f, meal); logged++
+                        vm.logPlanned(accountId, f, meal)
                     }
                 }
                 OutlinedTextField(name, { name = it.take(200) }, label = { Text(stringResource(R.string.food_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -356,6 +359,28 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
                 ) { Text(stringResource(R.string.accounts_add_food)) }
                 Text(stringResource(R.string.log_saved_phone_sent_next),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Today's meals so far, each with its foods and calories; says so when nothing's logged yet. */
+@Composable
+private fun EatenToday(day: DayView) {
+    val res = LocalResources.current
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (day.meals.isEmpty()) {
+                Text(stringResource(R.string.food_today_none), style = MaterialTheme.typography.bodyMedium)
+                return@Column
+            }
+            Text(stringResource(R.string.food_today_total, res.num(Math.round(day.intakeKcal))), style = MaterialTheme.typography.titleSmall)
+            for (m in day.meals) {
+                Text(stringResource(R.string.food_today_meal, res.mealLabel(m.type), res.num(Math.round(m.kcal))), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    m.items.joinToString(", ") { f -> res.getString(R.string.food_today_item, f.name ?: res.getString(R.string.day_food), res.num(Math.round(f.kcal))) },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
