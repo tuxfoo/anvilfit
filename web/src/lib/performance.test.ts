@@ -4,7 +4,7 @@ import { assert, record, test } from './testSupport';
 import { linear, linePath, sampleLine, nearestIndex, workoutGap } from './chart';
 import { fitZoom } from './map';
 import { addDays, dateTime, num } from './format';
-import { scoreNights } from './sleep';
+import { minutesFromNoon, nights, scoreNights, sleepStats } from './sleep';
 
 function timed<T>(name: string, run: () => T, budget = 500): T {
   const start = performance.now();
@@ -104,4 +104,28 @@ test('draw ten years of daily weight trends with missing days', () => {
   assert.ok(path.match(/[ML]/g)!.length <= 4 * (300 + 37));
   assert.equal(weightTrendPath([{ trendKg: 72 }, { trendKg: null }, { trendKg: 74 }], 0.1,
     i => i * 0.1, kg => kg), 'M0.0,72.0M0.2,74.0');
+});
+
+test('prepare 90 staged nights for the sleep charts', () => {
+  const tz = 'Pacific/Auckland';
+  const records = Array.from({ length: 90 }, (_, i) => {
+    const at = (j: number) => new Date(Date.UTC(2026, 2, 1 + i, 10, 5 * j)).toISOString();
+    const stages = Array.from({ length: 96 }, (_, j) => ({
+      start: at(j), end: at(j + 1), stage: ['deep', 'light', 'rem', 'awake'][j % 4],
+    }));
+    return record('sleep', at(0), { stages }, at(96));
+  });
+  const result = timed('sleep trends', () => {
+    const list = nights(records, tz);
+    const stats = sleepStats(list, tz)!;
+    const pivot = stats.pivot;
+    const beds = list.map(n => minutesFromNoon(n.start, tz, pivot));
+    const wakes = list.map(n => minutesFromNoon(n.end, tz, pivot));
+    return { stats, beds, wakes, pivot };
+  });
+  assert.equal(result.stats.stagedNights, 90);
+  assert.equal(result.stats.avgStage.deep, 120);
+  assert.equal(result.stats.avgAsleepMin, 360);
+  assert.equal(result.wakes[0] - result.beds[0], 480);
+  assert.equal(result.beds[0] - result.beds[89], 60);
 });
