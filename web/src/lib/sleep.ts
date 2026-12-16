@@ -115,19 +115,32 @@ export function nights(records: SleepRecordLike[], tz: string): Night[] {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// Keep only the most recent zone and locale. Format instants individually across DST changes.
+let localClock: { tz: string; fmt: Intl.DateTimeFormat } | undefined;
+let displayClock: { locale: string; fmt: Intl.DateTimeFormat } | undefined;
+
 /**
  * Minutes after a pivot time of day (local noon by default), so a night's bedtime and waking sit in
  * one run: 23:30 and 00:30 next to each other. For averaging and charting bed and wake times; see
  * [sleepPivot] for someone who sleeps past noon.
  */
 export const minutesFromNoon = (iso: string, tz: string, pivot = 720) => {
-  const [h, m] = isoToZoned(iso, tz).slice(11, 16).split(':').map(Number);
+  if (localClock?.tz !== tz) {
+    localClock = { tz, fmt: new Intl.DateTimeFormat('en-GB', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', timeZone: tz }) };
+  }
+  const parts = localClock.fmt.formatToParts(new Date(iso));
+  const h = Number(parts.find(p => p.type === 'hour')?.value);
+  const m = Number(parts.find(p => p.type === 'minute')?.value);
   return (((h * 60 + m - pivot) % 1440) + 1440) % 1440;
 };
 /** "23:40" for a minutes-after-pivot value. */
 export const clockFromNoon = (min: number, pivot = 720) => {
   const t = ((Math.round(min + pivot) % 1440) + 1440) % 1440;
-  return new Date(Date.UTC(2000, 0, 1, Math.floor(t / 60), t % 60)).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+  const locale = intlLocale();
+  if (displayClock?.locale !== locale) {
+    displayClock = { locale, fmt: new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }) };
+  }
+  return displayClock.fmt.format(Date.UTC(2000, 0, 1, Math.floor(t / 60), t % 60));
 };
 /**
  * The time of day opposite the usual middle of the night's sleep (a circular mean), rounded to the
@@ -226,9 +239,12 @@ export function sleepScore(n: Night, earlierBeds: number[], tz: string, pivot = 
 export function scoreNights(all: Night[], tz: string): Map<string, SleepScore> {
   const out = new Map<string, SleepScore>();
   const pivot = sleepPivot(all, tz);
+  const beds = all.map(n => minutesFromNoon(n.start, tz, pivot));
+  let first = 0;
   all.forEach((n, i) => {
     const week = addDays(n.date, -7);
-    out.set(n.date, sleepScore(n, all.slice(0, i).filter((x) => x.date >= week).map((x) => minutesFromNoon(x.start, tz, pivot)), tz, pivot));
+    while (first < i && all[first].date < week) first++;
+    out.set(n.date, sleepScore(n, beds.slice(first, i), tz, pivot));
   });
   return out;
 }

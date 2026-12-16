@@ -2,17 +2,17 @@
 <!-- Totals and averages for a period (Last 7/30/90 days, this year, last year): the same numbers as
      Today, added up. Averages count only days that have that kind of data. -->
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte';
+  import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { distance, duration, exerciseLabel, num, weight, weightUnit, weightChange } from '../lib/format';
-  import { intlLocale } from '../lib/i18n.svelte';
+  import { periodBars } from '../lib/trends';
   import { units } from '../lib/session.svelte';
-  import type { PeriodDay, PeriodSummary } from '../lib/types';
+  import type { PeriodSummary } from '../lib/types';
   import StatTile from './StatTile.svelte';
   import DailyBars from './DailyBars.svelte';
 
   let { from, to }: { from: string; to: string } = $props();
-  let p = $state<PeriodSummary | null>(null);
+  let p = $state.raw<PeriodSummary | null>(null);
   let error = $state('');
 
   let attempt = $state(0);
@@ -27,20 +27,7 @@
     return () => { live = false; };
   });
 
-  const dayFmt = $derived(new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }));
-  const label = (iso: string) => dayFmt.format(new Date(`${iso}T00:00:00Z`));
-
-  /** One bar per day, or per week (from its first day) when the period is long. */
-  function bars(days: PeriodDay[], pick: (d: PeriodDay) => number | null | undefined, target?: (d: PeriodDay) => number | null | undefined) {
-    const avg = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-    if (days.length <= 92) return days.map((d) => ({ label: label(d.date), value: pick(d) ?? null, target: target?.(d) ?? null }));
-    const out = [];
-    for (let i = 0; i < days.length; i += 7) {
-      const w = days.slice(i, i + 7);
-      out.push({ label: t('period.weekOf', { date: label(w[0].date) }), value: avg(w.map(pick)), target: target ? avg(w.map(target)) : null });
-    }
-    return out;
-  }
+  const bars = $derived(periodBars(p?.daily ?? []));
   const weekly = $derived((p?.daily.length ?? 0) > 92);
   const change = $derived(p?.weightStartKg != null && p?.weightEndKg != null ? weightChange(p.weightStartKg, p.weightEndKg, units()) : null);
   const signed = (v: number) => new Intl.NumberFormat(intlLocale(), { signDisplay: 'exceptZero', maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(v);
@@ -69,10 +56,10 @@
   <section class="card charts">
     <h2>{weekly ? t('period.byWeek') : t('period.byDay')}</h2>
     <div class="chart-grid">
-      <DailyBars title={t('period.chartEaten')} bars={bars(p.daily, (d) => d.intakeKcal, (d) => d.targetKcal)} format={(v) => t('today.kcal', { v: num(v) })} />
-      <DailyBars title={t('period.chartSteps')} bars={bars(p.daily, (d) => d.steps || null)} format={(v) => num(v)} />
-      <DailyBars title={t('period.chartSleep')} bars={bars(p.daily, (d) => d.asleepMin)} format={(v) => duration(Math.round(v))} />
-      <DailyBars title={t('period.chartWorkouts')} bars={bars(p.daily, (d) => d.workoutMin || null)} format={(v) => duration(Math.round(v))} />
+      <DailyBars title={t('period.chartEaten')} bars={bars.eaten} format={(v) => t('today.kcal', { v: num(v) })} />
+      <DailyBars title={t('period.chartSteps')} bars={bars.steps} format={(v) => num(v)} />
+      <DailyBars title={t('period.chartSleep')} bars={bars.sleep} format={(v) => duration(Math.round(v))} />
+      <DailyBars title={t('period.chartWorkouts')} bars={bars.workouts} format={(v) => duration(Math.round(v))} />
     </div>
   </section>
 

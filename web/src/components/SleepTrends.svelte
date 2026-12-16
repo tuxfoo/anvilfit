@@ -3,12 +3,13 @@
      night started and ended. Both share one hover; clicking a night opens it. -->
 <script lang="ts">
   import Trans from './Trans.svelte';
-  import { intlLocale, t } from '../lib/i18n.svelte';
+  import { chartDate } from '../lib/trends';
+  import { t } from '../lib/i18n.svelte';
   import { barPath, linear } from '../lib/chart';
   import { num, duration } from '../lib/format';
-  import { clockFromNoon, minutesFromNoon, scoreLabel, sleepPivot, STAGE_ROWS, type Night, type SleepScore, type StageKey } from '../lib/sleep';
+  import { clockFromNoon, minutesFromNoon, scoreLabel, STAGE_ROWS, type Night, type SleepScore, type StageKey } from '../lib/sleep';
 
-  let { nights, tz, onopen, scores = new Map() }: { nights: Night[]; tz: string; onopen?: (n: Night) => void; scores?: Map<string, SleepScore> } = $props();
+  let { nights, pivot, tz, onopen, scores = new Map() }: { nights: Night[]; pivot: number; tz: string; onopen?: (n: Night) => void; scores?: Map<string, SleepScore> } = $props();
 
   let width = $state(800);
   let showTable = $state(false);
@@ -20,7 +21,7 @@
   const barW = $derived(Math.max(2, Math.min(28, slot * 0.7)));
   const cx = (i: number) => m.l + slot * i + slot / 2;
   const labelEvery = $derived(Math.ceil(n / Math.max(2, Math.floor(innerW / 64))));
-  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const fmtDate = $derived(chartDate());
 
   // ---- time asleep, stacked by stage ----
   // Bottom to top. Nights without stages are one neutral bar ("asleep, no stages").
@@ -38,7 +39,6 @@
 
   // ---- schedule: bedtime to waking, on a clock running down the chart ----
   // Measured from a time opposite the usual middle of the night, so late sleepers' nights don't wrap.
-  const pivot = $derived(sleepPivot(nights, tz));
   const beds = $derived(nights.map((x) => minutesFromNoon(x.start, tz, pivot)));
   const wakes = $derived(nights.map((x) => minutesFromNoon(x.end, tz, pivot)));
   const lo = $derived(Math.max(0, Math.floor((Math.min(...beds) - 30) / 60) * 60));
@@ -75,10 +75,11 @@
         <thead><tr><th>{t('sleep.nightWokeUp')}</th><th class="num">{t('sleep.bedtime')}</th><th class="num">{t('sleep.woke')}</th><th class="num">{t('sleep.score')}</th><th class="num">{t('sleep.asleep')}</th><th class="num">{t('sleep.bed')}</th>
           {#each presentKeys as k (k)}<th class="num">{label(k)}</th>{/each}</tr></thead>
         <tbody>
-          {#each [...nights].reverse() as x (x.date)}
+          {#each [...nights].reverse() as x, index (x.date)}
+            {@const i = nights.length - 1 - index}
             <tr>
               <td>{#if onopen}<button class="entry" onclick={() => onopen(x)}>{fmtDate(x.date)}</button>{:else}{fmtDate(x.date)}{/if}{x.periods.length > 1 ? ` (${t('sleep.extraNaps', { count: x.periods.length - 1 })})` : ''}</td>
-              <td class="num">{clockFromNoon(minutesFromNoon(x.start, tz))}</td><td class="num">{clockFromNoon(minutesFromNoon(x.end, tz))}</td>
+              <td class="num">{clockFromNoon(beds[i], pivot)}</td><td class="num">{clockFromNoon(wakes[i], pivot)}</td>
               <td class="num">{num(scores.get(x.date)?.score)}</td>
               <td class="num">{duration(Math.round(x.asleepMin))}</td><td class="num">{duration(Math.round(x.inBedMin))}</td>
               {#each presentKeys as k (k)}<td class="num">{x.minutes[k] ? duration(Math.round(x.minutes[k]!)) : '—'}</td>{/each}

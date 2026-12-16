@@ -17,8 +17,8 @@
 
   const RANGES = [7, 30, 90];
   let days = $state(30);
-  let list = $state<Night[] | null>(null);
-  let scores = $state<Map<string, SleepScore>>(new Map());
+  let list = $state.raw<Night[] | null>(null);
+  let scores = $state.raw<Map<string, SleepScore>>(new Map());
   let error = $state('');
   let sleepDialog: SleepDialog;
 
@@ -100,7 +100,7 @@
     {/if}
   </div>
   <section class="card chart-card">
-    <SleepTrends nights={list} tz={tz()} onopen={open} {scores} />
+    <SleepTrends nights={list} pivot={stats.pivot} tz={tz()} onopen={open} {scores} />
     {#if stats.stagedNights < stats.nights}
       <p class="small muted">{t('sleep.page.noStages', { count: stats.nights - stats.stagedNights, nights: stats.nights })}</p>
     {/if}
