@@ -51,3 +51,21 @@ export function weightTrendPath(days: { trendKg: number | null }[], slot: number
   }
   return path;
 }
+
+export interface VitalPoint { t: number; v: number; v2?: number | null; label?: string }
+
+export function vitalPath(points: VitalPoint[], key: 'v' | 'v2', x: (t: number) => number, y: (v: number) => number) {
+  const series = key === 'v' ? points : points.filter(p => p.v2 != null);
+  const px = (p: VitalPoint) => x(p.t);
+  const value = (p: VitalPoint) => p[key]!;
+  return linePath(sampleLine(series, px, value), px, p => y(value(p)));
+}
+
+/** Line extrema alone can lose visible dots between them. Only combine markers
+ * that overlap in both dimensions, keeping paired readings together. */
+export function vitalDots(points: VitalPoint[], x: (t: number) => number, y: (v: number) => number) {
+  const separate = (a: VitalPoint, b: VitalPoint) =>
+    Math.abs(y(a.v) - y(b.v)) >= 1 || (a.v2 == null || b.v2 == null
+      ? a.v2 !== b.v2 : Math.abs(y(a.v2) - y(b.v2)) >= 1);
+  return sampleLine(points, p => x(p.t), p => p.v, separate);
+}

@@ -3,12 +3,12 @@
      (systolic and diastolic). Hover for the nearest reading. -->
 <script lang="ts">
   import { intlLocale, t } from '../lib/i18n.svelte';
-  import { linear, niceTicks, timeTicks } from '../lib/chart';
+  import { linear, nearestIndex, niceTicks, timeTicks } from '../lib/chart';
   import { dateTime } from '../lib/format';
+  import { vitalDots, vitalPath, type VitalPoint } from '../lib/trends';
 
-  interface Pt { t: number; v: number; v2?: number | null; label?: string }
   let { points, labelAt, from, to, tz, names = null }: {
-    points: Pt[]; labelAt?: (i: number) => string; from: number; to: number; tz: string;
+    points: VitalPoint[]; labelAt?: (i: number) => string; from: number; to: number; tz: string;
     /** Two series (blood pressure): their names, for the legend. */
     names?: [string, string] | null;
   } = $props();
@@ -18,10 +18,13 @@
   const m = { l: 44, r: 12, t: 10, b: 24 };
   const innerW = $derived(Math.max(80, width - m.l - m.r));
   const x = $derived(linear(from, to, m.l, m.l + innerW));
-  const values = $derived(points.flatMap((p) => (p.v2 != null ? [p.v, p.v2] : [p.v])));
   const ticks = $derived.by(() => {
-    if (!values.length) return [0, 1];
-    const lo = Math.min(...values), hi = Math.max(...values);
+    if (!points.length) return [0, 1];
+    let lo = Infinity, hi = -Infinity;
+    for (const p of points) {
+      lo = Math.min(lo, p.v, p.v2 ?? p.v);
+      hi = Math.max(hi, p.v, p.v2 ?? p.v);
+    }
     const pad = (hi - lo) * 0.15 || Math.abs(hi) * 0.05 || 1;
     // niceTicks only gives ticks inside the range; widen to the next step either side so every reading is on the chart.
     const t = niceTicks(lo - pad, hi + pad, 4);
@@ -33,15 +36,14 @@
   });
   const y = $derived(linear(ticks[0], ticks[ticks.length - 1], H - m.b, m.t));
   const xt = $derived(timeTicks(from, to, innerW, tz, 80));
-  const path = (key: 'v' | 'v2') => points.filter((p) => p[key] != null).map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p[key] as number).toFixed(1)}`).join('');
+  const dots = $derived(vitalDots(points, x, y));
 
   let hover = $state<number | null>(null);
   function move(e: PointerEvent) {
     const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
     const px = e.clientX - r.left;
-    let best = -1, d = Infinity;
-    points.forEach((p, i) => { const dd = Math.abs(x(p.t) - px); if (dd < d) { d = dd; best = i; } });
-    hover = best >= 0 && d < 40 ? best : null;
+    const best = nearestIndex(points, p => x(p.t), px, true);
+    hover = best >= 0 && Math.abs(x(points[best].t) - px) < 40 ? best : null;
   }
   const r = $derived(points.length > 60 ? 2.5 : 4);
 </script>
@@ -60,15 +62,21 @@
     {/each}
     <line x1={m.l} x2={m.l + innerW} y1={H - m.b} y2={H - m.b} stroke="var(--axis)" />
     {#if points.length > 1}
-      <path d={path('v')} class="line s1l" />
-      {#if names}<path d={path('v2')} class="line s2l" />{/if}
+      <path d={vitalPath(points, 'v', x, y)} class="line s1l" />
+      {#if names}<path d={vitalPath(points, 'v2', x, y)} class="line s2l" />{/if}
     {/if}
-    {#each points as p, i (i)}
-      <circle cx={x(p.t)} cy={y(p.v)} {r} class="dot s1" class:on={i === hover} />
-      {#if p.v2 != null}<circle cx={x(p.t)} cy={y(p.v2)} {r} class="dot s2" class:on={i === hover} />{/if}
+    {#each dots as p, i (i)}
+      <circle cx={x(p.t)} cy={y(p.v)} {r} class="dot s1" />
+      {#if p.v2 != null}<circle cx={x(p.t)} cy={y(p.v2)} {r} class="dot s2" />{/if}
     {/each}
+    <!-- Keep hover independent of the marker list, including readings between samples. -->
+    {#if hover !== null && points[hover]}
+      {@const p = points[hover]}
+      <circle cx={x(p.t)} cy={y(p.v)} {r} class="dot s1 on" />
+      {#if p.v2 != null}<circle cx={x(p.t)} cy={y(p.v2)} {r} class="dot s2 on" />{/if}
+    {/if}
   </svg>
-  {#if hover !== null}
+  {#if hover !== null && points[hover]}
     {@const p = points[hover]}
     <div class="tip" style:left={`${Math.min(Math.max(x(p.t) + 10, 0), width - 170)}px`}>
       <strong>{labelAt ? labelAt(hover) : p.label}</strong><br /><span class="muted">{dateTime(new Date(p.t).toISOString(), tz)}</span>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { chartDate, periodBars, weightTrendPath } from './trends';
+import { chartDate, periodBars, vitalDots, vitalPath, weightTrendPath } from './trends';
 import { assert, record, test } from './testSupport';
 import { linear, linePath, sampleLine, nearestIndex, workoutGap } from './chart';
 import { groupVitals, vitalPoints } from './vitals';
@@ -135,4 +135,32 @@ test('convert 90 days of glucose readings without formatting unused tooltips', (
   assert.equal(points.length, rows.length);
   assert.equal(points[0].v, 5 * 18.016);
   assert.equal(points[0].v2, null);
+});
+
+test('draw and hover 90 days of five-minute glucose readings on a phone', () => {
+  const points = Array.from({ length: 90 * 288 }, (_, i) => ({ t: i * 300000, v: 5 + Math.sin(i / 50) }));
+  const x = linear(0, points.length * 300000, 0, 300);
+  const y = linear(3, 7, 146, 10);
+  const path = timed('vital path', () => vitalPath(points, 'v', x, y));
+  assert.ok(path.match(/[ML]/g)!.length <= 4 * 300);
+  const dots = timed('vital markers', () => vitalDots(points, x, y));
+  assert.ok(dots.length < points.length);
+  assert.equal(dots[0], points[0]);
+  assert.equal(dots.at(-1), points.at(-1));
+  const found = timed('vital hover', () =>
+    Array.from({ length: 100 }, (_, i) => nearestIndex(points, p => x(p.t), i * 3, true)));
+  assert.equal(found[1], 259);
+  assert.equal(found[50], 12960);
+});
+
+test('keep distinct dots and sample each blood pressure line independently', () => {
+  const points = Array.from({ length: 100 }, (_, i) => ({
+    t: i / 100, v: i === 10 ? 130 : 120, v2: i === 20 ? 70 : i === 50 ? null : 80,
+  }));
+  const identity = (v: number) => v;
+  const dots = vitalDots(points, identity, identity);
+  assert.ok(dots.length < 20);
+  for (const i of [0, 10, 20, 50, 99]) assert.ok(dots.includes(points[i]));
+  assert.match(vitalPath(points, 'v', identity, identity), /130\.0/);
+  assert.match(vitalPath(points, 'v2', identity, identity), /70\.0/);
 });
