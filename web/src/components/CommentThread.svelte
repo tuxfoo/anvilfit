@@ -167,7 +167,7 @@
     <p class="small muted">{t('common.loading')}</p>
   {:else}
     {#if comments.length > limit}
-      <button type="button" disabled={busy || fetching} onclick={older}>{t('checkins.showMore', { count: comments.length - limit })}</button>
+      <button type="button" disabled={busy || fetching} onclick={older}>{t('comments.showMore', { count: comments.length - limit })}</button>
     {/if}
     {#each visible as c (c.id)}
       <article class="comment" class:mine={c.mine}>
