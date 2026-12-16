@@ -171,9 +171,11 @@ test('search 10,000 coach members as a name is typed', () => {
   const members = Array.from({ length: 10000 }, (_, i) => ({
     id: String(i), displayName: `Member ${i}`, email: `test${i}@example.invalid`, notify: i % 2 === 0,
   }));
-  const search = memberSearch(members);
   const query = 'Member 9999';
-  const matches = timed('member search', () => Array.from(query, (_, i) => search(query.slice(0, i + 1), false)));
+  const { search, matches } = timed('member search', () => {
+    const search = memberSearch(members);
+    return { search, matches: Array.from(query, (_, i) => search(query.slice(0, i + 1), false)) };
+  });
   assert.deepEqual(matches.at(-1), [members[9999]]);
   assert.deepEqual(search(' TEST9999@ ', true), []);
   assert.deepEqual(search(' TEST9998@ ', true), [members[9998]]);
@@ -186,6 +188,9 @@ test('group a busy food diary and match planned foods', () => {
   const breakfast = meals[0].find(m => m.meal === 'BREAKFAST')!;
   assert.equal(breakfast.total.kcal, 8000);
   assert.equal(breakfast.items[0], entries.at(-1));
+  const planned = Array.from({ length: 80 }, (_, i) => `Food ${i + 40}`);
+  const matched = timed('100 meal plans', () => Array.from({ length: 100 }, () => planned.map(loggedFoodSearch(breakfast.items))));
+  assert.equal(matched[0].filter(Boolean).length, 40);
   const logged = loggedFoodSearch(breakfast.items);
   assert.equal(logged('FOOD 7'), true);
   assert.equal(logged('food 80'), false);
