@@ -6,6 +6,7 @@
   import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import { api, forMember } from '../lib/api';
   import { dateTime } from '../lib/format';
   import { MAX_COMMENT_PHOTOS, type Comment } from '../lib/comments';
@@ -33,7 +34,8 @@
   let limit = $state(batch);
   let comments = $state.raw<Comment[]>([]);
   const visible = $derived(comments.slice(-limit));
-  let reactions = $state.raw<Record<string, ReactionCount[]>>({});
+  // Adding older rows must not reset local toggles in already mounted ReactionBars.
+  const reactions = new SvelteMap<string, ReactionCount[]>();
   let loading = $state(true);
   let error = $state('');
   let body = $state('');
@@ -58,14 +60,12 @@
   const gate = latestOnly();
   // Keep target URLs bounded even after expanding a long thread and posting again.
   async function loadReactions(ids: string[], run: number) {
-    const result: Record<string, ReactionCount[]> = {};
     for (let i = 0; i < ids.length; i += batch + 1) {
-      const targets = ids.slice(i, i + batch + 1).join(',');
-      const r = await api.get<Record<string, ReactionCount[]>>(at(`/reactions?targets=${targets}`));
+      const targets = ids.slice(i, i + batch + 1);
+      const r = await api.get<Record<string, ReactionCount[]>>(at(`/reactions?targets=${targets.join(',')}`));
       if (gate.stale(run)) return;
-      Object.assign(result, r);
+      for (const id of targets) reactions.set(id, r[id] ?? []);
     }
-    return result;
   }
 
   let fetching = $state(false);
@@ -74,9 +74,8 @@
     fetching = true;
     try {
       const previous = comments.slice(-limit - batch, -limit);
-      const r = await loadReactions(previous.map(c => c.id), run);
+      await loadReactions(previous.map(c => c.id), run);
       if (gate.stale(run)) return;
-      reactions = { ...reactions, ...r };
       limit += batch;
     } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('comments.couldNotLoad'); }
     finally { if (!gate.stale(run)) fetching = false; }
@@ -96,9 +95,8 @@
       }
       const ids = visible.map(c => c.id);
       if (reactToThread) ids.unshift(recordId);
-      const r = await loadReactions(ids, run);
+      await loadReactions(ids, run);
       if (gate.stale(run)) return;
-      reactions = r ?? {};
       if (initial && onread) onread(got.at(-1));
       else onchange?.();
     } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('comments.couldNotLoad'); }
@@ -110,7 +108,7 @@
   $effect(() => {
     void threadId;
     body = ''; photos = []; voice = null; editing = null; editBody = '';
-    loading = true; comments = []; reactions = {}; error = '';
+    loading = true; comments = []; reactions.clear(); error = '';
     limit = batch;
     untrack(() => load(true));
   });
@@ -163,7 +161,7 @@
 <section bind:this={section} class="thread" aria-label={t('comments.title')}>
   <div class="spread head">
     <h3>{comments.length ? t('comments.titleCount', { title, count: comments.length }) : title}</h3>
-    {#if !loading && reactToThread}<ReactionBar targetId={recordId} reactions={reactions[recordId]} {memberId} />{/if}
+    {#if !loading && reactToThread}<ReactionBar targetId={recordId} reactions={reactions.get(recordId)} {memberId} />{/if}
   </div>
   {#if loading}
     <p class="small muted">{t('common.loading')}</p>
@@ -192,7 +190,7 @@
           <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt={t('comments.photoIn')} size={96} {memberId} />{/each}</div>
         {/if}
         {#if c.voice}<VoiceNote id={c.voice} {memberId} label={t('voice.from', { name: who(c) })} />{/if}
-        <ReactionBar targetId={c.id} reactions={reactions[c.id]} small {memberId} />
+        <ReactionBar targetId={c.id} reactions={reactions.get(c.id)} small {memberId} />
       </article>
     {:else}
       <p class="small muted">{empty ?? (viewing ? t('comments.emptyViewing', { name: viewing.displayName || viewing.email }) : t('comments.empty'))}</p>
