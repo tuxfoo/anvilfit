@@ -2,7 +2,8 @@
 <!-- Daily weigh-ins (dots) with the smoothed trend (line) and optional goal weight. -->
 <script lang="ts">
   import ChartValues from './ChartValues.svelte';
-  import { intlLocale, t } from '../lib/i18n.svelte';
+  import { chartDate, weightTrendPath } from '../lib/trends';
+  import { t } from '../lib/i18n.svelte';
   import { linear, niceTicks } from '../lib/chart';
   import { weight, fromKg, num, weightUnit } from '../lib/format';
   import type { EnergyDay, UserSettings } from '../lib/types';
@@ -30,16 +31,7 @@
   const yTicks = $derived(niceTicks(yMin, yMax, 4));
   const labelEvery = $derived(Math.ceil(n / Math.max(2, Math.floor(innerW / 70))));
 
-  const trendPath = $derived.by(() => {
-    let d = '';
-    let pen = false;
-    days.forEach((day, i) => {
-      if (day.trendKg == null) { pen = false; return; }
-      d += `${pen ? 'L' : 'M'}${cx(i).toFixed(1)},${y(conv(day.trendKg)).toFixed(1)}`;
-      pen = true;
-    });
-    return d;
-  });
+  const trendPath = $derived(weightTrendPath(days, slot, cx, kg => y(conv(kg))));
 
   let hover = $state<number | null>(null);
   function onMove(e: PointerEvent) {
@@ -47,7 +39,7 @@
     const i = Math.floor((e.clientX - rect.left - m.l) / slot);
     hover = i >= 0 && i < days.length ? i : null;
   }
-  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const fmtDate = $derived(chartDate());
   const unit = $derived(weightUnit(units));
 </script>
 
@@ -65,8 +57,9 @@
         <line x1={m.l} x2={m.l + innerW} y1={y(v)} y2={y(v)} stroke="var(--grid)" />
         <text x={m.l - 6} y={y(v) + 4} text-anchor="end" class="tick">{num(v)}</text>
       {/each}
-      {#each days as d, i}
-        {#if i % labelEvery === 0}<text x={cx(i)} y={height - 8} text-anchor="middle" class="tick">{fmtDate(d.date)}</text>{/if}
+      {#each Array(Math.ceil(days.length / labelEvery)) as _, tick}
+        {@const i = tick * labelEvery}
+        <text x={cx(i)} y={height - 8} text-anchor="middle" class="tick">{fmtDate(days[i].date)}</text>
       {/each}
       {#if goal != null && goal >= yMin && goal <= yMax}
         <line x1={m.l} x2={m.l + innerW} y1={y(goal)} y2={y(goal)} stroke="var(--text-secondary)" stroke-dasharray="4 4" />

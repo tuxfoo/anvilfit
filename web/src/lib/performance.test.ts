@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { chartDate, periodBars } from './trends';
+import { chartDate, periodBars, weightTrendPath } from './trends';
 import { assert, record, test } from './testSupport';
 import { linear, linePath, sampleLine, nearestIndex, workoutGap } from './chart';
 import { fitZoom } from './map';
@@ -94,4 +94,14 @@ test('format 180 dates for the energy table', () => {
   const labels = timed('energy dates', () => dates.map(chartDate()));
   assert.equal(labels[0], 'Jan 1');
   assert.equal(labels.at(-1), 'Jun 29');
+});
+
+test('draw ten years of daily weight trends with missing days', () => {
+  const days = Array.from({ length: 3650 }, (_, i) => ({ trendKg: i % 100 === 0 ? null : 75 + Math.sin(i / 50) }));
+  const slot = 300 / days.length;
+  const path = timed('weight path', () => weightTrendPath(days, slot, i => (i + 0.5) * slot, linear(70, 80, 194, 12)));
+  assert.equal(path.match(/M/g)?.length, 37);
+  assert.ok(path.match(/[ML]/g)!.length <= 4 * (300 + 37));
+  assert.equal(weightTrendPath([{ trendKg: 72 }, { trendKg: null }, { trendKg: 74 }], 0.1,
+    i => i * 0.1, kg => kg), 'M0.0,72.0M0.2,74.0');
 });

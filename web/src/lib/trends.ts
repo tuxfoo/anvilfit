@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { linePath, sampleLine } from './chart';
 import { intlLocale, t } from './i18n.svelte';
 import type { PeriodDay } from './types';
 
@@ -35,4 +36,18 @@ export function periodBars(days: PeriodDay[]) {
     sleep: bars(d => d.asleepMin),
     workouts: bars(d => d.workoutMin || null),
   };
+}
+
+/** Sample each continuous run separately so a missing day always lifts the pen. */
+export function weightTrendPath(days: { trendKg: number | null }[], slot: number,
+  x: (index: number) => number, y: (kg: number) => number) {
+  const kg = (i: number) => days[i].trendKg!;
+  let path = '';
+  for (let i = 0; i < days.length;) {
+    if (days[i].trendKg == null) { i++; continue; }
+    const run = [];
+    while (i < days.length && days[i].trendKg != null) run.push(i++);
+    path += linePath(slot < 0.5 ? sampleLine(run, x, kg) : run, x, i => y(kg(i)));
+  }
+  return path;
 }
