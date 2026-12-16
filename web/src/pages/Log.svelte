@@ -23,7 +23,7 @@
   import { loggedName, type PlanDayView, type PlannedFood } from '../lib/mealplans';
 
   const date = $derived(route.params.get('date') ?? todayIn(tz()));
-  let records = $state<SyncRecord[]>([]);
+  let records = $state.raw<SyncRecord[]>([]);
   let error = $state('');
   let busy = $state(false);
 
@@ -31,7 +31,7 @@
   const defaultTime = () => (date !== todayIn(tz()) ? `${date}T12:00` : nowZoned(tz()));
 
   let targetKcal = $state<number | null>(null);
-  let macroTargets = $state<MacroTargets | null>(null);
+  let macroTargets = $state.raw<MacroTargets | null>(null);
   let foodDialog: FoodDialog;
   let workoutDialog: WorkoutDialog;
   let sleepDialog: SleepDialog;
@@ -119,11 +119,13 @@
       const want = route.params.get('open');
       if (want) {
         // Not on this day's list (sleep counts for the day you woke up): fetch it.
-        const r = recs.find((x) => x.id === want) ?? await api.get<SyncRecord>(`/records/${encodeURIComponent(want)}`);
+        const listed = recs.find((x) => x.id === want);
+        const r = listed ?? await api.get<SyncRecord>(`/records/${encodeURIComponent(want)}`);
         if (gate.stale(run)) return;
         history.replaceState(null, '', location.hash.replace(/[?&]open=[^&]*/, '').replace(/#\/log&/, '#/log?'));
         if (r?.kind === KINDS.session) {
-          await workoutDialog.openById(r.id); // the list has no routes
+          if (listed) await workoutDialog.openById(r.id); // the list has no routes
+          else workoutDialog.open(r);
           if (gate.stale(run)) return;
         } else if (r?.kind === KINDS.nutrition) foodDialog.open(r);
         else if (r?.kind === KINDS.sleep) openSleep(r);
@@ -142,7 +144,7 @@
   });
 
   // What the followed meal plan has for the day (none: no plan, or before it starts).
-  let plan = $state<PlanDayView | null>(null);
+  let plan = $state.raw<PlanDayView | null>(null);
   $effect(() => { void date; plan = null; });
   /** Logs a planned food as eaten: now, if it's today and that meal; otherwise at the meal's usual time. */
   function logPlanned(f: PlannedFood, meal: Meal) {
@@ -155,7 +157,7 @@
     }]));
   }
 
-  let counts = $state<Record<string, ThreadCount>>({});
+  let counts = $state.raw<Record<string, ThreadCount>>({});
   const countsGate = latestOnly();
   async function loadCounts() {
     const run = countsGate.start();
@@ -240,7 +242,7 @@
       <div><button class="primary" disabled={busy}>{t('log.addWater')}</button></div>
     </form>
     <ul class="entries">
-      {#each byKind(KINDS.hydration) as r}
+      {#each byKind(KINDS.hydration) as r (r.id)}
         <li class="spread">
           <span>{t('water.ml', { ml: num(p(r).volumeMl) })} <span class="small muted">{time(r.startTime, tz())} · {originLabel(r.provenance.origin)}</span></span>
           <button class="danger small-btn writes" onclick={() => confirm(t('common.confirmDelete')) && save(() => api.remove(r))}>{t('common.delete')}</button>
@@ -274,7 +276,7 @@
     </div>
     {#if importResults.length}
       <ul class="results small" role="status">
-        {#each importResults as r}
+        {#each importResults as r (r)}
           <li class:error={!r.ok}>
             {#if r.ok && r.record}<button class="entry" onclick={() => { const w = r.record!; const day = isoToZoned(w.startTime, tz()).slice(0, 10); if (day !== date) go('log', { date: day }); workoutDialog.open(w); }}>{r.text}</button>
             {:else}<strong>{r.file}:</strong> {r.text}{/if}
@@ -284,7 +286,7 @@
     {/if}
     {/if}
     <ul class="entries">
-      {#each byKind(KINDS.session) as r}
+      {#each byKind(KINDS.session) as r (r.id)}
         <li class="spread">
           <span><button class="entry" onclick={() => workoutDialog.openById(r.id).catch((e) => (error = e.message))}>{workoutTitle(p(r).title, p(r).type) || exerciseLabel(p(r).type)}</button><CommentBadge count={counts[r.id]} /> <span class="small muted">{time(r.startTime, tz())}{p(r).distanceM ? ` · ${distance(p(r).distanceM, units())}` : ''} · {originLabel(r.provenance.origin)}</span></span>
           <button class="danger small-btn writes" onclick={() => confirm(t('common.confirmDelete')) && save(() => api.remove(r))}>{t('common.delete')}</button>

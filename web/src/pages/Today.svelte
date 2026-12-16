@@ -44,7 +44,7 @@
   });
   const periodLabels = $derived<Record<Period, string>>({ '7': t('period.last7'), '30': t('period.last30'), '90': t('period.last90'), year: t('period.thisYear'), lastyear: t('period.lastYear') });
 
-  let day = $state<DaySummary | null>(null);
+  let day = $state.raw<DaySummary | null>(null);
   let error = $state('');
   let quickKcal = $state<number | null>(null);
   let quickName = $state('');
@@ -121,6 +121,7 @@
     void attempt;
     let live = true;
     sleepScore = null;
+    if (period) return;
     loadScore(date, tz()).then((s) => { if (live) sleepScore = s; }).catch((e) => { if (live) error = e.message; });
     return () => { live = false; };
   });
@@ -129,10 +130,10 @@
   // Only when there's a coach to talk to: a member on their own has no use for it.
   let dayThread = $state<string | null>(null);
   let dayCard = $state<HTMLElement>();
-  let hasCoach = $state(!!session.viewing);
+  let hasCoach = $state<boolean | null>(session.viewing ? true : null);
   $effect(() => {
     dayThread = null;
-    if (!hasCoach) return;
+    if (period || !hasCoach) return;
     void attempt;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -180,7 +181,7 @@
   }
 </script>
 
-{#if !session.viewing}<Resource read={() => api.get<unknown[]>('/me/coaches')} apply={(c) => { hasCoach = c.length > 0; }} />{/if}
+{#if !period && hasCoach == null}<Resource read={() => api.get<unknown[]>('/me/coaches')} apply={(c) => { hasCoach = c.length > 0; }} />{/if}
 
 <div class="segmented periods" role="group" aria-label={t('period.choose')}>
   <button aria-pressed={!period} onclick={() => go('today', isToday ? {} : { date })}>{t('period.day')}</button>
@@ -291,7 +292,7 @@
           <p class="muted small">{isToday ? t('today.noWorkoutsToday') : t('today.noWorkouts')}</p>
         {:else}
           <ul class="sessions">
-            {#each day.sessions as s}
+            {#each day.sessions as s (s.id)}
               <li>
                 <div class="spread">
                   <span><button class="entry" onclick={() => openWorkout(s.id)}>{exerciseLabel(s.type)}</button>{#if workoutTitle(s.title, s.type)}{' '}<span class="small muted">{workoutTitle(s.title, s.type)}</span>{/if}</span>
