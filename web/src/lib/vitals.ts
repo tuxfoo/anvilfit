@@ -2,7 +2,7 @@
 // Vital signs from the phone (Health Connect): what each type is called and how it's shown.
 
 import { num } from './format';
-import type { UserSettings } from './types';
+import type { SyncRecord, UserSettings } from './types';
 import { t, tx } from './i18n.svelte';
 
 type Units = UserSettings['units'];
@@ -67,3 +67,24 @@ const detailWord = (v: string) => (v === 'GENERAL' ? '' : tx(`vitals.detail.${v}
 /** "fasting · finger prick" from a reading's details. */
 export const detailText = (p: VitalPayload) =>
   Object.entries(p.details ?? {}).filter(([k]) => k !== 'baseline').map(([, v]) => detailWord(v)).filter(Boolean).join(' · ');
+
+/** Append into private buckets so a long series doesn't copy every previous reading. */
+export function groupVitals(records: SyncRecord[]) {
+  const groups = new Map<VitalType, SyncRecord[]>();
+  for (const r of records) {
+    const type = r.payload.type as VitalType;
+    const list = groups.get(type);
+    if (list) list.push(r);
+    else groups.set(type, [r]);
+  }
+  for (const list of groups.values()) list.sort((a, b) => a.startTime.localeCompare(b.startTime));
+  return groups;
+}
+
+export function vitalPoints(list: SyncRecord[], units: Units) {
+  return list.map(r => {
+    const p = r.payload as unknown as VitalPayload;
+    return { t: Date.parse(r.startTime), v: convert(p.type, p.value, units),
+      v2: p.value2 != null ? convert(p.type, p.value2, units) : null };
+  });
+}

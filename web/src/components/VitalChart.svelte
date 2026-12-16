@@ -6,9 +6,9 @@
   import { linear, niceTicks, timeTicks } from '../lib/chart';
   import { dateTime } from '../lib/format';
 
-  interface Pt { t: number; v: number; v2?: number | null; label: string }
-  let { points, from, to, tz, names = null }: {
-    points: Pt[]; from: number; to: number; tz: string;
+  interface Pt { t: number; v: number; v2?: number | null; label?: string }
+  let { points, labelAt, from, to, tz, names = null }: {
+    points: Pt[]; labelAt?: (i: number) => string; from: number; to: number; tz: string;
     /** Two series (blood pressure): their names, for the legend. */
     names?: [string, string] | null;
   } = $props();
@@ -71,7 +71,7 @@
   {#if hover !== null}
     {@const p = points[hover]}
     <div class="tip" style:left={`${Math.min(Math.max(x(p.t) + 10, 0), width - 170)}px`}>
-      <strong>{p.label}</strong><br /><span class="muted">{dateTime(new Date(p.t).toISOString(), tz)}</span>
+      <strong>{labelAt ? labelAt(hover) : p.label}</strong><br /><span class="muted">{dateTime(new Date(p.t).toISOString(), tz)}</span>
     </div>
   {/if}
 </div>

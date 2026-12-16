@@ -2,6 +2,7 @@
 import { chartDate, periodBars, weightTrendPath } from './trends';
 import { assert, record, test } from './testSupport';
 import { linear, linePath, sampleLine, nearestIndex, workoutGap } from './chart';
+import { groupVitals, vitalPoints } from './vitals';
 import { fitZoom } from './map';
 import { addDays, dateTime, num } from './format';
 import { minutesFromNoon, nights, scoreNights, sleepStats } from './sleep';
@@ -52,13 +53,10 @@ test('fit a 10,000-point GPS route', () => {
 
 test('group a month of five-minute glucose readings', () => {
   const rows = Array.from({ length: 30 * 288 }, (_, i) => record('vital', new Date(i * 300000).toISOString(), { type: 'BLOOD_GLUCOSE', value: 5 }));
-  const groups = timed('group vitals', () => {
-    const m = new Map<unknown, typeof rows>();
-    for (const r of rows) m.set(r.payload.type, [...(m.get(r.payload.type) ?? []), r]);
-    for (const list of m.values()) list.sort((a, b) => a.startTime.localeCompare(b.startTime));
-    return m;
-  });
-  assert.equal(groups.get('BLOOD_GLUCOSE')?.length, rows.length);
+  const groups = timed('group vitals', () => groupVitals(rows.reverse()));
+  const glucose = groups.get('BLOOD_GLUCOSE')!;
+  assert.equal(glucose.length, rows.length);
+  assert.equal(glucose[0].startTime, new Date(0).toISOString());
 });
 
 test('score 90 nights including the previous week', () => {
@@ -128,4 +126,13 @@ test('prepare 90 staged nights for the sleep charts', () => {
   assert.equal(result.stats.avgAsleepMin, 360);
   assert.equal(result.wakes[0] - result.beds[0], 480);
   assert.equal(result.beds[0] - result.beds[89], 60);
+});
+
+test('convert 90 days of glucose readings without formatting unused tooltips', () => {
+  const rows = Array.from({ length: 90 * 288 }, (_, i) =>
+    record('vital', new Date(i * 300000).toISOString(), { type: 'BLOOD_GLUCOSE', value: 5 + Math.sin(i / 50) }));
+  const points = timed('vital points', () => vitalPoints(rows, 'IMPERIAL'));
+  assert.equal(points.length, rows.length);
+  assert.equal(points[0].v, 5 * 18.016);
+  assert.equal(points[0].v2, null);
 });

@@ -9,13 +9,13 @@
   import { api } from '../lib/api';
   import { num, addDays, dateTime, originLabel, todayIn, zonedToIso } from '../lib/format';
   import { session, tz, units } from '../lib/session.svelte';
-  import { convert, detailText, digits, format, unitOf, VITALS, type VitalPayload, type VitalType } from '../lib/vitals';
+  import { groupVitals, vitalPoints, detailText, digits, format, unitOf, VITALS, type VitalPayload, type VitalType } from '../lib/vitals';
   import { KINDS, type SyncRecord } from '../lib/types';
   import VitalChart from '../components/VitalChart.svelte';
 
   const RANGES = [7, 30, 90];
   let range = $state(30);
-  let records = $state<SyncRecord[] | null>(null);
+  let records = $state.raw<SyncRecord[] | null>(null);
   let error = $state('');
   let open = $state<Record<string, boolean>>({});
 
@@ -34,30 +34,25 @@
   }
   $effect(() => { void range; load(); });
 
-  const byType = $derived.by(() => {
-    const m = new Map<VitalType, SyncRecord[]>();
-    for (const r of records ?? []) {
-      const p = r.payload as unknown as VitalPayload;
-      m.set(p.type, [...(m.get(p.type) ?? []), r]);
-    }
-    for (const list of m.values()) list.sort((a, b) => a.startTime.localeCompare(b.startTime));
-    return m;
-  });
+  const byType = $derived(groupVitals(records ?? []));
   const shown = $derived(VITALS.filter((v) => byType.has(v.type)));
 
-  function stats(list: SyncRecord[], t: VitalType) {
-    const u = units();
-    const vs = list.map((r) => convert(t, (r.payload as unknown as VitalPayload).value, u));
-    const v2 = list.map((r) => (r.payload as unknown as VitalPayload).value2).filter((v): v is number => v != null).map((v) => convert(t, v, u));
-    const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-    const d = digits(t, u);
-    const one = (xs: number[]) => ({ avg: num(avg(xs), d), lo: num(Math.min(...xs), d), hi: num(Math.max(...xs), d) });
-    return { main: one(vs), second: v2.length ? one(v2) : null };
+  function stats(points: ReturnType<typeof vitalPoints>, type: VitalType) {
+    const d = digits(type, units());
+    function one(key: 'v' | 'v2') {
+      let sum = 0, count = 0, lo = Infinity, hi = -Infinity;
+      for (const p of points) {
+        const value = p[key];
+        if (value == null) continue;
+        sum += value;
+        count++;
+        lo = Math.min(lo, value);
+        hi = Math.max(hi, value);
+      }
+      return count ? { avg: num(sum / count, d), lo: num(lo, d), hi: num(hi, d) } : null;
+    }
+    return { main: one('v')!, second: one('v2') };
   }
-  const pts = (list: SyncRecord[]) => list.map((r) => {
-    const p = r.payload as unknown as VitalPayload;
-    return { t: Date.parse(r.startTime), v: convert(p.type, p.value, units()), v2: p.value2 != null ? convert(p.type, p.value2, units()) : null, label: format(p, units()) };
-  });
 </script>
 
 <div class="spread head">
@@ -87,7 +82,6 @@
       {@const list = byType.get(v.type)!}
       {@const last = list[list.length - 1]}
       {@const lp = last.payload as unknown as VitalPayload}
-      {@const s = stats(list, v.type)}
       <section class="card vital" aria-labelledby={`v-${v.type}`}>
         <div class="spread top">
           <h2 id={`v-${v.type}`}>{v.label}</h2>
@@ -98,10 +92,13 @@
           <div class="small muted">{detailText(lp) ? t('vitals.page.latestDetail', { when: dateTime(last.startTime, tz()), detail: detailText(lp) }) : t('vitals.page.latest', { when: dateTime(last.startTime, tz()) })}</div>
         </div>
         {#if list.length > 1}
+          {@const points = vitalPoints(list, units())}
+          {@const s = stats(points, v.type)}
           <p class="small muted">
             {s.second ? t('vitals.page.averageBp', { avg: s.main.avg, avg2: s.second.avg, lo: s.main.lo, hi: s.main.hi, lo2: s.second.lo, hi2: s.second.hi }) : t('vitals.page.average', { avg: s.main.avg, lo: s.main.lo, hi: s.main.hi })}
           </p>
-          <VitalChart points={pts(list)} {from} {to} tz={tz()} names={v.type === 'BLOOD_PRESSURE' ? [t('vitals.page.systolic'), t('vitals.page.diastolic')] : null} />
+          <VitalChart {points} labelAt={i => format(list[i].payload as unknown as VitalPayload, units())}
+            {from} {to} tz={tz()} names={v.type === 'BLOOD_PRESSURE' ? [t('vitals.page.systolic'), t('vitals.page.diastolic')] : null} />
         {/if}
         {#if v.about}<p class="small muted about">{v.about}</p>{/if}
         <button class="link small" aria-expanded={!!open[v.type]} onclick={() => (open[v.type] = !open[v.type])}>{open[v.type] ? t('vitals.page.hideReadings') : t('vitals.page.showReadings')}</button>
