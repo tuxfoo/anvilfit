@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One day's food, grouped by meal, with macros per entry, per meal and for the day. -->
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte';
-  import { num, originLabel, time } from '../lib/format';
+  import { intlLocale, t } from '../lib/i18n.svelte';
+  import { num, originLabel } from '../lib/format';
   import { renderMarkdown } from '../lib/markdown';
   import Photo from './Photo.svelte';
   import CommentBadge from './CommentBadge.svelte';
   import type { ThreadCount } from '../lib/comments';
-  import { nutrientUnit, MEALS, amount, energySplit, goalsFrom, mainNutrients, mealOf, moreByGroup, nutrientName, payloadOf, shortLabel, totals, type Meal } from '../lib/nutrition';
+  import { nutrientUnit, amount, energySplit, goalsFrom, mainNutrients, moreByGroup, nutrientName, payloadOf, shortLabel, totals, type Meal } from '../lib/nutrition';
   import { ORIGIN_ANVILFIT, type MacroTargets, type SyncRecord } from '../lib/types';
+  import { diaryMeals, loggedFoodSearch } from '../lib/diary';
   import { totalsOf, type PlanDayView, type PlannedFood } from '../lib/mealplans';
 
   let { entries, tz, targetKcal, macroTargets = null, onopen, onadd, counts = {}, plan = null, onlog }: {
@@ -20,14 +21,10 @@
   const plannedFor = (meal: Meal) => plan?.day.meals.filter((m) => m.meal === meal) ?? [];
   /** "(60 g) · 225 kcal" */
   const plannedDetail = (f: PlannedFood) => [f.amount ? `(${f.amount})` : '', f.kcal != null ? t('food.kcalValue', { value: num(f.kcal) }) : ''].filter(Boolean).join(' · ');
-  /** A planned food counts as eaten once an entry in that meal starts with its name. */
-  const eaten = (f: PlannedFood, items: SyncRecord[]) => items.some((r) => (payloadOf(r).name ?? '').toLowerCase().startsWith(f.name.toLowerCase()));
-
-  const sorted = $derived([...entries].sort((a, b) => a.startTime.localeCompare(b.startTime)));
-  const groups = $derived(MEALS.map((m) => {
-    const items = sorted.filter((r) => mealOf(r, tz) === m.meal);
-    return { ...m, items, total: totals(items) };
-  }));
+  const groups = $derived(diaryMeals(entries, tz));
+  const columns = $derived(mainNutrients());
+  // Match the card's content width, including when the sidebar changes size.
+  let sizes = $state<Partial<Record<Meal, DOMRectReadOnly>>>({});
   const day = $derived(totals(entries));
   const split = $derived(energySplit(day));
   const remaining = $derived(targetKcal != null ? targetKcal - day.kcal : null);
@@ -35,14 +32,15 @@
 
   const goals = $derived(goalsFrom(macroTargets));
   const goalFor = (key: string) => goals[key] ?? null;
-  /** Beyond the main five: every nutrient with a goal or limit gets its own tile. */
-  const extraTiles = $derived(moreByGroup().flatMap((gr) => gr.items).filter((n) => goals[n.key]));
   const groupsMore = $derived(moreByGroup());
+  /** Beyond the main five: every nutrient with a goal or limit gets its own tile. */
+  const extraTiles = $derived(groupsMore.flatMap((gr) => gr.items).filter((n) => goals[n.key]));
   const otherKeys = $derived(Object.keys(day).filter((k) => k.startsWith('other.')));
   let showAll = $state(false);
   const pctOf = (key: string) =>
     split ? { proteinG: split.protein, carbsG: split.carbs, fatG: split.fat }[key] ?? null : null;
-  const when = (r: SyncRecord) => (payloadOf(r).timeUnknown ? t('food.noTime') : time(r.startTime, tz));
+  const clock = $derived(new Intl.DateTimeFormat(intlLocale(), { hour: 'numeric', minute: '2-digit', timeZone: tz }));
+  const when = (r: SyncRecord) => (payloadOf(r).timeUnknown ? t('food.noTime') : clock.format(new Date(r.startTime)));
 </script>
 
 <section class="card summary" aria-label={t('food.dayTotals')}>
@@ -56,7 +54,7 @@
       </div>
     {/if}
   </div>
-  {#each [...mainNutrients(), ...extraTiles] as n}
+  {#each [...columns, ...extraTiles] as n}
     {@const goal = goalFor(n.key)}
     {@const pct = pctOf(n.key)}
     <div>
@@ -103,20 +101,22 @@
   </div>
 </section>
 
-{#each groups as m}
+{#each groups as m (m.meal)}
   {@const planned = plannedFor(m.meal)}
+  {@const eaten = planned.length ? loggedFoodSearch(m.items) : null}
+  {@const width = sizes[m.meal]?.width}
   {@const plannedKcal = totalsOf(planned.flatMap((p) => p.items)).kcal}
-  <section class="card meal" aria-labelledby={`meal-${m.meal}`}>
+  <section class="card meal" bind:contentRect={sizes[m.meal]} aria-labelledby={`meal-${m.meal}`}>
     <div class="spread">
       <h2 id={`meal-${m.meal}`}>{m.label} <span class="muted kcal-sum">{plannedKcal ? t('food.diary.kcalOfPlanned', { kcal: num(m.total.kcal), planned: num(plannedKcal) }) : t('food.kcalValue', { value: num(m.total.kcal) })}</span></h2>
       <button class="writes" onclick={() => onadd(m.meal)} aria-label={t('food.diary.addTo', { meal: m.label })}>{t('food.add')}</button>
     </div>
-    {#each planned as pm}
+    {#each planned as pm (pm)}
       <div class="planned">
         <span class="small muted label">{t('mealPlans.planned')}</span>
         <ul>
-          {#each pm.items as f}
-            {@const done = eaten(f, m.items)}
+          {#each pm.items as f (f)}
+            {@const done = eaten?.(f.name)}
             <li class:done>
               <span>{f.name}{' '}<span class="muted">{plannedDetail(f)}</span></span>
               {#if done}<span class="small muted">✓ {t('mealPlans.logged')}</span>
@@ -127,18 +127,20 @@
         {#if pm.note}<p class="small muted">{pm.note}</p>{/if}
       </div>
     {/each}
-    {#if m.items.length}
+    {#if !m.items.length}
+      <p class="small muted">{t('food.nothingLogged')}</p>
+    {:else if width != null && width > 460}
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th scope="col">{t('food.food')}</th>
               <th scope="col" class="num">{t('food.kcal')}</th>
-              {#each mainNutrients() as n}<th scope="col" class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{shortLabel(n)} ({nutrientUnit(n.unit)})</th>{/each}
+              {#each columns as n}<th scope="col" class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{shortLabel(n)} ({nutrientUnit(n.unit)})</th>{/each}
             </tr>
           </thead>
           <tbody>
-            {#each m.items as r}
+            {#each m.items as r (r.id)}
               {@const p = payloadOf(r)}
               <tr>
                 <td>
@@ -156,7 +158,7 @@
                   </div>
                 </td>
                 <td class="num strong">{num(p.kcal)}</td>
-                {#each mainNutrients() as n}<td class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{g(p[n.key])}</td>{/each}
+                {#each columns as n}<td class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{g(p[n.key])}</td>{/each}
               </tr>
             {/each}
           </tbody>
@@ -165,15 +167,16 @@
               <tr>
                 <th scope="row">{t('food.total')}</th>
                 <td class="num strong">{num(m.total.kcal)}</td>
-                {#each mainNutrients() as n}<td class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{num(m.total[n.key], 1)}</td>{/each}
+                {#each columns as n}<td class="num" class:extra={n.key === 'fiberG' || n.key === 'sugarG'}>{num(m.total[n.key], 1)}</td>{/each}
               </tr>
             </tfoot>
           {/if}
         </table>
       </div>
+    {:else if width != null}
       <!-- Narrow screens: one stacked row per entry instead of the table. -->
       <ul class="compact">
-        {#each m.items as r}
+        {#each m.items as r (r.id)}
           {@const p = payloadOf(r)}
           <li>
             <div class="spread nowrap">
@@ -193,8 +196,6 @@
           <li class="small muted total-macros">{t('food.macroSummary', { protein: g(m.total.proteinG), carbs: g(m.total.carbsG), fat: g(m.total.fatG) })}</li>
         {/if}
       </ul>
-    {:else}
-      <p class="small muted">{t('food.nothingLogged')}</p>
     {/if}
   </section>
 {/each}
@@ -240,12 +241,11 @@
   .note :global(p), .note :global(ul), .note :global(ol) { margin: 0; }
   .note :global(ul), .note :global(ol) { padding-left: 18px; }
   .entry:hover { color: var(--accent-text); text-decoration: underline; }
-  .compact { display: none; list-style: none; margin: 8px 0 0; padding: 0; }
+  .compact { display: block; list-style: none; margin: 8px 0 0; padding: 0; }
   .compact li { border-top: 1px solid var(--border); padding: 8px 0; display: grid; gap: 2px; }
   .compact li.spread { display: flex; }
   .compact li.total-macros { border-top: 0; padding-top: 0; }
   .nowrap { flex-wrap: nowrap; align-items: baseline; }
   /* Medium cards: drop fibre and sugar. Narrow cards: stacked rows instead of the table. */
   @container (max-width: 640px) { .extra { display: none; } }
-  @container (max-width: 460px) { .table-wrap { display: none; } .compact { display: block; } }
 </style>

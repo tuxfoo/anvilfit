@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { diaryMeals, loggedFoodSearch } from './diary';
 import { memberSearch } from './members';
 import { chartDate, periodBars, vitalDots, vitalPath, weightTrendPath } from './trends';
 import { assert, record, test } from './testSupport';
@@ -176,4 +177,18 @@ test('search 10,000 coach members as a name is typed', () => {
   assert.deepEqual(matches.at(-1), [members[9999]]);
   assert.deepEqual(search(' TEST9999@ ', true), []);
   assert.deepEqual(search(' TEST9998@ ', true), [members[9998]]);
+});
+
+test('group a busy food diary and match planned foods', () => {
+  const entries = Array.from({ length: 80 }, (_, i) =>
+    record('nutrition', new Date(Date.UTC(2025, 0, 1, 8, i)).toISOString(), { name: `Food ${i} (50 g)`, kcal: 100 })).reverse();
+  const meals = timed('20 busy diary days', () => Array.from({ length: 20 }, () => diaryMeals(entries, 'UTC')));
+  const breakfast = meals[0].find(m => m.meal === 'BREAKFAST')!;
+  assert.equal(breakfast.total.kcal, 8000);
+  assert.equal(breakfast.items[0], entries.at(-1));
+  const logged = loggedFoodSearch(breakfast.items);
+  assert.equal(logged('FOOD 7'), true);
+  assert.equal(logged('food 80'), false);
+  assert.equal(logged('50 g'), false);
+  assert.equal(loggedFoodSearch([])(''), false);
 });
