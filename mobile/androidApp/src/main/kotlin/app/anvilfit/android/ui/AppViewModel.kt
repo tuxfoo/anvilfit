@@ -773,12 +773,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         maps[id] ?: runCatching { apiFor(id).mapSettings() }.getOrNull()?.also { maps[id] = it }
     suspend fun checkIns(id: String): List<app.anvilfit.core.sync.SyncRecord> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val now = Clock.System.now()
+        localRecords(id, RecordKinds.BODY_MEASUREMENT, now - kotlin.time.Duration.parse("400d"), now + kotlin.time.Duration.parse("1d"))
+            .sortedByDescending { it.startTime }
+    }
+
+    /** The phone's copy of [kind] records starting in [from]..[to], unsent entries laid over it (deleted ones left out). */
+    private fun localRecords(id: String, kind: String, from: kotlin.time.Instant, to: kotlin.time.Instant): List<app.anvilfit.core.sync.SyncRecord> {
+        val now = Clock.System.now()
         val byId = LinkedHashMap<String, app.anvilfit.core.sync.SyncRecord>()
-        for (r in a.db.records(id, listOf(RecordKinds.BODY_MEASUREMENT), (now - kotlin.time.Duration.parse("400d")).toString(), (now + kotlin.time.Duration.parse("1d")).toString())) byId[r.id] = r
-        for (c in a.db.pendingChanges(id)) if (c.kind == RecordKinds.BODY_MEASUREMENT) {
+        for (r in a.db.records(id, listOf(kind), from.toString(), to.toString())) byId[r.id] = r
+        for (c in a.db.pendingChanges(id)) if (c.kind == kind) {
             byId[c.id] = app.anvilfit.core.sync.SyncRecord(c.id, c.kind, c.provenance, c.startTime, c.endTime, c.payload, c.deleted, 0, 0, now, "this phone")
         }
-        byId.values.filter { !it.deleted }.sortedByDescending { it.startTime }
+        return byId.values.filter { !it.deleted }
+    }
+
+    /**
+     * The sleep already recorded for waking on [day] (the phone's copy, unsent entries included): its
+     * nights and naps put back together as on the Day screen, each with the sessions it's made of.
+     */
+    suspend fun sleepEnding(id: String, day: java.time.LocalDate): List<app.anvilfit.core.day.SleepNights.Night> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val zone = zoneOf(id)
+        fun at(t: java.time.ZonedDateTime) = kotlin.time.Instant.fromEpochMilliseconds(t.toInstant().toEpochMilli())
+        val start = at(day.atStartOfDay(zone))
+        val end = at(day.plusDays(1).atStartOfDay(zone))
+        val pieces = localRecords(id, RecordKinds.SLEEP_SESSION, start - DayView.SLEEP_LOOKBACK, end)
+            .filter { r -> r.endTime.let { it != null && it > start && it <= end } }
+            .map(DayView::sleepPiece)
+        app.anvilfit.core.day.SleepNights.group(pieces).sortedBy { it.start }
     }
 
     /** [today], read off the main thread. */
