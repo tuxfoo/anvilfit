@@ -13,6 +13,8 @@
   const barW = $derived(Math.max(1, Math.min(18, step - 2)));
   const y = (v: number) => H - PAD - (v / max) * (H - 2 * PAD);
   let hover = $state<number | null>(null);
+  let open = $state(false);
+  const hasTarget = $derived(bars.some((b) => b.target));
   const shown = $derived(bars.filter((b) => b.value != null));
   const avg = $derived(shown.length ? shown.reduce((a, b) => a + b.value!, 0) / shown.length : null);
 </script>
@@ -39,13 +41,15 @@
       </div>
     {/if}
   </div>
-  <details class="small">
+  <details class="small" bind:open>
     <summary>{t('period.showTable')}</summary>
-    <table>
-      <tbody>
-        {#each bars as b, i (i)}<tr><td>{b.label}</td><td class="num">{b.value != null ? format(b.value) : '—'}</td>{#if bars.some((x) => x.target)}<td class="num muted">{b.target ? format(b.target) : ''}</td>{/if}</tr>{/each}
-      </tbody>
-    </table>
+    {#if open}
+      <table>
+        <tbody>
+          {#each bars as b, i (i)}<tr><td>{b.label}</td><td class="num">{b.value != null ? format(b.value) : '—'}</td>{#if hasTarget}<td class="num muted">{b.target ? format(b.target) : ''}</td>{/if}</tr>{/each}
+        </tbody>
+      </table>
+    {/if}
   </details>
 </figure>
 

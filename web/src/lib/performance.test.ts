@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { periodBars } from './trends';
 import { assert, record, test } from './testSupport';
 import { linear, linePath, sampleLine, nearestIndex, workoutGap } from './chart';
 import { fitZoom } from './map';
@@ -72,4 +73,18 @@ test('format a year of daily labels and values', () => {
   const days = Array.from({ length: 365 }, (_, i) => addDays('2026-01-01', i) + 'T00:00:00Z');
   const labels = timed('format days', () => days.map((d, i) => [dateTime(d, 'Pacific/Auckland'), num(i * 10), num(i / 3, 1)]));
   assert.equal(labels.length, 365);
+});
+
+test('prepare four charts for a year of daily values', () => {
+  const days = Array.from({ length: 365 }, (_, i) => ({
+    date: addDays('2026-01-01', i), steps: i * 50, workoutMin: i % 7, waterMl: 0,
+    intakeKcal: 1800 + i, targetKcal: 2000, asleepMin: 420 + i % 60,
+  }));
+  const bars = timed('weekly bars', () => periodBars(days));
+  assert.equal(bars.eaten.length, 53);
+  assert.equal(bars.eaten[0].value, 1803);
+  assert.equal(bars.eaten[52].target, 2000);
+  assert.equal(bars.steps[0].value, 175);
+  assert.equal(bars.workouts[52].value, null);
+  assert.equal(periodBars(days.slice(0, 92)).sleep.length, 92);
 });
