@@ -18,8 +18,8 @@
   import ReactionBar, { type ReactionCount } from './ReactionBar.svelte';
   import ReportDialog from './ReportDialog.svelte';
 
-  let { recordId, onchange, memberId, title = t('comments.title'), placeholder, empty, reactToThread = true }: {
-    recordId: string; onchange?: () => void;
+  let { recordId, onchange, onread, memberId, title = t('comments.title'), placeholder, empty, reactToThread = true }: {
+    recordId: string; onchange?: () => void; onread?: (last?: Comment) => void;
     /** Whose account the thread is in, when it isn't the member being viewed (e.g. a coach's messages). */
     memberId?: string;
     title?: string; placeholder?: string; empty?: string;
@@ -29,8 +29,11 @@
   /** Adds whose thread it is to a path: the explicit member, or the member being viewed. */
   const at = (path: string) => memberId ? `${path}${path.includes('?') ? '&' : '?'}member=${encodeURIComponent(memberId)}` : forMember(path);
 
-  let comments = $state<Comment[]>([]);
-  let reactions = $state<Record<string, ReactionCount[]>>({});
+  const batch = 50;
+  let limit = $state(batch);
+  let comments = $state.raw<Comment[]>([]);
+  const visible = $derived(comments.slice(-limit));
+  let reactions = $state.raw<Record<string, ReactionCount[]>>({});
   let loading = $state(true);
   let error = $state('');
   let body = $state('');
@@ -53,19 +56,53 @@
 
   // Another thread opened (or the dialog closed) before this answered: drop it.
   const gate = latestOnly();
-  async function load() {
+  // Keep target URLs bounded even after expanding a long thread and posting again.
+  async function loadReactions(ids: string[], run: number) {
+    const result: Record<string, ReactionCount[]> = {};
+    for (let i = 0; i < ids.length; i += batch + 1) {
+      const targets = ids.slice(i, i + batch + 1).join(',');
+      const r = await api.get<Record<string, ReactionCount[]>>(at(`/reactions?targets=${targets}`));
+      if (gate.stale(run)) return;
+      Object.assign(result, r);
+    }
+    return result;
+  }
+
+  let fetching = $state(false);
+  async function older() {
     const run = gate.start();
+    fetching = true;
+    try {
+      const previous = comments.slice(-limit - batch, -limit);
+      const r = await loadReactions(previous.map(c => c.id), run);
+      if (gate.stale(run)) return;
+      reactions = { ...reactions, ...r };
+      limit += batch;
+    } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('comments.couldNotLoad'); }
+    finally { if (!gate.stale(run)) fetching = false; }
+  }
+
+  async function load(initial = false) {
+    const run = gate.start();
+    fetching = true;
     try {
       const got = await api.get<Comment[]>(at(`/comments?record=${encodeURIComponent(recordId)}`));
       if (gate.stale(run)) return;
       comments = got;
-      const ids = [recordId, ...got.map((c) => c.id)].join(',');
-      const r = await api.get<Record<string, ReactionCount[]>>(at(`/reactions?targets=${ids}`));
+      // A restored draft may be editing an older comment.
+      if (editing) {
+        const index = got.findIndex(c => c.id === editing);
+        if (index >= 0) limit = Math.max(limit, got.length - index);
+      }
+      const ids = visible.map(c => c.id);
+      if (reactToThread) ids.unshift(recordId);
+      const r = await loadReactions(ids, run);
       if (gate.stale(run)) return;
-      reactions = r;
-      onchange?.();
+      reactions = r ?? {};
+      if (initial && onread) onread(got.at(-1));
+      else onchange?.();
     } catch (e) { if (!gate.stale(run)) error = e instanceof Error ? e.message : t('comments.couldNotLoad'); }
-    finally { if (!gate.stale(run)) loading = false; }
+    finally { if (!gate.stale(run)) { loading = false; fetching = false; } }
   }
   // Reload only when the thread changes. A prop passed as an expression re-runs effects whenever the
   // parent's source changes, even to the same value; $derived only notifies on a real change.
@@ -74,7 +111,8 @@
     void threadId;
     body = ''; photos = []; voice = null; editing = null; editBody = '';
     loading = true; comments = []; reactions = {}; error = '';
-    untrack(load);
+    limit = batch;
+    untrack(() => load(true));
   });
 
   async function addPhotos(e: Event) {
@@ -130,7 +168,10 @@
   {#if loading}
     <p class="small muted">{t('common.loading')}</p>
   {:else}
-    {#each comments as c (c.id)}
+    {#if comments.length > limit}
+      <button type="button" disabled={busy || fetching} onclick={older}>{t('checkins.showMore', { count: comments.length - limit })}</button>
+    {/if}
+    {#each visible as c (c.id)}
       <article class="comment" class:mine={c.mine}>
         <div class="meta small">
           <strong>{who(c)}</strong>
