@@ -12,7 +12,7 @@
   import type { EnergyDay } from '../lib/types';
 
   let range = $state(30);
-  let days = $state<EnergyDay[]>([]);
+  let days = $state.raw<EnergyDay[]>([]);
   let error = $state('');
 
   const gate = latestOnly();

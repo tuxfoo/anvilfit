@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Daily intake (bars) against the calorie target and estimated expenditure (lines). One kcal axis. -->
 <script lang="ts">
-  import { intlLocale, t } from '../lib/i18n.svelte';
+  import { t } from '../lib/i18n.svelte';
+  import { chartDate } from '../lib/trends';
   import { barPath, linear, niceTicks } from '../lib/chart';
   import { num } from '../lib/format';
   import type { EnergyDay } from '../lib/types';
@@ -43,7 +44,7 @@
     const i = Math.floor((e.clientX - rect.left - m.l) / slot);
     hover = i >= 0 && i < days.length ? i : null;
   }
-  const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const fmtDate = $derived(chartDate());
 </script>
 
 <div class="chart" bind:clientWidth={width}>

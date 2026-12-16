@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { periodBars } from './trends';
+import { chartDate, periodBars } from './trends';
 import { assert, record, test } from './testSupport';
 import { linear, linePath, sampleLine, nearestIndex, workoutGap } from './chart';
 import { fitZoom } from './map';
@@ -87,4 +87,11 @@ test('prepare four charts for a year of daily values', () => {
   assert.equal(bars.steps[0].value, 175);
   assert.equal(bars.workouts[52].value, null);
   assert.equal(periodBars(days.slice(0, 92)).sleep.length, 92);
+});
+
+test('format 180 dates for the energy table', () => {
+  const dates = Array.from({ length: 180 }, (_, i) => addDays('2026-01-01', i));
+  const labels = timed('energy dates', () => dates.map(chartDate()));
+  assert.equal(labels[0], 'Jan 1');
+  assert.equal(labels.at(-1), 'Jun 29');
 });
