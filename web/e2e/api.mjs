@@ -27,6 +27,7 @@ export function stub() {
       return { token: 'test-token' }
     }
     assert.ok(signedIn && req.headers.authorization === 'Bearer test-token', 'Unauthenticated ' + route)
+    if (req.method === "GET" && path.startsWith("/records/") && records.has(path.slice(9))) return records.get(path.slice(9))
     switch (route) {
       case 'POST /auth/logout': signedIn = false; return {}
       case 'GET /me': return { userId: 'kit', email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }

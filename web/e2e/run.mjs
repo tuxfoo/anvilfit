@@ -91,6 +91,14 @@ async function run(call, fail, check, inflight) {
             el.dispatchEvent(new Event('input', { bubbles: true }))
             el.dispatchEvent(new Event('change', { bubbles: true })) }`)
         }
+        function key(value, shift = false) {
+          const actions = [{ type: 'keyDown', value }, { type: 'keyUp', value }]
+          if (shift) {
+            actions.unshift({ type: 'keyDown', value: '\uE008' })
+            actions.push({ type: 'keyUp', value: '\uE008' })
+          }
+          return call('input.performActions', { context, actions: [{ type: 'key', id: 'keyboard', actions }] })
+        }
         async function settle() {
           const deadline = performance.now() + 5000
           do {
@@ -102,7 +110,7 @@ async function run(call, fail, check, inflight) {
           await call('browsingContext.setViewport', { context, viewport: { width, height } })
           await call('browsingContext.navigate', { context, url, wait: 'complete' })
           await wait(`innerWidth===${width} && innerHeight===${height}`)
-          await scenario({ evaluate, wait, click, fill, settle, api, shot: async page => {
+          await scenario({ evaluate, wait, click, fill, key, settle, api, shot: async page => {
             if (process.argv.includes('--screenshots')) await screenshot(call, context, label + '-' + page)
           } })
           await settle()

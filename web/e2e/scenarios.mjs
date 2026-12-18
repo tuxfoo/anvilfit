@@ -42,7 +42,32 @@ async function addFood(t) {
   await t.click(saveFood)
 }
 
+async function checkDialog(t, opener) {
+  await t.wait(`$('${opener}')`)
+  await t.evaluate(`$('${opener}').focus()`)
+  await t.key('\uE007') // Enter
+  await t.wait("$('dialog[open]')?.contains(document.activeElement)")
+  await t.settle()
+  await t.evaluate('audit()')
+  await t.evaluate(`window.stops = [...$('dialog[open]').querySelectorAll('button,input,select,textarea,a[href],summary')]
+    .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length)
+    stops.at(-1).focus()`)
+  await t.key('\uE004') // Tab
+  await t.wait('document.activeElement === stops[0]')
+  await t.key('\uE004', true)
+  await t.wait('document.activeElement === stops.at(-1)')
+  await t.key('\uE00C') // Escape
+  await t.wait(`!$('dialog[open]') && document.activeElement === $('${opener}')`)
+}
+
 export const scenarios = {
+  async keyboard(t) {
+    await login(t)
+    await open(t, 'log')
+    await checkDialog(t, 'main button.primary.writes')
+    await t.click('.sleep-form .primary')
+    await checkDialog(t, 'main button.entry')
+  },
   async recovery(t) {
     await login(t)
     await open(t, 'log')
