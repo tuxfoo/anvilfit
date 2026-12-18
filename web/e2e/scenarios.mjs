@@ -180,6 +180,21 @@ export const scenarios = {
       try { await open(t, page) }
       catch (e) { throw Error(page + ': ' + e.message) }
     }
+    // No coach assigned yet. Opt out before the first assignment and check a fresh session.
+    await open(t, 'account')
+    t.api.rejectSettings = true
+    await t.click('fieldset.share input[value=sleep]')
+    await t.wait("$('main [role=alert]')?.innerText.includes('Settings unavailable')")
+    assert.equal(await t.evaluate("$('fieldset.share input[value=sleep]').checked"), true, 'Failed opt-out must still show sharing on')
+    await t.fill('.privacy select', '500')
+    await t.settle()
+    assert.equal(await t.evaluate("$('.privacy select').value"), '200', 'Failed change must show the saved radius')
+    t.api.rejectSettings = false
+    await t.click('fieldset.share input[value=sleep]')
+    await t.settle()
+    assert.deepEqual(t.api.savedSettings.hiddenFromCoaches, ['sleep'])
+    await t.reload()
+    await t.wait("$('fieldset.share input[value=sleep]')?.checked === false")
     await t.evaluate("$('nav .who button').click()")
     await t.wait("$('input[type=password]')")
     await t.settle()

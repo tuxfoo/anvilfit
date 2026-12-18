@@ -16,13 +16,15 @@ cp .env.example .env
 openssl rand -base64 24      # prints a password
 ```
 
-Put that password in `.env` as `ANVILFIT_DB_PASSWORD`, then:
+Put that password in `.env` as `ANVILFIT_DB_PASSWORD`. Add `ANVILFIT_BIND=127.0.0.1` before
+starting so only local connections can reach the sign-up page. Start the containers with
 
 ```sh
 docker compose up -d --build
 ```
 
-Open `http://localhost:8080`, or the machine's address from another computer on your network.
+Open `http://localhost:8080` on the server. For a remote server, run `ssh -L 8080:127.0.0.1:8080 user@server`
+from your computer and open the same address there.
 
 ## 2. Create your account straight away
 
@@ -35,16 +37,17 @@ The server makes a key that encrypts photos, voice notes and some secrets. It is
 without it those can't be read. Copy it somewhere safe now:
 
 ```sh
-docker compose cp server:/var/lib/anvilfit/media.key ./media.key
+mkdir -p -m 700 "$HOME/anvilfit-keys"
+docker compose cp server:/var/lib/anvilfit/media.key "$HOME/anvilfit-keys/media.key"
 ```
 
-Keep it apart from your database backups. [Back up and update](backup.md) covers the rest.
+Keep it outside the source folder and apart from database backups. Save `push.key` too. [Back up and update](backup.md) covers the rest.
 
 ## 4. Put it on HTTPS
 
 The server speaks plain HTTP. For anything beyond a try on your own computer, put a reverse proxy with
 HTTPS in front. Passwords and health data would otherwise cross the network unprotected, and passkeys and
-push notifications only work over HTTPS.
+browser push require HTTPS (localhost is an exception).
 
 With [Caddy](https://caddyserver.com) on the same machine, which gets certificates by itself:
 
@@ -58,7 +61,7 @@ fitness.example.org {
 And in `.env`:
 
 ```sh
-ANVILFIT_BIND=127.0.0.1                          # only the proxy can reach the server
+ANVILFIT_BIND=127.0.0.1                          # listen locally
 ANVILFIT_TRUST_PROXY=true                        # take visitors' addresses from the proxy
 ANVILFIT_PUBLIC_URL=https://fitness.example.org  # the address people open
 ```
@@ -80,8 +83,7 @@ docker compose run --rm server seed-fake demo@example.com 'demo password' 120
 ```
 
 This adds an account with 120 days of made-up data. Use it on a server for trying things out, and delete the
-account afterwards. If the server has no accounts yet, create yours first so this one doesn't become the
-first. For a public demo, see [Demo server](demo-server.md).
+account afterwards. Create your own account first or the demo account will be admin. For a public demo, see [Demo server](demo-server.md).
 
 ## If it doesn't start
 

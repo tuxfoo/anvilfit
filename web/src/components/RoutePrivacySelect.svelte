@@ -7,25 +7,27 @@
   import { session } from '../lib/session.svelte';
   import type { UserSettings } from '../lib/types';
 
-  let { disabled = false, hint = false }: { disabled?: boolean; hint?: boolean } = $props();
+  let { busy = $bindable(false), hint = false }: { busy?: boolean; hint?: boolean } = $props();
   const METRES = [0, 100, 200, 500, 1000];
-  let busy = $state(false);
   let error = $state('');
   let saved = $state(false);
   const name = (m: number) => (m === 0 ? t('account.dontHide') : m === 1000 ? t('account.n1Km') : t('units.metres', { v: m }));
 
-  async function set(m: number) {
+  async function set(select: HTMLSelectElement) {
     if (!session.settings) return;
     if (busy) return;
     busy = true; error = ''; saved = false;
-    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, routePrivacyM: m }); saved = true; }
-    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
+    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, routePrivacyM: +select.value }); saved = true; }
+    catch (e) {
+      select.value = String(session.settings.routePrivacyM ?? 200);
+      error = e instanceof Error ? e.message : t('common.couldNotSave');
+    }
     finally { busy = false; }
   }
 </script>
 
 <label class="privacy small">{t('account.hideStartEndShared')}
-  <select value={String(session.settings?.routePrivacyM ?? 200)} disabled={disabled || busy} onchange={(e) => set(+e.currentTarget.value)}>
+  <select value={String(session.settings?.routePrivacyM ?? 200)} disabled={busy} onchange={(e) => set(e.currentTarget)}>
     {#each METRES as m (m)}<option value={String(m)}>{name(m)}</option>{/each}
   </select>
   {#if saved}<span class="muted" role="status">{t('routePrivacy.saved')}</span>{/if}

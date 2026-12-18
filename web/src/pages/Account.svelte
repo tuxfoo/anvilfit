@@ -21,12 +21,16 @@
 
   let coaches = $state<{ id: string; email: string; displayName: string }[] | null>(null);
   let sharingBusy = $state(false);
-  async function setSharing(on: boolean, key: 'shareProgressPhotos' | 'shareRoutes' = 'shareProgressPhotos') {
-    if (!session.settings) return;
-    if (sharingBusy) return;
+  async function setSharing(input: HTMLInputElement, change: Partial<UserSettings>) {
+    if (!session.settings || sharingBusy) return;
+    const previous = !input.checked;
     sharingBusy = true; error = '';
-    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, [key]: on }); }
-    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
+    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, ...change }); }
+    catch (e) {
+      // The browser toggled the checkbox even though the saved settings didn't change.
+      input.checked = previous;
+      error = e instanceof Error ? e.message : t('common.couldNotSave');
+    }
     finally { sharingBusy = false; }
   }
   const MEMBER_KINDS = $derived((['exercise_session', 'nutrition', 'body_measurement', 'progress_photo', 'mood'] as const).map((k) => [k, t(`account.memberKind.${k}`)] as const));
@@ -55,15 +59,10 @@
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { sharingBusy = false; }
   }
-  async function setShared(category: string, shared: boolean) {
-    if (!session.settings) return;
-    const hidden = new Set(session.settings.hiddenFromCoaches ?? []);
-    if (shared) hidden.delete(category); else hidden.add(category);
-    if (sharingBusy) return;
-    sharingBusy = true; error = '';
-    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, hiddenFromCoaches: [...hidden] }); }
-    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
-    finally { sharingBusy = false; }
+  function setShared(input: HTMLInputElement) {
+    const hidden = new Set(session.settings?.hiddenFromCoaches ?? []);
+    if (input.checked) hidden.delete(input.value); else hidden.add(input.value);
+    return setSharing(input, { hiddenFromCoaches: [...hidden] });
   }
   let pushNow = $state<PushState | null>(null);
   let pushBusy = $state(false);
@@ -287,26 +286,26 @@
   {:else}
     <p class="small">{t('account.theseCoachesCanView')}</p>
     <ul class="coaches">{#each coaches as c (c.id)}<li><strong>{c.displayName || c.email}</strong>{#if c.displayName && c.displayName !== c.email}<span class="muted small email">{c.email}</span>{/if}</li>{/each}</ul>
-    {#if session.settings}
-      <fieldset class="share">
-        <legend class="small">{t('account.whatMyCoachesCan')}</legend>
-        {#each SHARE_CATEGORIES as category}
-          <label class="check"><input type="checkbox" checked={!(session.settings.hiddenFromCoaches ?? []).includes(category)} disabled={sharingBusy} onchange={(e) => setShared(category, e.currentTarget.checked)} /> {shareLabel(category)}</label>
-        {/each}
-        <p class="small muted">{t('account.untickedCoachesDontSee')}</p>
-      </fieldset>
-      <label class="check">
-        <input type="checkbox" checked={session.settings.shareProgressPhotos} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget.checked)} />
-        {t('account.letMyCoachesSee')}
-      </label>
-      <p class="small muted">{t('account.offCoachesSeeOnly')}</p>
-      <label class="check">
-        <input type="checkbox" checked={!!session.settings.shareRoutes} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget.checked, 'shareRoutes')} />
-        {t('account.letMyCoachesSee2')}
-      </label>
-      <p class="small muted">{t('account.offCoachesSeeWorkouts')}</p>
-      <RoutePrivacySelect disabled={sharingBusy} hint />
-    {/if}
+  {/if}
+  {#if session.settings}
+    <fieldset class="share">
+      <legend class="small">{t('account.whatMyCoachesCan')}</legend>
+      {#each SHARE_CATEGORIES as category}
+        <label class="check"><input type="checkbox" value={category} checked={!(session.settings.hiddenFromCoaches ?? []).includes(category)} disabled={sharingBusy} onchange={(e) => setShared(e.currentTarget)} /> {shareLabel(category)}</label>
+      {/each}
+      <p class="small muted">{t('account.untickedCoachesDontSee')}</p>
+    </fieldset>
+    <label class="check">
+      <input type="checkbox" checked={session.settings.shareProgressPhotos} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget, { shareProgressPhotos: e.currentTarget.checked })} />
+      {t('account.letMyCoachesSee')}
+    </label>
+    <p class="small muted">{t('account.offCoachesSeeOnly')}</p>
+    <label class="check">
+      <input type="checkbox" checked={!!session.settings.shareRoutes} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget, { shareRoutes: e.currentTarget.checked })} />
+      {t('account.letMyCoachesSee2')}
+    </label>
+    <p class="small muted">{t('account.offCoachesSeeWorkouts')}</p>
+    <RoutePrivacySelect bind:busy={sharingBusy} hint />
   {/if}
 </section>
 
@@ -372,7 +371,7 @@
   <section class="card">
     <h2>{t('account.import')}</h2>
     <p class="muted small">{t('account.importAnvilfitExportYoull')}</p>
-    <input type="file" accept=".zip,application/zip" onchange={pick} aria-label={t('account.exportFile')} />
+    <input type="file" accept=".zip,application/zip" disabled={busy} onchange={pick} aria-label={t('account.exportFile')} />
 
     {#if preview}
       <div class="grid preview">
