@@ -1708,15 +1708,31 @@ class ServerTest {
         assertEquals(HttpStatusCode.Created, client.post("/api/v1/comments?member=$memberId") {
             bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Sure, Friday 7:00?"))
         }.status)
-        assertEquals(2, client.get("/api/v1/comments?record=${conv.id}") { bearerAuth(member) }.body<List<CommentView>>().size)
-        client.put("/api/v1/reactions?member=$memberId") {
-            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(ReactionRequest(note.id, "👍"))
+        val messages = client.get("/api/v1/comments?record=${conv.id}") { bearerAuth(member) }.body<List<CommentView>>()
+        assertEquals(2, messages.size)
+        val reply = messages.single { it.id != note.id }
+        // Mix two comments on the same private thread with a shared day and its comment.
+        val day = client.get("/api/v1/days/thread?date=2026-01-05") { bearerAuth(member) }.body<Map<String, String>>().getValue("id")
+        val shared = client.post("/api/v1/comments") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(day, "Good day"))
+        }.body<CommentView>()
+        val targets = listOf(note.id, reply.id, day, shared.id)
+        for (target in targets) {
+            assertEquals(HttpStatusCode.OK, client.put("/api/v1/reactions?member=$memberId") {
+                bearerAuth(coach); contentType(ContentType.Application.Json); setBody(ReactionRequest(target, "👍"))
+            }.status)
         }
         for (reader in listOf(member, coach, coach2)) {
-            val counts = client.get("/api/v1/comments/counts?member=$memberId&records=${conv.id}") { bearerAuth(reader) }.body<Map<String, ThreadCount>>()
-            val reactions = client.get("/api/v1/reactions?member=$memberId&targets=${note.id}") { bearerAuth(reader) }.body<Map<String, List<ReactionCount>>>()
-            assertEquals(reader != coach2, conv.id in counts)
-            assertEquals(reader != coach2, note.id in reactions)
+            val counts = client.get("/api/v1/comments/counts?member=$memberId&records=${conv.id},$day,$day") {
+                bearerAuth(reader)
+            }.body<Map<String, ThreadCount>>()
+            val reactions = client.get("/api/v1/reactions?member=$memberId&targets=${targets.joinToString(",")}") {
+                bearerAuth(reader)
+            }.body<Map<String, List<ReactionCount>>>()
+            assertEquals(if (reader == coach2) setOf(day) else setOf(day, conv.id), counts.keys)
+            assertEquals(1, counts.getValue(day).total)
+            if (reader != coach2) assertEquals(2, counts.getValue(conv.id).total)
+            assertEquals(if (reader == coach2) setOf(day, shared.id) else targets.toSet(), reactions.keys)
         }
         suspend fun report(token: String) = client.post("/api/v1/reports") {
             bearerAuth(token); contentType(ContentType.Application.Json); setBody(ReportInput("comment", note.id, "spam"))

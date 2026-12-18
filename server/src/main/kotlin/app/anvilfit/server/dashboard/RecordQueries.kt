@@ -21,8 +21,11 @@ class RecordQueries(private val ds: DataSource, internal val hidden: Set<String>
     /** The same queries without [kinds] (unless entered by [enteredBy]). */
     fun hiding(kinds: Set<String>, enteredBy: String?) = if (kinds.isEmpty()) this else RecordQueries(ds, kinds, enteredBy)
 
-    private fun visible(r: SyncRecord) = r.kind !in hidden ||
-        (enteredBy != null && (r.payload["enteredBy"] as? kotlinx.serialization.json.JsonPrimitive)?.content == enteredBy)
+    internal fun canRead(kind: String, author: String?) =
+        kind !in hidden || (enteredBy != null && author == enteredBy)
+
+    private fun visible(r: SyncRecord) =
+        canRead(r.kind, (r.payload["enteredBy"] as? kotlinx.serialization.json.JsonPrimitive)?.content)
 
     /** Records of the given kinds that overlap `[from, to)`. */
     fun inRange(userId: UUID, kinds: Collection<String>, from: Instant, to: Instant, limit: Int = 200_000): List<SyncRecord> =
