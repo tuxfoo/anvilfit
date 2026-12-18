@@ -91,6 +91,9 @@ class FakeHealthDataActivity : ComponentActivity() {
             val day = today.minusDays(d.toLong())
             val at = { h: Int, m: Int -> day.atTime(h, m).atZone(zone).toInstant() }
             val meta = { Metadata.manualEntry() }
+            // Health Connect takes nothing from the future: today only has what has happened by now.
+            val past = { h: Int, m: Int -> at(h, m).isBefore(java.time.Instant.now()) }
+            if (!past(8, 0)) break
             // Steps in hourly blocks, 8:00–20:00 (up to now today).
             for (h in 8..19) {
                 val s = at(h, 0); val e = at(h + 1, 0)
@@ -104,7 +107,7 @@ class FakeHealthDataActivity : ComponentActivity() {
                 .map { SleepSessionRecord.Stage(java.time.Instant.ofEpochMilli(it.start.toEpochMilliseconds()), java.time.Instant.ofEpochMilli(it.end.toEpochMilliseconds()), STAGE_CODES.getValue(it.stage)) }
             out += SleepSessionRecord(bed, off, wake, off, metadata = meta(), stages = stages)
             out += WeightRecord(at(7, 30), off, Mass.kilograms(86.0 - (6 - d) * 0.12 + rnd.nextDouble(-0.3, 0.3)), metadata = meta())
-            out += HydrationRecord(at(10, 0), off, at(10, 1), off, Volume.milliliters(500.0), metadata = meta())
+            if (past(10, 1)) out += HydrationRecord(at(10, 0), off, at(10, 1), off, Volume.milliliters(500.0), metadata = meta())
             // Vitals: a morning reading of each, drifting a little day to day.
             out += HeartRateVariabilityRmssdRecord(at(6, 50), off, 42.0 + rnd.nextDouble(-8.0, 10.0), metadata = meta())
             out += BloodPressureRecord(at(7, 40), off, metadata = meta(), systolic = Pressure.millimetersOfMercury(118.0 + rnd.nextInt(-6, 9)),
@@ -119,7 +122,7 @@ class FakeHealthDataActivity : ComponentActivity() {
             if (at(17, 0).isBefore(java.time.Instant.now())) out += FloorsClimbedRecord(at(8, 0), off, at(17, 0), off, (4 + rnd.nextInt(10)).toDouble(), metadata = meta())
             if (at(21, 15).isBefore(java.time.Instant.now())) extra += MindfulnessSessionRecord(at(21, 0), off, at(21, 12), off, metadata = meta(),
                 mindfulnessSessionType = MindfulnessSessionRecord.MINDFULNESS_SESSION_TYPE_BREATHING, title = "Fake wind-down breathing")
-            out += NutritionRecord(at(12, 30), off, at(12, 45), off, name = "Fake lunch bowl", energy = Energy.kilocalories(640.0),
+            if (past(12, 45)) out += NutritionRecord(at(12, 30), off, at(12, 45), off, name = "Fake lunch bowl", energy = Energy.kilocalories(640.0),
                 protein = Mass.grams(38.0), totalCarbohydrate = Mass.grams(70.0), totalFat = Mass.grams(20.0), mealType = 2, metadata = meta())
             // A run every other day at 18:00 with heart rate and a loop route.
             if (d % 2 == 0 && at(18, 35).isBefore(java.time.Instant.now())) {
