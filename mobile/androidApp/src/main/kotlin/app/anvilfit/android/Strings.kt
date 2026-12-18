@@ -39,6 +39,7 @@ private fun Resources.serverText(e: ApiException): String? {
         "registration_closed" -> getString(R.string.server_registration_closed)
         "email_taken" -> getString(R.string.server_email_taken)
         "current_password_wrong" -> getString(R.string.server_current_password_wrong)
+        "password_or_code_wrong" -> getString(R.string.server_password_or_code_wrong)
         "password_too_short" -> p["min"]?.toIntOrNull()?.let { getQuantityString(R.plurals.server_password_too_short, it, it) }
         "code_wrong" -> getString(R.string.server_code_wrong)
         "rules_not_accepted" -> getString(R.string.server_rules_not_accepted)

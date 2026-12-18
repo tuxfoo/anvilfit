@@ -2500,6 +2500,7 @@
     "registration_closed": "Sign-ups are closed on this server: ask for an invite.",
     "email_taken": "There's already an account with that email.",
     "current_password_wrong": "The current password is wrong.",
+    "password_or_code_wrong": "The password or code isn't right.",
     "password_too_short": "The password needs at least {min} characters.",
     "code_wrong": "That code isn't right: check the app's clock and try the newest code.",
     "rules_not_accepted": "Agree to the community rules first: they're on your Account page.",
