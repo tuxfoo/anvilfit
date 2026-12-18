@@ -139,4 +139,22 @@ class MediaCryptoTest {
             assertEquals(0xFF.toByte(), MediaStore(ds, back).getOwned(photo, owner)!!.bytes[0])
         }
     }
+
+    @Test
+    fun `a key file the server may not read is reported as that, not as a bad key`() {
+        val dir = Files.createTempDirectory("keys").toFile()
+        val media = java.io.File(dir, "media.key").path
+        val push = java.io.File(dir, "push.key").path
+        MediaCrypto.fromKeyFile(media)
+        app.anvilfit.server.push.Vapid.fromKeyFile(push, "mailto:admin@example.com")
+        for (path in listOf(media, push)) {
+            java.io.File(path).setReadable(false, false)
+            // Root reads it anyway (a container running the tests): nothing to check there.
+            org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(java.nio.file.Path.of(path)))
+        }
+        val m = assertFailsWith<IllegalStateException> { MediaCrypto.fromKeyFile(media) }
+        val p = assertFailsWith<IllegalStateException> { app.anvilfit.server.push.Vapid.fromKeyFile(push, "mailto:admin@example.com") }
+        for (e in listOf(m, p)) assertTrue("isn't allowed to read" in e.message!!, e.message)
+        dir.deleteRecursively()
+    }
 }

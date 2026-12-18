@@ -57,9 +57,18 @@ class MediaCrypto(key: ByteArray) {
                 f.writeText(Base64.getEncoder().encodeToString(key) + "\n")
                 runCatching { Files.setPosixFilePermissions(f.toPath(), PosixFilePermissions.fromString("rw-------")) }
             }
+            checkReadable(f)
             val key = runCatching { Base64.getDecoder().decode(f.readText().trim()) }.getOrNull()
                 ?: error("media key file $path is not valid base64")
             return MediaCrypto(key)
+        }
+
+        /** A key copied back as another user can't be read: say that, not that the key is bad. */
+        internal fun checkReadable(f: File) {
+            if (!Files.isReadable(f.toPath())) error(
+                "the server isn't allowed to read the key file $f: it belongs to another user. " +
+                    "Put it back as described in the documentation (Back up and update, If the key is missing).",
+            )
         }
     }
 }
