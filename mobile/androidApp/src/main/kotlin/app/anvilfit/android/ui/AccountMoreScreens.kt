@@ -189,6 +189,29 @@ fun SharingScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     }
 }
 
+/** People this account has blocked, to unblock them. */
+@Composable
+fun BlockedScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+    val res = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var people by remember(id) { mutableStateOf<List<PersonRefRow>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(id, reload) { error = null; vm.blocked(id).fold({ people = it }) { error = res.errorText(it, R.string.error_load) } }
+    AccountPage(R.string.blocked_title, onBack) {
+        val list = people ?: return@AccountPage NotYet(error) { reload++ }
+        Text(stringResource(if (list.isEmpty()) R.string.blocked_none else R.string.blocked_explain))
+        for (p in list) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(p.displayName.ifBlank { p.email }, Modifier.weight(1f))
+            TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch { vm.unblock(id, p.id).fold({ people = it }) { vm.message.value = res.errorText(it, R.string.error_save) }; busy = false }
+            }) { Text(stringResource(R.string.blocked_unblock)) }
+        }
+    }
+}
+
 /** Which notifications this account sends to its devices (all of them, so also its browsers). */
 @Composable
 fun PushKindsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {

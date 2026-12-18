@@ -25,7 +25,8 @@ and temperature), and mindfulness sessions. Android's permission screen lists ea
 grant or remove any of them at any time. The in-app rationale screen says what each kind is used for.
 
 Your server receives the entries you select, including their source app. Assigned coaches can see
-most categories by default. Review sharing on the website’s **Account** page. These choices are
+most categories by default. Review this in the app under **Settings → your account → What my coaches can
+see**, or on the website’s **Account** page. These choices are
 separate from what the phone sends. The server operator can access the database.
 
 With background access, the app checks Health Connect about every 15 minutes when connected.

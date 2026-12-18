@@ -172,6 +172,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     var busy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ChatMessageRow?>(null) }
     var editing by rememberSaveable(c.groupId) { mutableStateOf<String?>(null) }
+    val report = rememberReport(vm, account) { older = emptyList(); tick++ }
     LaunchedEffect(c.groupId, tick) {
         while (true) {
             vm.chat(account, c.groupId).fold({ p -> posts = p.posts; if (older.isEmpty()) more = p.more; error = null }, { error = res.errorText(it, R.string.chat_load_failed); posts = posts ?: emptyList() })
@@ -214,6 +215,9 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
             shown.isEmpty() -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
             else -> items(shown, key = { it.id }) { p ->
                 Post(p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
+                    onReport = { m ->
+                        report(ReportTarget("chat", m.id, res.getString(if (m.id == p.id) R.string.report_post else R.string.report_comment, m.author.name), m.author.id, m.author.name))
+                    },
                     onComment = { body, done -> write(p.id, body, done) }, photo = { m, thumb -> vm.photo(account, m, thumb) }, voice = { vm.media(account, it) })
             }
         }
@@ -257,7 +261,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
 @Composable
 private fun Post(
     p: ChatMessageRow, zone: java.time.ZoneId, busy: Boolean, coach: Boolean,
-    onReact: (String) -> Unit, onReactComment: (ChatMessageRow, String) -> Unit, onEdit: (ChatMessageRow) -> Unit, onDelete: (ChatMessageRow) -> Unit,
+    onReact: (String) -> Unit, onReactComment: (ChatMessageRow, String) -> Unit, onEdit: (ChatMessageRow) -> Unit, onDelete: (ChatMessageRow) -> Unit, onReport: (ChatMessageRow) -> Unit,
     onComment: (String, () -> Unit) -> Unit, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?,
 ) {
     var replying by rememberSaveable(p.id) { mutableStateOf(false) }
@@ -267,13 +271,13 @@ private fun Post(
             MessageBody(p, zone, photo, voice)
             Reactions(p, onReact) {
                 if (!replying) TextButton(onClick = { replying = true }) { Text(stringResource(R.string.chat_comment), style = MaterialTheme.typography.labelMedium) }
-                OwnButtons(p, coach, onEdit, onDelete)
+                MessageButtons(p, coach, onEdit, onDelete, onReport)
             }
             if (p.comments.isNotEmpty()) {
                 HorizontalDivider()
                 for (m in p.comments) Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MessageBody(m, zone, photo, voice)
-                    Reactions(m, { onReactComment(m, it) }) { OwnButtons(m, coach, onEdit, onDelete) }
+                    Reactions(m, { onReactComment(m, it) }) { MessageButtons(m, coach, onEdit, onDelete, onReport) }
                 }
             }
             if (replying) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -298,9 +302,10 @@ private fun MessageBody(m: ChatMessageRow, zone: java.time.ZoneId, photo: suspen
     m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
 }
 
-/** Your own messages can be changed and deleted, and a group's coaches can delete any. */
+/** Your own messages can be changed and deleted, others' reported, and a group's coaches can delete any. */
 @Composable
-private fun OwnButtons(m: ChatMessageRow, coach: Boolean, onEdit: (ChatMessageRow) -> Unit, onDelete: (ChatMessageRow) -> Unit) {
+private fun MessageButtons(m: ChatMessageRow, coach: Boolean, onEdit: (ChatMessageRow) -> Unit, onDelete: (ChatMessageRow) -> Unit, onReport: (ChatMessageRow) -> Unit) {
+    if (!m.mine) TextButton(onClick = { onReport(m) }) { Text(stringResource(R.string.report_this), style = MaterialTheme.typography.labelMedium) }
     if (m.mine) TextButton(onClick = { onEdit(m) }) { Text(stringResource(R.string.common_edit), style = MaterialTheme.typography.labelMedium) }
     if (m.mine || coach) TextButton(onClick = { onDelete(m) }) { Text(stringResource(R.string.chat_delete), style = MaterialTheme.typography.labelMedium) }
 }

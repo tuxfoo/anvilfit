@@ -130,6 +130,9 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 )
 @Serializable data class ConversationRow(val id: String, val with: app.anvilfit.core.tasks.TaskPerson, val memberId: String, val unread: Int = 0, val last: MessageRow? = null)
 @Serializable data class NewMessage(val recordId: String, val body: String, val photos: List<String> = emptyList(), val voice: String? = null)
+/** POST /reports: [kind] is comment, chat, announcement or user. */
+@Serializable data class ReportRow(val kind: String, val id: String, val reason: String, val details: String? = null)
+@Serializable data class BlockRow(val userId: String)
 @Serializable data class IdRow(val id: String)
 // Totals and averages for a run of days (the server's /dashboard/period, the website's "Last 30 days").
 @Serializable data class PeriodDayRow(
@@ -223,6 +226,10 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
 
     suspend fun acceptRules() = call<Unit>("POST", "/account/rules", null)
 
+    suspend fun report(r: ReportRow) = call<Unit>("POST", "/reports", null, json.encodeToString(ReportRow.serializer(), r))
+    suspend fun blocked(): List<PersonRefRow> = call("GET", "/blocks", ListSerializer(PersonRefRow.serializer()))
+    suspend fun block(person: String) = call<Unit>("POST", "/blocks", null, json.encodeToString(BlockRow.serializer(), BlockRow(person)))
+    suspend fun unblock(person: String): List<PersonRefRow> = call("DELETE", "/blocks/${enc(person)}", ListSerializer(PersonRefRow.serializer()))
     suspend fun coaches(): List<PersonRefRow> = call("GET", "/me/coaches", ListSerializer(PersonRefRow.serializer()))
     suspend fun signIns(): List<SignedInRow> = call("GET", "/account/sessions", ListSerializer(SignedInRow.serializer()))
     suspend fun signOutDevice(id: String) = call<Unit>("DELETE", "/account/sessions/${enc(id)}", null)
@@ -325,9 +332,9 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
         call<Unit>("POST", "/comments${memberParam(c, me, "?")}", null, json.encodeToString(NewMessage.serializer(), NewMessage(c.id, body, photos, voice)))
 
     /** Changes the text of an own message; its pictures are sent again because the server takes them as given. */
-    suspend fun editMessage(c: ConversationRow, me: String?, m: MessageRow, body: String) =
+    suspend fun editMessage(c: ConversationRow?, me: String?, m: MessageRow, body: String) =
         call<Unit>("PUT", "/comments/${enc(m.id)}${memberParam(c, me, "?")}", null, json.encodeToString(ChatInputRow.serializer(), ChatInputRow(body, m.photos)))
-    suspend fun deleteMessage(c: ConversationRow, me: String?, id: String) = call<Unit>("DELETE", "/comments/${enc(id)}${memberParam(c, me, "?")}", null)
+    suspend fun deleteMessage(c: ConversationRow?, me: String?, id: String) = call<Unit>("DELETE", "/comments/${enc(id)}${memberParam(c, me, "?")}", null)
 
     suspend fun notifications(limit: Int = 50): NotificationListRow = call("GET", "/notifications?limit=$limit", NotificationListRow.serializer())
     suspend fun markRead(ids: List<String>, all: Boolean = false) =
@@ -353,7 +360,7 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun comment(record: String, body: String, photos: List<String> = emptyList(), voice: String? = null) =
         call<Unit>("POST", "/comments", null, json.encodeToString(NewMessage.serializer(), NewMessage(record, body, photos, voice)))
 
-    private fun memberParam(c: ConversationRow, me: String?, sep: String) = if (c.memberId != me) "${sep}member=${java.net.URLEncoder.encode(c.memberId, "UTF-8")}" else ""
+    private fun memberParam(c: ConversationRow?, me: String?, sep: String) = if (c != null && c.memberId != me) "${sep}member=${java.net.URLEncoder.encode(c.memberId, "UTF-8")}" else ""
 
     /** The account's time zone (days are counted in it, as on the website). */
     /** The product's front-of-pack photo, fetched by the server into the member's photos. */

@@ -386,9 +386,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     suspend fun messages(id: String, c: app.anvilfit.android.net.ConversationRow): Result<List<app.anvilfit.android.net.MessageRow>> =
         runCatching { apiFor(id).messages(c, meId(id)) }
-    suspend fun editMessage(id: String, c: app.anvilfit.android.net.ConversationRow, m: app.anvilfit.android.net.MessageRow, body: String): String? =
+    suspend fun report(id: String, kind: String, target: String, reason: String, details: String?): String? =
+        runCatching { apiFor(id).report(app.anvilfit.android.net.ReportRow(kind, target, reason, details)) }.exceptionOrNull()?.let { err(it, R.string.report_failed) }
+    suspend fun block(id: String, person: String): String? = runCatching { apiFor(id).block(person) }.exceptionOrNull()?.let { err(it, R.string.block_failed) }
+    suspend fun blocked(id: String) = runCatching { apiFor(id).blocked() }
+    suspend fun unblock(id: String, person: String) = runCatching { apiFor(id).unblock(person) }
+    /** [c]: the conversation it's in, or null for a comment in the account's own threads. */
+    suspend fun editMessage(id: String, c: app.anvilfit.android.net.ConversationRow?, m: app.anvilfit.android.net.MessageRow, body: String): String? =
         runCatching { apiFor(id).editMessage(c, meId(id), m, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
-    suspend fun deleteMessage(id: String, c: app.anvilfit.android.net.ConversationRow, message: String): String? =
+    suspend fun deleteMessage(id: String, c: app.anvilfit.android.net.ConversationRow?, message: String): String? =
         runCatching { apiFor(id).deleteMessage(c, meId(id), message) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? = runCatching {
         val me = meId(id)

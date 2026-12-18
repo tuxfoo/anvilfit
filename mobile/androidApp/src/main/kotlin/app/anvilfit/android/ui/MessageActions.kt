@@ -24,7 +24,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalResources
 import app.anvilfit.android.R
+import app.anvilfit.android.net.ConversationRow
+import app.anvilfit.android.net.MessageRow
 import kotlinx.coroutines.launch
 
 /**
@@ -56,15 +59,49 @@ internal fun EditMessageDialog(id: String, body: String, mayBeEmpty: Boolean, sa
     )
 }
 
-/** "⋮" on your own message: edit or delete it. */
+/** "⋮" next to a message, with what can be done about it. */
 @Composable
-internal fun OwnMessageMenu(onEdit: () -> Unit, onDelete: () -> Unit) {
+internal fun MoreMenu(label: Int, items: List<Pair<Int, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.message_options)) }
+        IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, stringResource(label)) }
         DropdownMenu(open, { open = false }) {
-            DropdownMenuItem({ Text(stringResource(R.string.common_edit)) }, { open = false; onEdit() })
-            DropdownMenuItem({ Text(stringResource(R.string.chat_delete)) }, { open = false; onDelete() })
+            for ((name, act) in items) DropdownMenuItem({ Text(stringResource(name)) }, { open = false; act() })
+        }
+    }
+}
+
+/**
+ * The menus of a thread's messages: edit and delete on your own, report on someone else's. [c] is the
+ * conversation, or null for a thread of the account's own (the comments on a day).
+ */
+@Composable
+internal fun rememberMessageMenus(
+    vm: AppViewModel, account: String, c: ConversationRow?, messages: List<MessageRow>?, onBlocked: () -> Unit, onChanged: () -> Unit,
+): (MessageRow) -> (@Composable () -> Unit)? {
+    val res = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    val report = rememberReport(vm, account, onBlocked)
+    editing?.let { e -> messages?.firstOrNull { it.id == e } }?.let { m ->
+        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, save = { body -> vm.editMessage(account, c, m, body).also { if (it == null) onChanged() } }) { editing = null }
+    }
+    deleting?.let { m ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            text = { Text(stringResource(R.string.message_confirm_delete)) },
+            confirmButton = { TextButton(onClick = { deleting = null; scope.launch { vm.deleteMessage(account, c, m)?.let { vm.message.value = it } ?: onChanged() } }) { Text(stringResource(R.string.chat_delete)) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+    return { m ->
+        val author = m.author
+        when {
+            m.mine -> ({ MoreMenu(R.string.message_options, listOf(R.string.common_edit to { editing = m.id }, R.string.chat_delete to { deleting = m.id })) })
+            // Nobody to report once their account is gone.
+            author == null -> null
+            else -> ({ MoreMenu(R.string.message_report_options, listOf(R.string.report_this to { report(ReportTarget("comment", m.id, res.getString(R.string.report_comment, author.name), author.id, author.name)) })) })
         }
     }
 }

@@ -1387,7 +1387,7 @@
     <string name="message_text">Text</string>
     <string name="message_options">Edit or delete this message</string>
     <string name="message_edited">edited</string>
-    <string name="message_confirm_delete">Delete this message for both of you?</string>
+    <string name="message_confirm_delete">Delete this message for everyone who can see it?</string>
     <string name="own_title">Your own tasks</string>
     <string name="own_new">New task</string>
     <string name="own_change">Change task</string>
@@ -1422,4 +1422,33 @@
         <item quantity="one">Its %1$d exercise stays as it is.</item>
         <item quantity="other">Its %1$d exercises stay as they are.</item>
     </plurals>
+    <string name="report_this">Report</string>
+    <string name="report_title">Report %1$s</string>
+    <string name="report_comment">%1$s\'s message</string>
+    <string name="report_post">%1$s\'s post</string>
+    <string name="report_announcement">%1$s\'s announcement</string>
+    <string name="report_explain">Reports go to this server\'s admins (usually the gym), with a copy of what was written. The person isn\'t told who reported them.</string>
+    <string name="report_harassment">Harassment or bullying</string>
+    <string name="report_inappropriate">Inappropriate or offensive</string>
+    <string name="report_spam">Spam or advertising</string>
+    <string name="report_self_harm">Someone may be at risk of harm</string>
+    <string name="report_other">Something else</string>
+    <string name="report_details">Anything the admins should know (optional)</string>
+    <string name="report_also_block">Also block %1$s: you won\'t see their comments, messages or announcements, and you can\'t message each other</string>
+    <string name="report_send">Send report</string>
+    <string name="report_thanks">Thanks. The admins of this server will look at it.</string>
+    <string name="report_thanks_blocked">Thanks. The admins of this server will look at it, and you\'ve blocked %1$s.</string>
+    <string name="report_danger">If someone is in danger right now, contact your local emergency services.</string>
+    <string name="report_block_failed">Your report was sent, but blocking failed. %1$s</string>
+    <string name="report_failed">Couldn\'t send the report</string>
+    <string name="message_report_options">Report this message</string>
+    <string name="person_options">Report or block this person</string>
+    <string name="block_person">Block</string>
+    <string name="block_failed">Couldn\'t block</string>
+    <string name="block_confirm">Block %1$s? You won\'t see their messages, comments or announcements, and you can\'t message each other. You can unblock them in Settings → your account.</string>
+    <string name="blocked_title">People you\'ve blocked</string>
+    <string name="blocked_row_hint">See and unblock them</string>
+    <string name="blocked_none">You haven\'t blocked anyone.</string>
+    <string name="blocked_explain">You don\'t see their comments, messages or announcements, and you can\'t message each other.</string>
+    <string name="blocked_unblock">Unblock</string>
 </resources>

@@ -179,6 +179,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 val posts by produceState(emptyList<app.anvilfit.android.net.AnnouncementRow>(), a.id, a.lastSyncAt) {
                     value = vm.announcements(a.id).getOrDefault(value)
                 }
+                val report = rememberReport(vm, a.id) { vm.syncNow(quiet = true) }
                 // Today's comments: read once per sync (or after sending); new ones from a coach come up top, where they're seen.
                 var threadTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                 val thread by produceState<AppViewModel.DayThread?>(null, a.id, a.lastSyncAt, threadTick) { value = vm.dayThread(a.id).getOrNull() ?: value }
@@ -190,7 +191,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 val badges by produceState(Badges(null, null), a.id, a.lastSyncAt) { value = vm.badges(a.id) }
                 CardColumns(wide, first = {
                     thread?.let { if (threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
-                    if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }) { onReply(a.id, it) }
+                    if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }, onReport = report) { onReply(a.id, it) }
                     target?.let { CaloriesCard(t, it) { onOpen(HomeTarget.GOALS, a.id) } }
                     TodayCard(t) { onOpen(HomeTarget.SLEEP, a.id) }
                     WaterCard(t, !a.paused, vm)
@@ -214,7 +215,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
 
 /** Recent announcements from the member's coaches (to them or a group of theirs). Reply opens that coach's conversation. */
 @Composable
-private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementRow>, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, onReply: (String) -> Unit) {
+private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementRow>, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, onReport: (ReportTarget) -> Unit, onReply: (String) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.announcements_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
@@ -229,8 +230,12 @@ private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementR
                 if (p.photos.isNotEmpty()) Photos(p.photos, photo)
                 p.author?.let { author ->
                     val label = stringResource(R.string.announcements_reply_to, who)
-                    TextButton(onClick = { onReply(author.id) }, modifier = Modifier.semantics { contentDescription = label }) {
-                        Text(stringResource(R.string.announcements_reply))
+                    val reported = stringResource(R.string.report_announcement, who)
+                    Row {
+                        TextButton(onClick = { onReply(author.id) }, modifier = Modifier.semantics { contentDescription = label }) {
+                            Text(stringResource(R.string.announcements_reply))
+                        }
+                        TextButton(onClick = { onReport(ReportTarget("announcement", p.id, reported, author.id, who)) }) { Text(stringResource(R.string.report_this)) }
                     }
                 }
             }
@@ -260,7 +265,8 @@ private fun DayThreadCard(vm: AppViewModel, account: String, d: AppViewModel.Day
                 if (d.unread > 0) androidx.compose.material3.Badge { Text(pluralStringResource(R.plurals.notifications_count, d.unread, d.unread)) }
             }
             if (d.comments.isEmpty()) Text(stringResource(R.string.home_day_thread_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            d.comments.forEach { m -> Bubble(m, zone, showAuthor = true, voice = { vm.media(account, it) }) { media, thumb -> vm.photo(account, media, thumb) } }
+            val menus = rememberMessageMenus(vm, account, null, d.comments, onBlocked = onSent, onChanged = onSent)
+            d.comments.forEach { m -> Bubble(m, zone, showAuthor = true, voice = { vm.media(account, it) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb) } }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             PickedPictures(pictures) { pictures = it }
             VoiceRecorderBar(voice)

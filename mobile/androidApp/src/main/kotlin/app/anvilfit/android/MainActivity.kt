@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("sleep:") -> screen.removePrefix("sleep:").let { id -> app.anvilfit.android.ui.SleepScreen(vm, id, back) { go("log:$id") } }
                         screen.startsWith("photos:") -> app.anvilfit.android.ui.ProgressPhotosScreen(vm, screen.removePrefix("photos:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), go, back)
+                        screen.startsWith("blocked:") -> app.anvilfit.android.ui.BlockedScreen(vm, screen.removePrefix("blocked:"), back)
                         screen.startsWith("sharing:") -> app.anvilfit.android.ui.SharingScreen(vm, screen.removePrefix("sharing:"), back)
                         screen.startsWith("pushkinds:") -> app.anvilfit.android.ui.PushKindsScreen(vm, screen.removePrefix("pushkinds:"), back)
                         screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)
