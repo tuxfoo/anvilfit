@@ -182,6 +182,11 @@ export const scenarios = {
     }
     // No coach assigned yet. Opt out before the first assignment and check a fresh session.
     await open(t, 'account')
+    t.api.rejectSettings = true
+    await t.click('fieldset.share input[value=sleep]')
+    await t.wait("$('main [role=alert]')?.innerText.includes('Settings unavailable')")
+    assert.equal(await t.evaluate("$('fieldset.share input[value=sleep]').checked"), true, 'Failed opt-out must still show sharing on')
+    t.api.rejectSettings = false
     await t.click('fieldset.share input[value=sleep]')
     await t.settle()
     assert.deepEqual(t.api.savedSettings.hiddenFromCoaches, ['sleep'])
