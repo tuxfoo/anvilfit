@@ -84,6 +84,9 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 private const val KG_PER_LB = 0.45359237
+/** The settings the wizard answers (see its draft()). */
+internal val GOAL_KEYS = setOf("profile", "activityFactor", "goals", "macros", "goalWeightKg")
+
 private val settingsJson = Json { ignoreUnknownKeys = true }
 
 private enum class GoalStep(val title: Int) {

@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
                         if (vm.accounts.value.any { it.id == account }) { vm.setActive(account); reset(listOf("home", o)) }
                         vm.openRequest.value = null
                     }
+                    app.anvilfit.android.ui.RulesDialog(vm)
                     saved.SaveableStateProvider("${stack.size}:$screen") { when {
                         screen == "add" -> AddAccountScreen(vm) { reset(listOf("home")) }
                         screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = { go("routes") }, onGrantWrite = { permissions.launch(setOf(it)) })
@@ -151,7 +152,10 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("vitals:") -> app.anvilfit.android.ui.VitalsScreen(vm, screen.removePrefix("vitals:"), back)
                         screen.startsWith("sleep:") -> screen.removePrefix("sleep:").let { id -> app.anvilfit.android.ui.SleepScreen(vm, id, back) { go("log:$id") } }
                         screen.startsWith("photos:") -> app.anvilfit.android.ui.ProgressPhotosScreen(vm, screen.removePrefix("photos:"), back)
-                        screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), back)
+                        screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), go, back)
+                        screen.startsWith("sharing:") -> app.anvilfit.android.ui.SharingScreen(vm, screen.removePrefix("sharing:"), back)
+                        screen.startsWith("pushkinds:") -> app.anvilfit.android.ui.PushKindsScreen(vm, screen.removePrefix("pushkinds:"), back)
+                        screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->
                             go(when (target) {
                                 HomeTarget.GOALS -> "goals:$id"; HomeTarget.SLEEP -> "sleep:$id"; HomeTarget.TRENDS -> "trends:$id"; HomeTarget.DAY -> "day:$id"; HomeTarget.FOOD -> "food:$id"; HomeTarget.LOG -> "log:$id"

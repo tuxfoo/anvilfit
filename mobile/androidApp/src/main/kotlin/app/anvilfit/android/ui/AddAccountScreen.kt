@@ -169,7 +169,7 @@ fun AddAccountScreen(vm: AppViewModel, onDone: () -> Unit) {
 }
 
 /** The rules' markdown as plain text: bullets kept, bold markers dropped. */
-private fun plainRules(md: String) = md.replace("**", "").lines().joinToString("\n") { l -> l.replaceFirst(Regex("^\\s*[-*]\\s+"), "• ") }
+internal fun plainRules(md: String) = md.replace("**", "").lines().joinToString("\n") { l -> l.replaceFirst(Regex("^\\s*[-*]\\s+"), "• ") }
 
 /** The code from an authenticator app, or a recovery code, for accounts with two-step sign-in. */
 @Composable

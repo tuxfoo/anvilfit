@@ -285,10 +285,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         PortalApi(acc.serverUrl, token).barcode(code)
     }
 
+    /** The account whose server wants its community rules agreed to (shows [RulesDialog]). */
+    val rulesNeeded = MutableStateFlow<String?>(null)
+    suspend fun mustAcceptRules(id: String): Boolean = runCatching { apiFor(id).me().mustAcceptRules }.getOrDefault(false)
+    suspend fun communityRules(id: String) = runCatching { apiFor(id).communityRules() }
+    suspend fun acceptRules(id: String): Result<Unit> = runCatching { apiFor(id).acceptRules() }
+
+    suspend fun sharing(id: String) = runCatching { apiFor(id).let { it.userSettings() to it.coaches() } }
+    /** The settings, and whether this is a coach's account (which gets other kinds). */
+    suspend fun pushKinds(id: String) = runCatching { apiFor(id).let { it.userSettings() to it.me().isStaff } }
+    suspend fun changeSettings(id: String, change: kotlinx.serialization.json.JsonObject) = runCatching { apiFor(id).changeSettings(change) }
+    suspend fun signIns(id: String) = runCatching { apiFor(id).signIns() }
+    suspend fun signOutDevice(id: String, session: String): Result<Unit> = runCatching { apiFor(id).signOutDevice(session) }
+    suspend fun signOutOthers(id: String): Result<Int> = runCatching { apiFor(id).signOutOthers() }
+    suspend fun changePassword(id: String, current: String, new: String): Result<Unit> = runCatching { apiFor(id).changePassword(current, new) }
+
     /** The account's API, signed in; fails with a message to show. */
     private fun apiFor(id: String): PortalApi {
         val acc = a.accounts.get(id) ?: throw AppError(R.string.error_no_account)
-        return PortalApi(acc.serverUrl, acc.token ?: throw AppError(R.string.error_sign_in_again))
+        return PortalApi(acc.serverUrl, acc.token ?: throw AppError(R.string.error_sign_in_again), onRulesNeeded = { rulesNeeded.value = id })
     }
 
     /** Tasks on [date] for an account, with its units (needs a connection). */
@@ -438,7 +453,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * weigh-in (as on the website). The sync afterwards brings the new target to Home.
      */
     suspend fun saveGoal(id: String, settings: kotlinx.serialization.json.JsonObject, weighInKg: Double?): Result<Unit> = runCatching {
-        apiFor(id).saveSettings(settings)
+        // Only what the wizard asks about: anything else may have changed on another device meanwhile.
+        apiFor(id).changeSettings(kotlinx.serialization.json.JsonObject(mapOf("set" to kotlinx.serialization.json.JsonObject(settings.filterKeys { it in GOAL_KEYS }))))
         if (weighInKg != null) kotlinx.coroutines.withContext(writes) {
             record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), Clock.System.now(),
                 payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(MeasurementType.WEIGHT, weighInKg))))
