@@ -4,6 +4,8 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
+    "pree2e": "npm run build -- --logLevel warn",
+    "e2e": "node e2e/run.mjs",
     "test": "node --import ./scripts/test-setup.mjs --test --test-isolation=none src/lib/*.test.ts",
     "dev": "vite",
     "build": "node scripts/i18n-check.mjs && vite build",

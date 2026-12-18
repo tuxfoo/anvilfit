@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import assert from 'node:assert/strict'
+
+async function login({ evaluate, wait, shot, fill, click }) {
+  await wait("$('input[type=password]')")
+  await evaluate('audit()')
+  await shot('login')
+  await fill('input[type=email]', 'kit@example.test')
+  await fill('input[type=password]', 'imaginary-password')
+  await click('form .primary')
+  await wait("$('#content h1')")
+}
+
+const headings = {
+  today: 'Today', records: 'Personal records', heart: 'Heart rate', sleep: 'Sleep', mood: 'Mood',
+  vitals: 'Vitals', energy: 'Calories & weight', log: 'Log', 'meal-plans': 'Meal plans',
+  exercises: 'Exercises', workouts: 'Workouts', checkins: 'Check-ins', messages: 'Messages',
+  groups: 'Groups', schedule: 'Schedule', settings: 'Settings', account: 'Account',
+  members: 'Members', coaching: 'Coaching', admin: 'Server admin', goals: 'Set up your goal',
+}
+
+async function open(t, page) {
+  if (page === 'goals') await t.evaluate("location.hash = '#/goals'")
+  else await t.evaluate(`$('nav a[href="#/${page}"]').click()`)
+  await t.wait(`$('main h1')?.innerText.trim() === '${headings[page]}'`)
+  if (page === 'exercises') await t.wait("document.querySelector('main').innerText.includes('No exercises')")
+  await t.settle()
+  await t.evaluate('audit()')
+  await t.shot(page)
+}
+
+const foodName = 'dialog[open] input[maxlength="200"]'
+const calories = 'dialog[open] input[max="20000"]'
+const saveFood = 'dialog[open] button.primary'
+
+async function addFood(t) {
+  await t.click('main button.primary.writes')
+  await t.fill(foodName, 'Pear toast')
+  await t.evaluate(`[...$('dialog[open]').querySelectorAll('button')].find(b => b.innerText === 'Enter calories myself').click()`)
+  await t.fill(calories, '321')
+  await t.evaluate('audit()')
+  await t.click(saveFood)
+}
+
+async function checkDialog(t, opener) {
+  await t.wait(`$('${opener}')`)
+  await t.evaluate(`$('${opener}').focus()`)
+  await t.key('\uE007') // Enter
+  await t.wait("$('dialog[open]')?.contains(document.activeElement)")
+  await t.settle()
+  await t.evaluate('audit()')
+  await t.evaluate(`window.stops = [...$('dialog[open]').querySelectorAll('button,input,select,textarea,a[href],summary')]
+    .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length)
+    stops.at(-1).focus()`)
+  await t.key('\uE004') // Tab
+  await t.wait('document.activeElement === stops[0]')
+  await t.key('\uE004', true)
+  await t.wait('document.activeElement === stops.at(-1)')
+  await t.key('\uE00C') // Escape
+  await t.wait(`!$('dialog[open]') && document.activeElement === $('${opener}')`)
+}
+
+export const scenarios = {
+  async groups(t) {
+    await login(t)
+    await open(t, 'groups')
+    await t.click('.list button')
+    await t.fill('.compose textarea', 'Sunrise walk')
+    t.api.rejectPost = true
+    await t.click('.compose .primary')
+    await t.wait("$('main [role=alert]')?.innerText.includes('Please retry this post')")
+    assert.equal(await t.evaluate("$('.compose textarea').value"), 'Sunrise walk')
+    assert.equal(t.api.postAttempts, 1)
+    await t.click('.compose .primary', true)
+    await t.wait("$('.post')?.innerText.includes('Sunrise walk') && !$('.compose textarea').value")
+    await t.settle()
+    assert.equal(t.api.postAttempts, 2, 'Double click should add only one retry')
+    assert.equal(await t.evaluate("document.querySelectorAll('.post').length"), 1)
+    await t.fill('.reply input', 'Count me in')
+    await t.click('.reply button')
+    await t.wait("$('.post .comments')?.innerText.includes('Count me in') && !$('.reply input').value")
+    await t.evaluate('audit()')
+  },
+  async members(t) {
+    await login(t)
+    await open(t, 'members')
+    const count = "document.querySelectorAll('main .who strong').length"
+    await t.wait(count + ' === 10')
+    await t.fill('.search input', 'PIKE')
+    await t.wait(count + " === 1 && $('main .who strong').innerText === 'River Pike'")
+    await t.fill('.search input', 'walk3@')
+    await t.wait(count + " === 1 && $('main .who strong').innerText === 'Walker 3'")
+    await t.fill('.search input', '')
+    await t.wait(count + ' === 10')
+  },
+  async messages(t) {
+    await login(t)
+    await open(t, 'messages')
+    await t.wait("$('.list .unread')?.innerText === '1'")
+    await t.click('.list button')
+    await t.wait("$('.thread')?.innerText.includes('Walk number 50') && !$('.list .unread')")
+    await t.fill('.thread .new textarea', 'Meet at noon')
+    await t.click('.thread .new .primary')
+    await t.wait("$('.comment.mine')?.innerText.includes('Meet at noon')")
+    await t.click('.comment.mine .acts button.link')
+    await t.fill('.comment.mine textarea', 'Meet at one')
+    await t.click('.comment.mine .primary')
+    await t.wait("$('.comment.mine')?.innerText.includes('Meet at one') && !$('.comment.mine textarea')")
+    await t.click('.comment.mine .add')
+    await t.click('.comment.mine .menu button')
+    const reacted = "$('.comment.mine [aria-pressed=true]')?.innerText.includes('👍 1')"
+    await t.wait(reacted)
+    assert.equal(await t.evaluate("$('.thread').innerText.includes('First walk')"), false)
+    await t.click('.thread > button')
+    await t.wait("$('.thread').innerText.includes('First walk')")
+    await t.wait(reacted)
+    await t.evaluate('audit()')
+  },
+  async keyboard(t) {
+    await login(t)
+    await open(t, 'log')
+    await checkDialog(t, 'main button.primary.writes')
+    await t.click('.sleep-form .primary')
+    await checkDialog(t, 'main button.entry')
+  },
+  async recovery(t) {
+    await login(t)
+    await open(t, 'log')
+    t.api.expire = true
+    await addFood(t)
+    await t.wait("document.body.innerText.includes('Your session expired')")
+    assert.equal(t.api.writes.length, 0)
+    await login(t)
+    await t.wait(`location.hash === '#/log' && $('${foodName}')?.value === 'Pear toast' && $('${calories}').value === '321'`)
+    await t.click(saveFood)
+    await t.wait("$('.meal .entry')?.innerText === 'Pear toast'")
+    assert.equal(t.api.writes.length, 1)
+  },
+  async diary(t) {
+    await login(t)
+    await open(t, 'log')
+    await addFood(t)
+    await t.wait("$('.meal .entry')?.innerText === 'Pear toast'")
+    const [food] = t.api.writes
+    assert.equal(food.payload.kcal, 321)
+    await t.click('.meal .entry')
+    await t.fill(foodName, 'Plum toast')
+    await t.click(saveFood)
+    await t.wait("$('.meal .entry')?.innerText === 'Plum toast'")
+    await t.click('.meal .entry')
+    await t.click('dialog[open] button.danger')
+    await t.wait("!$('dialog[open]') && !$('.meal .entry')")
+    assert.deepEqual(t.api.writes.map(r => [r.id, r.payload.name, r.deleted]), [
+      [food.id, 'Pear toast', false], [food.id, 'Plum toast', false], [food.id, 'Plum toast', true],
+    ])
+
+    await t.fill('form input[max="5000"]', '375')
+    await t.click('form:has(input[max="5000"]) .primary')
+    await t.wait("$('main').innerText.includes('375')")
+    assert.equal(t.api.writes.at(-1).payload.volumeMl, 375)
+    await t.fill('.sleep-form input', '2026-12-15T22:30')
+    await t.fill('.sleep-form label:nth-of-type(2) input', '2026-12-16T06:45')
+    await t.click('.sleep-form .primary')
+    await t.wait("$('main button.entry')")
+    const sleep = t.api.writes.at(-1)
+    assert.equal(sleep.kind, 'sleep_session')
+    assert.equal(Date.parse(sleep.endTime) - Date.parse(sleep.startTime), 495 * 60000)
+    await open(t, 'checkins')
+    await t.fill('form input[max="700"]', '71.5')
+    await t.click('form.form .primary')
+    await t.wait("$('main').innerText.includes('71.5')")
+    assert.deepEqual(t.api.writes.at(-1).payload, { type: 'WEIGHT', value: 71.5 })
+    await t.evaluate('audit()')
+  },
+  async pages(t) {
+    await login(t)
+    const routes = await t.evaluate(`[...document.querySelectorAll('nav ul a')].map(a => a.hash.slice(2)).sort().join(',')`)
+    assert.equal(routes, Object.keys(headings).filter(p => p !== 'goals').sort().join(','))
+    for (const page in headings) {
+      try { await open(t, page) }
+      catch (e) { throw Error(page + ': ' + e.message) }
+    }
+    await t.evaluate("$('nav .who button').click()")
+    await t.wait("$('input[type=password]')")
+    await t.settle()
+    assert.ok(t.api.loggedOut, 'No logout request')
+    await t.reload()
+    await t.wait("$('input[type=password]') && !$('nav')")
+  },
+}

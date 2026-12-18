@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import assert from 'node:assert/strict'
+
+const settings = {
+  language: 'en', timeZone: 'UTC', units: 'METRIC', profile: null, activityFactor: 1.4,
+  maxHrOverride: null, zoneMethod: 'PERCENT_MAX_HR', goalWeightKg: null, shareProgressPhotos: false,
+  goals: { weeklyChangeKg: 0, activityMode: { type: 'adaptive' }, floor: { type: 'standard' }, kcalPerKg: 7700 },
+  macros: { enabled: false, proteinPct: 25, carbsPct: 50, fatPct: 25, proteinGPerKg: null, goals: {}, limits: {} },
+  water: { enabled: true, mode: 'FIXED', fixedMl: 2000, mlPerKg: 30 },
+}
+
+export function stub() {
+  let signedIn = false
+  const records = new Map()
+  const member = { id: 'river', displayName: 'River Pike', email: 'river@example.test' }
+  const author = { id: 'kit', displayName: 'Kit', email: 'kit@example.test' }
+  const messages = Array.from({ length: 51 }, (_, i) => ({
+    id: 'note-' + i, recordId: 'thread', author: member, mine: false, photos: [],
+    body: i ? 'Walk number ' + i : 'First walk',
+    createdAt: new Date(Date.UTC(2026, 11, 16, 9, i)).toISOString(),
+  }))
+  let unread = 1
+  const reactions = {}
+  const members = [member, ...Array.from({ length: 9 }, (_, i) => ({
+    id: 'member-' + i, displayName: 'Walker ' + i, email: 'walk' + i + '@example.test',
+  }))]
+  const chat = { groupId: 'oak', name: 'Oak Walkers', isCoach: true, members: members.length, unread: 0, lastAt: null }
+  const posts = []
+  function post(id, body) {
+    return {
+      id, body, author: { id: 'kit', name: 'Kit', coach: true }, mine: true, photos: [],
+      createdAt: '2026-12-16T12:00:00Z', reactions: [], comments: [],
+    }
+  }
+  async function handle(req, res, { pathname, searchParams: query }) {
+    assert.ok(pathname.startsWith('/api/v1/'), 'Unexpected API path ' + pathname)
+    const path = pathname.slice('/api/v1'.length)
+    const route = req.method + ' ' + path
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    const body = raw && JSON.parse(raw)
+    if (process.env.TRACE) console.log(req.method, req.url)
+    if (route === 'GET /branding') return { name: 'Oak Club' }
+    if (route === 'GET /auth/registration') return { open: true, firstUser: false }
+    if (route === 'POST /auth/login') {
+      assert.equal(body.email, 'kit@example.test')
+      assert.equal(body.password, 'imaginary-password')
+      signedIn = true
+      return { token: 'test-token' }
+    }
+    assert.ok(signedIn && req.headers.authorization === 'Bearer test-token', 'Unauthenticated ' + route)
+    if (req.method === 'GET' && path.startsWith('/records/') && records.has(path.slice(9))) return records.get(path.slice(9))
+    switch (route) {
+      case 'POST /auth/logout':
+        signedIn = false
+        handle.loggedOut = true
+        return {}
+      case 'GET /me': return { userId: 'kit', email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }
+      case 'POST /sync/changes': {
+        if (handle.expire) {
+          handle.expire = signedIn = false
+          res.statusCode = 401
+          return { error: 'Expired' }
+        }
+        const accepted = body.changes.map(change => {
+          const prior = records.get(change.id)
+          if (prior) assert.equal(change.baseVersion, prior.version)
+          const record = {
+            deleted: false, ...change, version: (prior?.version ?? 0) + 1, seq: handle.writes.length + 1,
+            updatedAt: '2026-12-16T12:00:00Z', updatedBy: 'kit',
+          }
+          records.set(record.id, record)
+          handle.writes.push(record)
+          return record
+        })
+        return { accepted, rejected: [], staleBase: [], unchanged: [] }
+      }
+      case 'GET /records': {
+        const kinds = query.get('kinds')?.split(',')
+        return [...records.values()].filter(r => !r.deleted && (!kinds || kinds.includes(r.kind))
+          && Date.parse(r.endTime ?? r.startTime) >= Date.parse(query.get('from'))
+          && Date.parse(r.startTime) < Date.parse(query.get('to')))
+      }
+      case 'GET /comments/counts': return {}
+      case 'GET /coach/members': return members
+      case 'GET /chats': return [chat]
+      case 'GET /chats/oak': return { chat, posts, more: false }
+      case 'POST /chats/oak/posts':
+        handle.postAttempts++
+        if (handle.rejectPost) {
+          handle.rejectPost = false
+          res.statusCode = 400
+          return { error: 'Please retry this post' }
+        }
+        posts.unshift(post('post-' + posts.length, body.body))
+        return posts[0]
+      case 'POST /chats/oak/posts/post-0/comments':
+        posts[0].comments.push(post('reply', body.body))
+        return posts[0].comments.at(-1)
+      case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) }]
+      case 'GET /comments':
+        if (records.has(query.get('record'))) return []
+        assert.equal(query.get('record'), 'thread')
+        assert.equal(query.get('member'), member.id)
+        unread = 0
+        return messages
+      case 'POST /comments': {
+        assert.equal(body.recordId, 'thread')
+        const message = { ...body, author, id: 'sent', mine: true, createdAt: '2026-12-16T11:59:00Z' }
+        messages.push(message)
+        return message
+      }
+      case 'PUT /comments/sent':
+        return Object.assign(messages.at(-1), { body: body.body, editedAt: '2026-12-16T12:00:00Z' })
+      case 'GET /reactions':
+        return Object.fromEntries(query.get('targets').split(',').map(id => [id, reactions[id] ?? []]))
+      case 'PUT /reactions':
+        assert.equal(body.targetId, 'sent')
+        assert.equal(body.on, true)
+        reactions.sent = [{ emoji: body.emoji, count: 1, mine: true, who: [author] }]
+        return reactions.sent
+      case 'GET /food/recent':
+      case 'GET /food/favourites': return []
+      case 'GET /settings': return settings
+      case 'GET /notifications': return { unread: 0, items: [] }
+      case 'GET /dashboard/day': return {
+        date: query.get('date'), timeZone: 'UTC', profileComplete: false, energy: null, intakeKcal: 0,
+        macros: { proteinG: 0, carbsG: 0, fatG: 0, sugarG: 0, fiberG: 0 },
+        hydrationMl: 0, waterGoalMl: 2000, steps: 0, restingHr: null, sleep: null, sessions: [],
+        latestWeightKg: null, weightTrendKg: null, latestBodyFatPct: null,
+      }
+      case 'GET /hr/timeline': return {
+        from: query.get('from'), to: query.get('to'), points: [], sessions: [], sleeps: [], elevated: [],
+        zones: [], maxHr: 190, buckets: null, bucketMinutes: null,
+        stats: { restingAvg: null, peak: null, average: null, workoutsWithHr: 0 },
+      }
+      case 'GET /meal-plans/day': res.statusCode = 204; return
+      case 'GET /personal-records': return { records: [], excluded: [] }
+      case 'GET /exercises': return { total: 0, items: [] }
+      case 'GET /bookings/feed': return { active: false }
+      case 'GET /me/storage': return { usedBytes: 0, quotaBytes: null }
+      case 'GET /community-rules': return { text: 'Be kind', isDefault: false, changedAt: null }
+      case 'GET /admin/settings': return {
+        registrationOpen: true, photoQuotaMb: 10, foodLookup: false, bookings: true,
+        map: { enabled: false, tileUrl: '', attribution: '', maxZoom: 18 },
+      }
+      case 'POST /goals/preview': return { weightKg: null, bmr: null, target: null, tdee: null, macroTargets: null, missing: 'profile' }
+      case 'GET /account/email': return { address: 'kit@example.test', verified: false, serverSends: false }
+      case 'GET /account/two-factor': return { enabled: false, recoveryCodesLeft: 0 }
+      case 'GET /admin/email': return {
+        settings: { enabled: false, host: '', port: 587, security: 'starttls', username: null, from: '', fromName: null, siteUrl: '' },
+        passwordSet: false, passwordEncrypted: false,
+      }
+      case 'GET /admin/storage': return {}
+      case 'GET /admin/users/search': return { total: 0, users: [] }
+      case 'GET /energy/days':
+      case 'GET /meal-plans':
+      case 'GET /coach/groups':
+      case 'GET /coach/coaches':
+      case 'GET /workouts':
+      case 'GET /programs':
+      case 'GET /bookings/sessions':
+      case 'GET /account/sessions':
+      case 'GET /blocks':
+      case 'GET /coach/overview':
+      case 'GET /invites':
+      case 'GET /account/passkeys':
+      case 'GET /admin/reports':
+      case 'GET /coach/announcements':
+      case 'GET /admin/users':
+      case 'GET /admin/groups':
+      case 'GET /admin/assignments':
+      case 'GET /push/subscriptions':
+      case 'GET /hr/insights':
+      case 'GET /meta/nutrients':
+      case 'GET /tasks/day':
+      case 'GET /announcements':
+      case 'GET /me/coaches': return []
+      default: throw Error('Unexpected API request: ' + route)
+    }
+  }
+  return Object.assign(handle, { writes: [], loggedOut: false, expire: false, rejectPost: false, postAttempts: 0 })
+}
