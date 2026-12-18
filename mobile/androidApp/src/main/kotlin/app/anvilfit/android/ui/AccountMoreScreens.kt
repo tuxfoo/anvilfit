@@ -81,7 +81,7 @@ private val PRIVACY_METRES = listOf(0, 100, 200, 500, 1000)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AccountPage(@StringRes title: Int, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun AccountPage(@StringRes title: Int, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(title)) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
     }) { pad ->
@@ -95,11 +95,11 @@ private fun AccountPage(@StringRes title: Int, onBack: () -> Unit, content: @Com
 }
 
 @Composable
-private fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** Loading, or what went wrong with a way to try again. */
 @Composable
-private fun NotYet(error: String?, onRetry: () -> Unit) {
+internal fun NotYet(error: String?, onRetry: () -> Unit) {
     if (error == null) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     else { Text(error, color = MaterialTheme.colorScheme.error); OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.trends_retry)) } }
 }
@@ -113,21 +113,21 @@ private fun TickRow(label: String, on: Boolean, enabled: Boolean, onChange: (Boo
 }
 
 @Composable
-private fun SwitchRow(label: String, hint: String, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, hint: String?, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f)) { Text(label); Hint(hint) }
+        Column(Modifier.weight(1f)) { Text(label); if (hint != null) Hint(hint) }
         Switch(on, null, enabled = enabled)
     }
 }
 
 /** Saves one change and shows the settings as the server has them after it. */
-private class Saver(val busy: Boolean, val save: (JsonObject) -> Unit)
+internal class Saver(val busy: Boolean, val save: (JsonObject) -> Unit)
 
 @Composable
-private fun rememberSaver(vm: AppViewModel, id: String, onSaved: (UserSettings) -> Unit): Saver {
+internal fun rememberSaver(vm: AppViewModel, id: String, onSaved: (UserSettings) -> Unit): Saver {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     return Saver(busy) { change ->

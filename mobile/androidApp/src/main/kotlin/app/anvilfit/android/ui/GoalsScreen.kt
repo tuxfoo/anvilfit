@@ -110,7 +110,7 @@ private val ACTIVITY = listOf(
 )
 
 /** Typed numbers, with a comma or a point for decimals. */
-private fun String.number(): Double? = trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+internal fun String.number(): Double? = trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 private fun r1(x: Double) = kotlin.math.floor(x * 10 + 0.5) / 10
 private fun fromKg(kg: Double, units: UnitSystem) = if (units == UnitSystem.IMPERIAL) kg / KG_PER_LB else kg
 private fun toKg(v: Double, units: UnitSystem) = if (units == UnitSystem.IMPERIAL) v * KG_PER_LB else v

@@ -13,6 +13,7 @@ Open it, enter your email and choose a password of at least 10 characters
 Then, in this order:
 
 1. **Settings:** check your time zone and units. Days start and end in your time zone.
+   In the Android app they're under **Settings → your account → Units, goals and targets**.
 2. On **Today** choose **Set up your goal**, or use **Settings → Set up step by step**.
 3. **[Connect the Android app](android.md)** if you have one, so workouts, sleep and steps arrive by themselves.
 
@@ -20,7 +21,8 @@ Then, in this order:
 
 **Today** adds up your day: calories eaten against your target, steps, workouts, water and last night's
 sleep. See totals and averages for 7, 30 or 90 days, this year or last year.
-Log your mood on Today. You can also enable fasting and set a water goal in **Settings**.
+Log your mood on Today. You can also enable fasting and set a water goal in **Settings**
+(in the Android app: **Settings → your account → Units, goals and targets**).
 
 **Log** is where you add food, water, workouts and sleep for any day.
 

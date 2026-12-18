@@ -31,6 +31,9 @@ data class HrZones(val maxHr: Int, val restingHr: Int? = null) {
     fun zoneOf(bpm: Int): Int = zones.lastOrNull { bpm >= it.minBpm }?.number ?: 0
 
     companion object {
+        /** Whose max heart rate is estimated while there's no profile to take an age from. */
+        const val ASSUMED_AGE = 40
+
         /** Tanaka et al. 2001: HRmax ≈ 208 − 0.7 × age. */
         fun estimatedMaxHr(ageYears: Int): Int = (208 - 0.7 * ageYears).roundToInt()
     }

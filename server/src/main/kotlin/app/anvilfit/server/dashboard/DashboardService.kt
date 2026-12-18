@@ -562,7 +562,7 @@ class DashboardService(
     }
 
     private fun zonesFor(settings: UserSettings, restingAvg: Int?): HrZones {
-        val age = settings.profile?.toProfile(today(settings))?.ageYears ?: 40
+        val age = settings.profile?.toProfile(today(settings))?.ageYears ?: HrZones.ASSUMED_AGE
         val maxHr = settings.maxHrOverride ?: HrZones.estimatedMaxHr(age)
         val resting = if (settings.zoneMethod == ZoneMethod.HEART_RATE_RESERVE) restingAvg else null
         return HrZones(maxHr, resting)

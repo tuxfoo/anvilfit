@@ -136,6 +136,7 @@ fun AccountScreen(vm: AppViewModel, id: String, go: (String) -> Unit, onBack: ()
                         Text(stringResource(R.string.rules_why), style = MaterialTheme.typography.bodyMedium)
                         Button(onClick = { vm.rulesNeeded.value = id }) { Text(stringResource(R.string.rules_read_agree)) }
                     }
+                    MoreRow(R.string.prefs_title, R.string.prefs_row_hint) { go("prefs:$id") }
                     MoreRow(R.string.sharing_title, R.string.sharing_row_hint) { go("sharing:$id") }
                     MoreRow(R.string.blocked_title, R.string.blocked_row_hint) { go("blocked:$id") }
                     MoreRow(R.string.sign_ins_title, R.string.sign_ins_row_hint) { go("signins:$id") }
