@@ -26,7 +26,7 @@ built as a website (GitHub Pages): `scripts/docs-site.sh` builds it locally and 
 Requires JDK 17+.
 
 ```sh
-./gradlew build      # compile and run all tests
+./gradlew build      # build and test the Kotlin modules
 ./gradlew :core:test # core library tests only
 ```
 
@@ -41,7 +41,7 @@ Web dashboard development (needs Node 22+):
 ## Self-hosting (early)
 
 ```sh
-cp .env.example .env   # set ANVILFIT_DB_PASSWORD
+cp .env.example .env   # set ANVILFIT_DB_PASSWORD and ANVILFIT_BIND=127.0.0.1
 docker compose up -d   # web dashboard and API on http://localhost:8080
 ```
 
@@ -49,24 +49,22 @@ Open http://localhost:8080 and create an account. The first account becomes the 
 that, sign-ups are closed unless `ANVILFIT_REGISTRATION_OPEN=true` (the starting value; the admin can
 switch sign-ups on or off at any time on the **Server admin** page). The API is under `/api/v1`.
 
-**Photos are encrypted at rest** with a key the server creates on first start in the `anvilfit-keys`
+**In Docker, photos and voice notes are encrypted at rest** with a key the server creates on first start in the `anvilfit-keys`
 volume (`/var/lib/anvilfit/media.key`), kept apart from the database. Back it up somewhere other than
 your database backups: a database backup alone can't show anyone's photos, and without the key the
 photos can't be read at all.
 
 ```sh
-docker compose cp server:/var/lib/anvilfit/media.key ./media.key   # store this safely
+mkdir -p -m 700 "$HOME/anvilfit-keys"
+docker compose cp server:/var/lib/anvilfit/media.key "$HOME/anvilfit-keys/media.key"   # store this safely
 ```
 
-The same key protects two-step sign-in secrets and the email (SMTP) password. If the server starts
-with the key missing or a different one (say the volume was recreated), it refuses to start rather
-than make a new key, and its log says so: put your backup back as described in
-[Back up and update](docs/backup.md#if-the-key-is-missing) and start it again. Only if the key is gone for good, set `ANVILFIT_MEDIA_KEY_LOST=true` to start anyway: photos and two-step sign-in
-set up before then are lost (members turn two-step sign-in on again, and the admin re-enters the
-email password).
+The same key protects two-step sign-in secrets and the email (SMTP) password. Outside Docker,
+set `ANVILFIT_MEDIA_KEY_FILE` to a persistent, private file to enable encryption.
+See [Back up and update](docs/backup.md#if-the-key-is-missing) before overriding a failed key check.
 
 **Push notifications** (Account → Notifications on your devices) use Web Push, which browsers
-support natively and the Android app will get through UnifiedPush. The server signs pushes with a
+support natively and the Android app gets through UnifiedPush. The server signs pushes with a
 key it creates in the same volume (`/var/lib/anvilfit/push.key`). If you lose it, devices just have
 to turn notifications on again. Browsers only allow push over HTTPS (or on `localhost`), so put the
 server behind a TLS reverse proxy. Optional settings:
@@ -140,6 +138,7 @@ and in `.env`:
 
 ```sh
 ANVILFIT_BIND=127.0.0.1      # only the proxy can reach the server
+ANVILFIT_PUBLIC_URL=https://fitness.example.org
 ANVILFIT_TRUST_PROXY=true    # take the client's address from the proxy (X-Forwarded-For)
 ```
 

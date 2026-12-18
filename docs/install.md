@@ -16,13 +16,15 @@ cp .env.example .env
 openssl rand -base64 24      # prints a password
 ```
 
-Put that password in `.env` as `ANVILFIT_DB_PASSWORD`, then:
+Put that password in `.env` as `ANVILFIT_DB_PASSWORD`. Add `ANVILFIT_BIND=127.0.0.1` before
+starting so nobody else can claim the first account. Then run
 
 ```sh
 docker compose up -d --build
 ```
 
-Open `http://localhost:8080`, or the machine's address from another computer on your network.
+Open `http://localhost:8080` on the server. For a remote server, run `ssh -L 8080:127.0.0.1:8080 user@server`
+from your computer and open the same address there.
 
 ## 2. Create your account straight away
 
@@ -35,16 +37,17 @@ The server makes a key that encrypts photos, voice notes and some secrets. It is
 without it those can't be read. Copy it somewhere safe now:
 
 ```sh
-docker compose cp server:/var/lib/anvilfit/media.key ./media.key
+mkdir -p -m 700 "$HOME/anvilfit-keys"
+docker compose cp server:/var/lib/anvilfit/media.key "$HOME/anvilfit-keys/media.key"
 ```
 
-Keep it apart from your database backups. [Back up and update](backup.md) covers the rest.
+Keep it outside the source folder and apart from database backups. Save `push.key` too. [Back up and update](backup.md) covers the rest.
 
 ## 4. Put it on HTTPS
 
 The server speaks plain HTTP. For anything beyond a try on your own computer, put a reverse proxy with
 HTTPS in front. Passwords and health data would otherwise cross the network unprotected, and passkeys and
-push notifications only work over HTTPS.
+browser push require HTTPS (localhost is an exception).
 
 With [Caddy](https://caddyserver.com) on the same machine, which gets certificates by itself:
 
