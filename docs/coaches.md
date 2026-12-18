@@ -4,26 +4,28 @@ description: Working with members in AnvilFit.
 ---
 # For coaches
 
-An admin gives you the coach role. You then see the members assigned to you, and the members of groups
-you coach. You can't see anyone else.
+An admin can invite you as a coach or change your role. You then see the members assigned to you, and the members of groups
+you coach. Use **Portal** to change the site’s appearance for everyone.
 
 ## Add members
 
 **Coaching → Invite members** makes a link or QR code to share or print. You can choose a group to join, how
-many people may use the link, how long it works (1 to 90 days) and, if you like, the one email it's for.
-Revoking a link stops new sign-ups; people who already joined stay.
+many people may use the link (1 to 1,000), how long it works (1 to 90 days) and, if you like, the one email it's for.
+Links work even when sign-ups are closed. An email restriction checks the address typed in, so
+give the link only to its intended recipient. Revoking it leaves people who already joined in place.
 
 An admin can also assign existing members to you.
 
 ## See how someone is doing
 
-**Members** lists everyone with a short summary. Open a member to see their pages as they do, read-only.
+**Members** lists everyone with a short summary. Open a member to see their shared pages.
 A banner shows whose data you're looking at.
 
 Members choose what you see. If a page says a kind of data isn't shared, that's their choice, and the
 totals that would give it away are hidden too. Routes and progress photos have their own settings.
 
-When several coaches share a member, turn notifications off for the members another coach looks after.
+On **Members**, choose whose entries you’re told about. For members you coach only through a group,
+these alerts start off. You still hear about threads you’ve written in.
 
 ## Work with them
 
@@ -38,16 +40,18 @@ When several coaches share a member, turn notifications off for the members anot
 | Plan food | **Meal plans**: write one for the member, or give them a copy of a template |
 | Plan training | **Workouts** and **Exercises** |
 
-You can change or delete what you entered for someone, but not their own entries.
+You can edit or delete only your own check-ins and progress photos. Meal plans are shared work.
+Choose **Back to my data** to give someone a copy of one of your plans or programs.
 
 ## Groups
 
-Creating a group doesn't make you its coach: add yourself if you want to be one. A group's coaches see the
-data of everyone in it, so check who's in a group before adding a coach.
+As a coach you must include yourself when creating a group. Admins can manage every group without
+coaching it. Check membership before adding a coach. They gain access to every member’s shared data.
+Turning off chat hides its history until you turn it back on. Group coaches can delete anyone’s posts.
 
 ## Sessions and bookings
 
-On **Schedule**, publish a class with a number of places, or split a time range into one-to-one slots.
+If scheduling is enabled, use **Schedule** to publish a class with a number of places, or split a time range into one-to-one slots.
 Sessions can repeat weekly and can be limited to one group. Members book and cancel themselves. If you
 move or cancel a session, the people who booked it are told.
 

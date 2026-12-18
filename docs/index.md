@@ -20,8 +20,8 @@ phone already records (workouts, heart rate, sleep, steps, food, weight) and let
 ## How it fits together
 
 - **A server** stores the data and serves the website. Each server is independent: there is no central
-  AnvilFit service, and servers don't report to anyone.
-- **The website** works in any recent browser, on a phone or a computer. Everything is there.
+  AnvilFit service. See [what each server contacts](configuration.md#what-the-server-contacts).
+- **The website** works in any recent browser, on a phone or a computer. Use it for account, coaching and server settings.
 - **The Android app** reads Health Connect, where fitness apps and watches save their data, and sends
   it to the servers you add. It works on phones without Google services.
 
@@ -32,8 +32,8 @@ enter it in AnvilFit itself.
 ## What you control
 
 - For each server, you tick the kinds of data your phone sends. GPS routes are off until you turn them on.
-- For each kind of data, you choose whether your coaches see it.
-- You can download everything in your account as one file and import it into another AnvilFit server.
-- You can delete your account, and everything in it, yourself.
+- On **Account**, choose which categories of health records your coaches can see.
+- You can [export your records and move them](members.md#take-your-data-with-you) to another server.
+- You can [delete your account](delete-account.md) yourself.
 
 AnvilFit gives general fitness information. It isn't a medical device and doesn't replace a doctor.

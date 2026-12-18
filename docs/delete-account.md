@@ -1,37 +1,38 @@
 # Delete your AnvilFit account
 
 AnvilFit is run by gyms, coaches and people at home on their **own servers**. Your account and
-everything in it live on the server you signed up with (usually your gym's), not with the AnvilFit
-project. You don't need the app to delete it.
+its records live on the server you signed up with (usually your gym’s). You don't need the app to delete it.
 
 ## Delete it yourself (any device with a web browser)
 
 1. Open your server's web address (the one you entered in the app, e.g. `https://fit.examplegym.com`)
    and sign in. To go straight to the right place, add `/#/account?delete=1` to the address.
-2. On the **Account** page, under **Delete account**, choose **Delete my account…**
-3. If you want to keep a copy, choose **Download a copy** first. The file can be imported into any
-   AnvilFit server later.
+2. On the **Account** page, under **Delete account**, choose **Delete my account…** if the form isn’t already open.
+3. If you want to keep a copy, choose **Download a copy** first. See [what you can import](members.md#take-your-data-with-you).
 4. Type `DELETE`, enter your password, and choose **Delete everything**.
 
-In the Android app: open the account, choose **Remove account from this phone**, tick the box to also delete it on the server, choose **Download a copy first** if you want one, and enter your password.
+In Android, open **Settings**, choose the account and tap **Remove account from this phone**.
+Tick **Also delete my account and its data on the server**. Choose **Download a copy first** if
+you want one, enter your password and tap **Delete account**. Leaving the box unticked removes
+only the phone’s copy, including unsent entries.
+
+The last enabled admin must make someone else an admin first.
 
 ## What is deleted
 
-Straight away and for good: your health records (workouts, food, sleep, weight and the rest), check-ins
+Deleting the account removes your health records (workouts, food, sleep, weight and the rest), check-ins
 and progress photos, mood entries, settings, tasks and results, notifications, signed-in devices,
 passkeys and two-step sign-in, and the comments and messages you wrote, including those on other
-people's pages. Nothing is kept for later.
+people’s pages. Direct conversations with you are deleted for both participants. Check-ins you
+entered as a coach belong to the member and can remain in their account.
 
-Removing the account from the app also removes the app's copy on your phone. Data in Health Connect
-belongs to Health Connect and the apps that wrote it; AnvilFit only read it, and it stays there.
+Remove the account from each phone too. Health Connect keeps its data, including entries AnvilFit
+wrote there. Delete those in Health Connect separately. Copies in downloads, emails, browser caches
+and server backups can remain. Ask your operator how long they keep backups.
 
 ## If you can't sign in
 
-Ask your server's admin (your gym's front desk, or whoever gave you the address). Admins can delete any
-account on their server from the **Server admin** page. If they won't, and the server is run by a gym
-or business, it holds your personal data, and data-protection law where you live (for example the GDPR
-in the EU and UK) generally gives you the right to have it erased.
+Ask your server's admin (your gym's front desk, or whoever gave you the address). Admins can delete accounts
+from **Server admin**.
 
-The AnvilFit project itself holds no accounts and no data, so it can't delete anything on someone
-else's server. If a server that says it runs AnvilFit won't help, tell the project (see the README) and
-we'll do what we can.
+The AnvilFit project can’t delete accounts on someone else’s server.
