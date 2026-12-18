@@ -8,10 +8,10 @@ service that the app reports to, and it collects nothing from you.
 
 ## In short
 
-- The app sends your data **only to the servers you add**, and only the kinds of data you tick for each one.
-- There are no ads, no analytics, no tracking, and no third-party SDKs. The app doesn't use Google Play
-  services or Firebase.
-- Nothing is sold or shared with anyone else, and nothing is used for advertising.
+- You choose which Health Connect data to sync to each server. Maps and optional services are described below.
+- The app has no ads, analytics or tracking. It uses libraries including ZXing for barcodes and
+  UnifiedPush for notifications. It doesn't require Google Play services or Firebase.
+- The AnvilFit project doesn’t sell your data or use it for advertising.
 - Each server is run by its operator (for example your gym), who is responsible for your data there.
   Their own privacy terms apply on that server.
 
@@ -24,58 +24,66 @@ others), nutrition and water, vitals (such as blood pressure, glucose, oxygen, h
 and temperature), and mindfulness sessions. Android's permission screen lists each kind, and you can
 grant or remove any of them at any time. The in-app rationale screen says what each kind is used for.
 
-For each account you choose which kinds the app sends. They are shown back to you, and to the coaches
-you share them with, on the server's pages: Today, workouts, heart rate, sleep, calories and weight,
-vitals and check-ins.
+Your server receives the entries you select, including their source app. Assigned coaches can see
+most categories by default. Review sharing on the website’s **Account** page. These choices are
+separate from what the phone sends. The server operator can access the database.
 
-The app reads Health Connect in the background (about every 15 minutes) so the server stays up to date
-without you opening the app. With your permission it also reads data older than 30 days, once, to send
-your history when you first add an account.
+With background access, the app checks Health Connect about every 15 minutes when connected.
+Permission for older data lets it read beyond 30 days when you add an account, enable more
+categories or ask to send history again.
 
 **Writing to Health Connect (off unless you turn it on).** In the app's Settings you can turn on
 writing water, food (calories and nutrients) and mindfulness sessions to Health Connect, each on its
-own, so other apps on your phone see what you enter in AnvilFit. Android asks for each permission when
-you turn it on. Only entries from the last 30 days are written, and edits and deletions in AnvilFit
-follow. Turning it off stops new writes; what's already there stays in Health Connect until you delete
+own. Each switch covers **all unpaused accounts**, including entries made on the website.
+Other apps with read permission can see these entries. Writing requires Android permission for each
+kind. Only entries from the last 30 days are synced, including edits and deletions in that window. Turning it off stops new writes; what's already there stays in Health Connect until you delete
 it there. The app never writes weight, workouts or anything else.
 
 **Workout routes** (the GPS track of a run or ride) are sent only if you turn on *GPS routes of
 workouts* for that account. The app doesn't use your phone's location itself.
 
-**Camera (only when you scan).** Used to scan food barcodes. Frames are read on the phone to find the
-barcode and are not stored or sent. Only the barcode number goes to your server, which may look it up
-in Open Food Facts (the server's admin can turn that off; your phone never contacts Open Food Facts).
+**Maps and videos.** Opening a workout map can fetch tiles directly from the provider chosen
+by your server (OpenStreetMap by default). It sees your IP address and the map areas requested.
+Opening a video link takes you to the video provider.
 
-**Microphone (only when you record).** Used to record voice notes in messages and comments, up to three
-minutes each. Nothing is recorded until you tap the button. The recording is kept in the app's temporary
-files until you send or discard it, then goes to your server, where the people in that conversation can
-play it.
+**Camera (only when you scan).** Used to scan food barcodes. Frames are read on the phone to find the
+barcode and are not stored or sent. For a lookup the app sends the barcode to your server. The server may ask
+Open Food Facts or its configured alternative for the product and fetch a product photo.
+
+**Microphone (only when you record).** Used to record voice notes in messages, comments and group posts, up to
+just under three minutes each. Nothing is recorded until you tap the button. The recording is kept in the app's temporary
+files until you discard it or upload it. When you send it, the server stores it for playback in that thread.
 
 **Notifications (optional).** If you turn them on, your server sends notifications (comments,
 messages, tasks) through the UnifiedPush distributor you choose, such as ntfy. They're encrypted
-end to end between your server and the phone.
+between your server and the phone. Your server gets the delivery address and encryption keys.
+The distributor handles delivery and can see when notifications arrive.
 
-**What you enter.** Food, water, weight, mood and other entries you make in the app go to the server
-of the account you enter them in.
+**What you enter.** Sign-in details, your device label (including phone model), time zone, entries
+and photos you upload go to the selected server. Messages go to the other participant and group
+posts to the group and its coaches. Admins can read reported text and see who reported it.
+If you enable email notifications, your server uses its mail provider to deliver them.
 
 ## What's stored on the phone
 
 Your sign-in token for each server (encrypted with the Android Keystore), your choices for each
-account, and a working copy of recent data waiting to be sent or shown. The app excludes itself from
-Android's cloud backup. Removing an account from the app deletes its copy on the phone.
+account, and a local database of synced records and pending uploads. The database doesn’t have separate
+app-level encryption. Android cloud backup is disabled. Removing an account clears its settings,
+records and pending uploads. Shared sync information, such as Health Connect record IDs, can remain.
 
 ## Sending and security
 
-Data goes straight from your phone to the server you added, over HTTPS. The app warns you if you enter
-a plain `http://` address, which should only be used on your own home network.
+Server connections default to HTTPS. The app warns about plain `http://` and restricts it to local
+network addresses. On HTTP, others on the network could read your password and health data.
 
 ## Your choices
 
 - Change what each account receives at any time (account → *What this account gets from Health Connect*),
-  or pause syncing.
+  or pause syncing. Changes don’t erase data already sent. Pending uploads can still go through
+  when syncing resumes.
 - Remove Health Connect permissions in Android's settings.
-- Download a copy of your data from a server, and import it into another AnvilFit server.
-- Delete your account on a server and everything in it, from the app or the server's website. See
+- Download an export. The website can import [selected data](members.md#take-your-data-with-you).
+- Delete your server account from the app or the server's website. See
   [Delete your AnvilFit account](delete-account.md).
 
 ## Children

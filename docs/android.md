@@ -15,26 +15,31 @@ It isn't in an app store yet. Get the APK from whoever runs your server, or
 1. Open the app and choose **Add account**. Enter your server's address, for example `fit.example.com`.
 2. Sign in, or create an account if the server allows it.
 3. Tick what this account gets from Health Connect, and choose how much history to send.
-4. When Android asks, allow the kinds of data you want AnvilFit to read. Allow background access and
+4. In **Settings → Health Connect**, tap **Choose what to read** (or **Change**). Allow background access and
    access to older data if you want syncing without opening the app and history beyond 30 days.
 
 In your watch's or fitness app's own settings, check that it saves to Health Connect. AnvilFit only sees
 what those apps put there.
 
-You can add more than one account, such as your own server and your gym's. Each has its own choices.
+You can add more than one account. Each starts with 30 days of history selected. Vitals, mindfulness
+and GPS routes are off by default. Turning a category on can send past entries too. Turning it off
+doesn’t erase earlier uploads. Choose what coaches see separately on the website under **Account**.
+
+Use HTTPS. Plain HTTP on a local network exposes your password and data to others on that network.
 
 ## What it does
 
 - Syncs about every 15 minutes when there's a network, and when you open it. Android may delay this to save battery.
 - Lets you add food, water, weight, mood, sleep and workouts by hand. Without a connection they're kept
   on the phone and sent later.
-- Shows what's already recorded before you add food, weight or sleep, so nothing is entered twice.
+- Shows what's already recorded before you add food, weight or sleep, to help avoid duplicates.
 - Shows your day, sleep, heart rate, trends, records, tasks, messages and bookings.
 
 ## GPS routes
 
-Routes are off for every account until you turn them on. Without them, the account still gets distance,
-pace, climb and heart rate. Turning them on later also sends the routes of past workouts.
+Routes are off for every account until you turn them on. You can still share workout statistics without a map.
+Turning routes on can also send past routes within your chosen history. Open the app to collect
+routes withheld during background sync. Viewing a map can tell the tile provider which area you’re looking at.
 
 Health Connect may ask you to allow routes from other apps one workout at a time, or all at once.
 
@@ -42,7 +47,8 @@ Health Connect may ask you to allow routes from other apps one workout at a time
 
 In **Settings → Write to Health Connect** you can share water, food and mindfulness sessions you enter in
 AnvilFit with your other apps. Each has its own switch, and all are off at first. Weight and workouts are
-never written.
+never written. Each switch covers the last 30 days on **all unpaused accounts**, including website
+entries. Turning it off leaves earlier writes in Health Connect.
 
 ## Notifications
 
@@ -60,9 +66,9 @@ Check these in order:
 4. **Is the account paused, or signed out?** The app says so on its first screen.
 5. **Only when the app is open?** Allow background access in Health Connect, and let AnvilFit run in the
    background in Android's battery settings.
-6. **Only the last 30 days?** Allow access to past data in Health Connect, then send history again.
+6. **Only the last 30 days?** Allow access to past data in Health Connect, then choose **Send history again…** on the account.
 
-Then tap **Sync now**.
+In **Settings → Health Connect**, **Sync now…** lets you reread a date range for active accounts.
 
 ## Build it yourself
 
