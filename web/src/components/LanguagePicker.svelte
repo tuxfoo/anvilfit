@@ -3,10 +3,8 @@
      it's saved to the account (so it follows the person to other browsers). -->
 <script lang="ts">
   import { onceWhileBusy } from '../lib/resilience';
-  import { api } from '../lib/api';
   import { bestLanguage, i18n, languageName, LANGUAGES, setLanguage, t } from '../lib/i18n.svelte';
-  import { session } from '../lib/session.svelte';
-  import type { UserSettings } from '../lib/types';
+  import { saveSettings, session } from '../lib/session.svelte';
 
   let { compact = false }: { compact?: boolean } = $props();
   let error = $state('');
@@ -18,7 +16,7 @@
     try { await setLanguage(tag); }
     catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); return; }
     if (session.me && session.settings && !session.viewing) {
-      try { session.settings = await api.put<UserSettings>('/settings', { ...$state.snapshot(session.settings), language: tag }); }
+      try { await saveSettings({ set: { language: tag } }); }
       catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
     }
   });
