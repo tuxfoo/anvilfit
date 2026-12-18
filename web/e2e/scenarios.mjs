@@ -186,6 +186,7 @@ export const scenarios = {
     assert.equal(await t.evaluate("!!$('main li > .bar')"), false)
     // No coach assigned yet. Opt out before the first assignment and check a fresh session.
     await open(t, 'account')
+    await t.wait("$('main').innerText.includes('Only photos linked to imported records are restored, up to your storage limit.')")
     t.api.rejectSettings = true
     await t.click('fieldset.share input[value=sleep]')
     await t.wait("$('main [role=alert]')?.innerText.includes('Settings unavailable')")

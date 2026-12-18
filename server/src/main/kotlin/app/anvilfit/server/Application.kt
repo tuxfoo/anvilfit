@@ -2144,7 +2144,7 @@ fun Application.anvilfit(
                         includeSettings = q["settings"]?.toBooleanStrictOrNull() ?: false,
                     )
                     val body = call.receiveChannel().toInputStream()
-                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options) })
+                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options, instance.get().photoQuotaMb * 1_048_576L) })
                     refreshRecords(p.userId)
                 }
                 post("/sync/changes") {

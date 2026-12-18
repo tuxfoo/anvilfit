@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server.media
 
+import app.anvilfit.server.db.transaction
+import java.sql.Connection
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
@@ -46,14 +48,26 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
     private val log = org.slf4j.LoggerFactory.getLogger(MediaStore::class.java)
 
     /** Stores an image. With [id], does nothing if that id already exists (imports are idempotent). */
-    fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID()): StoredImage {
+    fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID(), quotaBytes: Long = 0): StoredImage {
         val raw = readLimited(input, MAX_UPLOAD_BYTES)
         val image = decode(raw)
         val exif = readExif(raw)
         val scaled = orient(scaleDown(image, kind.maxSide, keepAlpha = kind == ImageKind.LOGO), exif.orientation)
         val bytes = encode(scaled, kind)
         val thumb = if (kind == ImageKind.PHOTO) encode(scaleDown(scaled, THUMB_SIDE, keepAlpha = false), kind) else null
-        ds.connection.use { c ->
+        val fullBytes = crypto?.encrypt(id, "full", bytes) ?: bytes
+        val thumbBytes = thumb?.let { crypto?.encrypt(id, "thumb", it) ?: it }
+        ds.transaction { c ->
+            if (owner != null && quotaBytes > 0) {
+                // Serialize imports for this account. Count both stored sizes, including encryption.
+                c.prepareStatement("SELECT id FROM users WHERE id = ? FOR UPDATE").use { st ->
+                    st.setObject(1, owner)
+                    st.executeQuery().use { it.next() }
+                }
+                if (c.usage(owner) + fullBytes.size + (thumbBytes?.size ?: 0) > quotaBytes) {
+                    throw MediaException("photo storage is full")
+                }
+            }
             c.prepareStatement(
                 """
                 INSERT INTO media (id, owner_id, content_type, width, height, bytes, purpose, thumb, encrypted)
@@ -65,9 +79,9 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                 st.setString(3, kind.contentType)
                 st.setInt(4, scaled.width)
                 st.setInt(5, scaled.height)
-                st.setBytes(6, crypto?.encrypt(id, "full", bytes) ?: bytes)
+                st.setBytes(6, fullBytes)
                 st.setString(7, kind.purpose)
-                st.setBytes(8, thumb?.let { crypto?.encrypt(id, "thumb", it) ?: it })
+                st.setBytes(8, thumbBytes)
                 st.setBoolean(9, crypto != null)
                 st.executeUpdate()
             }
@@ -186,11 +200,12 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
     }
 
     /** Bytes of photos (both sizes) and voice notes [owner] has stored. */
-    fun usage(owner: UUID): Long = ds.connection.use { c ->
-        c.prepareStatement("SELECT coalesce(sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)), 0) FROM media WHERE owner_id = ? AND purpose IN ('photo', 'voice')").use { st ->
+    fun usage(owner: UUID): Long = ds.connection.use { it.usage(owner) }
+
+    private fun Connection.usage(owner: UUID): Long =
+        prepareStatement("SELECT coalesce(sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)), 0) FROM media WHERE owner_id = ? AND purpose IN ('photo', 'voice')").use { st ->
             st.setObject(1, owner); st.executeQuery().use { it.next(); it.getLong(1) }
         }
-    }
 
     /** Photo storage per account, for admins. */
     fun usageByOwner(): Map<String, Long> = ds.connection.use { c ->
