@@ -17,8 +17,6 @@ data class ConversationView(
     val last: CommentView? = null,
 )
 
-data class Conversation(val id: UUID, val coach: UUID, val member: UUID)
-
 /** Coach ↔ member conversations. Whether the pair may talk (an assignment) is checked by the caller. */
 class Conversations(private val ds: DataSource, private val comments: Comments) {
     fun getOrCreate(coach: UUID, member: UUID): UUID = ds.connection.use { c ->
@@ -28,13 +26,6 @@ class Conversations(private val ds: DataSource, private val comments: Comments) 
         c.prepareStatement("SELECT id FROM conversations WHERE coach_id = ? AND member_id = ?").use { st ->
             st.setObject(1, coach); st.setObject(2, member)
             st.executeQuery().use { it.next(); it.getObject(1, UUID::class.java) }
-        }
-    }
-
-    fun byId(id: UUID): Conversation? = ds.connection.use { c ->
-        c.prepareStatement("SELECT coach_id, member_id FROM conversations WHERE id = ?").use { st ->
-            st.setObject(1, id)
-            st.executeQuery().use { rs -> if (rs.next()) Conversation(id, rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java)) else null }
         }
     }
 

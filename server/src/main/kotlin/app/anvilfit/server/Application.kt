@@ -32,6 +32,7 @@ import app.anvilfit.server.push.Vapid
 import app.anvilfit.server.coach.CoachAssignments
 import app.anvilfit.server.comments.CommentException
 import app.anvilfit.server.comments.CommentInput
+import app.anvilfit.server.comments.CommentThread
 import app.anvilfit.server.comments.Comments
 import app.anvilfit.server.comments.NewComment
 import app.anvilfit.server.comments.ReactionRequest
@@ -447,23 +448,10 @@ fun Application.anvilfit(
         val q = queries.hiding(hidden, Payloads.coachTag(me.toString()))
         return q to DashboardService(q, settingsRepo)
     }
-    // The caller has checked access to the member. A direct conversation is private even
-    // if a client uses its UUID as a record id.
-    data class Thread(val id: UUID, val kind: String, val startTime: Instant?, val participants: List<UUID>? = null)
-    fun threadFor(me: UUID, subject: UUID, uuid: UUID, view: RecordQueries): Thread? {
-        conversations.byId(uuid)?.let { conv ->
-            if (conv.member != subject || (me != conv.member && me != conv.coach)) return null
-            return Thread(uuid, "message", null, listOf(conv.coach, conv.member))
-        }
-        val rec = view.byId(subject, uuid.toString())
-        if (rec != null && rec.kind in Comments.COMMENTABLE) return Thread(uuid, rec.kind, rec.startTime)
-        tasks.instance(subject, uuid)?.let { (task, day) ->
-            if (task.personal && me != subject) return null
-            return Thread(uuid, "task", noonUtc(day))
-        }
-        return dayThreads.dayOf(subject, uuid)?.let { Thread(uuid, "day", noonUtc(it)) }
-    }
-    fun ApplicationCall.commentable(recordId: String?): Thread {
+    fun threadFor(me: UUID, subject: UUID, uuid: UUID, view: RecordQueries): CommentThread? =
+        comments.readableThreads(me, subject, listOf(uuid), view)[uuid]
+
+    fun ApplicationCall.commentable(recordId: String?): CommentThread {
         val uuid = recordId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: throw MissingException("no such entry")
         return threadFor(principal<UserPrincipal>()!!.userId, subjectId(), uuid, recordsView().first)
             ?: throw MissingException("no such entry")
@@ -1350,10 +1338,9 @@ fun Application.anvilfit(
                     val ids = call.request.queryParameters["records"].orEmpty().split(',').filter { it.isNotBlank() }.take(200)
                         .mapNotNull { runCatching { UUID.fromString(it.trim()) }.getOrNull() }
                     val member = call.subjectId()
-                    val view = call.recordsView().first
-                    call.respond(comments.counts(member, ids, p.userId).filterKeys {
-                        threadFor(p.userId, member, UUID.fromString(it), view) != null
-                    })
+                    val counts = comments.counts(member, ids, p.userId)
+                    val readable = comments.readableThreads(p.userId, member, counts.keys.map(UUID::fromString), call.recordsView().first)
+                    call.respond(counts.filterKeys { UUID.fromString(it) in readable })
                 }
                 // Threads with comments I haven't read: mine and my members'.
                 // Announcements to my groups (members; a coach viewing a member sees theirs).
@@ -1592,11 +1579,14 @@ fun Application.anvilfit(
                     val ids = call.request.queryParameters["targets"].orEmpty().split(',').filter { it.isNotBlank() }.take(300)
                         .mapNotNull { runCatching { UUID.fromString(it.trim()) }.getOrNull() }
                     val member = call.subjectId()
-                    val view = call.recordsView().first
-                    call.respond(reactions.on(member, ids, p.userId).filterKeys {
+                    val result = reactions.on(member, ids, p.userId)
+                    val targets = result.keys.map(UUID::fromString)
+                    val parents = comments.threadsOfComments(member, targets)
+                    val threads = targets.map { parents[it] ?: it }
+                    val readable = comments.readableThreads(p.userId, member, threads, call.recordsView().first)
+                    call.respond(result.filterKeys {
                         val target = UUID.fromString(it)
-                        val thread = comments.get(member, target, p.userId)?.recordId?.let(UUID::fromString) ?: target
-                        threadFor(p.userId, member, thread, view) != null
+                        (parents[target] ?: target) in readable
                     })
                 }
                 get("/comments/inbox") {
@@ -2225,7 +2215,7 @@ private fun ApplicationCall.requireParam(name: String): String =
     request.queryParameters[name] ?: throw IllegalArgumentException("missing query parameter '$name'")
 
 /** A day as an instant (noon UTC), for notifications about a day rather than a moment. */
-private fun noonUtc(day: LocalDate): Instant = LocalDateTime(day, LocalTime(12, 0)).toInstant(TimeZone.UTC)
+internal fun noonUtc(day: LocalDate): Instant = LocalDateTime(day, LocalTime(12, 0)).toInstant(TimeZone.UTC)
 
 /**
  * A member's workout as a coach sees it: without the GPS route unless the member shares routes (all, or

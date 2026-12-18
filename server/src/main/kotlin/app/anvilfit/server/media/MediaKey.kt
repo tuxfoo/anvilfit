@@ -2,6 +2,7 @@
 package app.anvilfit.server.media
 
 import app.anvilfit.server.db.transaction
+import app.anvilfit.server.email.Mailer
 import java.io.File
 import java.sql.Connection
 import java.util.UUID
@@ -18,6 +19,34 @@ private fun Connection.hasEncryptedData(): Boolean = createStatement().use { st 
                OR EXISTS (SELECT 1 FROM media WHERE encrypted)
                OR EXISTS (SELECT 1 FROM users WHERE totp_encrypted AND (totp_secret IS NOT NULL OR totp_pending IS NOT NULL))""",
     ).use { rs -> rs.next() && rs.getBoolean(1) }
+}
+
+/** Only used on the first start after upgrading. A damaged item must not mask a working key. */
+private fun Connection.opensExistingData(crypto: MediaCrypto): Boolean {
+    fun opens(id: UUID, part: String, bytes: ByteArray?): Boolean =
+        bytes != null && runCatching { crypto.decrypt(id, part, bytes) }.isSuccess
+
+    createStatement().use { st ->
+        st.executeQuery("SELECT value FROM instance_secrets WHERE name = 'smtp_password' AND encrypted").use { rs ->
+            if (rs.next() && opens(Mailer.SECRET_ID, "smtp_password", rs.getBytes(1))) return true
+        }
+        st.fetchSize = 100
+        st.executeQuery("SELECT id, totp_secret, totp_pending FROM users WHERE totp_encrypted").use { rs ->
+            while (rs.next()) {
+                val id = rs.getObject(1, UUID::class.java)
+                if (opens(id, "totp", rs.getBytes(2)) || opens(id, "totp-pending", rs.getBytes(3))) return true
+            }
+        }
+        // Within the startup transaction PostgreSQL can stream one media row at a time.
+        st.fetchSize = 1
+        st.executeQuery("SELECT id, thumb, bytes FROM media WHERE encrypted").use { rs ->
+            while (rs.next()) {
+                val id = rs.getObject(1, UUID::class.java)
+                if (opens(id, "thumb", rs.getBytes(2)) || opens(id, "full", rs.getBytes(3))) return true
+            }
+        }
+    }
+    return false
 }
 
 fun requireUnencryptedDatabase(ds: DataSource) {
@@ -43,12 +72,14 @@ fun loadMediaKey(ds: DataSource, path: String, keyLost: Boolean, warn: (String) 
         warn("$reason. Replacing the key check. Old media, two-step secrets and the mail password may be unreadable.")
     }
     val missing = !File(path).exists()
-    if (check == null && c.hasEncryptedData()) {
-        lost("encrypted data has no key verification value" + if (missing) " and $path is missing" else "")
-    } else if (check != null && missing) {
+    val upgrading = check == null && c.hasEncryptedData()
+    if (missing && (check != null || upgrading)) {
         lost("the media key file $path is missing")
     }
     val crypto = MediaCrypto.fromKeyFile(path)
+    if (upgrading && !missing && !c.opensExistingData(crypto)) {
+        lost("the media key in $path doesn't open any encrypted data in this database")
+    }
     if (check != null && !missing) {
         if (runCatching { crypto.decrypt(CHECK_ID, "media_key_check", check).contentEquals(CHECK) }.getOrDefault(false)) {
             return@transaction crypto
