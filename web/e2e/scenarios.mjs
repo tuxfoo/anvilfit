@@ -186,6 +186,9 @@ export const scenarios = {
     await t.click('fieldset.share input[value=sleep]')
     await t.wait("$('main [role=alert]')?.innerText.includes('Settings unavailable')")
     assert.equal(await t.evaluate("$('fieldset.share input[value=sleep]').checked"), true, 'Failed opt-out must still show sharing on')
+    await t.fill('.privacy select', '500')
+    await t.settle()
+    assert.equal(await t.evaluate("$('.privacy select').value"), '200', 'Failed change must show the saved radius')
     t.api.rejectSettings = false
     await t.click('fieldset.share input[value=sleep]')
     await t.settle()

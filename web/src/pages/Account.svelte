@@ -305,7 +305,7 @@
       {t('account.letMyCoachesSee2')}
     </label>
     <p class="small muted">{t('account.offCoachesSeeWorkouts')}</p>
-    <RoutePrivacySelect disabled={sharingBusy} hint />
+    <RoutePrivacySelect bind:busy={sharingBusy} hint />
   {/if}
 </section>
 
