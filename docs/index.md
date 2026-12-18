@@ -1,0 +1,39 @@
+---
+title: AnvilFit
+---
+# AnvilFit
+
+AnvilFit is a fitness platform that you, your gym or your coach can host. It brings together what your
+phone already records (workouts, heart rate, sleep, steps, food, weight) and lets you decide who sees it.
+
+**It's in early development.** You can run it and try it, but keep your own backups and expect changes.
+
+## Where to start
+
+| You want to | Read |
+|---|---|
+| Keep track of your training, food and sleep | [For members](members.md) |
+| Connect your phone's health data | [Android app](android.md) |
+| Coach people | [For coaches](coaches.md) |
+| Run a server for yourself or a gym | [Install a server](install.md) |
+
+## How it fits together
+
+- **A server** stores the data and serves the website. Each server is independent: there is no central
+  AnvilFit service, and servers don't report to anyone.
+- **The website** works in any recent browser, on a phone or a computer. Everything is there.
+- **The Android app** reads Health Connect, where fitness apps and watches save their data, and sends
+  it to the servers you add. It works on phones without Google services.
+
+Already use an app you like for workouts or food? Keep it. If it saves to Health Connect, its entries
+show up in AnvilFit, marked with the app they came from. For anything you have no app for, you can
+enter it in AnvilFit itself.
+
+## What you control
+
+- For each server, you tick the kinds of data your phone sends. GPS routes are off until you turn them on.
+- For each kind of data, you choose whether your coaches see it.
+- You can download everything in your account as one file and import it into another AnvilFit server.
+- You can delete your account, and everything in it, yourself.
+
+AnvilFit gives general fitness information. It isn't a medical device and doesn't replace a doctor.

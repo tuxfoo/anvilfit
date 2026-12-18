@@ -1,0 +1,24 @@
+- title: Use it
+  pages:
+    - { url: /members.html, name: For members }
+    - { url: /coaches.html, name: For coaches }
+    - { url: /android.html, name: Android app }
+- title: Run it
+  pages:
+    - { url: /install.html, name: Install a server }
+    - { url: /configuration.html, name: Settings }
+    - { url: /admin.html, name: Look after a server }
+    - { url: /backup.html, name: Back up and update }
+    - { url: /security.html, name: Security }
+    - { url: /demo-server.html, name: Demo server }
+- title: Privacy
+  pages:
+    - { url: /privacy-policy.html, name: App privacy policy }
+    - { url: /delete-account.html, name: Delete your account }
+- title: Reference
+  pages:
+    - { url: /hr-insights.html, name: Heart-rate feedback }
+    - { url: /hc-mapping.html, name: Health Connect mapping }
+    - { url: /export-format.html, name: Export format }
+    - { url: /translating.html, name: Translating }
+    - { url: /clean-room.html, name: Clean-room policy }

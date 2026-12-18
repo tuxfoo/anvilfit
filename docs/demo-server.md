@@ -50,4 +50,4 @@ map tiles (Server admin → Maps) if the demo gets busy, out of fairness to Open
 ## For Google Play
 
 In Play Console → *App access*, give the reviewer the server address, `riley@demo.example` (member)
-and `coach@demo.example` (coach), and the password. See [play-store.md](play-store.md).
+and `coach@demo.example` (coach), and the password.

@@ -122,6 +122,7 @@ class Vapid(private val keys: KeyPair, private val contact: String) {
                 f.writeText("${WebPushCrypto.b64(d)}\n${WebPushCrypto.b64(WebPushCrypto.raw(kp.public as ECPublicKey))}\n")
                 runCatching { Files.setPosixFilePermissions(f.toPath(), PosixFilePermissions.fromString("rw-------")) }
             }
+            app.anvilfit.server.media.MediaCrypto.checkReadable(f)
             val (d, pub) = f.readLines().map { it.trim() }.filter { it.isNotEmpty() }.let { it[0] to it[1] }
             return Vapid(KeyPair(WebPushCrypto.publicKey(WebPushCrypto.unb64(pub)), WebPushCrypto.privateKey(WebPushCrypto.unb64(d))), contact)
         }

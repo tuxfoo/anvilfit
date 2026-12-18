@@ -5,7 +5,7 @@ lives in one file per language, and anything you haven't translated yet simply s
 
 ## The website
 
-The English text is in [`web/src/i18n/en.json`](../web/src/i18n/en.json). To add a language:
+The English text is in `web/src/i18n/en.json`. To add a language:
 
 1. Copy `en.json` to a file named after the language's code, e.g. `de.json` (German), `pt-BR.json`
    (Brazilian Portuguese), `fr.json`. Use a [BCP 47](https://www.rfc-editor.org/info/bcp47) tag: a

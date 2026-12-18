@@ -1,6 +1,6 @@
 # AnvilFit app privacy policy
 
-*Applies to the AnvilFit Android app. Last updated 7 December 2026.*
+*Applies to the AnvilFit Android app. Last updated 19 December 2026.*
 
 AnvilFit is free, open-source software (AGPL-3.0). The app connects to **AnvilFit servers that you choose**:
 usually your gym's or coach's server, or one you run yourself. The AnvilFit project does not run a
@@ -28,7 +28,7 @@ For each account you choose which kinds the app sends. They are shown back to yo
 you share them with, on the server's pages: Today, workouts, heart rate, sleep, calories and weight,
 vitals and check-ins.
 
-The app reads Health Connect in the background (every few hours) so the server stays up to date
+The app reads Health Connect in the background (about every 15 minutes) so the server stays up to date
 without you opening the app. With your permission it also reads data older than 30 days, once, to send
 your history when you first add an account.
 
@@ -45,6 +45,11 @@ workouts* for that account. The app doesn't use your phone's location itself.
 **Camera (only when you scan).** Used to scan food barcodes. Frames are read on the phone to find the
 barcode and are not stored or sent. Only the barcode number goes to your server, which may look it up
 in Open Food Facts (the server's admin can turn that off; your phone never contacts Open Food Facts).
+
+**Microphone (only when you record).** Used to record voice notes in messages and comments, up to three
+minutes each. Nothing is recorded until you tap the button. The recording is kept in the app's temporary
+files until you send or discard it, then goes to your server, where the people in that conversation can
+play it.
 
 **Notifications (optional).** If you turn them on, your server sends notifications (comments,
 messages, tasks) through the UnifiedPush distributor you choose, such as ntfy. They're encrypted
