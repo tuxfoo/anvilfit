@@ -1,0 +1,80 @@
+---
+title: Android app
+description: Connect Health Connect to your AnvilFit server.
+---
+# Android app
+
+The app reads Health Connect and sends what you choose to your AnvilFit servers. It needs Android 14 or
+newer and no Google services.
+
+It isn't in an app store yet. Get the APK from whoever runs your server, or
+[build it yourself](#build-it-yourself).
+
+## Connect your phone
+
+1. Open the app and choose **Add account**. Enter your server's address, for example `fit.example.com`.
+2. Sign in, or create an account if the server allows it.
+3. Tick what this account gets from Health Connect, and choose how much history to send.
+4. When Android asks, allow the kinds of data you want AnvilFit to read. Allow background access and
+   access to older data if you want syncing without opening the app and history beyond 30 days.
+
+In your watch's or fitness app's own settings, check that it saves to Health Connect. AnvilFit only sees
+what those apps put there.
+
+You can add more than one account, such as your own server and your gym's. Each has its own choices.
+
+## What it does
+
+- Syncs about every 15 minutes when there's a network, and when you open it. Android may delay this to save battery.
+- Lets you add food, water, weight, mood, sleep and workouts by hand. Without a connection they're kept
+  on the phone and sent later.
+- Shows what's already recorded before you add food, weight or sleep, so nothing is entered twice.
+- Shows your day, sleep, heart rate, trends, records, tasks, messages and bookings.
+
+## GPS routes
+
+Routes are off for every account until you turn them on. Without them, the account still gets distance,
+pace, climb and heart rate. Turning them on later also sends the routes of past workouts.
+
+Health Connect may ask you to allow routes from other apps one workout at a time, or all at once.
+
+## Write to Health Connect
+
+In **Settings → Write to Health Connect** you can share water, food and mindfulness sessions you enter in
+AnvilFit with your other apps. Each has its own switch, and all are off at first. Weight and workouts are
+never written.
+
+## Notifications
+
+Install a UnifiedPush distributor, for example ntfy from F-Droid, then turn on notifications for the
+account in AnvilFit. Notifications say who did what, never the text of a message.
+
+## If data doesn't arrive
+
+Check these in order:
+
+1. **Is it in Health Connect?** In Android's settings, search for Health Connect and look at the data
+   there. If it's missing, the app that recorded it isn't saving to Health Connect.
+2. **May AnvilFit read it?** In Health Connect's app permissions, AnvilFit needs that kind of data.
+3. **Is it ticked for this account?** Open the account in AnvilFit and look at what it gets.
+4. **Is the account paused, or signed out?** The app says so on its first screen.
+5. **Only when the app is open?** Allow background access in Health Connect, and let AnvilFit run in the
+   background in Android's battery settings.
+6. **Only the last 30 days?** Allow access to past data in Health Connect, then send history again.
+
+Then tap **Sync now**.
+
+## Build it yourself
+
+You need a JDK (17 or newer), the Android SDK and the whole repository:
+
+```sh
+cd mobile
+echo "sdk.dir=/path/to/android-sdk" > local.properties
+./gradlew :androidApp:assembleDebug
+adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
+```
+
+`mobile/README.md` in the repository covers signed release builds and testing on an emulator.
+
+What the app reads and why is in its [privacy policy](privacy-policy.md).

@@ -1,6 +1,6 @@
 # AnvilFit export format (version 1)
 
-An account export is a zip file (`anvilfit-export-YYYY-MM-DD.zip`) with three entries:
+An account export is a zip file (`anvilfit-export-YYYY-MM-DD.zip`) with these entries:
 
 | File | Contents |
 |---|---|

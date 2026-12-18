@@ -1,0 +1,17 @@
+# The documentation site (GitHub Pages, Jekyll). Built by .github/workflows/pages.yml.
+# Build it locally with scripts/docs-site.sh, which also checks every link.
+title: AnvilFit
+description: A privacy-first fitness platform you can host yourself.
+# The project's address, once it's public (adds a "Source" link), e.g. https://github.com/you/anvilfit
+source_url: ""
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+# Working notes, not for readers.
+exclude:
+  - plan.md
+  - play-store.md
+defaults:
+  - scope: { path: "" }
+    values: { layout: default }

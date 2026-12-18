@@ -18,8 +18,8 @@ AOSP emulator, where Health Connect is part of Android 14+.
 
 ### What it does today
 
-- Reads 19 Health Connect record types (workouts with routes and HR, steps, cadence, sleep, heart
-  rate, body measurements, nutrition, water, …), including history on first connect (none, 30 days,
+- Reads 34 Health Connect record types (workouts with routes and HR, steps, cadence, sleep, heart
+  rate, body measurements, nutrition, water, vitals, …), including history on first connect (none, 30 days,
   a year or everything) and changes after that.
 - Sends each account only the categories you share with it; GPS routes are off unless you turn them on.
 - Pulls changes back (food or water logged on the website shows up in the app), keeps a local copy
@@ -31,7 +31,10 @@ AOSP emulator, where Health Connect is part of Android 14+.
 - Notifications through UnifiedPush: install a distributor (for example ntfy from F-Droid, which can use its own
   server or a self-hosted one), then turn on "Notifications on this phone" per account. No Google services.
 
-Not yet: writing back to Health Connect, offline views of past days.
+- Shows past days offline, from its own copy.
+- Can write water, food and mindfulness back to Health Connect (each off until turned on).
+
+Not yet: two-pane layouts on tablets.
 
 ### Building
 

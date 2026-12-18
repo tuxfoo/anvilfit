@@ -5,7 +5,11 @@ Health Connect (heart rate, workouts, steps, sleep, body composition, nutrition)
 check-ins, progress photos and calorie goals, and lets you share exactly what you choose with
 your gym or coach.
 
-**Status:** early development (Phase 0/1). Not ready for use yet. See [docs/plan.md](docs/plan.md).
+**Status:** early development. You can run it and try it, but expect changes and keep backups.
+See [docs/plan.md](docs/plan.md) for what's built and what's next.
+
+**Documentation:** [docs/](docs/index.md) has guides for members, coaches and people who run a server. It's also
+built as a website (GitHub Pages): `scripts/docs-site.sh` builds it locally and checks its links.
 
 ## Repository layout
 
@@ -15,7 +19,7 @@ your gym or coach.
 | `server/` | Ktor API server (PostgreSQL). |
 | `web/` | Svelte web app, served by the server. |
 | `mobile/` | Phone apps: the Android app (Health Connect sync with one or more servers), room for an iPhone app. See [mobile/README.md](mobile/README.md). |
-| `docs/` | Plan, clean-room policy, Health Connect mapping. |
+| `docs/` | The documentation site, plus the plan and other working notes. |
 
 ## Building
 
@@ -56,9 +60,8 @@ docker compose cp server:/var/lib/anvilfit/media.key ./media.key   # store this 
 
 The same key protects two-step sign-in secrets and the email (SMTP) password. If the server starts
 with the key missing or a different one (say the volume was recreated), it refuses to start rather
-than make a new key, and its log says so: copy your backup back with
-`docker compose cp ./media.key server:/var/lib/anvilfit/media.key` and start it again. Only if the
-key is gone for good, set `ANVILFIT_MEDIA_KEY_LOST=true` to start anyway: photos and two-step sign-in
+than make a new key, and its log says so: put your backup back as described in
+[Back up and update](docs/backup.md#if-the-key-is-missing) and start it again. Only if the key is gone for good, set `ANVILFIT_MEDIA_KEY_LOST=true` to start anyway: photos and two-step sign-in
 set up before then are lost (members turn two-step sign-in on again, and the admin re-enters the
 email password).
 
