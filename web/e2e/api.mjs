@@ -43,9 +43,49 @@ export function stub() {
         stats: { restingAvg: null, peak: null, average: null, workoutsWithHr: 0 },
       }
       case 'GET /meal-plans/day': res.statusCode = 204; return
+      case 'GET /personal-records': return { records: [], excluded: [] }
+      case 'GET /exercises': return { total: 0, items: [] }
+      case 'GET /bookings/feed': return { active: false }
+      case 'GET /me/storage': return { usedBytes: 0, quotaBytes: null }
+      case 'GET /community-rules': return { text: 'Be kind', isDefault: false, changedAt: null }
+      case 'GET /admin/settings': return {
+        registrationOpen: true, photoQuotaMb: 10, foodLookup: false, bookings: true,
+        map: { enabled: false, tileUrl: '', attribution: '', maxZoom: 18 },
+      }
+      case 'POST /goals/preview': return { weightKg: null, bmr: null, target: null, tdee: null, macroTargets: null, missing: 'profile' }
+      case 'GET /account/email': return { address: 'kit@example.test', verified: false, serverSends: false }
+      case 'GET /account/two-factor': return { enabled: false, recoveryCodesLeft: 0 }
+      case 'GET /admin/email': return {
+        settings: { enabled: false, host: '', port: 587, security: 'starttls', username: null, from: '', fromName: null, siteUrl: '' },
+        passwordSet: false, passwordEncrypted: false,
+      }
+      case 'GET /admin/storage': return {}
+      case 'GET /admin/users/search': return { total: 0, users: [] }
+      case 'GET /energy/days':
+      case 'GET /meal-plans':
+      case 'GET /coach/members':
+      case 'GET /coach/groups':
+      case 'GET /coach/coaches':
+      case 'GET /workouts':
+      case 'GET /programs':
+      case 'GET /messages':
+      case 'GET /chats':
+      case 'GET /bookings/sessions':
+      case 'GET /account/sessions':
+      case 'GET /blocks':
+      case 'GET /coach/overview':
+      case 'GET /invites':
+      case 'GET /account/passkeys':
+      case 'GET /admin/reports':
+      case 'GET /coach/announcements':
+      case 'GET /admin/users':
+      case 'GET /admin/groups':
+      case 'GET /admin/assignments':
+      case 'GET /push/subscriptions':
+      case 'GET /hr/insights':
+      case 'GET /meta/nutrients':
       case 'GET /tasks/day':
       case 'GET /announcements':
-      case 'GET /meta/nutrients':
       case 'GET /records':
       case 'GET /me/coaches': return []
       default: throw Error('Unexpected API request: ' + route)

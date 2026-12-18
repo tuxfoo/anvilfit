@@ -70,6 +70,7 @@ export async function withFirefox(signal, run) {
         })
       })
     }
+    const inflight = new Set()
     let failure
     const fail = message => { failure ??= Error(message) }
     socket.onclose = () => {
@@ -80,9 +81,11 @@ export async function withFirefox(signal, run) {
       const { id, method, params, ...reply } = JSON.parse(data)
       pending.get(id)?.(reply)
       pending.delete(id)
+      if (method === 'network.responseCompleted' || method === 'network.fetchError') inflight.delete(params.request.request)
       if (method === 'log.entryAdded' && params.level === 'error') fail(params.type + ': ' + params.text)
       if (method === 'network.beforeRequestSent') {
         const { url, request } = params.request
+        inflight.add(request)
         const allowed = /^(data|blob|about):/.test(url) || new URL(url).hostname === '127.0.0.1'
         if (!allowed) fail('Off-host request: ' + url)
         if (params.isBlocked) call(allowed ? 'network.continueRequest' : 'network.failRequest', { request })
@@ -90,9 +93,9 @@ export async function withFirefox(signal, run) {
       }
     }
     await call('session.new', { capabilities: {} })
-    await call('session.subscribe', { events: ['network.beforeRequestSent', 'log.entryAdded'] })
+    await call('session.subscribe', { events: ['network.beforeRequestSent', 'network.responseCompleted', 'network.fetchError', 'log.entryAdded'] })
     await call('network.addIntercept', { phases: ['beforeRequestSent'] })
-    await run(call, fail, () => { if (failure) throw failure })
+    await run(call, fail, () => { if (failure) throw failure }, inflight)
   } finally {
     signal.removeEventListener('abort', stop)
     stop()

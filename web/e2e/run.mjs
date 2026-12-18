@@ -22,9 +22,18 @@ function preload() {
     constructor(...args) { super(...(args.length ? args : [Date.now()])) }
   }
   window.$ = selector => document.querySelector(selector)
+  window.audit = () => {
+    const unnamed = [...document.querySelectorAll('input, button, select, textarea, a[href], summary, [role=button], [role=tab], [role=switch]')]
+      .filter(el => el.getClientRects().length && getComputedStyle(el).visibility === "visible")
+      .filter(el => !(el.getAttribute("aria-label")?.trim() || el.getAttribute("aria-labelledby")?.split(/\s+/).some(id => document.getElementById(id)?.textContent.trim()) ||
+        el.title.trim() || [...(el.labels || [])].some(l => l.innerText.trim()) ||
+        (el.matches("button,a,summary,[role]") && (el.innerText.trim() || el.querySelector("img[alt]")?.alt))))
+    if (unnamed.length) throw Error("Unnamed controls: " + unnamed.map(el => el.outerHTML.slice(0, 120)).join(", "))
+    if (document.documentElement.scrollWidth > innerWidth) throw Error("Horizontal overflow " + document.documentElement.scrollWidth)
+  }
 }
 
-async function run(call, fail, check) {
+async function run(call, fail, check, inflight) {
   if (!selected.length || args.length > 1) throw Error('Choose one of ' + Object.keys(scenarios).join(', '))
   await mkdir('e2e/artifacts', { recursive: true })
   let api
@@ -70,13 +79,21 @@ async function run(call, fail, check) {
             await sleep(30)
           }
         }
+        async function settle() {
+          const deadline = performance.now() + 5000
+          do {
+            await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
+            if (performance.now() > deadline) throw Error('Network did not settle')
+          } while (inflight.size)
+        }
         try {
           await call('browsingContext.setViewport', { context, viewport: { width, height } })
           await call('browsingContext.navigate', { context, url, wait: 'complete' })
           await wait(`innerWidth===${width} && innerHeight===${height}`)
-          await scenario({ evaluate, wait, api, shot: async page => {
+          await scenario({ evaluate, wait, settle, api, shot: async page => {
             if (process.argv.includes('--screenshots')) await screenshot(call, context, label + '-' + page)
           } })
+          await settle()
           check()
         } catch (e) {
           console.error(label, e.message)
