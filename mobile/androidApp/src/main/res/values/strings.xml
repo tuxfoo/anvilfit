@@ -1239,7 +1239,7 @@
     <string name="goals_floor_kind_custom">custom minimum</string>
     <string name="goals_floor_raised">The safety floor raised this target: the pace you chose would need less food than that.</string>
     <string name="goals_learning">What you burn is estimated from your activity level for now; it\'s refined as you log food and weigh in.</string>
-    <string name="goals_edit_later">You can run this again from Home, or change any of it in Settings on the website.</string>
+    <string name="goals_edit_later">You can run this again from Home, or change it in Settings → your account.</string>
     <string name="goals_missing_profile">Fill in \"About you\" to get a target.</string>
     <string name="goals_missing_weight">Enter your weight to get a target.</string>
     <string name="goals_next">Next</string>
@@ -1299,7 +1299,7 @@
     <string name="wd_zones">Heart-rate zones</string>
     <string name="wd_zone">Zone %1$d</string>
     <string name="wd_zone_below">Below zone 1</string>
-    <string name="wd_zones_note">Zones from your max heart rate (Settings on the website). Gaps in the readings of more than 2 minutes only count 2 minutes.</string>
+    <string name="wd_zones_note">Zones from your max heart rate (Settings → your account). Gaps in the readings of more than 2 minutes only count 2 minutes.</string>
     <string name="wd_over">Over the workout</string>
     <string name="wd_tap_hint">Tap a chart for the values at that moment; the numbers are averages until then.</string>
     <!-- %1$s is how far into the workout, e.g. "12:30". -->
@@ -1451,4 +1451,59 @@
     <string name="blocked_none">You haven\'t blocked anyone.</string>
     <string name="blocked_explain">You don\'t see their comments, messages or announcements, and you can\'t message each other.</string>
     <string name="blocked_unblock">Unblock</string>
+    <string name="prefs_title">Units, goals and targets</string>
+    <string name="prefs_row_hint">Units, water, fasting, heart-rate zones, nutrition</string>
+    <string name="prefs_units">Units and time zone</string>
+    <string name="prefs_metric">Metric (kg, km)</string>
+    <string name="prefs_imperial">Imperial (lb, mi)</string>
+    <string name="prefs_time_zone">Time zone: %1$s</string>
+    <string name="prefs_phone_zone">Use this phone\'s: %1$s</string>
+    <string name="prefs_goals">Goals</string>
+    <string name="prefs_goals_hint">Profile, pace, activity and goal weight, a question at a time</string>
+    <string name="prefs_bmr">Measured BMR</string>
+    <string name="prefs_bmr_none">Not set: estimated from your profile</string>
+    <string name="prefs_bmr_hint">Calories you burn at rest, from a lab or clinic test. Leave it empty to use the estimate.</string>
+    <string name="prefs_bmr_range">Enter 500 to 5,000 kcal.</string>
+    <string name="prefs_water">Water</string>
+    <string name="prefs_water_on">Daily water goal</string>
+    <string name="prefs_water_fixed">A fixed amount</string>
+    <string name="prefs_by_weight">By body weight</string>
+    <string name="prefs_water_per_kg">ml per kg of trend weight</string>
+    <string name="prefs_water_until">Amount until there\'s a weigh-in</string>
+    <string name="prefs_water_amount">Amount (ml)</string>
+    <string name="prefs_water_range">Enter a whole number from 250 to 10,000 ml.</string>
+    <string name="prefs_water_kg_range">Enter 10 to 80 ml.</string>
+    <string name="prefs_water_help">Counts drinks logged as water. Water inside food isn\'t counted.</string>
+    <string name="prefs_fast_on">Fasting tracker on Home</string>
+    <string name="prefs_fast_goal">Usual goal</string>
+    <string name="prefs_fast_help">Start a fast when you finish eating and end it with your next meal. Talk to a doctor first if you have diabetes, are pregnant, or have had an eating disorder.</string>
+    <string name="prefs_zones">Heart-rate zones</string>
+    <string name="prefs_max_hr">Max heart rate</string>
+    <string name="prefs_max_hr_none">%1$d bpm, estimated from your age</string>
+    <string name="prefs_max_hr_no_age">%1$d bpm, estimated for age %2$d. Set up your goal to use your own age.</string>
+    <string name="prefs_max_hr_hint">Leave it empty to estimate it from your age.</string>
+    <string name="prefs_max_hr_range">Enter a whole number from 100 to 240 bpm.</string>
+    <string name="prefs_zones_max">Zones by % of max heart rate</string>
+    <string name="prefs_zones_reserve">Zones by heart-rate reserve (uses resting heart rate)</string>
+    <string name="prefs_nutrition">Nutrition targets</string>
+    <string name="prefs_nutrition_on">Macro targets and nutrient limits</string>
+    <string name="prefs_nutrition_hint">Shown next to what you eat</string>
+    <string name="prefs_protein_pct">Protein as a share of calories</string>
+    <string name="prefs_protein_weight">Protein by body weight</string>
+    <string name="prefs_protein_range">Enter %1$s to %2$s g.</string>
+    <string name="prefs_split">Share of calories</string>
+    <string name="prefs_split_value">Protein %1$d %% · carbs %2$d %% · fat %3$d %%</string>
+    <string name="prefs_split_by_weight">With protein by body weight, the calories left over are split between carbs and fat in this ratio. The protein share counts only until there\'s a weigh-in.</string>
+    <string name="prefs_split_protein" formatted="false">Protein (%)</string>
+    <string name="prefs_split_carbs" formatted="false">Carbs (%)</string>
+    <string name="prefs_split_fat" formatted="false">Fat (%)</string>
+    <string name="prefs_split_sum">Adds up to %1$d %%.</string>
+    <string name="prefs_split_bad">Adds up to %1$d %%. It has to be 100 %%.</string>
+    <string name="prefs_nutrients">Other nutrients</string>
+    <string name="prefs_nutrient_add">Add a nutrient</string>
+    <string name="prefs_nutrient_goal">at least %1$s %2$s</string>
+    <string name="prefs_nutrient_limit">at most %1$s %2$s</string>
+    <string name="prefs_nutrient_reach">Daily goal to reach (%1$s)</string>
+    <string name="prefs_nutrient_under">Daily limit to stay under (%1$s)</string>
+    <string name="prefs_nutrient_help">Fill in one, both or neither. Empty both to take it off your list.</string>
 </resources>

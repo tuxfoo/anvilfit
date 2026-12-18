@@ -302,8 +302,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun pushKinds(id: String) = runCatching { settingsTurn(id) { apiFor(id).let { it.userSettings() to it.me().isStaff } } }
     /** The settings after the change, or null when it wasn't saved (which is said on whatever screen is open). */
     suspend fun changeSettings(id: String, change: kotlinx.serialization.json.JsonObject): app.anvilfit.core.model.UserSettings? = viewModelScope.async {
-        runCatching { settingsTurn(id) { apiFor(id).changeSettings(change) } }.onFailure { message.value = err(it, R.string.error_save) }.getOrNull()
+        runCatching { settingsTurn(id) { apiFor(id).changeSettings(change) } }.onFailure { message.value = err(it, R.string.error_save) }.getOrNull()?.also { keep(id, it) }
     }.await()
+    suspend fun settings(id: String) = runCatching { settingsTurn(id) { apiFor(id).userSettings() } }
+    /** What the phone shows without asking the server follows a change at once, not from the next sync. */
+    private fun keep(id: String, s: app.anvilfit.core.model.UserSettings) {
+        val old = a.accounts.get(id) ?: return
+        targets.remove(id)
+        if (old.units == s.units && old.timeZone == s.timeZone && old.waterGoal == s.water && old.fasting == s.fasting) return
+        a.accounts.update(id) {
+            it.copy(units = s.units, timeZone = s.timeZone, waterGoal = s.water, fasting = s.fasting,
+                // Worked out on the phone until the sync brings the server's number for the new goal.
+                waterGoalDate = it.waterGoalDate.takeIf { _ -> old.waterGoal == s.water })
+        }
+        syncNow(quiet = true)
+    }
     suspend fun signIns(id: String) = runCatching { apiFor(id).signIns() }
     suspend fun signOutDevice(id: String, session: String): Result<Unit> = runCatching { apiFor(id).signOutDevice(session) }
     suspend fun signOutOthers(id: String): Result<Int> = runCatching { apiFor(id).signOutOthers() }

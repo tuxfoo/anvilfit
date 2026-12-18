@@ -200,6 +200,8 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 
 /** Bodies for [PortalApi.changeSettings]: one setting replaced, or one word added to or taken out of a set of them. */
 fun setTo(key: String, value: kotlinx.serialization.json.JsonElement) = buildJsonObject { putJsonObject("set") { put(key, value) } }
+/** Some fields of one setting changed, the rest of it left. */
+fun mergeInto(key: String, fields: Map<String, kotlinx.serialization.json.JsonElement>) = buildJsonObject { putJsonObject("merge") { put(key, kotlinx.serialization.json.JsonObject(fields)) } }
 fun addTo(key: String, word: String) = buildJsonObject { putJsonObject("add") { putJsonArray(key) { add(word) } } }
 fun removeFrom(key: String, word: String) = buildJsonObject { putJsonObject("remove") { putJsonArray(key) { add(word) } } }
 
