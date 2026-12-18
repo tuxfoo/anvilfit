@@ -271,6 +271,7 @@ fun Application.anvilfit(
     runCatching { exercises.seed() }
         .onSuccess { if (it > 0) log.info("loaded $it exercises into the library") }
         .onFailure { log.error("loading the exercise library failed", it) }
+    if (config.mediaKeyFile == null) app.anvilfit.server.media.requireUnencryptedDatabase(dataSource)
     val mediaCrypto = config.mediaKeyFile?.let { app.anvilfit.server.media.loadMediaKey(dataSource, it, config.mediaKeyLost) { m -> log.error(m) } }
     val media = MediaStore(dataSource, mediaCrypto)
     val twoFactor = app.anvilfit.server.auth.TwoFactor(dataSource, mediaCrypto)
