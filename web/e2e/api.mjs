@@ -33,23 +33,28 @@ export function stub() {
     }
   }
   async function handle(req, res, { pathname, searchParams: query }) {
+    assert.ok(pathname.startsWith('/api/v1/'), 'Unexpected API path ' + pathname)
     const path = pathname.slice('/api/v1'.length)
     const route = req.method + ' ' + path
     let raw = ''
     for await (const chunk of req) raw += chunk
     const body = raw && JSON.parse(raw)
-    if (process.env.TRACE) console.log(route, query.toString(), body)
+    if (process.env.TRACE) console.log(req.method, req.url)
     if (route === 'GET /branding') return { name: 'Oak Club' }
     if (route === 'GET /auth/registration') return { open: true, firstUser: false }
     if (route === 'POST /auth/login') {
       assert.equal(body.email, 'kit@example.test')
+      assert.equal(body.password, 'imaginary-password')
       signedIn = true
       return { token: 'test-token' }
     }
     assert.ok(signedIn && req.headers.authorization === 'Bearer test-token', 'Unauthenticated ' + route)
-    if (req.method === "GET" && path.startsWith("/records/") && records.has(path.slice(9))) return records.get(path.slice(9))
+    if (req.method === 'GET' && path.startsWith('/records/') && records.has(path.slice(9))) return records.get(path.slice(9))
     switch (route) {
-      case 'POST /auth/logout': signedIn = false; return {}
+      case 'POST /auth/logout':
+        signedIn = false
+        handle.loggedOut = true
+        return {}
       case 'GET /me': return { userId: 'kit', email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }
       case 'POST /sync/changes': {
         if (handle.expire) {
@@ -174,5 +179,5 @@ export function stub() {
       default: throw Error('Unexpected API request: ' + route)
     }
   }
-  return Object.assign(handle, { writes: [], expire: false, rejectPost: false, postAttempts: 0 })
+  return Object.assign(handle, { writes: [], loggedOut: false, expire: false, rejectPost: false, postAttempts: 0 })
 }

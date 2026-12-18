@@ -7,6 +7,14 @@ import { join } from 'node:path'
 
 export async function withFirefox(signal, run) {
   const profile = await mkdtemp(join(tmpdir(), 'anvilfit-'))
+  try {
+    await launch(profile, signal, run)
+  } finally {
+    await rm(profile, { recursive: true, force: true, maxRetries: 3 })
+  }
+}
+
+async function launch(profile, signal, run) {
   // Keep Firefox background services offline as well as intercepting page traffic.
   await writeFile(join(profile, 'user.js'), `
     user_pref("network.proxy.type", 1);
@@ -19,6 +27,7 @@ export async function withFirefox(signal, run) {
     user_pref("network.captive-portal-service.enabled", false);
     user_pref("network.connectivity-service.enabled", false);
   `)
+  signal.throwIfAborted()
   const binary = process.env.FIREFOX_BIN || 'firefox'
   const child = spawn(binary, ['-headless', '-no-remote', '-profile', profile, '--remote-debugging-port', '0'], {
     env: { ...process.env, TZ: 'UTC', LANG: 'en_US.UTF-8' },
@@ -57,8 +66,9 @@ export async function withFirefox(signal, run) {
     function call(method, params = {}) {
       return new Promise((resolve, reject) => {
         signal.throwIfAborted()
-        socket.send(JSON.stringify({ id: ++id, method, params }))
-        const key = id
+        if (socket.readyState !== WebSocket.OPEN) throw Error('Firefox disconnected')
+        const key = ++id
+        socket.send(JSON.stringify({ id: key, method, params }))
         const timer = setTimeout(() => {
           pending.delete(key)
           reject(Error('BiDi timeout: ' + method))
@@ -79,8 +89,11 @@ export async function withFirefox(signal, run) {
     }
     socket.onmessage = ({ data }) => {
       const { id, method, params, ...reply } = JSON.parse(data)
-      pending.get(id)?.(reply)
-      pending.delete(id)
+      if (id !== undefined) {
+        pending.get(id)?.(reply)
+        pending.delete(id)
+        return
+      }
       if (method === 'network.responseCompleted' || method === 'network.fetchError') inflight.delete(params.request.request)
       if (method === 'log.entryAdded' && params.level === 'error') fail(params.type + ': ' + params.text)
       if (method === 'network.beforeRequestSent') {
@@ -102,7 +115,6 @@ export async function withFirefox(signal, run) {
     const timer = setTimeout(() => child.kill('SIGKILL'), 3000)
     await closed
     clearTimeout(timer)
-    await rm(profile, { recursive: true, force: true })
   }
 }
 

@@ -15,26 +15,39 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => controller.abort(
 
 function preload() {
   if (location.hostname !== '127.0.0.1') return
-  localStorage.clear()
-  const RealDate = Date
-  window.Date = class extends RealDate {
-    static now() { return RealDate.parse('2026-12-16T12:00:00Z') }
-    constructor(...args) { super(...(args.length ? args : [Date.now()])) }
-  }
+  // Clear only on the first visit in this tab. Reloads should retain app state.
+  if (!sessionStorage.e2e) localStorage.clear()
+  sessionStorage.e2e = 'started'
+  const now = Date.parse('2026-12-16T12:00:00Z')
+  window.Date = new Proxy(Date, {
+    apply: Native => new Native(now).toString(),
+    construct: (Native, args) => new Native(...(args.length ? args : [now])),
+    get: (Native, key) => key === 'now' ? () => now : Native[key],
+  })
   window.$ = selector => document.querySelector(selector)
   window.audit = () => {
-    const unnamed = [...document.querySelectorAll('input, button, select, textarea, a[href], summary, [role=button], [role=tab], [role=switch]')]
-      .filter(el => el.getClientRects().length && getComputedStyle(el).visibility === "visible")
-      .filter(el => !(el.getAttribute("aria-label")?.trim() || el.getAttribute("aria-labelledby")?.split(/\s+/).some(id => document.getElementById(id)?.textContent.trim()) ||
-        el.title.trim() || [...(el.labels || [])].some(l => l.innerText.trim()) ||
-        (el.matches("button,a,summary,[role]") && (el.innerText.trim() || el.querySelector("img[alt]")?.alt))))
+    const controls = 'input, button, select, textarea, a[href], summary, [role=button], [role=tab], [role=switch], [role=link], [role=checkbox], [role=radio], [role=textbox]'
+    function text(node) {
+      const copy = node.cloneNode(true)
+      copy.querySelectorAll('input,select,textarea,[aria-hidden=true],script,style').forEach(el => el.remove())
+      return copy.textContent.trim() || copy.querySelector('img[alt]')?.alt.trim()
+    }
+    function named(el) {
+      const refs = el.getAttribute('aria-labelledby')?.split(/\s+/) ?? []
+      return refs.map(id => document.getElementById(id)).some(label => label && text(label))
+        || el.getAttribute('aria-label')?.trim() || el.title.trim()
+        || [...(el.labels ?? [])].some(text)
+        || (el.matches('button,a,summary,[role]') && text(el))
+        || (el.matches('input[type=submit],input[type=reset],input[type=button]') && el.value.trim())
+    }
+    const unnamed = [...document.querySelectorAll(controls)]
+      .filter(el => el.checkVisibility({ visibilityProperty: true }) && !named(el))
     if (unnamed.length) throw Error("Unnamed controls: " + unnamed.map(el => el.outerHTML.slice(0, 120)).join(", "))
     if (document.documentElement.scrollWidth > innerWidth) throw Error("Horizontal overflow " + document.documentElement.scrollWidth)
   }
 }
 
 async function run(call, fail, check, inflight) {
-  if (!selected.length || args.length > 1) throw Error('Choose one of ' + Object.keys(scenarios).join(', '))
   await mkdir('e2e/artifacts', { recursive: true })
   let api
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' }
@@ -110,15 +123,22 @@ async function run(call, fail, check, inflight) {
           await call('browsingContext.setViewport', { context, viewport: { width, height } })
           await call('browsingContext.navigate', { context, url, wait: 'complete' })
           await wait(`innerWidth===${width} && innerHeight===${height}`)
-          await scenario({ evaluate, wait, click, fill, key, settle, api, shot: async page => {
-            if (process.argv.includes('--screenshots')) await screenshot(call, context, label + '-' + page)
-          } })
+          await scenario({
+            evaluate, wait, click, fill, key, settle, api,
+            reload: () => call('browsingContext.reload', { context, wait: 'complete' }),
+            async shot(page) {
+              if (name === 'pages' && process.argv.includes('--screenshots')) {
+                await screenshot(call, context, label + '-' + page)
+              }
+            },
+          })
           await settle()
           check()
         } catch (e) {
-          console.error(label, e.message)
-          console.error(await screenshot(call, context, label + '-failure').catch(err => err.message))
-          throw e
+          controller.signal.throwIfAborted()
+          const file = await screenshot(call, context, label + '-failure')
+            .catch(err => 'Screenshot failed: ' + err.message)
+          throw Error(label + ': ' + e.message + '\n' + file)
         }
         await call('browsingContext.close', { context })
         check()
@@ -132,6 +152,7 @@ async function run(call, fail, check, inflight) {
 }
 
 try {
+  if (!selected.length || args.length > 1) throw Error('Choose one of ' + Object.keys(scenarios).join(', '))
   await withFirefox(controller.signal, run)
 } catch (e) {
   console.error(e.message)

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 
 async function login({ evaluate, wait, shot, fill, click }) {
   await wait("$('input[type=password]')")
-  await evaluate("audit()")
-  await shot("login")
+  await evaluate('audit()')
+  await shot('login')
   await fill('input[type=email]', 'kit@example.test')
   await fill('input[type=password]', 'imaginary-password')
   await click('form .primary')
@@ -174,11 +174,17 @@ export const scenarios = {
   },
   async pages(t) {
     await login(t)
+    const routes = await t.evaluate(`[...document.querySelectorAll('nav ul a')].map(a => a.hash.slice(2)).sort().join(',')`)
+    assert.equal(routes, Object.keys(headings).filter(p => p !== 'goals').sort().join(','))
     for (const page in headings) {
       try { await open(t, page) }
       catch (e) { throw Error(page + ': ' + e.message) }
     }
     await t.evaluate("$('nav .who button').click()")
     await t.wait("$('input[type=password]')")
+    await t.settle()
+    assert.ok(t.api.loggedOut, 'No logout request')
+    await t.reload()
+    await t.wait("$('input[type=password]') && !$('nav')")
   },
 }
