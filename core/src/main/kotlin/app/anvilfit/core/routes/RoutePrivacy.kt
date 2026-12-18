@@ -8,17 +8,22 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Hides where a route starts and ends (often home or work) when it's shared: points within [radiusM]
- * of the start, from the beginning, and within [radiusM] of the end, from the end, are dropped.
+ * Hides where a route starts and ends (often home or work) when it's shared: every part of it inside the
+ * drawn circles ([zones]) is left out, however often the route passes there. The cuts therefore lie on the
+ * shifted circles and say nothing more than these do; cutting at a distance from the real start would let
+ * a few routes together point at it.
  */
 object RoutePrivacy {
-    fun <P> trim(points: List<P>, radiusM: Int, lat: (P) -> Double, lon: (P) -> Double): List<P> {
-        if (radiusM <= 0) return points
-        if (points.size < 2) return emptyList() // a single point is exactly what's being hidden
-        val first = points.first(); val last = points.last()
-        val from = points.indexOfFirst { metres(lat(first), lon(first), lat(it), lon(it)) > radiusM }
-        val to = points.indexOfLast { metres(lat(last), lon(last), lat(it), lon(it)) > radiusM }
-        return if (from == -1 || to == -1 || from > to) emptyList() else points.subList(from, to + 1)
+    /** The stretches of the route outside all [zones], in order: where one ends, the route went into a circle. */
+    fun <P> outside(points: List<P>, zones: List<Zone>, lat: (P) -> Double, lon: (P) -> Double): List<List<P>> {
+        val out = mutableListOf<MutableList<P>>()
+        var inside = true
+        for (p in points) {
+            val hidden = zones.any { metres(it.lat, it.lon, lat(p), lon(p)) <= it.radiusM }
+            if (!hidden) { if (inside) out += mutableListOf<P>(); out.last() += p }
+            inside = hidden
+        }
+        return out
     }
 
     /** A circle drawn where part of a shared route was hidden. */

@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
-  import { api } from '../lib/api';
+  import { settingsDiff } from '../lib/settingsDiff';
   import { fromKg, toKg, weightUnit } from '../lib/format';
-  import { session } from '../lib/session.svelte';
+  import { saveSettings, session } from '../lib/session.svelte';
   import { nutrientUnit, groupLabel, nutrientName } from '../lib/nutrition';
   import type { UserSettings } from '../lib/types';
   import LanguagePicker from '../components/LanguagePicker.svelte';
@@ -47,11 +47,8 @@
     [1.55, 'settings.activity.moderate'], [1.725, 'settings.activity.very'], [1.9, 'settings.activity.extreme'],
   ] as const;
 
-  let saving = $state(false);
-  async function save(e: SubmitEvent) {
-    e.preventDefault();
-    message = error = '';
-    const next: UserSettings = {
+  function draft(): UserSettings {
+    return {
       ...$state.snapshot(s),
       profile: hasProfile ? { ...$state.snapshot(profile), measuredBmr: profile.measuredBmr || null } : null,
       goals: {
@@ -67,13 +64,21 @@
         limits: cleanMap(nutrientLimits),
       },
       maxHrOverride: s.maxHrOverride || null,
-      // Chosen separately (and saved at once) above the form: keep the current choice.
-      language: session.settings?.language ?? null,
     };
+  }
+
+  // Compare the form's own values so display rounding and defaults don't count as edits.
+  let loaded = draft();
+  let saving = $state(false);
+  async function save(e: SubmitEvent) {
+    e.preventDefault();
     if (saving) return;
+    message = error = '';
+    const next = draft();
     saving = true;
     try {
-      session.settings = await api.put<UserSettings>('/settings', next);
+      await saveSettings(settingsDiff(loaded, next));
+      loaded = next;
       message = t('settings.saved');
       dirty = false;
     } catch (err) { error = err instanceof Error ? err.message : t('settings.couldNotSave'); }

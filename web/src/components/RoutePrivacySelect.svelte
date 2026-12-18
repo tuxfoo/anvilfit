@@ -3,9 +3,7 @@
      saved as soon as it's changed (on Account and next to "Share this route" on a workout). -->
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
-  import { api } from '../lib/api';
-  import { session } from '../lib/session.svelte';
-  import type { UserSettings } from '../lib/types';
+  import { saveSettings, session } from '../lib/session.svelte';
 
   let { busy = $bindable(false), hint = false }: { busy?: boolean; hint?: boolean } = $props();
   const METRES = [0, 100, 200, 500, 1000];
@@ -17,7 +15,7 @@
     if (!session.settings) return;
     if (busy) return;
     busy = true; error = ''; saved = false;
-    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, routePrivacyM: +select.value }); saved = true; }
+    try { await saveSettings({ set: { routePrivacyM: +select.value } }); saved = true; }
     catch (e) {
       select.value = String(session.settings.routePrivacyM ?? 200);
       error = e instanceof Error ? e.message : t('common.couldNotSave');

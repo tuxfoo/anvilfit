@@ -21,6 +21,19 @@ export const session = $state<{
   viewing: PersonRef | null;
 }>({ me: null, settings: null, nutrients: [], ready: false, viewing: null });
 
+export type WordSetting = 'hiddenFromCoaches' | 'mutedMemberKinds' | 'pushOff';
+export interface SettingsChange {
+  set?: Partial<Omit<UserSettings, WordSetting>>;
+  /** Single fields inside goals, macros, profile and so on. */
+  merge?: Record<string, Record<string, unknown>>;
+  add?: Partial<Record<WordSetting, string[]>>;
+  remove?: Partial<Record<WordSetting, string[]>>;
+}
+
+export async function saveSettings(change: SettingsChange) {
+  session.settings = await api.put<UserSettings>('/settings/changes', change);
+}
+
 let ownSettings: UserSettings | null = null;
 
 // Which member this tab is viewing survives a reload (this tab only, and only for the same coach).

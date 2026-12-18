@@ -10,13 +10,14 @@
   import { TILE, fitZoom, mapSettings, project, tileSrc, type MapSettings } from '../lib/map';
 
   type Zone = { lat: number; lon: number; radiusM: number };
-  let { points, height = 320, label, zones = [] }: { points: { lat: number; lon: number }[]; height?: number; label: string; zones?: Zone[] } = $props();
+  let { points, height = 320, label, zones = [] }: { points: { lat: number; lon: number; gap?: boolean }[]; height?: number; label: string; zones?: Zone[] } = $props();
 
   let width = $state(600);
   let cfg = $state<MapSettings | null>(null);
 
+  // gap: a hidden part of a shared route came before this point, so no line leads to it.
   // Fewer points to draw than are stored; the shape is the same at screen resolution.
-  const drawn = $derived(points.length > 2000 ? points.filter((_, i) => i % Math.ceil(points.length / 2000) === 0 || i === points.length - 1) : points);
+  const drawn = $derived(points.length > 2000 ? points.filter((_, i) => i % Math.ceil(points.length / 2000) === 0 || i === points.length - 1 || points[i].gap) : points);
 
   let zoom = $state(0);
   let center = $state<[number, number]>([0, 0]); // lat, lon
@@ -37,7 +38,7 @@
   const c = $derived(project(center[0], center[1], zoom));
   const origin = $derived<[number, number]>([c[0] - width / 2, c[1] - height / 2]);
   const xy = (p: { lat: number; lon: number }) => { const w = project(p.lat, p.lon, zoom); return [w[0] - origin[0], w[1] - origin[1]]; };
-  const path = $derived(drawn.map((p, i) => { const [x, y] = xy(p); return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`; }).join(''));
+  const path = $derived(drawn.map((p, i) => { const [x, y] = xy(p); return `${i && !p.gap ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`; }).join(''));
 
   const tiles = $derived.by(() => {
     if (!cfg?.enabled || !fitted) return [];

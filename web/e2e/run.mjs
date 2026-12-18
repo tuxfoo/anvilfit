@@ -16,7 +16,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => controller.abort(
 function preload() {
   if (location.hostname !== '127.0.0.1') return
   // Clear only on the first visit in this tab. Reloads should retain app state.
-  if (!sessionStorage.e2e) localStorage.clear()
+  if (!sessionStorage.e2e && location.search !== '?shared') localStorage.clear()
   sessionStorage.e2e = 'started'
   const now = Date.parse('2026-12-16T12:00:00Z')
   window.Date = new Proxy(Date, {
@@ -78,7 +78,7 @@ async function run(call, fail, check, inflight) {
         const start = performance.now()
         const label = name + '-' + size
         api = stub()
-        const { context } = await call('browsingContext.create', { type: 'tab' })
+        let { context } = await call('browsingContext.create', { type: 'tab' })
         async function evaluate(expression) {
           check()
           const out = await call('script.evaluate', { target: { context }, expression, awaitPromise: true })
@@ -123,15 +123,30 @@ async function run(call, fail, check, inflight) {
           await call('browsingContext.setViewport', { context, viewport: { width, height } })
           await call('browsingContext.navigate', { context, url, wait: 'complete' })
           await wait(`innerWidth===${width} && innerHeight===${height}`)
-          await scenario({
+          const tab = {
             evaluate, wait, click, fill, key, settle, api,
+            async withSecondTab(run) {
+              const first = context
+              context = (await call('browsingContext.create', { type: 'tab' })).context
+              try {
+                await call('browsingContext.setViewport', { context, viewport: { width, height } })
+                await call('browsingContext.navigate', { context, url: url + '?shared', wait: 'complete' })
+                await wait("$('#content h1')")
+                await run(tab)
+                await settle()
+              } finally {
+                await call('browsingContext.close', { context })
+                context = first
+              }
+            },
             reload: () => call('browsingContext.reload', { context, wait: 'complete' }),
             async shot(page) {
               if (name === 'pages' && process.argv.includes('--screenshots')) {
                 await screenshot(call, context, label + '-' + page)
               }
             },
-          })
+          }
+          await scenario(tab)
           await settle()
           check()
         } catch (e) {

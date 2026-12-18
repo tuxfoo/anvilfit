@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withLock
 import org.unifiedpush.android.connector.UnifiedPush
 import app.anvilfit.core.day.Water
 import java.util.UUID
@@ -285,10 +286,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         PortalApi(acc.serverUrl, token).barcode(code)
     }
 
+    /** The account whose server wants its community rules agreed to (shows [RulesDialog]). */
+    val rulesNeeded = MutableStateFlow<String?>(null)
+    suspend fun mustAcceptRules(id: String): Boolean = runCatching { apiFor(id).me().mustAcceptRules }.getOrDefault(false)
+    suspend fun communityRules(id: String) = runCatching { apiFor(id).communityRules() }
+    suspend fun acceptRules(id: String): Result<Unit> = runCatching { apiFor(id).acceptRules() }
+
+    // A save goes on when its screen goes away (Back, rotation), and reading waits for it: otherwise the
+    // screen that comes back could show the choice as it was before.
+    private val settingsLocks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
+    private suspend fun <T> settingsTurn(id: String, work: suspend () -> T): T =
+        settingsLocks.getOrPut(id) { kotlinx.coroutines.sync.Mutex() }.withLock { work() }
+    suspend fun sharing(id: String) = runCatching { settingsTurn(id) { apiFor(id).let { it.userSettings() to it.coaches() } } }
+    /** The settings, and whether this is a coach's account (which gets other kinds). */
+    suspend fun pushKinds(id: String) = runCatching { settingsTurn(id) { apiFor(id).let { it.userSettings() to it.me().isStaff } } }
+    /** The settings after the change, or null when it wasn't saved (which is said on whatever screen is open). */
+    suspend fun changeSettings(id: String, change: kotlinx.serialization.json.JsonObject): app.anvilfit.core.model.UserSettings? = viewModelScope.async {
+        runCatching { settingsTurn(id) { apiFor(id).changeSettings(change) } }.onFailure { message.value = err(it, R.string.error_save) }.getOrNull()
+    }.await()
+    suspend fun signIns(id: String) = runCatching { apiFor(id).signIns() }
+    suspend fun signOutDevice(id: String, session: String): Result<Unit> = runCatching { apiFor(id).signOutDevice(session) }
+    suspend fun signOutOthers(id: String): Result<Int> = runCatching { apiFor(id).signOutOthers() }
+    suspend fun changePassword(id: String, current: String, new: String): Result<Unit> = runCatching { apiFor(id).changePassword(current, new) }
+
     /** The account's API, signed in; fails with a message to show. */
     private fun apiFor(id: String): PortalApi {
         val acc = a.accounts.get(id) ?: throw AppError(R.string.error_no_account)
-        return PortalApi(acc.serverUrl, acc.token ?: throw AppError(R.string.error_sign_in_again))
+        return PortalApi(acc.serverUrl, acc.token ?: throw AppError(R.string.error_sign_in_again), onRulesNeeded = { rulesNeeded.value = id })
     }
 
     /** Tasks on [date] for an account, with its units (needs a connection). */
@@ -437,15 +461,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Saves the wizard's settings; [weighInKg], when the person typed a new weight, becomes today's
      * weigh-in (as on the website). The sync afterwards brings the new target to Home.
      */
-    suspend fun saveGoal(id: String, settings: kotlinx.serialization.json.JsonObject, weighInKg: Double?): Result<Unit> = runCatching {
-        apiFor(id).saveSettings(settings)
-        if (weighInKg != null) kotlinx.coroutines.withContext(writes) {
-            record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), Clock.System.now(),
-                payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(MeasurementType.WEIGHT, weighInKg))))
+    fun saveGoal(id: String, settings: kotlinx.serialization.json.JsonObject, weighInKg: Double?) {
+        if (goalSave.value is GoalSave.Saving) return
+        goalSave.value = GoalSave.Saving(id)
+        viewModelScope.launch {
+            goalSave.value = runCatching {
+                settingsTurn(id) { apiFor(id).changeSettings(goalChange(settings)) }
+                if (weighInKg != null) kotlinx.coroutines.withContext(writes) {
+                    record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), Clock.System.now(),
+                        payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(MeasurementType.WEIGHT, weighInKg))))
+                }
+                targets.remove(id)
+                syncNow(quiet = true)
+            }.fold({ GoalSave.Done(id) }, { GoalSave.Failed(id, it) })
         }
-        targets.remove(id)
-        syncNow(quiet = true)
-        Unit
+    }
+    /** How the goal wizard's save is going; it carries on when the screen is rotated or left. */
+    val goalSave = MutableStateFlow<GoalSave?>(null)
+    sealed interface GoalSave {
+        val id: String
+        data class Saving(override val id: String) : GoalSave
+        data class Done(override val id: String) : GoalSave
+        data class Failed(override val id: String, val error: Throwable) : GoalSave
     }
     suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
     /** A picked picture's bytes, at most 15 MB (the server's limit; it shrinks them itself). */

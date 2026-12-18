@@ -106,6 +106,7 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.plus
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.days
 import kotlin.test.assertEquals
@@ -865,6 +866,17 @@ class ServerTest {
         val off = app.anvilfit.core.routes.RoutePrivacy.metres(zLat, zLon, 48.85, 2.35)
         assertTrue(off > 30 && off < (zone["radiusM"] as JsonPrimitive).content.toInt(), "off by $off m")
         assertTrue("routeZones" !in client.get("/api/v1/records/${routed.id}") { bearerAuth(member) }.body<app.anvilfit.core.sync.SyncRecord>().payload)
+
+        // Passing home again halfway is hidden too, and the line breaks there.
+        val lats = (0..20).map { 48.85 + it * 0.001 }.let { out -> out + out.reversed().drop(1) + (1..20).map { 48.85 - it * 0.001 } }
+        val past = SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), t + 20.minutes, t + 40.minutes, buildJsonObject {
+            put("type", "RUNNING"); put("shareRoute", true)
+            put("route", JsonArray(lats.mapIndexed { i, la -> buildJsonObject { put("t", (t + 20.minutes + i.seconds).toString()); put("lat", la); put("lon", 2.35) } }))
+        })
+        client.push(member, past)
+        val shown = (client.get("/api/v1/records/${past.id}?member=$memberId") { bearerAuth(coach) }.body<app.anvilfit.core.sync.SyncRecord>().payload["route"] as JsonArray).map { it as JsonObject }
+        assertTrue(shown.isNotEmpty() && shown.none { p -> app.anvilfit.core.routes.RoutePrivacy.metres((p["lat"] as JsonPrimitive).content.toDouble(), 2.35, 48.85, 2.35) <= 200 })
+        assertEquals(1, shown.count { "gap" in it })
 
         // Reactions: on the entry (the member is told) and on a comment (its author is told).
         suspend fun react(token: String, target: String, emoji: String, asMember: Boolean = false, on: Boolean = true) =

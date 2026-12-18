@@ -72,6 +72,20 @@ class SettingsChangesTest {
     }
 
     @Test
+    fun `changing a field inside a setting leaves its other fields`() = testApplication {
+        val client = setup()
+        val t = client.user("changes-merge@example.com", "UTC")
+        assertEquals(HttpStatusCode.OK, client.change(t, """{"merge":{"goals":{"kcalPerKg":7000.0}}}""").status)
+        val r = client.change(t, """{"merge":{"goals":{"weeklyChangeKg":-0.25},"profile":{"sex":"FEMALE","birthDate":"1990-01-02","heightCm":170.0}}}""").body<UserSettings>()
+        assertEquals(7000.0, r.goals.kcalPerKg)
+        assertEquals(-0.25, r.goals.weeklyChangeKg)
+        assertEquals(170.0, r.profile?.heightCm, "a profile that wasn't there yet")
+        client.change(t, """{"merge":{"profile":{"measuredBmr":1500.0}}}""")
+        val again = client.change(t, """{"merge":{"profile":{"heightCm":171.0}}}""").body<UserSettings>()
+        assertEquals(1500.0, again.profile?.measuredBmr)
+    }
+
+    @Test
     fun `a change that can't be right is refused and saves nothing`() = testApplication {
         val client = setup()
         val t = client.user("changes-bad@example.com", "UTC")
@@ -85,6 +99,13 @@ class SettingsChangesTest {
             """{"add":{"equipment":["barbell"]}}""",
             """{"set":{"hiddenFromCoaches":[]},"add":{"hiddenFromCoaches":["food"]}}""",
             """{"set":{"shareRoutes":null}}""",
+            """{"sett":{"shareRoutes":true}}""",
+            """{"set":{"macros":{"enabld":true}}}""",
+            """{"merge":{"macros":{"enabld":true}}}""",
+            """{"merge":{"timeZone":{"x":1}}}""",
+            """{"merge":{"nothing":{"x":1}}}""",
+            """{"set":{"macros":{}},"merge":{"macros":{"enabled":true}}}""",
+            """{"set":{"equipment":[{"kind":"other","name":"A\u0000B"}]}}""", // PostgreSQL can't hold a zero character
         )) assertEquals(HttpStatusCode.BadRequest, client.change(t, bad).status, bad)
         assertEquals(before, client.settings(t))
         assertEquals(HttpStatusCode.Unauthorized, client.change("nonsense", "{}").status)

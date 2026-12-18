@@ -50,7 +50,6 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,7 +69,6 @@ import app.anvilfit.android.net.GoalPreviewRow
 import app.anvilfit.core.energy.BreakdownStep
 import app.anvilfit.core.model.UnitSystem
 import app.anvilfit.core.model.UserSettings
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -84,6 +82,21 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 private const val KG_PER_LB = 0.45359237
+/**
+ * The wizard's answers as a change to the settings: only the fields it asks about, so what another device
+ * changed meanwhile (nutrient limits, say) stays.
+ */
+internal fun goalChange(s: JsonObject): JsonObject = buildJsonObject {
+    fun part(key: String, vararg fields: String) = JsonObject((s[key] as? JsonObject).orEmpty().filterKeys { it in fields })
+    put("set", JsonObject(s.filterKeys { it == "activityFactor" || it == "goalWeightKg" }))
+    put("merge", buildJsonObject {
+        put("profile", part("profile", "sex", "birthDate", "heightCm"))
+        put("goals", part("goals", "weeklyChangeKg", "activityMode", "floor"))
+        val on = (s["macros"] as? JsonObject)?.get("enabled") == JsonPrimitive(true)
+        put("macros", if (on) part("macros", "enabled", "proteinGPerKg") else part("macros", "enabled"))
+    })
+}
+
 private val settingsJson = Json { ignoreUnknownKeys = true }
 
 private enum class GoalStep(val title: Int) {
@@ -131,7 +144,6 @@ fun GoalsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
     val zone = vm.zoneOf(id)
-    val scope = rememberCoroutineScope()
 
     var raw by remember { mutableStateOf<JsonObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -155,7 +167,6 @@ fun GoalsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var macrosOn by rememberSaveable { mutableStateOf(false) }
     var protein by rememberSaveable { mutableStateOf("") }
     var preview by remember { mutableStateOf<GoalPreviewRow?>(null) }
-    var busy by remember { mutableStateOf(false) }
     var pickBirth by remember { mutableStateOf(false) }
 
     LaunchedEffect(reload) {
@@ -207,6 +218,7 @@ fun GoalsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             birth.isEmpty() -> stringResource(R.string.goals_need_birth)
             height.number()?.let { it in 50.0..260.0 } != true -> stringResource(R.string.goals_need_height)
             nowKg == null || nowKg !in 20.0..400.0 -> stringResource(R.string.goals_need_weight)
+            aim != "keep" && goalWeight.isNotBlank() && (goalKg == null || goalKg !in 20.0..400.0) -> stringResource(R.string.goals_need_goal_weight)
             aim == "lose" && goalKg != null && goalKg >= nowKg -> stringResource(R.string.goals_goal_below)
             aim == "gain" && goalKg != null && goalKg <= nowKg -> stringResource(R.string.goals_goal_above)
             else -> null
@@ -239,7 +251,9 @@ fun GoalsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         out["macros"] = JsonObject(macros)
         out["goalWeightKg"] = when {
             aim == "keep" -> JsonNull
-            goalKg == null -> base["goalWeightKg"] ?: JsonNull
+            goalKg == null -> JsonNull // emptied: no goal weight any more
+            // Not touched: what's shown is rounded, what's saved stays exact.
+            goalWeight == settings?.goalWeightKg?.let { res.plain(r1(fromKg(it, units))) } -> base["goalWeightKg"] ?: JsonNull
             else -> JsonPrimitive(goalKg)
         }
         return JsonObject(out)
@@ -251,10 +265,21 @@ fun GoalsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         if (blocker != null) return
         if (step == GoalStep.AIM && paces.none { abs(it - pace) < 0.01 }) pace = paces[1]
         step = visible[(index + 1).coerceAtMost(visible.lastIndex)]
-        if (step == GoalStep.REVIEW) {
-            preview = null; error = null
-            scope.launch { vm.goalPreview(id, draft(), nowKg).fold({ preview = it }, { error = res.errorText(it, R.string.goals_load_failed) }) }
-        }
+    }
+    // Also after a rotation on the review: the answers are kept, the preview isn't.
+    LaunchedEffect(step, filled, raw != null) {
+        if (step != GoalStep.REVIEW || !filled || raw == null) return@LaunchedEffect
+        preview = null; error = null
+        vm.goalPreview(id, draft(), nowKg).fold({ preview = it }, { error = res.errorText(it, R.string.goals_load_failed) })
+    }
+    val save by vm.goalSave.collectAsState()
+    val busy = save is AppViewModel.GoalSave.Saving
+    LaunchedEffect(save) {
+        val s = save ?: return@LaunchedEffect
+        if (s is AppViewModel.GoalSave.Saving) return@LaunchedEffect
+        vm.goalSave.value = null
+        if (s.id != id) return@LaunchedEffect
+        if (s is AppViewModel.GoalSave.Failed) error = res.errorText(s.error, R.string.goals_save_failed) else onBack()
     }
     fun back() { if (index == 0) onBack() else step = visible[index - 1] }
 
@@ -403,11 +428,8 @@ fun GoalsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     Spacer(Modifier.weight(1f))
                     if (step == GoalStep.REVIEW) {
                         Button(enabled = !busy && preview?.target != null, onClick = {
-                            busy = true; error = null
-                            scope.launch {
-                                vm.saveGoal(id, draft(), weighIn()).fold({ onBack() }, { error = res.errorText(it, R.string.goals_save_failed) })
-                                busy = false
-                            }
+                            error = null
+                            vm.saveGoal(id, draft(), weighIn())
                         }) { Text(stringResource(R.string.goals_use_these)) }
                     } else Button(onClick = ::next, enabled = blocker == null) { Text(stringResource(R.string.goals_next)) }
                 }

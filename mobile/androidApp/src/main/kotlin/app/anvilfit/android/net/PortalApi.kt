@@ -16,8 +16,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -36,7 +40,11 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class TimeZoneUpdate(val timeZone: String)
 @Serializable data class CommunityRules(val text: String, val isDefault: Boolean = false)
 @Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
-@Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false, val displayName: String = "")
+@Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false, val displayName: String = "", val mustAcceptRules: Boolean = false)
+/** Where the account is signed in. */
+@Serializable data class SignedInRow(val id: String, val label: String, val createdAt: Instant, val lastUsed: Instant? = null, val current: Boolean = false)
+@Serializable data class SignedOutCount(val signedOut: Int)
+@Serializable data class PasswordChange(val current: String, val new: String)
 @Serializable data class NameChange(val displayName: String)
 @Serializable data class Branding(val name: String? = null)
 @Serializable data class ProductPhoto(val id: String, val credit: String)
@@ -187,11 +195,17 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 
 @Serializable data class PushFacts(val type: String, val kind: String? = null, val actor: String? = null, val member: String? = null, val mine: Boolean = false, val own: Boolean = false, val group: String? = null)
 
+/** Bodies for [PortalApi.changeSettings]: one setting replaced, or one word added to or taken out of a set of them. */
+fun setTo(key: String, value: kotlinx.serialization.json.JsonElement) = buildJsonObject { putJsonObject("set") { put(key, value) } }
+fun addTo(key: String, word: String) = buildJsonObject { putJsonObject("add") { putJsonArray(key) { add(word) } } }
+fun removeFrom(key: String, word: String) = buildJsonObject { putJsonObject("remove") { putJsonArray(key) { add(word) } } }
+
 /**
  * The portal's REST API (the same one the web app uses). Plain HttpURLConnection: no extra
- * networking library, nothing that phones home.
+ * networking library, nothing that phones home. [onRulesNeeded]: the server refused a message until its
+ * community rules are agreed to.
  */
-class PortalApi(baseUrl: String, private val token: String? = null) {
+class PortalApi(baseUrl: String, private val token: String? = null, private val onRulesNeeded: () -> Unit = {}) {
     val base: String = normalize(baseUrl)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; explicitNulls = false }
 
@@ -206,6 +220,15 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
 
     /** The server's rules; when [CommunityRules.isDefault], the app shows its own translation of the default text. */
     suspend fun communityRules(): CommunityRules = call("GET", "/community-rules", CommunityRules.serializer())
+
+    suspend fun acceptRules() = call<Unit>("POST", "/account/rules", null)
+
+    suspend fun coaches(): List<PersonRefRow> = call("GET", "/me/coaches", ListSerializer(PersonRefRow.serializer()))
+    suspend fun signIns(): List<SignedInRow> = call("GET", "/account/sessions", ListSerializer(SignedInRow.serializer()))
+    suspend fun signOutDevice(id: String) = call<Unit>("DELETE", "/account/sessions/${enc(id)}", null)
+    suspend fun signOutOthers(): Int = call("POST", "/account/sessions/sign-out-others", SignedOutCount.serializer()).signedOut
+    suspend fun changePassword(current: String, new: String) =
+        call<Unit>("POST", "/account/password", null, json.encodeToString(PasswordChange.serializer(), PasswordChange(current, new)))
 
     suspend fun registrationOpen(): Boolean = runCatching { call("GET", "/auth/registration", Registration.serializer()).open }.getOrDefault(false)
 
@@ -338,12 +361,14 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
     suspend fun dayTarget(date: java.time.LocalDate): DayTargetRow = call("GET", "/dashboard/day?date=$date", DayTargetRow.serializer())
 
     /**
-     * The settings as the server sends them, untyped: the goal wizard changes a few fields and sends the
-     * rest back as it came, so nothing this app version doesn't know about is lost.
+     * The settings as the server sends them, untyped, so the goal wizard keeps the parts of a goal this app
+     * version doesn't know about.
      */
     suspend fun settingsJson(): kotlinx.serialization.json.JsonObject = call("GET", "/settings", kotlinx.serialization.json.JsonObject.serializer())
-    suspend fun saveSettings(settings: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject =
-        call("PUT", "/settings", kotlinx.serialization.json.JsonObject.serializer(), json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), settings))
+    /** Changes only what's named (see [setTo], [addTo], [removeFrom]); answers with all settings as they are then. */
+    suspend fun changeSettings(change: kotlinx.serialization.json.JsonObject): app.anvilfit.core.model.UserSettings =
+        call("PUT", "/settings/changes", app.anvilfit.core.model.UserSettings.serializer(), change.toString())
+    suspend fun userSettings(): app.anvilfit.core.model.UserSettings = call("GET", "/settings", app.anvilfit.core.model.UserSettings.serializer())
     suspend fun goalPreview(settings: kotlinx.serialization.json.JsonObject, weightKg: Double?): GoalPreviewRow =
         call("POST", "/goals/preview", GoalPreviewRow.serializer(), json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(),
             kotlinx.serialization.json.buildJsonObject {
@@ -489,6 +514,7 @@ class PortalApi(baseUrl: String, private val token: String? = null) {
                 val msg = runCatching { body?.get("error")?.jsonPrimitive?.content }.getOrNull()
                 val code = runCatching { body?.get("code")?.jsonPrimitive?.content }.getOrNull()
                 val params = runCatching { body?.get("params")?.jsonObject?.mapValues { it.value.jsonPrimitive.content } }.getOrNull().orEmpty()
+                if (code == "rules_not_accepted") onRulesNeeded()
                 throw ApiException(status, msg ?: "HTTP $status", code, params)
             }
             @Suppress("UNCHECKED_CAST")

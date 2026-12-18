@@ -3,10 +3,9 @@
      things their weights, as separate weights or a range. Weights in the member's units. -->
 <script lang="ts">
   import { intlLocale, t } from '../lib/i18n.svelte';
-  import { api } from '../lib/api';
   import { inputNumber, normalizeNumber, fromKg, toKg, weightUnit } from '../lib/format';
-  import { session } from '../lib/session.svelte';
-  import type { OwnedEquipment, UserSettings } from '../lib/types';
+  import { saveSettings, session } from '../lib/session.svelte';
+  import type { OwnedEquipment } from '../lib/types';
   import { EQUIPMENT, WEIGHTED, equipmentLabel } from '../lib/exercises';
 
   let { onsaved }: { onsaved?: () => void } = $props();
@@ -87,8 +86,7 @@
     try {
       // Kinds in the list's order, several of a kind together.
       const ordered = [...rows].sort((a, b) => EQUIPMENT.indexOf(a.kind as never) - EQUIPMENT.indexOf(b.kind as never));
-      const next: UserSettings = { ...$state.snapshot(session.settings), equipment: ordered.map(toEquipment) };
-      session.settings = await api.put<UserSettings>('/settings', next);
+      await saveSettings({ set: { equipment: ordered.map(toEquipment) } });
       rows = (session.settings.equipment ?? []).map(toRow);
       dirty = false;
       notice = t('equipment.saved');

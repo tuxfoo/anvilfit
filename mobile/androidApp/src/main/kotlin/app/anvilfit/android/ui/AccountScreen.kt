@@ -18,6 +18,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -54,7 +56,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun AccountScreen(vm: AppViewModel, id: String, go: (String) -> Unit, onBack: () -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
     val pendingCounts by vm.pendingCounts.collectAsState()
@@ -70,6 +72,9 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var name by remember(id) { mutableStateOf("") }
     var nameMsg by remember(id) { mutableStateOf<String?>(null) }
     LaunchedEffect(id, a.token) { vm.displayName(id)?.let { savedName = it; name = it } }
+    val rulesOpen by vm.rulesNeeded.collectAsState()
+    var mustAgree by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, a.token, rulesOpen) { if (rulesOpen == null) mustAgree = vm.mustAcceptRules(id) }
     val nameSaved = stringResource(R.string.account_name_saved)
     val codeWrong = stringResource(R.string.code_wrong)
     val uri = LocalUriHandler.current
@@ -125,6 +130,16 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     }, enabled = password.isNotEmpty() && (!needCode || code.isNotBlank())) { Text(stringResource(R.string.add_account_sign)) }
                 }
 
+                if (!a.signedOut) {
+                    HorizontalDivider()
+                    if (mustAgree) {
+                        Text(stringResource(R.string.rules_why), style = MaterialTheme.typography.bodyMedium)
+                        Button(onClick = { vm.rulesNeeded.value = id }) { Text(stringResource(R.string.rules_read_agree)) }
+                    }
+                    MoreRow(R.string.sharing_title, R.string.sharing_row_hint) { go("sharing:$id") }
+                    MoreRow(R.string.sign_ins_title, R.string.sign_ins_row_hint) { go("signins:$id") }
+                }
+
                 HorizontalDivider()
                 Text(stringResource(R.string.add_account_what_account_gets_from), style = MaterialTheme.typography.titleSmall)
                 ShareControls(a.share) { vm.setShare(a.id, it) }
@@ -156,6 +171,7 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     Switch(a.push, null)
                 }
                 a.pushError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                if (a.push && !a.signedOut) MoreRow(R.string.push_kinds_title, null) { go("pushkinds:$id") }
                 HorizontalDivider()
                 TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.account_remove_account_from_phone), color = MaterialTheme.colorScheme.error) }
             }
@@ -230,4 +246,16 @@ fun AccountScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             dismissButton = { TextButton(enabled = !busy, onClick = close) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
+}
+
+/** A row that opens more of the account's settings. */
+@Composable
+private fun MoreRow(title: Int, hint: Int?, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(stringResource(title))
+        if (hint != null) Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
 }

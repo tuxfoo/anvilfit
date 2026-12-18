@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -15,15 +16,22 @@ import javax.sql.DataSource
 /**
  * A change to some of the settings, leaving the rest as they are now. Sending a whole copy back would
  * undo whatever another device changed since that copy was read (a sharing choice, for example).
- * [set] replaces top-level settings; [add] and [remove] change single entries of the settings that are
+ * [set] replaces top-level settings; [merge] replaces single fields inside one of them (the macro switch but
+ * not the nutrient limits next to it); [add] and [remove] change single entries of the settings that are
  * sets of words (hiddenFromCoaches, pushOff, mutedMemberKinds), so two devices can't undo each other there either.
  */
 @Serializable
 data class SettingsChange(
     val set: JsonObject = JsonObject(emptyMap()),
+    val merge: Map<String, JsonObject> = emptyMap(),
     val add: Map<String, Set<String>> = emptyMap(),
     val remove: Map<String, Set<String>> = emptyMap(),
-)
+) {
+    companion object {
+        /** Anything unknown is refused: a misspelled change mustn't look saved. */
+        fun read(body: JsonObject): SettingsChange = Json.decodeFromJsonElement(serializer(), body)
+    }
+}
 
 class SettingsRepository(private val ds: DataSource) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -87,15 +95,20 @@ class SettingsRepository(private val ds: DataSource) {
     fun update(userId: UUID, change: SettingsChange): UserSettings {
         val sets = change.add.keys + change.remove.keys
         require(WORD_SETS.containsAll(sets)) { "these settings can't be added to: ${(sets - WORD_SETS).joinToString()}" }
-        require(sets.none { it in change.set }) { "a setting can be replaced or added to, not both" }
+        require(sets.none { it in change.set } && change.merge.keys.none { it in change.set }) { "a setting can be replaced or changed in part, not both" }
         return update(userId) { now ->
             val before = json.encodeToJsonElement(UserSettings.serializer(), now).jsonObject
-            require(before.keys.containsAll(change.set.keys)) { "unknown settings: ${(change.set.keys - before.keys).joinToString()}" }
+            val merged = change.merge.mapValues { (key, fields) ->
+                val have = before[key]
+                require(have == null || have is JsonObject || have is JsonNull) { "$key has no fields to change" }
+                JsonObject((have as? JsonObject).orEmpty() + fields)
+            }
             val words = sets.associateWith { key ->
                 val have = (before[key] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }
                 JsonArray(((have + change.add[key].orEmpty()).toSet() - change.remove[key].orEmpty()).map(::JsonPrimitive))
             }
-            try { json.decodeFromJsonElement(UserSettings.serializer(), JsonObject(before + change.set + words)) }
+            // Strictly: what was there has only known fields, so an unknown one is a mistake in the change.
+            try { Json.decodeFromJsonElement(UserSettings.serializer(), JsonObject(before + change.set + merged + words)) }
             catch (e: SerializationException) { throw IllegalArgumentException("these settings can't be read") }
         }
     }

@@ -64,7 +64,7 @@
     <string name="account_pause_syncing">Pause syncing</string>
     <string name="account_nothing_sent_received_until">Nothing is sent or received until you resume; new data waits on the phone.</string>
     <string name="account_notifications_phone">Notifications on this phone</string>
-    <string name="account_comments_messages_reactions_tasks">Comments, messages, reactions and tasks from this account, through your UnifiedPush distributor (such as ntfy). No Google services involved. Choose which kinds on the website\'s Account page.</string>
+    <string name="account_comments_messages_reactions_tasks">Comments, messages, reactions and tasks from this account, through your UnifiedPush distributor (such as ntfy). No Google services involved.</string>
     <string name="account_remove_account_from_phone">Remove account from this phone</string>
     <string name="account_send_history_again_2">Send history again</string>
     <string name="account_how_far_back_records">How far back? Records already on the server aren\'t duplicated.</string>
@@ -84,7 +84,7 @@
     <string name="server_email_taken">There\'s already an account with that email.</string>
     <string name="server_current_password_wrong">The current password is wrong.</string>
     <string name="server_code_wrong">That code isn\'t right: check the app\'s clock and try the newest code.</string>
-    <string name="server_rules_not_accepted">Agree to the community rules first: they\'re on your Account page on the website.</string>
+    <string name="server_rules_not_accepted">Agree to the community rules first, then try again.</string>
     <plurals name="server_too_many_attempts">
         <item quantity="one">Too many attempts: try again in %1$d minute.</item>
         <item quantity="other">Too many attempts: try again in %1$d minutes.</item>
@@ -235,7 +235,7 @@
     <string name="photos_none">No progress photos yet.</string>
     <string name="photos_load_failed">Couldn\'t load your progress photos.</string>
     <string name="photos_too_big">That picture is too big (15 MB at most).</string>
-    <string name="photos_private">Only you can see these, unless you share them with your coaches on the website\'s Account page. A coach always sees the ones they took for you.</string>
+    <string name="photos_private">Only you can see these, unless you share them with your coaches (Settings → your account → What my coaches can see). A coach always sees the ones they took for you.</string>
     <string name="photos_delete">Delete</string>
     <string name="photos_compare">Compare</string>
     <string name="photos_from">From</string>
@@ -1183,6 +1183,7 @@
     <string name="goals_need_weight">Enter your weight today.</string>
     <string name="goals_goal_below">To lose weight, the goal weight needs to be below your weight today.</string>
     <string name="goals_goal_above">To gain weight, the goal weight needs to be above your weight today.</string>
+    <string name="goals_need_goal_weight">Enter the goal weight as a number, or leave it empty.</string>
     <string name="goals_need_earn_back">Enter a share between 0 and 100 %.</string>
     <string name="goals_need_floor">Enter a minimum between 800 and 5,000 kcal.</string>
     <string name="goals_need_protein">Enter protein between 0.3 and 3.5 g.</string>
@@ -1315,4 +1316,71 @@
     <string name="wd_avg_hr">Avg HR</string>
     <string name="wd_fastest_km">Bold = fastest full kilometre.</string>
     <string name="wd_fastest_mi">Bold = fastest full mile.</string>
+    <string name="sharing_title">What my coaches can see</string>
+    <string name="sharing_row_hint">Kinds of data, progress photos and GPS routes</string>
+    <string name="sharing_no_coach">No coach is assigned to you. You can choose now what future coaches will see.</string>
+    <string name="sharing_coaches">These coaches can view your data:</string>
+    <string name="sharing_coaches_can">They can comment and react, give you tasks, and add check-ins and progress photos for you (marked as theirs, and you can delete them). They can\'t change your own entries. Your gym\'s admin assigns coaches; ask them to remove one.</string>
+    <string name="sharing_what">Coaches can see</string>
+    <string name="sharing_unticked">Unticked: coaches don\'t see those entries or the charts and totals made from them, and aren\'t notified about them. Anything a coach entered for you stays visible to that coach.</string>
+    <string name="sharing_photos">All my progress photos</string>
+    <string name="sharing_photos_off">Off: coaches see only the progress photos they took for you.</string>
+    <string name="sharing_routes">My GPS routes</string>
+    <string name="sharing_routes_off">Off: coaches see a workout\'s distance, pace, elevation and heart rate, but not where you went, except for workouts whose route you shared one by one.</string>
+    <string name="sharing_hide_ends">Hide the start and end of shared routes</string>
+    <string name="sharing_dont_hide">Don\'t hide</string>
+    <string name="sharing_metres">%1$d m</string>
+    <string name="sharing_hide_ends_hint">For every route you share. Coaches see a shaded circle there, not where you went inside it; you still see your whole route.</string>
+    <string name="coach_sees_workouts">Workouts</string>
+    <string name="coach_sees_food">Food and water</string>
+    <string name="coach_sees_body">Check-ins</string>
+    <string name="coach_sees_sleep">Sleep</string>
+    <string name="coach_sees_heart">Heart rate</string>
+    <string name="coach_sees_activity">Daily activity (steps, distance, calories)</string>
+    <string name="coach_sees_mood">Mood and symptoms</string>
+    <string name="coach_sees_fasting">Fasting</string>
+    <string name="coach_sees_vitals">Vitals (blood pressure, glucose, HRV…)</string>
+    <string name="coach_sees_mindfulness">Mindfulness sessions</string>
+    <string name="push_kinds_title">Choose which notifications</string>
+    <string name="push_kinds_hint">For all your devices. Turned-off kinds still show in the bell.</string>
+    <string name="push_kind_messages">Messages</string>
+    <string name="push_kind_group_chat">Group chats</string>
+    <string name="push_kind_comments">Comments</string>
+    <string name="push_kind_reactions">Reactions</string>
+    <string name="push_kind_tasks">Tasks</string>
+    <string name="push_kind_records">Personal records</string>
+    <string name="push_kind_bookings">Bookings (booked, cancelled or moved sessions)</string>
+    <string name="push_kind_member_entries">What your members log</string>
+    <string name="push_kind_announcements">Group announcements</string>
+    <string name="push_kind_coach_entries">Check-ins, photos, workouts and plans a coach adds for you</string>
+    <string name="sign_ins_title">Password and signed-in devices</string>
+    <string name="sign_ins_row_hint">Change your password, or sign out a lost phone</string>
+    <string name="password_change">Change password</string>
+    <string name="password_current">Current password</string>
+    <string name="password_new">New password</string>
+    <string name="password_again">New password again</string>
+    <string name="password_differ">The new passwords don\'t match.</string>
+    <string name="password_changed">Password changed. Your other devices are signed out.</string>
+    <string name="sign_ins_where">Where you\'re signed in</string>
+    <string name="sign_ins_hint">Browsers and phones signed in to this account. If you lose a phone or used a shared computer, sign it out here.</string>
+    <string name="sign_ins_this">This phone</string>
+    <string name="sign_ins_used">Signed in %1$s · last used %2$s</string>
+    <string name="sign_ins_unused">Signed in %1$s · never used</string>
+    <string name="sign_ins_sign_out">Sign out</string>
+    <string name="sign_ins_all">Show all %1$d</string>
+    <string name="sign_ins_others">Sign out everywhere else</string>
+    <string name="sign_ins_confirm">Sign out %1$s? It will need the password to sign in again.</string>
+    <string name="sign_ins_confirm_others">Sign out everywhere except this phone? Other devices will need the password again.</string>
+    <string name="sign_ins_done">%1$s is signed out.</string>
+    <string name="rules_why">You can\'t write comments or messages until you\'ve agreed to this server\'s community rules.</string>
+    <string name="rules_read_agree">Read and agree</string>
+    <string name="error_load">Couldn\'t load this.</string>
+    <plurals name="password_hint">
+        <item quantity="one">At least %1$d character. Changing it signs out your other devices.</item>
+        <item quantity="other">At least %1$d characters. Changing it signs out your other devices.</item>
+    </plurals>
+    <plurals name="sign_ins_others_done">
+        <item quantity="one">%1$d other device is signed out.</item>
+        <item quantity="other">%1$d other devices are signed out.</item>
+    </plurals>
 </resources>
