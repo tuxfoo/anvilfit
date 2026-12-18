@@ -1526,10 +1526,21 @@ class ServerTest {
         }
         val runId = UUID.randomUUID().toString()
         client.push(member, SyncChange(runId, RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), t, t + 30.minutes, buildJsonObject { put("type", "RUNNING") }))
-        suspend fun comment(token: String, record: String, body: String, forMember: String? = null) =
-            client.post("/api/v1/comments${forMember?.let { "?member=$it" } ?: ""}") { bearerAuth(token); contentType(ContentType.Application.Json); setBody(NewComment(record, body)) }
-        assertEquals(HttpStatusCode.Created, comment(coach, runId, "Nice pacing", memberId).status)
-        assertEquals(HttpStatusCode.Created, comment(member, runId, "Thanks!").status)
+        val tone = javaClass.getResourceAsStream("/voice/tone.ogg")!!.readBytes()
+        suspend fun voice(token: String) = client.post("/api/v1/media/voice?member=$memberId") {
+            bearerAuth(token); setBody(tone)
+        }.body<app.anvilfit.server.media.StoredVoice>().id
+        val coachVoice = voice(coach)
+        val memberVoice = voice(member)
+        suspend fun comment(token: String, record: String, body: String, forMember: String? = null, note: String? = null) =
+            client.post("/api/v1/comments${forMember?.let { "?member=$it" } ?: ""}") {
+                bearerAuth(token); contentType(ContentType.Application.Json); setBody(NewComment(record, body, voice = note))
+            }
+        assertEquals(HttpStatusCode.Created, comment(coach, runId, "Nice pacing", memberId, coachVoice).status)
+        assertEquals(HttpStatusCode.Created, comment(member, runId, "Thanks!", note = memberVoice).status)
+        suspend fun readVoice(id: String) = client.get("/api/v1/media/$id") { bearerAuth(member) }.status
+        assertEquals(HttpStatusCode.OK, readVoice(coachVoice))
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/$coachVoice") { bearerAuth(member2) }.status)
         val conv = client.get("/api/v1/messages") { bearerAuth(member2) }.body<List<ConversationView>>().single()
         assertEquals(HttpStatusCode.Created, comment(member2, conv.id, "See you Thursday").status)
         assertEquals(HttpStatusCode.Created, comment(coach, conv.id, "See you then", member2Id).status)
@@ -1557,6 +1568,8 @@ class ServerTest {
         // The coach goes: their comments and messages go too, not just their login.
         assertEquals(HttpStatusCode.NoContent, deleteAccount(coach, "correct horse battery"))
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(coach) }.status)
+        assertEquals(HttpStatusCode.NotFound, readVoice(coachVoice))
+        assertEquals(HttpStatusCode.OK, readVoice(memberVoice))
         assertEquals(listOf("Thanks!"), client.get("/api/v1/comments?record=$runId") { bearerAuth(member) }.body<List<CommentView>>().map { it.body })
         assertTrue(client.get("/api/v1/messages") { bearerAuth(member2) }.body<List<ConversationView>>().isEmpty())
         fun count(sql: String) = pg.postgresDatabase.connection.use { c -> c.createStatement().use { st -> st.executeQuery(sql).use { it.next(); it.getInt(1) } } }
