@@ -50,7 +50,7 @@ Directly assigned coaches and coaches of your groups can see your profile, goals
 health records by default. Admins can assign themselves. Whoever runs the server has access
 to its database.
 
-Under **Account → Who can see your data** you can:
+Choose what to share before a coach is assigned. Under **Account → Who can see your data** you can:
 
 - see exactly which coaches have access;
 - untick categories such as mood or sleep for all your coaches. A coach still sees entries they made for you;

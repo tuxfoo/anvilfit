@@ -121,7 +121,8 @@ export function stub() {
         return reactions.sent
       case 'GET /food/recent':
       case 'GET /food/favourites': return []
-      case 'GET /settings': return settings
+      case 'GET /settings': return handle.savedSettings ?? settings
+      case 'PUT /settings': return handle.savedSettings = body
       case 'GET /notifications': return { unread: 0, items: [] }
       case 'GET /dashboard/day': return {
         date: query.get('date'), timeZone: 'UTC', profileComplete: false, energy: null, intakeKcal: 0,

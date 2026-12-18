@@ -990,7 +990,7 @@
     "dontSeeTheirComments": "You don't see their comments, messages or announcements, and you can't message each other. Blocking doesn't change what a coach can see: your gym's admin assigns coaches, and above you choose what they see.",
     "unblock": "Unblock",
     "whoCanSeeData": "Who can see your data",
-    "onlyNoCoachAssigned": "Only you. No coach is assigned to you.",
+    "onlyNoCoachAssigned": "No coach is assigned to you. You can choose what future coaches will see now.",
     "theseCoachesCanView": "These coaches can view your data. They can comment and react, give you tasks, and add check-ins and progress photos for you (marked as theirs, and you can delete them). They can't change your own entries. Your gym's admin assigns coaches; ask them to remove one.",
     "whatMyCoachesCan": "What my coaches can see",
     "untickedCoachesDontSee": "Unticked: coaches don't see those entries or the charts and totals made from them, and aren't notified about them. Anything a coach entered for you stays visible to that coach.",
