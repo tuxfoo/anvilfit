@@ -40,7 +40,7 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
   **Undo my changes** goes back to the other app's version.
 - Lets you add your own tasks under **Tasks → Your own tasks**.
 - Lets you write workouts and programs under **Workouts**, put them on your tasks for today or other days,
-  and look up how an exercise is done.
+  look up how an exercise is done, and list the equipment you have.
 - Lets you change, delete and report messages, and block people. Open the account in **Settings** to unblock
   them, change your password or sign out a lost phone.
 

@@ -74,10 +74,10 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 
 /** A draft kept as JSON over a rotation, with the version it started from. */
-private class Draft<T>(val now: T, val changed: Boolean, val set: (T) -> Unit)
+internal class Draft<T>(val now: T, val changed: Boolean, val set: (T) -> Unit)
 
 @Composable
-private fun <T> rememberDraft(start: T, ser: KSerializer<T>): Draft<T> {
+internal fun <T> rememberDraft(start: T, ser: KSerializer<T>): Draft<T> {
     val first = rememberSaveable { Json.encodeToString(ser, start) }
     var text by rememberSaveable { mutableStateOf(first) }
     // Parsed once per change, and not through the text on every keystroke's way back into its box.
@@ -88,7 +88,7 @@ private fun <T> rememberDraft(start: T, ser: KSerializer<T>): Draft<T> {
 /** An editor's page. Back asks first when something would be lost. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditorPage(title: Int, changed: Boolean, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun EditorPage(title: Int, changed: Boolean, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     var leaving by rememberSaveable { mutableStateOf(false) }
     fun back() { if (changed) leaving = true else onBack() }
     BackHandler { back() }

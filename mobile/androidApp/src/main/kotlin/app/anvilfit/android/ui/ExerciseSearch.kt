@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
  * shows how it's done, or hands it to [onAdd] when one is being chosen ("How to" is then on its own).
  */
 @Composable
-internal fun ExerciseSearch(vm: AppViewModel, id: String, hasEquipment: Boolean, onAdd: ((ExerciseRow) -> Unit)? = null) {
+internal fun ExerciseSearch(vm: AppViewModel, id: String, hasEquipment: Boolean, onEquipment: (() -> Unit)? = null, onAdd: ((ExerciseRow) -> Unit)? = null) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var q by rememberSaveable { mutableStateOf("") }
@@ -78,6 +78,7 @@ internal fun ExerciseSearch(vm: AppViewModel, id: String, hasEquipment: Boolean,
         }
         if (hasEquipment) FilterChip(doable, { doable = !doable }, { Text(stringResource(R.string.exercises_doable)) })
     }
+    onEquipment?.let { TextButton(onClick = it) { Text(stringResource(R.string.equip_title)) } }
     val p = page
     if (p == null) { NotYet(error) { error = null; retry++ }; return }
     Hint(if (p.total == 0) stringResource(R.string.exercises_none) else pluralStringResource(R.plurals.exercises_found, p.total, res.num(p.total.toLong())))
