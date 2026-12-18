@@ -371,7 +371,7 @@
   <section class="card">
     <h2>{t('account.import')}</h2>
     <p class="muted small">{t('account.importAnvilfitExportYoull')}</p>
-    <input type="file" accept=".zip,application/zip" onchange={pick} aria-label={t('account.exportFile')} />
+    <input type="file" accept=".zip,application/zip" disabled={busy} onchange={pick} aria-label={t('account.exportFile')} />
 
     {#if preview}
       <div class="grid preview">
