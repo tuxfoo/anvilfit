@@ -160,7 +160,6 @@
     <string name="share_mindfulness">Mindfulness sessions</string>
     <string name="day_today">Today</string>
     <string name="day_nothing_recorded_day">Nothing recorded on this day.</string>
-    <string name="day_charts_insights_calorie_target">Charts, insights and your calorie target are on the website.</string>
     <string name="day_previous_day">Previous day</string>
     <string name="day_next_day">Next day</string>
     <string name="common_save">Save</string>
@@ -1037,6 +1036,7 @@
     <string name="schedule_full">That session is full.</string>
     <string name="chat_title">Group chat</string>
     <string name="chat_load_failed">Couldn\'t load the group chat.</string>
+    <string name="chat_choose">Choose a group to read its posts.</string>
     <string name="chat_none">You\'re not in a group chat. Coaches turn one on for a group on the website.</string>
     <string name="chat_empty">Nothing here yet. Write the first post.</string>
     <string name="chat_write">Write to %1$s</string>
@@ -1102,6 +1102,7 @@
     <string name="announcements_to_you">to you</string>
     <string name="announcements_reply">Reply</string>
     <string name="announcements_reply_to">Reply to %1$s</string>
+    <string name="messages_choose">Choose a conversation to read it.</string>
     <string name="messages_none">No conversations yet. You can write to your coach once one is assigned to you.</string>
     <string name="messages_load_failed">Couldn\'t load messages</string>
     <string name="messages_empty">No messages yet. Say hello.</string>

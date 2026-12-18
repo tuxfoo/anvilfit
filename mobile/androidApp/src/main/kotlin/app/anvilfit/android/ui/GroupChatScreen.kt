@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +69,7 @@ import app.anvilfit.android.errorText
 import app.anvilfit.android.net.ChatMessageRow
 import app.anvilfit.android.net.ChatRow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** The reactions the server takes (as on the website). */
@@ -87,47 +91,64 @@ fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, openId) {
-        vm.chats(id).fold({ list = it; error = null }, { error = res.errorText(it, R.string.chat_load_failed); list = list ?: emptyList() })
+        val got = vm.chats(id)
+        ensureActive() // asked again meanwhile: that answer counts
+        got.fold({ list = it; error = null }, { error = res.errorText(it, R.string.chat_load_failed); list = list ?: emptyList() })
     }
     // With one chat there's nothing to choose: it opens straight away.
     LaunchedEffect(list) { list?.singleOrNull()?.let { if (openId == null) openId = it.groupId } }
     val open = list?.firstOrNull { it.groupId == openId }
     val single = list?.size == 1
-    fun back() { if (openId != null && !single) openId = null else onBack() }
+    // With one group the feed needs no list next to it.
+    val wide = twoPanes() && !single
+    fun back() { if (openId != null && !single && !wide) openId = null else onBack() }
+    // Each group keeps its own draft, also while another one is open next to the list.
+    val feeds = rememberSaveableStateHolder()
     BackHandler { back() }
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(open?.name ?: stringResource(R.string.chat_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            title = { Text(open?.name?.takeIf { !wide } ?: stringResource(R.string.chat_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
-            actions = { if (open == null) IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
+            actions = { if (open == null || wide) IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
         )
     }) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-                val l = list
-                when {
-                    open != null -> Feed(vm, id, open)
-                    l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
-                    l.isEmpty() && error == null -> Text(stringResource(R.string.chat_none), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-                    else -> LazyColumn {
-                        items(l, key = { it.groupId }) { c ->
-                            ListItem(
-                                headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
-                                supportingContent = { Text(listOfNotNull(c.coaches.takeIf { it.isNotEmpty() }?.let { cs -> stringResource(R.string.schedule_with, cs.joinToString(", ") { it.name }) }, pluralStringResource(R.plurals.chat_members, c.members, c.members)).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                trailingContent = {
-                                    if (c.unread > 0) {
-                                        val label = pluralStringResource(R.plurals.chat_new, c.unread, c.unread)
-                                        Badge(Modifier.semantics { contentDescription = label }) { Text("${c.unread}") }
-                                    }
-                                },
-                                modifier = Modifier.clickable { openId = c.groupId },
-                            )
-                            HorizontalDivider()
+        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
+            ListDetail(wide, open != null, list = {
+                Column {
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+                    val l = list
+                    when {
+                        l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
+                        l.isEmpty() && error == null -> Text(stringResource(R.string.chat_none), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                        else -> LazyColumn {
+                            items(l, key = { it.groupId }) { c ->
+                                val shown = wide && c.groupId == openId
+                                ListItem(
+                                    headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
+                                    supportingContent = { Text(listOfNotNull(c.coaches.takeIf { it.isNotEmpty() }?.let { cs -> stringResource(R.string.schedule_with, cs.joinToString(", ") { it.name }) }, pluralStringResource(R.plurals.chat_members, c.members, c.members)).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    trailingContent = {
+                                        if (c.unread > 0) {
+                                            val label = pluralStringResource(R.plurals.chat_new, c.unread, c.unread)
+                                            Badge(Modifier.semantics { contentDescription = label }) { Text("${c.unread}") }
+                                        }
+                                    },
+                                    colors = rowColors(shown),
+                                    modifier = Modifier.clickable { openId = c.groupId }.semantics { if (wide) selected = shown },
+                                )
+                                HorizontalDivider()
+                            }
                         }
                     }
                 }
+            }) {
+                if (open != null) feeds.SaveableStateProvider(open.groupId) {
+                    Column {
+                        if (wide) Text(open.name, Modifier.padding(16.dp, 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                        // Next to the list, the count of new posts there goes as they're read.
+                        Feed(vm, id, open) { if (wide) reload++ }
+                    }
+                } else if (!list.isNullOrEmpty()) Text(stringResource(R.string.chat_choose), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -136,7 +157,7 @@ fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 /** One chat: a box to write a post, then the posts (newest first, refreshed every 20 s), older ones on request. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
+private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     val zone = vm.zoneOf(account)
@@ -156,6 +177,8 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow) {
             delay(20_000)
         }
     }
+    val latest = posts?.let { p -> p.firstOrNull()?.id to p.sumOf { it.comments.size } }
+    LaunchedEffect(latest) { if (latest != null) onRead() }
     // The first page, then older pages loaded on request (a post in both shows once, as it is now).
     val shown = posts?.let { p -> p + older.filter { o -> p.none { it.id == o.id } } }
     fun write(post: String?, body: String, done: () -> Unit) {
