@@ -9,22 +9,41 @@ class RoutePrivacyTest {
     // A straight line north, about 111 m per 0.001 degrees.
     private val line = (0..20).map { 48.0 + it * 0.001 to 2.0 }
 
+    private val lat = { p: Pair<Double, Double> -> p.first }
+    private val lon = { p: Pair<Double, Double> -> p.second }
+    private fun shared(points: List<Pair<Double, Double>>, radius: Int, seed: Long = 42L) =
+        RoutePrivacy.outside(points, RoutePrivacy.zones(points, radius, seed, lat, lon), lat, lon)
+
     @Test
-    fun `cuts both ends`() {
-        val out = RoutePrivacy.trim(line, 250, { it.first }, { it.second })
-        assertEquals(48.003, out.first().first, 1e-9)
-        assertEquals(48.017, out.last().first, 1e-9)
+    fun `nothing near either end is shared, whichever way the circles are shifted`() {
+        for (seed in 0L..50L) {
+            val out = shared(line, 250, seed).single()
+            assertTrue(out.isNotEmpty() && out.size < line.size)
+            for (end in listOf(line.first(), line.last())) for (p in out)
+                assertTrue(RoutePrivacy.metres(end.first, end.second, p.first, p.second) > 250)
+        }
     }
 
     @Test
-    fun `a loop near home keeps its far part, a short one is hidden`() {
-        assertEquals(line, RoutePrivacy.trim(line, 0, { it.first }, { it.second }))
-        assertTrue(RoutePrivacy.trim(line.take(3), 500, { it.first }, { it.second }).isEmpty())
+    fun `passing home again in the middle is hidden too, and leaves a gap`() {
+        // Out, back past the start, and out the other way.
+        val there = (0..20).map { 48.0 + it * 0.001 to 2.0 }
+        val on = (1..20).map { 48.0 - it * 0.001 to 2.0 }
+        val route = there + there.reversed().drop(1) + on
+        val out = shared(route, 250)
+        assertEquals(2, out.size)
+        for (p in out.flatten()) assertTrue(RoutePrivacy.metres(48.0, 2.0, p.first, p.second) > 250)
+    }
+
+    @Test
+    fun `no hiding keeps the route whole, a short route is hidden completely`() {
+        assertEquals(listOf(line), shared(line, 0))
+        assertTrue(shared(line.take(3), 500).isEmpty())
+        assertTrue(shared(line.take(1), 100).isEmpty())
     }
 
     @Test
     fun `zones cover the hidden ends without centring on them, shifted the same way each time`() {
-        val lat = { p: Pair<Double, Double> -> p.first }; val lon = { p: Pair<Double, Double> -> p.second }
         val zones = RoutePrivacy.zones(line, 250, 42L, lat, lon)
         assertEquals(2, zones.size)
         for ((z, end) in zones.zip(listOf(line.first(), line.last()))) {

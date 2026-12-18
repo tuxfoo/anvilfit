@@ -77,7 +77,7 @@
     const next = draft();
     saving = true;
     try {
-      await saveSettings({ set: settingsDiff(loaded, next) });
+      await saveSettings(settingsDiff(loaded, next));
       loaded = next;
       message = t('settings.saved');
       dirty = false;

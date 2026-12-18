@@ -1183,6 +1183,7 @@
     <string name="goals_need_weight">Enter your weight today.</string>
     <string name="goals_goal_below">To lose weight, the goal weight needs to be below your weight today.</string>
     <string name="goals_goal_above">To gain weight, the goal weight needs to be above your weight today.</string>
+    <string name="goals_need_goal_weight">Enter the goal weight as a number, or leave it empty.</string>
     <string name="goals_need_earn_back">Enter a share between 0 and 100 %.</string>
     <string name="goals_need_floor">Enter a minimum between 800 and 5,000 kcal.</string>
     <string name="goals_need_protein">Enter protein between 0.3 and 3.5 g.</string>
@@ -1325,7 +1326,7 @@
     <string name="sharing_photos">All my progress photos</string>
     <string name="sharing_photos_off">Off: coaches see only the progress photos they took for you.</string>
     <string name="sharing_routes">My GPS routes</string>
-    <string name="sharing_routes_off">Off: coaches see a workout\'s distance, pace, elevation and heart rate, but not where you went.</string>
+    <string name="sharing_routes_off">Off: coaches see a workout\'s distance, pace, elevation and heart rate, but not where you went, except for workouts whose route you shared one by one.</string>
     <string name="sharing_hide_ends">Hide the start and end of shared routes</string>
     <string name="sharing_dont_hide">Don\'t hide</string>
     <string name="sharing_metres">%1$d m</string>
@@ -1351,7 +1352,7 @@
     <string name="push_kind_bookings">Bookings (booked, cancelled or moved sessions)</string>
     <string name="push_kind_member_entries">What your members log</string>
     <string name="push_kind_announcements">Group announcements</string>
-    <string name="push_kind_coach_entries">Check-ins and photos your coach adds</string>
+    <string name="push_kind_coach_entries">Check-ins, photos, workouts and plans a coach adds for you</string>
     <string name="sign_ins_title">Password and signed-in devices</string>
     <string name="sign_ins_row_hint">Change your password, or sign out a lost phone</string>
     <string name="password_change">Change password</string>

@@ -541,7 +541,10 @@ fun Application.anvilfit(
         }
         exception<Throwable> { call, e ->
             val big = tooLarge(e)
+            // Text PostgreSQL can't hold (a zero character): the request's fault, whichever field it was in.
+            val unstorable = generateSequence(e) { it.cause }.take(8).any { it is java.sql.SQLException && it.sqlState in setOf("22021", "22P05") }
             if (big != null) call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(big.message ?: "too large"))
+            else if (unstorable) call.respond(HttpStatusCode.BadRequest, ErrorResponse("the text contains a character that can't be saved"))
             else {
                 call.application.log.error("unhandled error on ${call.request.local.uri}", e)
                 call.respond(HttpStatusCode.InternalServerError, ErrorResponse("something went wrong on the server", "server_error"))
@@ -1950,7 +1953,7 @@ fun Application.anvilfit(
                 }
                 // Only what's named, leaving everything else as it is now: what the website and the app use.
                 put("/settings/changes") {
-                    call.respond(settingsRepo.update(call.principal<UserPrincipal>()!!.userId, call.receive<app.anvilfit.server.settings.SettingsChange>()))
+                    call.respond(settingsRepo.update(call.principal<UserPrincipal>()!!.userId, app.anvilfit.server.settings.SettingsChange.read(call.receive<JsonObject>())))
                 }
                 // Only the time zone (the app sets it from the phone's), leaving the other settings as they are.
                 put("/settings/time-zone") {
@@ -2221,7 +2224,7 @@ internal fun noonUtc(day: LocalDate): Instant = LocalDateTime(day, LocalTime(12,
 
 /**
  * A member's workout as a coach sees it: without the GPS route unless the member shares routes (all, or
- * this one with `"shareRoute": true`), and then without the part around its start and end
+ * this one with `"shareRoute": true`), and then without the parts near its start and end
  * (`routePrivacyM`), with `"routeZones"`: circles to draw where it was hidden, shifted by the member's
  * [seed] so they don't point at the places. `"routeHidden": true` tells the app there was a route.
  */
@@ -2230,15 +2233,18 @@ private fun app.anvilfit.core.sync.SyncRecord.routeFor(settings: app.anvilfit.co
     if (!settings.shareRoutes && (payload["shareRoute"] as? JsonPrimitive)?.content != "true") {
         return copy(payload = JsonObject(payload - "route" + ("routeHidden" to JsonPrimitive(true))))
     }
-    // Shared: without the part around the start and end.
     val route = (payload["route"] as? kotlinx.serialization.json.JsonArray) ?: return this
     fun num(p: kotlinx.serialization.json.JsonElement, k: String) = ((p as? JsonObject)?.get(k) as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0
-    val trimmed = app.anvilfit.core.routes.RoutePrivacy.trim(route, settings.routePrivacyM, { num(it, "lat") }, { num(it, "lon") })
-    val zones = app.anvilfit.core.routes.RoutePrivacy.zones(route, settings.routePrivacyM, seed, { num(it, "lat") }, { num(it, "lon") }).map { z ->
+    val hidden = app.anvilfit.core.routes.RoutePrivacy.zones(route, settings.routePrivacyM, seed, { num(it, "lat") }, { num(it, "lon") })
+    // "gap": the route went through a hidden part before this point, so no line is drawn to it.
+    val shared = app.anvilfit.core.routes.RoutePrivacy.outside(route, hidden, { num(it, "lat") }, { num(it, "lon") }).flatMapIndexed { i, part ->
+        if (i == 0) part else listOf(JsonObject((part.first() as JsonObject) + ("gap" to JsonPrimitive(true)))) + part.drop(1)
+    }
+    val zones = hidden.map { z ->
         // About a metre is plenty for drawing a circle.
         buildJsonObject { put("lat", Math.round(z.lat * 1e5) / 1e5); put("lon", Math.round(z.lon * 1e5) / 1e5); put("radiusM", z.radiusM) }
     }
-    return copy(payload = JsonObject(payload + ("route" to kotlinx.serialization.json.JsonArray(trimmed)) +
+    return copy(payload = JsonObject(payload + ("route" to kotlinx.serialization.json.JsonArray(shared)) +
         (if (zones.isEmpty()) emptyMap() else mapOf("routeZones" to kotlinx.serialization.json.JsonArray(zones)))))
 }
 

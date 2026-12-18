@@ -24,6 +24,8 @@ export const session = $state<{
 export type WordSetting = 'hiddenFromCoaches' | 'mutedMemberKinds' | 'pushOff';
 export interface SettingsChange {
   set?: Partial<Omit<UserSettings, WordSetting>>;
+  /** Single fields inside goals, macros, profile and so on. */
+  merge?: Record<string, Record<string, unknown>>;
   add?: Partial<Record<WordSetting, string[]>>;
   remove?: Partial<Record<WordSetting, string[]>>;
 }

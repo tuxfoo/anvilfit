@@ -130,6 +130,7 @@ export function stub() {
           return { error: 'Settings unavailable' }
         }
         const next = { ...(handle.savedSettings ?? settings), ...body.set }
+        for (const [key, fields] of Object.entries(body.merge ?? {})) next[key] = { ...next[key], ...fields }
         for (const key of ['hiddenFromCoaches', 'mutedMemberKinds', 'pushOff']) {
           assert.ok(!(key in (body.set ?? {})), 'Change individual entries of ' + key)
           if (!body.add?.[key] && !body.remove?.[key]) continue

@@ -37,7 +37,7 @@
   // Which bell items are pushed to devices (staff also get their members' entries).
   const PUSH_KINDS = $derived([
     ...(['messages', 'group_chat', 'comments', 'reactions', 'tasks', 'records', 'bookings'] as const).map((k) => [k, t(`account.pushKind.${k}`)]),
-    ...(session.me?.isStaff ? (['member_entries'] as const) : (['announcements', 'coach_entries'] as const)).map((k) => [k, t(`account.pushKind.${k}`)]),
+    ...(session.me?.isStaff ? (['member_entries', 'coach_entries'] as const) : (['announcements', 'coach_entries'] as const)).map((k) => [k, t(`account.pushKind.${k}`)]),
   ]);
   // All three lists store opt-outs, so checking a box removes one entry.
   function setOptOut(input: HTMLInputElement, key: WordSetting, word: string) {

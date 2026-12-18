@@ -129,13 +129,12 @@ private class Saver(val busy: Boolean, val save: (JsonObject) -> Unit)
 @Composable
 private fun rememberSaver(vm: AppViewModel, id: String, onSaved: (UserSettings) -> Unit): Saver {
     val scope = rememberCoroutineScope()
-    val res = LocalResources.current
     var busy by remember { mutableStateOf(false) }
     return Saver(busy) { change ->
         if (!busy) {
             busy = true
             scope.launch {
-                vm.changeSettings(id, change).fold(onSaved) { vm.message.value = res.errorText(it, R.string.error_save) }
+                vm.changeSettings(id, change)?.let(onSaved)
                 busy = false
             }
         }
@@ -208,8 +207,9 @@ fun PushKindsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         val kinds = listOf(
             "messages" to R.string.push_kind_messages, "group_chat" to R.string.push_kind_group_chat, "comments" to R.string.push_kind_comments,
             "reactions" to R.string.push_kind_reactions, "tasks" to R.string.push_kind_tasks, "records" to R.string.push_kind_records, "bookings" to R.string.push_kind_bookings,
-        ) + if (staff) listOf("member_entries" to R.string.push_kind_member_entries)
-        else listOf("announcements" to R.string.push_kind_announcements, "coach_entries" to R.string.push_kind_coach_entries)
+            (if (staff) "member_entries" to R.string.push_kind_member_entries else "announcements" to R.string.push_kind_announcements),
+            "coach_entries" to R.string.push_kind_coach_entries,
+        )
         Column {
             for ((key, label) in kinds) TickRow(stringResource(label), key !in s.pushOff, !saver.busy) { on ->
                 saver.save(if (on) removeFrom("pushOff", key) else addTo("pushOff", key))
@@ -322,12 +322,16 @@ fun RulesDialog(vm: AppViewModel) {
     LaunchedEffect(id) {
         vm.communityRules(id).fold({ text = if (it.isDefault) res.getString(R.string.rules_default) else it.text }) { error = res.errorText(it, R.string.error_load) }
     }
-    val close = { vm.rulesNeeded.value = null }
+    // Only this account's question: another one may have come up meanwhile.
+    val close = { vm.rulesNeeded.compareAndSet(id, null); Unit }
+    val account = vm.accounts.collectAsState().value.firstOrNull { it.id == id }
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
         title = { Text(stringResource(R.string.add_account_community_rules)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Which account this is about: it may not be the one on screen any more.
+                account?.let { Text("${it.email}\n${it.serverUrl}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text(stringResource(R.string.rules_why))
                 text?.let { Text(plainRules(it)) } ?: if (error == null) CircularProgressIndicator() else Unit
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

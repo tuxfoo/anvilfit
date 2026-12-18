@@ -77,7 +77,7 @@ export const scenarios = {
     assert.equal(b.api.savedSettings.maxHrOverride, 180)
     assert.deepEqual(b.api.savedSettings.hiddenFromCoaches, ['food'], 'Settings must preserve Food hidden in another tab')
 
-    assert.deepEqual(b.api.lastSettingsChange, { set: { maxHrOverride: 180 } })
+    assert.deepEqual(b.api.lastSettingsChange, { set: { maxHrOverride: 180 }, merge: {} })
     await open(b, 'account')
     assert.equal(await b.evaluate("$('fieldset.share input[value=food]').checked"), false)
     await b.click('fieldset.share input[value=sleep]')

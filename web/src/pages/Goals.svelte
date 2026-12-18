@@ -71,7 +71,7 @@
         floor: floorType === 'custom' ? { type: 'custom', kcal: floorKcal } : { type: floorType } as UserSettings['goals']['floor'],
       },
       goalWeightKg: aim === 'keep' ? null
-        : goalWeight == null || goalWeight === initialGoalWeight ? saved.goalWeightKg ?? null : toKg(goalWeight, units),
+        : goalWeight == null ? null : goalWeight === initialGoalWeight ? saved.goalWeightKg ?? null : toKg(goalWeight, units),
       macros: {
         ...saved.macros,
         enabled: macrosOn,
@@ -142,7 +142,7 @@
         await api.push([{ id: newId(), kind: KINDS.body, provenance: { origin: ORIGIN_ANVILFIT }, startTime: zonedToIso(`${todayIn(tz())}T${new Date().toTimeString().slice(0, 5)}`, tz()), payload: { type: 'WEIGHT', value: toKg(weightNow, units) } }]);
         knownKg = toKg(weightNow, units);
       }
-      await saveSettings({ set: settingsDiff(loaded, draft()) });
+      await saveSettings(settingsDiff(loaded, draft()));
       go('today');
     } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }

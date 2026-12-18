@@ -13,10 +13,25 @@ function sameValue(a: unknown, b: unknown): boolean {
     entries.every(([key, value]) => Object.hasOwn(b, key) && sameValue(value, Reflect.get(b, key)));
 }
 
-/** Only fields present in the draft are candidates. A cleared number input can be undefined. */
-export function settingsDiff(loaded: Partial<UserSettings>, draft: Partial<UserSettings>): Partial<UserSettings> {
-  const changes = Object.entries(draft)
-    .filter(([key, value]) => !sameValue(loaded[key as keyof UserSettings] ?? null, value ?? null))
+const isFields = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** The fields of [draft] that differ; a cleared number input can be undefined, which is sent as null. */
+function changed(loaded: object, draft: object): [string, unknown][] {
+  return Object.entries(draft)
+    .filter(([key, value]) => !sameValue(Reflect.get(loaded, key) ?? null, value ?? null))
     .map(([key, value]) => [key, value ?? null]);
-  return Object.fromEntries(changes);
+}
+
+/**
+ * What a form changed, for saveSettings: whole settings in `set`, and for those made of several fields
+ * (goals, macros, profile) just the changed fields in `merge`. Only fields present in the draft count.
+ */
+export function settingsDiff(loaded: Partial<UserSettings>, draft: Partial<UserSettings>) {
+  const set: Record<string, unknown> = {}, merge: Record<string, Record<string, unknown>> = {};
+  for (const [key, value] of changed(loaded, draft)) {
+    const before = Reflect.get(loaded, key);
+    if (isFields(before) && isFields(value)) merge[key] = Object.fromEntries(changed(before, value));
+    else set[key] = value;
+  }
+  return { set, merge } as { set: Partial<UserSettings>; merge: Record<string, Record<string, unknown>> };
 }
