@@ -92,9 +92,10 @@ can't read the old one's files.
 
 ## If the key is missing
 
-The server checks the key against an encrypted verification value in the database, even if
-there are no photos. A missing or mismatched key stops startup. Encrypted media, two-step secrets
-or a mail password without a verification value also stop startup. Restore a matching backup.
+The server checks the key against an encrypted verification value in the database. On the first
+start after upgrading an older encrypted database, the server saves that value if the key can
+decrypt at least one stored photo, voice note, two-step secret or mail password. Later starts
+check only the saved value. If the key is missing or fails the check, startup stops.
 To put the key back, run the following commands.
 
 ```sh

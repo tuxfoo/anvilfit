@@ -146,6 +146,59 @@ class MediaCryptoTest {
     }
 
     @Test
+    fun `upgrades verify the existing key before adopting it and then trust only the saved check`() {
+        EmbeddedPostgres.start().use { own ->
+            val ds = own.postgresDatabase
+            Database.migrate(ds)
+            val dir = Files.createTempDirectory("upgrade-key").toFile()
+            val right = dir.resolve("right.key").path
+            val wrong = dir.resolve("wrong.key").path
+            val key = MediaCrypto.fromKeyFile(right)
+            val other = MediaCrypto.fromKeyFile(wrong)
+            val user = UUID.randomUUID()
+            fun start(path: String) = app.anvilfit.server.media.loadMediaKey(ds, path, false) { error(it) }
+            fun mailPassword(crypto: MediaCrypto) {
+                ds.connection.use { c ->
+                    c.prepareStatement("INSERT INTO instance_secrets VALUES ('smtp_password', ?, TRUE) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value").use { st ->
+                        st.setBytes(1, crypto.encrypt(UUID(0, 1), "smtp_password", "password".toByteArray()))
+                        st.executeUpdate()
+                    }
+                }
+            }
+            for (part in listOf("photo", "totp", "totp-pending", "smtp_password")) {
+                ds.connection.use { c ->
+                    c.createStatement().use { it.execute("TRUNCATE users, instance_secrets CASCADE") }
+                    c.prepareStatement("INSERT INTO users (id, email, display_name, password_hash, role) VALUES (?, 'upgrade@example.com', 'x', 'x', 'member')").use {
+                        it.setObject(1, user); it.executeUpdate()
+                    }
+                }
+                when (part) {
+                    "photo" -> MediaStore(ds, key).putImage(user, ByteArrayInputStream(jpeg()), ImageKind.PHOTO)
+                    "smtp_password" -> mailPassword(key)
+                    else -> ds.connection.use { c ->
+                        val column = if (part == "totp") "totp_secret" else "totp_pending"
+                        c.prepareStatement("UPDATE users SET $column = ?, totp_encrypted = TRUE WHERE id = ?").use {
+                            it.setBytes(1, key.encrypt(user, part, ByteArray(20) { 7 }))
+                            it.setObject(2, user); it.executeUpdate()
+                        }
+                    }
+                }
+                assertFailsWith<app.anvilfit.server.media.MediaKeyException>(part) { start(dir.resolve("missing.key").path) }
+                assertFalse(dir.resolve("missing.key").exists())
+                val refused = assertFailsWith<app.anvilfit.server.media.MediaKeyException>(part) { start(wrong) }
+                assertTrue("doesn't open any encrypted data" in refused.message!!)
+                start(right)
+                // Even if the wrong key now opens an item, the saved verification value wins.
+                mailPassword(other)
+                val pinned = assertFailsWith<app.anvilfit.server.media.MediaKeyException>(part) { start(wrong) }
+                assertTrue("verification value" in pinned.message!!)
+                start(right)
+            }
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `an encrypted mail password alone prevents silently creating or adopting a key`() {
         EmbeddedPostgres.start().use { own ->
             val ds = own.postgresDatabase

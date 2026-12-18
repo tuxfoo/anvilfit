@@ -333,7 +333,7 @@ class Mailer(
 
     companion object {
         /** The id the SMTP password is encrypted under (the media key's AAD wants one). */
-        private val SECRET_ID = UUID(0, 1)
+        internal val SECRET_ID = UUID(0, 1)
         val RESET_LIFETIME = 1.hours
     }
 }
