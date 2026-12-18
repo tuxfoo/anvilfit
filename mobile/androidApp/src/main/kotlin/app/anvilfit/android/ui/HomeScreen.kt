@@ -153,9 +153,10 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
             )
         },
     ) { pad ->
+        val wide = twoPanes() && a != null
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = 720.dp).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp, 16.dp, 24.dp),
+                Modifier.widthIn(max = cardsWidth(wide)).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp, 16.dp, 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (a == null) {
@@ -185,16 +186,19 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 var threadUpHeld by remember(a.id, a.lastSyncAt) { mutableStateOf(false) }
                 if ((thread?.unread ?: 0) > 0) threadUpHeld = true
                 val threadUp = threadUpHeld
-                thread?.let { if (threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
-                if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }) { onReply(a.id, it) }
                 val target by produceState<app.anvilfit.android.net.DayTargetRow?>(null, a.id, a.lastSyncAt) { value = vm.calorieTarget(a.id) ?: value }
-                target?.let { CaloriesCard(t, it) { onOpen(HomeTarget.GOALS, a.id) } }
-                TodayCard(t) { onOpen(HomeTarget.SLEEP, a.id) }
-                WaterCard(t, !a.paused, vm)
-                if (t.fast != null || t.fasting?.enabled == true) FastingCard(a.id, t, vm)
                 val badges by produceState(Badges(null, null), a.id, a.lastSyncAt) { value = vm.badges(a.id) }
-                ActionGrid(a, vm, badges, onOpen)
-                thread?.let { if (!threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
+                CardColumns(wide, first = {
+                    thread?.let { if (threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
+                    if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }) { onReply(a.id, it) }
+                    target?.let { CaloriesCard(t, it) { onOpen(HomeTarget.GOALS, a.id) } }
+                    TodayCard(t) { onOpen(HomeTarget.SLEEP, a.id) }
+                    WaterCard(t, !a.paused, vm)
+                    if (t.fast != null || t.fasting?.enabled == true) FastingCard(a.id, t, vm)
+                }) {
+                    ActionGrid(a, vm, badges, onOpen)
+                    thread?.let { if (!threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
+                }
             }
         }
     }

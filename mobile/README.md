@@ -33,8 +33,8 @@ AOSP emulator, where Health Connect is part of Android 14+.
 
 - Shows past days offline, from its own copy.
 - Can write water, food and mindfulness back to Health Connect (each off until turned on).
-
-Not yet: two-pane layouts on tablets.
+- On a tablet on its side: conversations and group chats next to the open one; Home, a day and a workout in
+  two columns.
 
 ### Building
 

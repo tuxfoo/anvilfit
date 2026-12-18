@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +64,7 @@ import app.anvilfit.android.errorText
 import app.anvilfit.android.net.ConversationRow
 import app.anvilfit.android.net.MessageRow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -79,7 +83,9 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, openId) {
-        vm.conversations(id).fold({ list = it; error = null }, { error = res.errorText(it, R.string.messages_load_failed); list = list ?: emptyList() })
+        val got = vm.conversations(id)
+        ensureActive() // asked again meanwhile: that answer counts
+        got.fold({ list = it; error = null }, { error = res.errorText(it, R.string.messages_load_failed); list = list ?: emptyList() })
     }
     // Opened to write to someone (Reply on an announcement): their conversation, once the list is in.
     var opened by rememberSaveable { mutableStateOf(false) }
@@ -91,40 +97,54 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
     // Back from a conversation opened that way goes back where the reply started, not to the list.
     val closeThread = { if (openId != null && openId == direct) onBack() else openId = null }
     val open = list?.firstOrNull { it.id == openId }
-    BackHandler(enabled = openId != null) { closeThread() }
+    val wide = twoPanes()
+    BackHandler(enabled = openId != null && !wide) { closeThread() }
+    // Each conversation keeps its own draft, also while another one is open next to the list.
+    val threads = rememberSaveableStateHolder()
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(open?.with?.name ?: stringResource(R.string.messages_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = { if (openId != null) closeThread() else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
-            actions = { if (open == null) IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
+            title = { Text(open?.with?.name?.takeIf { !wide } ?: stringResource(R.string.messages_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = { IconButton(onClick = { if (openId != null && !wide) closeThread() else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
+            actions = { if (open == null || wide) IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
         )
     }) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-                val l = list
-                when {
-                    open != null -> Thread(vm, id, open)
-                    l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
-                    l.isEmpty() && error == null -> Text(stringResource(R.string.messages_none), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-                    else -> LazyColumn {
-                        items(l, key = { it.id }) { c ->
-                            ListItem(
-                                headlineContent = { Text(c.with.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
-                                supportingContent = { Text(preview(res, c), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                trailingContent = {
-                                    if (c.unread > 0) {
-                                        val label = pluralStringResource(R.plurals.messages_unread, c.unread, c.unread)
-                                        Badge(Modifier.semantics { contentDescription = label }) { Text("${c.unread}") }
-                                    }
-                                },
-                                modifier = Modifier.clickable { openId = c.id },
-                            )
-                            HorizontalDivider()
+        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
+            ListDetail(wide, open != null, list = {
+                Column {
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+                    val l = list
+                    when {
+                        l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
+                        l.isEmpty() && error == null -> Text(stringResource(R.string.messages_none), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                        else -> LazyColumn {
+                            items(l, key = { it.id }) { c ->
+                                val shown = wide && c.id == openId
+                                ListItem(
+                                    headlineContent = { Text(c.with.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
+                                    supportingContent = { Text(preview(res, c), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    trailingContent = {
+                                        if (c.unread > 0) {
+                                            val label = pluralStringResource(R.plurals.messages_unread, c.unread, c.unread)
+                                            Badge(Modifier.semantics { contentDescription = label }) { Text("${c.unread}") }
+                                        }
+                                    },
+                                    colors = rowColors(shown),
+                                    modifier = Modifier.clickable { openId = c.id }.semantics { if (wide) selected = shown },
+                                )
+                                HorizontalDivider()
+                            }
                         }
                     }
                 }
+            }) {
+                if (open != null) threads.SaveableStateProvider(open.id) {
+                    Column {
+                        if (wide) Text(open.with.name, Modifier.padding(16.dp, 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                        // Next to the list, reading or writing shows there at once.
+                        Thread(vm, id, open) { if (wide) reload++ }
+                    }
+                } else if (!list.isNullOrEmpty()) Text(stringResource(R.string.messages_choose), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -141,7 +161,7 @@ internal fun plain(md: String) = md.replace(Regex("[*_`#>]+"), "").replace(Regex
 
 /** One conversation: messages oldest first (refreshed every 15 s while open) and a box to write. */
 @Composable
-private fun Thread(vm: AppViewModel, account: String, c: ConversationRow) {
+private fun Thread(vm: AppViewModel, account: String, c: ConversationRow, onRead: () -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var messages by remember(c.id) { mutableStateOf<List<MessageRow>?>(null) }
@@ -159,6 +179,8 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow) {
             delay(15_000)
         }
     }
+    val latest = messages?.lastOrNull()?.id
+    LaunchedEffect(latest) { if (latest != null) onRead() }
     LaunchedEffect(messages?.size) { messages?.size?.takeIf { it > 0 }?.let { state.scrollToItem(it - 1) } }
 
     Column(Modifier.fillMaxSize().imePadding()) {

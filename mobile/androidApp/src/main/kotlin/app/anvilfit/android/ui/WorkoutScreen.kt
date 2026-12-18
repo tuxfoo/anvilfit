@@ -119,9 +119,14 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
         )
     }) { pad ->
+        val d = detail?.getOrNull()
+        val charts = remember(d, s, units, res) { if (d != null && s != null) chartsOf(d, s.type.name, units, res) else emptyList() }
+        val zones = (d?.zones?.sumOf { it.seconds } ?: 0) > 0
+        // Two columns when something was recorded for the second one.
+        val wide = twoPanes() && (zones || charts.isNotEmpty())
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                Modifier.widthIn(max = cardsWidth(wide)).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (r == null || s == null) {
@@ -129,26 +134,27 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
                     if (lookup != null) Text(stringResource(R.string.wd_gone), style = MaterialTheme.typography.bodyLarge)
                     return@Column
                 }
-                val d = detail?.getOrNull()
-                Summary(r, s, d, units, zone)
-                if (s.route.size > 1) RouteCard(s.route, map, typeName)
-                when {
-                    detail == null -> {}
-                    d == null -> {
-                        val e = detail?.exceptionOrNull()
-                        val why = when {
-                            e is app.anvilfit.android.net.ApiException && e.status == 404 -> stringResource(R.string.wd_not_sent)
-                            e is app.anvilfit.android.net.ApiException -> stringResource(R.string.wd_detail_failed, e.message ?: "")
-                            else -> stringResource(R.string.wd_needs_connection)
+                CardColumns(wide, first = {
+                    Summary(r, s, d, units, zone)
+                    if (s.route.size > 1) RouteCard(s.route, map, typeName)
+                }) {
+                    when {
+                        detail == null -> {}
+                        d == null -> {
+                            val e = detail?.exceptionOrNull()
+                            val why = when {
+                                e is app.anvilfit.android.net.ApiException && e.status == 404 -> stringResource(R.string.wd_not_sent)
+                                e is app.anvilfit.android.net.ApiException -> stringResource(R.string.wd_detail_failed, e.message ?: "")
+                                else -> stringResource(R.string.wd_needs_connection)
+                            }
+                            Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    else -> {
-                        if (d.zones.sumOf { it.seconds } > 0) ZonesCard(d)
-                        val charts = chartsOf(d, s.type.name, units, res)
-                        if (charts.isNotEmpty()) ChartsCard(charts, d.durationS)
-                        else Text(stringResource(R.string.wd_nothing_recorded), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        SplitsCard(d, units, s.type.name)
+                        else -> {
+                            if (zones) ZonesCard(d)
+                            if (charts.isNotEmpty()) ChartsCard(charts, d.durationS)
+                            else Text(stringResource(R.string.wd_nothing_recorded), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            SplitsCard(d, units, s.type.name)
+                        }
                     }
                 }
             }

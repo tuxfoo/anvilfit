@@ -96,9 +96,11 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
             },
         )
     }) { pad ->
+        // Two columns when there's something for the second one.
+        val wide = twoPanes() && day != null && (day.meals.isNotEmpty() || day.water.isNotEmpty() || day.moods.isNotEmpty() || day.fasts.isNotEmpty())
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                Modifier.widthIn(max = cardsWidth(wide)).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -126,43 +128,45 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
                     Text(stringResource(R.string.day_nothing_recorded_day), style = MaterialTheme.typography.bodyMedium)
                 } else {
 
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Tile(stringResource(R.string.day_steps), ctx.num(day.steps.toLong()))
-                    if (day.distanceOnFootM > 0) Tile(stringResource(R.string.day_walked_ran), ctx.distance(day.distanceOnFootM, vm.unitsOf(id), 2))
-                    Tile(stringResource(R.string.day_eaten), stringResource(R.string.unit_kcal, ctx.num(day.intakeKcal.toLong())), if (day.intakeKcal > 0) stringResource(R.string.day_macros, day.proteinG.toInt(), day.carbsG.toInt(), day.fatG.toInt()) else null)
-                    Tile(stringResource(R.string.day_water), stringResource(R.string.unit_ml_text, ctx.num(day.waterMl.toLong())))
-                    day.sleep?.let { Tile(stringResource(R.string.day_sleep), ctx.hm(it.asleepMin), "${ctx.clock(zone, it.start)}–${ctx.clock(zone, it.end)}") }
-                    day.restingHr?.let { Tile(stringResource(R.string.day_resting_hr), stringResource(R.string.unit_bpm, it)) }
-                    day.weightKg?.let { kg ->
-                        val text = ctx.weight(kg, vm.unitsOf(id))
-                        // Deletable here only on the day it was taken (other days show the latest before them).
-                        val sameDay = day.weightAt?.let { java.time.Instant.ofEpochMilli(it.toEpochMilliseconds()).atZone(zone).toLocalDate() } == date
-                        Tile(stringResource(R.string.day_weight), text, day.weightAt?.let { t -> stringResource(R.string.day_weighed, ctx.clock(zone, t, withDay = true)) },
-                            onDelete = if (sameDay) day.weightId?.let { wid -> del(wid, day.weightOrigin.orEmpty(), stringResource(R.string.day_weight) + " " + text) } else null)
-                    }
-                }
-                androidx.compose.material3.TextButton(onClick = { onHeart(date) }) { Text(stringResource(R.string.day_see_heart)) }
-
-                if (day.workouts.isNotEmpty()) Section(stringResource(R.string.day_workouts)) {
-                    for (w in day.workouts) {
-                        // The kind first: apps' own titles are often just a date stamp.
-                        val title = ctx.exerciseName(w.type.name)
-                        Line(
-                            title,
-                            listOfNotNull(app.anvilfit.core.activity.WorkoutTitle.shown(w.title, title), "${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm((w.end - w.start).inWholeMinutes), w.distanceM?.let { ctx.distance(it, vm.unitsOf(id), 2) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
-                            del(w.id, w.origin, title),
-                            onOpen = { onWorkout(w.id) },
-                        )
-                    }
-                }
-                if (day.meals.isNotEmpty()) Section(stringResource(R.string.day_food)) {
-                    for (m in day.meals) {
-                        Text("${ctx.mealLabel(m.type)} · ${stringResource(R.string.unit_kcal, ctx.num(m.kcal.toLong()))}", style = MaterialTheme.typography.titleSmall)
-                        for (f in m.items) {
-                            val name = f.name ?: stringResource(R.string.day_food)
-                            Line(name, "${ctx.clock(zone, f.time)} · ${stringResource(R.string.unit_kcal, ctx.num(f.kcal.toLong()))}", del(f.id, f.origin, name))
+                CardColumns(wide, first = {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Tile(stringResource(R.string.day_steps), ctx.num(day.steps.toLong()))
+                        if (day.distanceOnFootM > 0) Tile(stringResource(R.string.day_walked_ran), ctx.distance(day.distanceOnFootM, vm.unitsOf(id), 2))
+                        Tile(stringResource(R.string.day_eaten), stringResource(R.string.unit_kcal, ctx.num(day.intakeKcal.toLong())), if (day.intakeKcal > 0) stringResource(R.string.day_macros, day.proteinG.toInt(), day.carbsG.toInt(), day.fatG.toInt()) else null)
+                        Tile(stringResource(R.string.day_water), stringResource(R.string.unit_ml_text, ctx.num(day.waterMl.toLong())))
+                        day.sleep?.let { Tile(stringResource(R.string.day_sleep), ctx.hm(it.asleepMin), "${ctx.clock(zone, it.start)}–${ctx.clock(zone, it.end)}") }
+                        day.restingHr?.let { Tile(stringResource(R.string.day_resting_hr), stringResource(R.string.unit_bpm, it)) }
+                        day.weightKg?.let { kg ->
+                            val text = ctx.weight(kg, vm.unitsOf(id))
+                            // Deletable here only on the day it was taken (other days show the latest before them).
+                            val sameDay = day.weightAt?.let { java.time.Instant.ofEpochMilli(it.toEpochMilliseconds()).atZone(zone).toLocalDate() } == date
+                            Tile(stringResource(R.string.day_weight), text, day.weightAt?.let { t -> stringResource(R.string.day_weighed, ctx.clock(zone, t, withDay = true)) },
+                                onDelete = if (sameDay) day.weightId?.let { wid -> del(wid, day.weightOrigin.orEmpty(), stringResource(R.string.day_weight) + " " + text) } else null)
                         }
                     }
+                    androidx.compose.material3.TextButton(onClick = { onHeart(date) }) { Text(stringResource(R.string.day_see_heart)) }
+
+                    if (day.workouts.isNotEmpty()) Section(stringResource(R.string.day_workouts)) {
+                        for (w in day.workouts) {
+                            // The kind first: apps' own titles are often just a date stamp.
+                            val title = ctx.exerciseName(w.type.name)
+                            Line(
+                                title,
+                                listOfNotNull(app.anvilfit.core.activity.WorkoutTitle.shown(w.title, title), "${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm(((w.end - w.start).inWholeSeconds + 30) / 60), w.distanceM?.let { ctx.distance(it, vm.unitsOf(id), 2) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
+                                del(w.id, w.origin, title),
+                                onOpen = { onWorkout(w.id) },
+                            )
+                        }
+                    }
+                }) {
+                    if (day.meals.isNotEmpty()) Section(stringResource(R.string.day_food)) {
+                        for (m in day.meals) {
+                            Text("${ctx.mealLabel(m.type)} · ${stringResource(R.string.unit_kcal, ctx.num(m.kcal.toLong()))}", style = MaterialTheme.typography.titleSmall)
+                            for (f in m.items) {
+                                val name = f.name ?: stringResource(R.string.day_food)
+                                Line(name, "${ctx.clock(zone, f.time)} · ${stringResource(R.string.unit_kcal, ctx.num(f.kcal.toLong()))}", del(f.id, f.origin, name))
+                            }
+                        }
                 }
                 if (day.water.isNotEmpty()) Section(stringResource(R.string.day_water)) {
                     Text(day.water.joinToString(" · ") { (t, ml) -> "${ctx.clock(zone, t)} ${ctx.getString(R.string.unit_ml_text, ctx.num(ml.toLong()))}" }, style = MaterialTheme.typography.bodyMedium)
@@ -187,7 +191,7 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
                         )
                     }
                 }
-                Text(stringResource(R.string.day_charts_insights_calorie_target), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 }
             }
         }
