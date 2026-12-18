@@ -16,7 +16,7 @@ import kotlin.time.Instant
  * (a coach's view of a member who doesn't share them), except records whose payload `enteredBy` is
  * [enteredBy] (what that coach entered themselves).
  */
-class RecordQueries(private val ds: DataSource, private val hidden: Set<String> = emptySet(), private val enteredBy: String? = null) {
+class RecordQueries(private val ds: DataSource, internal val hidden: Set<String> = emptySet(), private val enteredBy: String? = null) {
 
     /** The same queries without [kinds] (unless entered by [enteredBy]). */
     fun hiding(kinds: Set<String>, enteredBy: String?) = if (kinds.isEmpty()) this else RecordQueries(ds, kinds, enteredBy)

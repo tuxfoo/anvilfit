@@ -86,7 +86,8 @@ ask your admin for a reset link.
 inside are unencrypted. The [export](export-format.md) omits sign-in details and bookings.
 
 On the other server, use **Account → Import** (up to 1 GB). Choose record types and dates.
-Preview sends the whole ZIP to that server. Record filters don’t exclude photo files. Importing settings replaces
+Preview sends the whole ZIP to that server. Only photos linked to imported records are restored, up to your storage limit.
+If space runs out, free some and import the same ZIP again to restore the missing photos. Importing settings replaces
 your preferences, including coach sharing. Repeat imports use the same record IDs. Comments,
 voice notes, meal plans, workout templates and programs are for reading only.
 

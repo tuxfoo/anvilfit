@@ -185,6 +185,7 @@ class Comments(private val ds: DataSource) {
                     ORDER BY c.created_at DESC LIMIT 1)
             FROM unread u JOIN users m ON m.id = u.member_id
             JOIN records rec ON rec.user_id = u.member_id AND rec.id = u.record_id AND NOT rec.deleted
+            WHERE NOT EXISTS (SELECT 1 FROM conversations conv WHERE conv.id = u.record_id)
             ORDER BY u.latest DESC LIMIT ?
             """.trimIndent(),
         ).use { st ->

@@ -180,8 +180,13 @@ export const scenarios = {
       try { await open(t, page) }
       catch (e) { throw Error(page + ': ' + e.message) }
     }
+    await open(t, 'coaching')
+    await t.click('main .tabs button:nth-child(2)')
+    await t.wait("$('main').innerText.includes('Not shared · River Pike')")
+    assert.equal(await t.evaluate("!!$('main li > .bar')"), false)
     // No coach assigned yet. Opt out before the first assignment and check a fresh session.
     await open(t, 'account')
+    await t.wait("$('main').innerText.includes('Only photos linked to imported records are restored, up to your storage limit.')")
     t.api.rejectSettings = true
     await t.click('fieldset.share input[value=sleep]')
     await t.wait("$('main [role=alert]')?.innerText.includes('Settings unavailable')")

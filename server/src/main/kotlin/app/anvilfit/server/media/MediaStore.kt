@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server.media
 
+import app.anvilfit.server.db.transaction
+import java.sql.Connection
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
@@ -46,14 +48,26 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
     private val log = org.slf4j.LoggerFactory.getLogger(MediaStore::class.java)
 
     /** Stores an image. With [id], does nothing if that id already exists (imports are idempotent). */
-    fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID()): StoredImage {
+    fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID(), quotaBytes: Long = 0): StoredImage {
         val raw = readLimited(input, MAX_UPLOAD_BYTES)
         val image = decode(raw)
         val exif = readExif(raw)
         val scaled = orient(scaleDown(image, kind.maxSide, keepAlpha = kind == ImageKind.LOGO), exif.orientation)
         val bytes = encode(scaled, kind)
         val thumb = if (kind == ImageKind.PHOTO) encode(scaleDown(scaled, THUMB_SIDE, keepAlpha = false), kind) else null
-        ds.connection.use { c ->
+        val fullBytes = crypto?.encrypt(id, "full", bytes) ?: bytes
+        val thumbBytes = thumb?.let { crypto?.encrypt(id, "thumb", it) ?: it }
+        ds.transaction { c ->
+            if (owner != null && quotaBytes > 0) {
+                // Serialize imports for this account. Count both stored sizes, including encryption.
+                c.prepareStatement("SELECT id FROM users WHERE id = ? FOR UPDATE").use { st ->
+                    st.setObject(1, owner)
+                    st.executeQuery().use { it.next() }
+                }
+                if (c.usage(owner) + fullBytes.size + (thumbBytes?.size ?: 0) > quotaBytes) {
+                    throw MediaException("photo storage is full")
+                }
+            }
             c.prepareStatement(
                 """
                 INSERT INTO media (id, owner_id, content_type, width, height, bytes, purpose, thumb, encrypted)
@@ -65,9 +79,9 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                 st.setString(3, kind.contentType)
                 st.setInt(4, scaled.width)
                 st.setInt(5, scaled.height)
-                st.setBytes(6, crypto?.encrypt(id, "full", bytes) ?: bytes)
+                st.setBytes(6, fullBytes)
                 st.setString(7, kind.purpose)
-                st.setBytes(8, thumb?.let { crypto?.encrypt(id, "thumb", it) ?: it })
+                st.setBytes(8, thumbBytes)
                 st.setBoolean(9, crypto != null)
                 st.executeUpdate()
             }
@@ -154,37 +168,44 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
      * photos, which need the member's consent ([shared]) unless the coach took them ([coachTag]);
      * or one attached to a comment on the member's entries.
      */
-    fun coachMayView(member: UUID, id: UUID, coachTag: String, shared: Boolean, hiddenKinds: Set<String> = emptySet()): Boolean = ds.connection.use { c ->
-        // Kinds the member keeps from coaches stay hidden, photos and all, except entries this coach made.
-        c.prepareStatement(
-            """
-            SELECT 1 FROM records r
-            WHERE r.user_id = ? AND NOT r.deleted AND r.payload -> 'photos' @> jsonb_build_array(?::text)
-              AND (r.kind <> 'progress_photo' OR ? OR r.payload ->> 'enteredBy' = ?)
-              AND (r.kind <> ALL (?) OR r.payload ->> 'enteredBy' = ?)
-            UNION ALL
-            SELECT 1 FROM comments c
-            WHERE c.member_id = ? AND NOT c.deleted AND (c.photos @> jsonb_build_array(?::text) OR c.voice = ?::text)
-              AND NOT EXISTS (SELECT 1 FROM records h WHERE h.id = c.record_id AND h.user_id = c.member_id
-                              AND h.kind = ANY (?) AND h.payload ->> 'enteredBy' IS DISTINCT FROM ?)
-            LIMIT 1
-            """.trimIndent(),
-        ).use { st ->
-            val hidden = c.createArrayOf("text", hiddenKinds.toTypedArray())
-            st.setObject(1, member); st.setString(2, id.toString()); st.setBoolean(3, shared); st.setString(4, coachTag)
-            st.setArray(5, hidden); st.setString(6, coachTag)
-            st.setObject(7, member); st.setString(8, id.toString()); st.setString(9, id.toString())
-            st.setArray(10, hidden); st.setString(11, coachTag)
-            st.executeQuery().use { it.next() }
+    fun coachMayView(
+        member: UUID, id: UUID, coachTag: String, shared: Boolean, hiddenKinds: Set<String>,
+        canRead: (UUID, UUID?) -> Boolean,
+    ): Boolean {
+        val threads = ds.connection.use { c ->
+            c.prepareStatement(
+                """
+                SELECT 1 FROM records r
+                WHERE r.user_id = ? AND NOT r.deleted AND r.payload -> 'photos' @> jsonb_build_array(?::text)
+                  AND (r.kind <> 'progress_photo' OR ? OR r.payload ->> 'enteredBy' = ?)
+                  AND (r.kind <> ALL (?) OR r.payload ->> 'enteredBy' = ?)
+                LIMIT 1
+                """.trimIndent(),
+            ).use { st ->
+                st.setObject(1, member); st.setString(2, id.toString()); st.setBoolean(3, shared); st.setString(4, coachTag)
+                st.setArray(5, c.createArrayOf("text", hiddenKinds.toTypedArray())); st.setString(6, coachTag)
+                st.executeQuery().use { if (it.next()) return true }
+            }
+            c.prepareStatement(
+                """SELECT DISTINCT record_id, author_id FROM comments WHERE member_id = ? AND NOT deleted
+                   AND (photos @> jsonb_build_array(?::text) OR voice = ?::text)""",
+            ).use { st ->
+                st.setObject(1, member); st.setString(2, id.toString()); st.setString(3, id.toString())
+                st.executeQuery().use { rs ->
+                    buildList { while (rs.next()) add(rs.getObject(1, UUID::class.java) to rs.getObject(2, UUID::class.java)) }
+                }
+            }
         }
+        return threads.any { (thread, author) -> canRead(thread, author) }
     }
 
     /** Bytes of photos (both sizes) and voice notes [owner] has stored. */
-    fun usage(owner: UUID): Long = ds.connection.use { c ->
-        c.prepareStatement("SELECT coalesce(sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)), 0) FROM media WHERE owner_id = ? AND purpose IN ('photo', 'voice')").use { st ->
+    fun usage(owner: UUID): Long = ds.connection.use { it.usage(owner) }
+
+    private fun Connection.usage(owner: UUID): Long =
+        prepareStatement("SELECT coalesce(sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)), 0) FROM media WHERE owner_id = ? AND purpose IN ('photo', 'voice')").use { st ->
             st.setObject(1, owner); st.executeQuery().use { it.next(); it.getLong(1) }
         }
-    }
 
     /** Photo storage per account, for admins. */
     fun usageByOwner(): Map<String, Long> = ds.connection.use { c ->

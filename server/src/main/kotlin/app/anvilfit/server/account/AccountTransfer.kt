@@ -214,7 +214,7 @@ class AccountTransfer(
         )
     }
 
-    fun import(userId: UUID, input: InputStream, options: ImportOptions): ImportResult {
+    fun import(userId: UUID, input: InputStream, options: ImportOptions, quotaBytes: Long): ImportResult {
         val unknown = options.kinds - RecordKinds.ALL
         if (unknown.isNotEmpty()) throw ImportException("unknown categories: $unknown")
         val tz = TimeZone.of(settings.get(userId).timeZone)
@@ -226,12 +226,18 @@ class AccountTransfer(
         var settingsImported = false
         var sawManifest = false
         var photosImported = 0L
+        // In an export the records precede the photos. Unchanged records can still need a
+        // missing photo, for example after a previous import ran out of space.
+        val referenced = HashSet<String>()
         val batch = ArrayList<SyncRecord>()
 
         fun flush() {
             if (batch.isEmpty()) return
             val changes = withImportIds(userId, batch)
             val res = sync.push(userId, "import", changes)
+            for (record in res.accepted) {
+                if (!record.deleted) referenced.addAll(Payloads.photoIds(record.payload))
+            }
             unchanged += res.unchanged.size
             imported += res.accepted.size - res.unchanged.size
             rejected += res.rejected.size
@@ -242,8 +248,8 @@ class AccountTransfer(
             photoId(name)?.let { original ->
                 flush()
                 val id = importMediaId(userId, original, media.owned(userId, listOf(original)))
-                if (media.owned(userId, listOf(id)).isEmpty()) {
-                    try { media.putImage(userId, stream, ImageKind.PHOTO, id); photosImported++ }
+                if (id.toString() in referenced && media.owned(userId, listOf(id)).isEmpty()) {
+                    try { media.putImage(userId, stream, ImageKind.PHOTO, id, quotaBytes); photosImported++ }
                     catch (_: MediaException) { rejected++ }
                 }
                 return@readZip

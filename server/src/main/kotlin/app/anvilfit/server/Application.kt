@@ -271,6 +271,7 @@ fun Application.anvilfit(
     runCatching { exercises.seed() }
         .onSuccess { if (it > 0) log.info("loaded $it exercises into the library") }
         .onFailure { log.error("loading the exercise library failed", it) }
+    if (config.mediaKeyFile == null) app.anvilfit.server.media.requireUnencryptedDatabase(dataSource)
     val mediaCrypto = config.mediaKeyFile?.let { app.anvilfit.server.media.loadMediaKey(dataSource, it, config.mediaKeyLost) { m -> log.error(m) } }
     val media = MediaStore(dataSource, mediaCrypto)
     val twoFactor = app.anvilfit.server.auth.TwoFactor(dataSource, mediaCrypto)
@@ -347,11 +348,12 @@ fun Application.anvilfit(
     }
     fun requireRules(user: UUID) { if (!rulesCurrent(user)) throw app.anvilfit.server.moderation.RulesNotAcceptedException() }
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
-    fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
+    fun dayData(view: RecordQueries, member: UUID, day: LocalDate, tz: TimeZone): DayData {
         val from = day.atStartOfDayIn(tz)
         val to = day.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
-        val recs = queries.inRange(member, listOf(RecordKinds.STEPS, RecordKinds.EXERCISE_SESSION), from, to)
+        val recs = view.inRange(member, listOf(RecordKinds.STEPS, RecordKinds.EXERCISE_SESSION), from, to)
         return DayData(
+            hidden = view.hidden,
             steps = app.anvilfit.core.activity.SessionMetrics.stepsBetween(from, to, recs.filter { it.kind == RecordKinds.STEPS }.map(Payloads::steps)),
             workouts = recs.count { it.kind == RecordKinds.EXERCISE_SESSION && it.startTime >= from },
         )
@@ -363,9 +365,10 @@ fun Application.anvilfit(
      * who are told about this member (e.g. one covering for a sick colleague).
      */
     fun taskDoneTo(task: app.anvilfit.server.tasks.TaskView, member: UUID): List<UUID> {
+        if (task.auto?.hiddenBy(settingsRepo.get(member).kindsHiddenFromCoaches()) == true) return emptyList()
         val creator = task.createdBy?.id?.let(UUID::fromString)
         val cover = tasks.groupCoachesFor(UUID.fromString(task.id), member).intersect(coachIds(member).toSet())
-        return (listOfNotNull(creator) + cover).distinct()
+        return (listOfNotNull(creator) + cover).distinct().filter { coaching.isAssigned(it, member) }
     }
     /** Notifications never get in the way of saving: failures are logged. */
     /** Sessions as a calendar: for a member, who runs each; for its coach, how many booked. */
@@ -444,7 +447,32 @@ fun Application.anvilfit(
         val q = queries.hiding(hidden, Payloads.coachTag(me.toString()))
         return q to DashboardService(q, settingsRepo)
     }
-    val overview = app.anvilfit.server.coach.CoachOverview(queries, tasks, settingsRepo) { m, d, tz -> dayData(m, d, tz) }
+    // The caller has checked access to the member. A direct conversation is private even
+    // if a client uses its UUID as a record id.
+    data class Thread(val id: UUID, val kind: String, val startTime: Instant?, val participants: List<UUID>? = null)
+    fun threadFor(me: UUID, subject: UUID, uuid: UUID, view: RecordQueries): Thread? {
+        conversations.byId(uuid)?.let { conv ->
+            if (conv.member != subject || (me != conv.member && me != conv.coach)) return null
+            return Thread(uuid, "message", null, listOf(conv.coach, conv.member))
+        }
+        val rec = view.byId(subject, uuid.toString())
+        if (rec != null && rec.kind in Comments.COMMENTABLE) return Thread(uuid, rec.kind, rec.startTime)
+        tasks.instance(subject, uuid)?.let { (task, day) ->
+            if (task.personal && me != subject) return null
+            return Thread(uuid, "task", noonUtc(day))
+        }
+        return dayThreads.dayOf(subject, uuid)?.let { Thread(uuid, "day", noonUtc(it)) }
+    }
+    fun ApplicationCall.commentable(recordId: String?): Thread {
+        val uuid = recordId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: throw MissingException("no such entry")
+        return threadFor(principal<UserPrincipal>()!!.userId, subjectId(), uuid, recordsView().first)
+            ?: throw MissingException("no such entry")
+    }
+    fun ApplicationCall.requireCommentThread(member: UUID, id: UUID, me: UUID) {
+        val comment = comments.get(member, id, me) ?: throw MissingException("no such comment")
+        commentable(comment.recordId)
+    }
+    val overview = app.anvilfit.server.coach.CoachOverview(queries, tasks, settingsRepo, ::dayData)
     val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments, personalRecords, mealPlans, workouts, favourites)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
     launch(Dispatchers.IO) {
@@ -910,7 +938,14 @@ fun Application.anvilfit(
                     val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                     val subject = call.subjectId()
                     val visible = id != null && (subject == p.userId ||
-                        settingsRepo.get(subject).let { s -> media.coachMayView(subject, id, Payloads.coachTag(p.userId.toString()), s.shareProgressPhotos, s.kindsHiddenFromCoaches()) })
+                        settingsRepo.get(subject).let { s ->
+                            val tag = Payloads.coachTag(p.userId.toString())
+                            val view = queries.hiding(s.kindsHiddenFromCoaches(), tag)
+                            val blocked by lazy { moderation.blocked(p.userId) }
+                            media.coachMayView(subject, id, tag, s.shareProgressPhotos, view.hidden) { thread, author ->
+                                (author == null || author !in blocked) && threadFor(p.userId, subject, thread, view) != null
+                            }
+                        })
                     val thumb = call.request.queryParameters["size"] == "thumb"
                     // Or a picture on a task, announcement or group chat message that reached the reader.
                     val img = if (id == null) null
@@ -1253,26 +1288,6 @@ fun Application.anvilfit(
                     }
                 }
 
-                // Comment threads on a member's workouts and food: the member and their assigned
-                // coaches (?member=<id>) read and write them.
-                // A thread is on a workout or food entry, on one day of a task, or a coach-member conversation.
-                // [participants]: who is told about new messages (null = the member and all their coaches).
-                data class Thread(val id: UUID, val kind: String, val startTime: Instant?, val participants: List<UUID>? = null)
-                fun ApplicationCall.commentable(recordId: String?): Thread {
-                    val subject = subjectId()
-                    val rec = recordId?.let { recordsView().first.byId(subject, it) }
-                    if (rec != null && rec.kind in Comments.COMMENTABLE) return Thread(UUID.fromString(rec.id), rec.kind, rec.startTime)
-                    val uuid = recordId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: throw MissingException("no such entry")
-                    tasks.instance(subject, uuid)?.let { return Thread(uuid, "task", noonUtc(it.second)) }
-                    dayThreads.dayOf(subject, uuid)?.let { return Thread(uuid, "day", noonUtc(it)) }
-                    // A conversation: only its coach (while assigned, checked by subjectId) and its member.
-                    val me = principal<UserPrincipal>()!!.userId
-                    val conv = conversations.byId(uuid)
-                    if (conv != null && conv.member == subject && (me == conv.member || me == conv.coach)) {
-                        return Thread(uuid, "message", null, listOf(conv.coach, conv.member))
-                    }
-                    throw MissingException("no such entry")
-                }
                 fun checkPhotos(member: UUID, photos: List<String>, voice: String? = null) {
                     val ids = photos.map(UUID::fromString)
                     if (media.owned(member, ids, "photo").size != ids.toSet().size) throw CommentException("unknown photo")
@@ -1310,6 +1325,7 @@ fun Application.anvilfit(
                     requireRules(p.userId)
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such comment")
                     val member = call.subjectId()
+                    call.requireCommentThread(member, id, p.userId)
                     val input = call.receive<CommentInput>()
                     runCatching { checkPhotos(member, input.photos) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
                     val updated = comments.edit(member, id, p.userId, input) ?: throw MissingException("no such comment of yours")
@@ -1318,7 +1334,9 @@ fun Application.anvilfit(
                 delete("/comments/{id}") {
                     val p = call.principal<UserPrincipal>()!!
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such comment")
-                    if (!comments.delete(call.subjectId(), id, p.userId)) throw MissingException("no such comment you may delete")
+                    val member = call.subjectId()
+                    call.requireCommentThread(member, id, p.userId)
+                    if (!comments.delete(member, id, p.userId)) throw MissingException("no such comment you may delete")
                     call.respond(HttpStatusCode.NoContent)
                 }
                 // The comment thread on a whole day (?date=yyyy-mm-dd) of the member's (or the viewed member's).
@@ -1331,7 +1349,11 @@ fun Application.anvilfit(
                     val p = call.principal<UserPrincipal>()!!
                     val ids = call.request.queryParameters["records"].orEmpty().split(',').filter { it.isNotBlank() }.take(200)
                         .mapNotNull { runCatching { UUID.fromString(it.trim()) }.getOrNull() }
-                    call.respond(comments.counts(call.subjectId(), ids, p.userId))
+                    val member = call.subjectId()
+                    val view = call.recordsView().first
+                    call.respond(comments.counts(member, ids, p.userId).filterKeys {
+                        threadFor(p.userId, member, UUID.fromString(it), view) != null
+                    })
                 }
                 // Threads with comments I haven't read: mine and my members'.
                 // Announcements to my groups (members; a coach viewing a member sees theirs).
@@ -1362,7 +1384,16 @@ fun Application.anvilfit(
                     val knows = { u: UUID -> coaching.coachesOf(p.userId).any { it.id == u.toString() } || coaching.membersOf(p.userId).any { it.id == u.toString() } || groupChat.together(p.userId, u) }
                     val report = moderation.report(
                         p.userId, call.receive<app.anvilfit.server.moderation.ReportInput>(),
-                        canSeeComment = { member, _ -> member == p.userId || coaching.isAssigned(p.userId, member) },
+                        canSeeComment = { member, thread ->
+                            val me = p.userId
+                            when {
+                                member == me -> threadFor(me, member, thread, queries) != null
+                                !p.isStaff || !coaching.isAssigned(me, member) -> false
+                                else -> threadFor(me, member, thread, queries.hiding(
+                                    settingsRepo.get(member).kindsHiddenFromCoaches(), Payloads.coachTag(me.toString()),
+                                )) != null
+                            }
+                        },
                         canSeeAnnouncement = { id -> tasks.announcementsFor(p.userId).any { it.id == id.toString() } },
                         knows = knows,
                         canSeeChat = { g -> groupChat.access(p.userId, g) != null },
@@ -1456,7 +1487,8 @@ fun Application.anvilfit(
                     val day = call.request.queryParameters["date"]?.let { LocalDate.parse(it) } ?: Clock.System.now().toLocalDateTime(tz).date
                     // A member's own tasks are theirs alone: a coach viewing them doesn't see those.
                     val own = subject == call.principal<UserPrincipal>()!!.userId
-                    call.respond(tasks.day(subject, day, withPersonal = own) { dayData(subject, it, tz) })
+                    val view = call.recordsView().first
+                    call.respond(tasks.day(subject, day, withPersonal = own) { dayData(view, subject, it, tz) })
                 }
                 // Record a result (a time, reps…) or tick off a part of a task day; done = false clears it.
                 post("/tasks/{id}/result") {
@@ -1559,7 +1591,13 @@ fun Application.anvilfit(
                     val p = call.principal<UserPrincipal>()!!
                     val ids = call.request.queryParameters["targets"].orEmpty().split(',').filter { it.isNotBlank() }.take(300)
                         .mapNotNull { runCatching { UUID.fromString(it.trim()) }.getOrNull() }
-                    call.respond(reactions.on(call.subjectId(), ids, p.userId))
+                    val member = call.subjectId()
+                    val view = call.recordsView().first
+                    call.respond(reactions.on(member, ids, p.userId).filterKeys {
+                        val target = UUID.fromString(it)
+                        val thread = comments.get(member, target, p.userId)?.recordId?.let(UUID::fromString) ?: target
+                        threadFor(p.userId, member, thread, view) != null
+                    })
                 }
                 get("/comments/inbox") {
                     val me = call.principal<UserPrincipal>()!!.userId
@@ -1748,8 +1786,10 @@ fun Application.anvilfit(
                     get("/tasks/progress") {
                         val p = call.requireStaff()
                         val members = coaching.membersOf(p.userId)
-                        val tzOf = members.associate { UUID.fromString(it.id) to TimeZone.of(settingsRepo.get(UUID.fromString(it.id)).timeZone) }
-                        call.respond(tasks.progress(p.userId, { Clock.System.now().toLocalDateTime(tzOf.getValue(it)).date }, members) { m, d -> dayData(m, d, tzOf.getValue(m)) })
+                        val settings = members.associate { UUID.fromString(it.id).let { id -> id to settingsRepo.get(id) } }
+                        val tzOf = settings.mapValues { TimeZone.of(it.value.timeZone) }
+                        val views = settings.mapValues { queries.hiding(it.value.kindsHiddenFromCoaches(), Payloads.coachTag(p.userId.toString())) }
+                        call.respond(tasks.progress(p.userId, { Clock.System.now().toLocalDateTime(tzOf.getValue(it)).date }, members) { m, d -> dayData(views.getValue(m), m, d, tzOf.getValue(m)) })
                     }
                 }
                 // Invite links: admins invite members (any coach) and coaches; coaches invite members to themselves.
@@ -2104,7 +2144,7 @@ fun Application.anvilfit(
                         includeSettings = q["settings"]?.toBooleanStrictOrNull() ?: false,
                     )
                     val body = call.receiveChannel().toInputStream()
-                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options) })
+                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options, instance.get().photoQuotaMb * 1_048_576L) })
                     refreshRecords(p.userId)
                 }
                 post("/sync/changes") {

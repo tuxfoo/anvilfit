@@ -1122,6 +1122,52 @@ class ServerTest {
     }
 
     @Test
+    fun `automatic tasks only count activity visible to the viewer`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val other = client.newUser("other@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
+        val today = kotlin.time.Clock.System.now().toString().take(10) // members' time zone is UTC by default
+
+        val now = kotlin.time.Instant.parse("${today}T12:00:00Z")
+        client.push(member,
+            SyncChange(UUID.randomUUID().toString(), RecordKinds.STEPS, Provenance.anvilfit(), now, now + 1.minutes, buildJsonObject { put("count", 2500) }),
+            SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), now, now + 30.minutes, buildJsonObject { put("type", "RUNNING") }))
+        for (check in listOf(AutoCheck("steps", 2000), AutoCheck("workout"))) {
+            assertEquals(HttpStatusCode.Created, client.post("/api/v1/coach/tasks") {
+                bearerAuth(coach); contentType(ContentType.Application.Json)
+                setBody(NewTask(check.kind, memberId = memberId, date = today, repeat = Repeat.DAILY, auto = check))
+            }.status)
+        }
+        suspend fun viewed() = client.get("/api/v1/tasks/day?member=$memberId") { bearerAuth(coach) }.body<List<TaskDay>>()
+        assertEquals(2, viewed().count { it.auto })
+        val settings = client.get("/api/v1/settings") { bearerAuth(member) }.body<app.anvilfit.core.model.UserSettings>()
+        client.put("/api/v1/settings") {
+            bearerAuth(member); contentType(ContentType.Application.Json)
+            setBody(settings.copy(hiddenFromCoaches = setOf("activity", "workouts")))
+        }
+        val mine = client.get("/api/v1/tasks/day") { bearerAuth(member) }.body<List<TaskDay>>()
+        assertEquals(2, mine.count { it.auto && it.done && it.streak == 1 })
+        assertEquals(2, viewed().count { it.notShared && !it.auto && !it.done && it.streak == null && it.progress == null })
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/tasks/day?member=$memberId") { bearerAuth(other) }.status)
+        val progress = client.get("/api/v1/coach/tasks/progress") { bearerAuth(coach) }.body<List<TaskProgress>>()
+        assertEquals(2, progress.count { it.notShared.single().id == memberId && it.done.isEmpty() && it.notDone.isEmpty() && it.streaks.isEmpty() })
+        val summary = client.get("/api/v1/coach/overview") { bearerAuth(coach) }.body<List<app.anvilfit.server.coach.MemberSummary>>().single()
+        assertEquals(0, summary.tasksDone)
+        assertEquals(0, summary.tasksTotal)
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/tasks/${mine.first().id}/done") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(DoneRequest(true))
+        }.status)
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(coach) }.body<NotificationList>().items.none { it.type == NotificationType.TASK_DONE })
+    }
+
+    @Test
     fun `coaches set daily tasks for members and groups, members tick them off`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("admin@example.com")
@@ -1480,10 +1526,21 @@ class ServerTest {
         }
         val runId = UUID.randomUUID().toString()
         client.push(member, SyncChange(runId, RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), t, t + 30.minutes, buildJsonObject { put("type", "RUNNING") }))
-        suspend fun comment(token: String, record: String, body: String, forMember: String? = null) =
-            client.post("/api/v1/comments${forMember?.let { "?member=$it" } ?: ""}") { bearerAuth(token); contentType(ContentType.Application.Json); setBody(NewComment(record, body)) }
-        assertEquals(HttpStatusCode.Created, comment(coach, runId, "Nice pacing", memberId).status)
-        assertEquals(HttpStatusCode.Created, comment(member, runId, "Thanks!").status)
+        val tone = javaClass.getResourceAsStream("/voice/tone.ogg")!!.readBytes()
+        suspend fun voice(token: String) = client.post("/api/v1/media/voice?member=$memberId") {
+            bearerAuth(token); setBody(tone)
+        }.body<app.anvilfit.server.media.StoredVoice>().id
+        val coachVoice = voice(coach)
+        val memberVoice = voice(member)
+        suspend fun comment(token: String, record: String, body: String, forMember: String? = null, note: String? = null) =
+            client.post("/api/v1/comments${forMember?.let { "?member=$it" } ?: ""}") {
+                bearerAuth(token); contentType(ContentType.Application.Json); setBody(NewComment(record, body, voice = note))
+            }
+        assertEquals(HttpStatusCode.Created, comment(coach, runId, "Nice pacing", memberId, coachVoice).status)
+        assertEquals(HttpStatusCode.Created, comment(member, runId, "Thanks!", note = memberVoice).status)
+        suspend fun readVoice(id: String) = client.get("/api/v1/media/$id") { bearerAuth(member) }.status
+        assertEquals(HttpStatusCode.OK, readVoice(coachVoice))
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/$coachVoice") { bearerAuth(member2) }.status)
         val conv = client.get("/api/v1/messages") { bearerAuth(member2) }.body<List<ConversationView>>().single()
         assertEquals(HttpStatusCode.Created, comment(member2, conv.id, "See you Thursday").status)
         assertEquals(HttpStatusCode.Created, comment(coach, conv.id, "See you then", member2Id).status)
@@ -1511,6 +1568,8 @@ class ServerTest {
         // The coach goes: their comments and messages go too, not just their login.
         assertEquals(HttpStatusCode.NoContent, deleteAccount(coach, "correct horse battery"))
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(coach) }.status)
+        assertEquals(HttpStatusCode.NotFound, readVoice(coachVoice))
+        assertEquals(HttpStatusCode.OK, readVoice(memberVoice))
         assertEquals(listOf("Thanks!"), client.get("/api/v1/comments?record=$runId") { bearerAuth(member) }.body<List<CommentView>>().map { it.body })
         assertTrue(client.get("/api/v1/messages") { bearerAuth(member2) }.body<List<ConversationView>>().isEmpty())
         fun count(sql: String) = pg.postgresDatabase.connection.use { c -> c.createStatement().use { st -> st.executeQuery(sql).use { it.next(); it.getInt(1) } } }
@@ -1623,9 +1682,21 @@ class ServerTest {
         val mine = client.get("/api/v1/messages") { bearerAuth(member) }.body<List<ConversationView>>()
         assertEquals(setOf("coach@example.com", "coach2@example.com"), mine.map { it.with.email }.toSet())
         val conv = mine.single { it.with.email == "coach@example.com" }
-        assertEquals(HttpStatusCode.Created, client.post("/api/v1/comments") {
-            bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Can we move Thursday's session?"))
-        }.status)
+        val tone = javaClass.getResourceAsStream("/voice/tone.ogg")!!.readBytes()
+        val voice = client.post("/api/v1/media/voice") { bearerAuth(member); setBody(tone) }.body<app.anvilfit.server.media.StoredVoice>()
+        val jpeg = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()
+        val photo = client.post("/api/v1/media") { bearerAuth(member); setBody(jpeg) }.body<app.anvilfit.server.media.StoredImage>()
+        val note = client.post("/api/v1/comments") {
+            bearerAuth(member); contentType(ContentType.Application.Json)
+            setBody(NewComment(conv.id, "Can we move Thursday's session?", listOf(photo.id), voice.id))
+        }.body<CommentView>()
+        for (id in listOf(photo.id, voice.id)) {
+            suspend fun read(token: String) = client.get("/api/v1/media/$id?member=$memberId") { bearerAuth(token) }.status
+            assertEquals(HttpStatusCode.OK, read(member))
+            assertEquals(HttpStatusCode.OK, read(coach))
+            assertEquals(HttpStatusCode.NotFound, read(coach2))
+            assertEquals(HttpStatusCode.Forbidden, read(admin))
+        }
 
         val coachSide = client.get("/api/v1/messages") { bearerAuth(coach) }.body<List<ConversationView>>().single()
         assertEquals(conv.id, coachSide.id)
@@ -1638,6 +1709,20 @@ class ServerTest {
             bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Sure, Friday 7:00?"))
         }.status)
         assertEquals(2, client.get("/api/v1/comments?record=${conv.id}") { bearerAuth(member) }.body<List<CommentView>>().size)
+        client.put("/api/v1/reactions?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(ReactionRequest(note.id, "👍"))
+        }
+        for (reader in listOf(member, coach, coach2)) {
+            val counts = client.get("/api/v1/comments/counts?member=$memberId&records=${conv.id}") { bearerAuth(reader) }.body<Map<String, ThreadCount>>()
+            val reactions = client.get("/api/v1/reactions?member=$memberId&targets=${note.id}") { bearerAuth(reader) }.body<Map<String, List<ReactionCount>>>()
+            assertEquals(reader != coach2, conv.id in counts)
+            assertEquals(reader != coach2, note.id in reactions)
+        }
+        suspend fun report(token: String) = client.post("/api/v1/reports") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(ReportInput("comment", note.id, "spam"))
+        }.status
+        assertEquals(HttpStatusCode.BadRequest, report(coach2))
+        assertEquals(HttpStatusCode.Created, report(coach))
     }
 
     @Test

@@ -169,12 +169,41 @@ class AccountTransferTest {
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${unused.id}") { bearerAuth(owner) }.status)
         assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/${photo.id}") { bearerAuth(owner) }.status)
 
+        // The export also contains a pending upload. No imported record refers to it.
+        val pending = client.post("/api/v1/media") { bearerAuth(owner); setBody(sidewaysJpeg()) }.body<StoredImage>()
         val zip = client.get("/api/v1/account/export") { bearerAuth(owner) }.bodyAsBytes()
         val names = ZipInputStream(ByteArrayInputStream(zip)).use { z -> generateSequence { z.nextEntry?.name }.toList() }
         assertTrue("photos/${photo.id}.jpg" in names)
-        assertEquals(1, client.post("/api/v1/account/import/preview") { bearerAuth(owner); setBody(zip) }.body<ImportPreview>().photos)
+        assertTrue("photos/${pending.id}.jpg" in names)
+        assertEquals(2, client.post("/api/v1/account/import/preview") { bearerAuth(owner); setBody(zip) }.body<ImportPreview>().photos)
 
+        val filtered = client.post("/api/v1/account/import?kinds=${RecordKinds.STEPS}") { bearerAuth(other); setBody(zip) }.body<ImportResult>()
+        assertEquals(0, filtered.photosImported)
+        assertEquals(0L, client.get("/api/v1/me/storage") { bearerAuth(other) }.body<StorageUsage>().usedBytes)
+
+        // Leave one byte free. Even a small photo and its thumbnail would cross the quota.
+        val admin = client.login("source@example.com", "source password 1")
+        suspend fun quota(mb: Int) {
+            assertEquals(HttpStatusCode.OK, client.put("/api/v1/admin/settings") {
+                bearerAuth(admin); contentType(ContentType.Application.Json)
+                setBody(app.anvilfit.server.admin.InstanceSettings(registrationOpen = true, photoQuotaMb = mb))
+            }.status)
+        }
+        val filler = client.post("/api/v1/media") { bearerAuth(other); setBody(sidewaysJpeg()) }.body<StoredImage>()
+        pg.postgresDatabase.connection.use { c ->
+            c.prepareStatement("UPDATE media SET bytes = repeat('x', 1048575)::bytea, thumb = NULL WHERE id = ?").use { st ->
+                st.setObject(1, UUID.fromString(filler.id)); st.executeUpdate()
+            }
+        }
+        quota(1)
+        val full = client.post("/api/v1/account/import?kinds=${RecordKinds.NUTRITION}") { bearerAuth(other); setBody(zip) }.body<ImportResult>()
+        assertEquals(1, full.imported)
+        assertEquals(1, full.rejected)
+        assertEquals(0, full.photosImported)
+        assertEquals(1048575L, client.get("/api/v1/me/storage") { bearerAuth(other) }.body<StorageUsage>().usedBytes)
+        quota(1024)
         val result = client.post("/api/v1/account/import?kinds=${RecordKinds.NUTRITION}") { bearerAuth(other); setBody(zip) }.body<ImportResult>()
+        assertEquals(1, result.unchanged)
         assertEquals(1, result.photosImported)
         val faves = client.get("/api/v1/food/favourites") { bearerAuth(other) }.body<List<app.anvilfit.core.sync.SyncRecord>>()
         assertEquals(listOf("\"Fake salad\""), faves.map { it.payload["name"].toString() })

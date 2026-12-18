@@ -96,7 +96,15 @@ class Mailer(
 
     // --- Admin settings -------------------------------------------------------------------------
 
-    fun adminView() = EmailAdminView(email, secret() != null, crypto != null)
+    // The admin must still be able to replace a password encrypted under a lost key.
+    fun adminView(): EmailAdminView {
+        val stored = ds.connection.use { c ->
+            c.createStatement().use { st ->
+                st.executeQuery("SELECT 1 FROM instance_secrets WHERE name = 'smtp_password'").use { it.next() }
+            }
+        }
+        return EmailAdminView(email, stored, crypto != null)
+    }
 
     fun update(by: UUID, u: EmailAdminUpdate): EmailAdminView {
         u.settings.validationError()?.let { throw IllegalArgumentException(it) }

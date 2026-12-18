@@ -133,10 +133,41 @@ class MediaCryptoTest {
             assertEquals(1, warnings.size)
             assertEquals(null, MediaStore(ds, other).getOwned(photo, owner))
 
-            // The right key restored: the photo is back.
+            // The replacement survives a normal restart, even with the unreadable photo.
+            app.anvilfit.server.media.loadMediaKey(ds, path, keyLost = false) { error(it) }
+            // Returning to the old key is another explicit replacement.
             java.io.File(path).writeText(kept)
-            val back = app.anvilfit.server.media.loadMediaKey(ds, path, keyLost = false) {}
+            assertFailsWith<app.anvilfit.server.media.MediaKeyException> {
+                app.anvilfit.server.media.loadMediaKey(ds, path, keyLost = false) {}
+            }
+            val back = app.anvilfit.server.media.loadMediaKey(ds, path, keyLost = true) {}
             assertEquals(0xFF.toByte(), MediaStore(ds, back).getOwned(photo, owner)!!.bytes[0])
+        }
+    }
+
+    @Test
+    fun `an encrypted mail password alone prevents silently creating or adopting a key`() {
+        EmbeddedPostgres.start().use { own ->
+            val ds = own.postgresDatabase
+            Database.migrate(ds)
+            ds.connection.use { c ->
+                c.createStatement().use { it.execute("INSERT INTO instance_secrets VALUES ('smtp_password', 'ciphertext', TRUE)") }
+            }
+            val path = Files.createTempDirectory("smtp-key").resolve("media.key").toString()
+            assertFailsWith<app.anvilfit.server.media.MediaKeyException> { app.anvilfit.server.media.requireUnencryptedDatabase(ds) }
+            assertFailsWith<app.anvilfit.server.media.MediaKeyException> {
+                app.anvilfit.server.media.loadMediaKey(ds, path, false) {}
+            }
+            assertFalse(java.io.File(path).exists())
+            MediaCrypto.fromKeyFile(path)
+            assertFailsWith<app.anvilfit.server.media.MediaKeyException> {
+                app.anvilfit.server.media.loadMediaKey(ds, path, false) {}
+            }
+            java.io.File(path).delete()
+            val warnings = mutableListOf<String>()
+            app.anvilfit.server.media.loadMediaKey(ds, path, true) { warnings += it }
+            assertEquals(1, warnings.size)
+            app.anvilfit.server.media.loadMediaKey(ds, path, false) { error(it) }
         }
     }
 

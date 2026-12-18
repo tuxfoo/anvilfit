@@ -28,7 +28,9 @@ On import, photo ids follow the same rule as record ids: kept when restoring int
 2. `POST /api/v1/account/import?kinds=<kind,kind,...>&since=<YYYY-MM-DD>&settings=<true|false>` with
    the same ZIP imports the chosen record kinds from the start of `since` in the destination
    account’s time zone (all history if omitted). Settings replace the destination settings if
-   selected. Photo files are processed independently of record filters.
+   selected. Only photos referenced by accepted records (including unchanged ones) are imported.
+   The account storage limit includes thumbnails and voice notes. A photo that won’t fit counts
+   as rejected. The record keeps its photo ID so a repeat import can fill in the missing file.
 
 Records keep their provenance. Health Connect data de-duplicates by
 `(origin, hcRecordId)`. When the importing account already owns a record's ID (a restore), the ID is
