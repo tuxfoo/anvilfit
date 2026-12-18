@@ -52,6 +52,8 @@ data class TaskInfo(
     val measure: Measure? = null,
     val parts: List<TaskPart> = emptyList(),
     val personal: Boolean = false,
+    /** Repeats until this day (yyyy-mm-dd), if it ends. */
+    val until: String? = null,
     /** Pictures the coach attached (media ids, readable by everyone the task reaches). */
     val photos: List<String> = emptyList(),
 )
@@ -76,6 +78,39 @@ data class TaskDay(
     fun partDone(part: String): Boolean = results.any { it.part == part }
     /** Ticked by hand: no result to record, no parts, and not ticked by the day's data. */
     val simple get() = task.measure == null && task.parts.isEmpty() && task.auto == null
+}
+
+/** A member's own task as it's sent (POST and PUT /tasks/mine). Everything is replaced, so [from] keeps all there was. */
+@Serializable
+data class OwnTask(
+    val title: String,
+    val details: String? = null,
+    val date: String,
+    val repeat: String = "ONCE",
+    val until: String? = null,
+    val auto: AutoCheck? = null,
+    val weekdays: List<Int> = emptyList(),
+    val measure: Measure? = null,
+    val parts: List<TaskPart> = emptyList(),
+    val photos: List<String> = emptyList(),
+) {
+    /** Enough filled in to send (the server checks again). */
+    val complete: Boolean get() = title.isNotBlank() && (repeat != "DAYS" || weekdays.isNotEmpty()) &&
+        (repeat == "ONCE" || until == null || until >= date) &&
+        (measure == null || ((measure.kind != "number" || !measure.unit.isNullOrBlank()) && (measure.timerSeconds == null || measure.timerSeconds in TIMER)))
+
+    /** Without answers to questions that no longer apply (an end date on a task that comes once). */
+    fun tidy() = copy(
+        title = title.trim(), details = details?.trim()?.ifEmpty { null }, until = until.takeIf { repeat != "ONCE" },
+        weekdays = if (repeat == "DAYS") weekdays else emptyList(),
+        measure = measure?.let { m -> m.copy(unit = m.unit?.trim().takeIf { m.kind == "number" }) }.takeIf { parts.isEmpty() },
+    )
+
+    companion object {
+        /** Seconds a task's timer may run. */
+        val TIMER = 5..3600
+        fun from(t: TaskInfo) = OwnTask(t.title, t.details, t.date, t.repeat, t.until, t.auto, t.weekdays, t.measure, t.parts, t.photos)
+    }
 }
 
 /** For POST /tasks/{id}/result. done = false clears it. */

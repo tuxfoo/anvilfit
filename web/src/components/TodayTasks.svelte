@@ -174,7 +174,7 @@
     e.preventDefault();
     if (ownBusy) return;
     ownBusy = true; ownMsg = ''; error = '';
-    const body = { title: ownTitle, details: ownDetails || null, ...fieldsBody(ownFields), parts: [] };
+    const body = { title: ownTitle, details: ownDetails || null, ...fieldsBody(ownFields) }; // with the exercises of a task made from a workout
     try {
       if (ownEditing) await api.put(`/tasks/mine/${ownEditing.id}`, body); else await api.post('/tasks/mine', body);
       ownMsg = tr(ownEditing ? 'tasks.ownUpdated' : 'tasks.ownAdded', { title: ownTitle });

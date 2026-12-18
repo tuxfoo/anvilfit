@@ -710,7 +710,6 @@
     <string name="food_carbs_g">Carbs (g)</string>
     <string name="food_fat_g">Fat (g)</string>
     <string name="tasks_no_tasks_day">No tasks on this day.</string>
-    <string name="tasks_coaches_set_tasks_website">Coaches set tasks on the website, and you can add your own there (Today → Your own tasks).</string>
     <string name="tasks_done">✓ Done</string>
     <string name="tasks_clear">Clear</string>
     <string name="tasks_reset">Reset</string>
@@ -1382,5 +1381,45 @@
     <plurals name="sign_ins_others_done">
         <item quantity="one">%1$d other device is signed out.</item>
         <item quantity="other">%1$d other devices are signed out.</item>
+    </plurals>
+    <string name="common_edit">Edit</string>
+    <string name="message_edit">Edit message</string>
+    <string name="message_text">Text</string>
+    <string name="message_options">Edit or delete this message</string>
+    <string name="message_edited">edited</string>
+    <string name="message_confirm_delete">Delete this message for both of you?</string>
+    <string name="own_title">Your own tasks</string>
+    <string name="own_new">New task</string>
+    <string name="own_change">Change task</string>
+    <string name="own_hint">Only you see these. They\'re on your day whenever they come round.</string>
+    <string name="own_task">Task</string>
+    <string name="own_task_example">e.g. Plank</string>
+    <string name="own_notes">Notes (optional)</string>
+    <string name="own_repeat">How often</string>
+    <string name="own_once">Once</string>
+    <string name="own_weekly">Once a week</string>
+    <string name="own_days">On chosen days</string>
+    <string name="own_weekly_hint">It shows all week, from the start date\'s day of the week, until it\'s done.</string>
+    <string name="own_starts">Starts %1$s</string>
+    <string name="own_until">Until %1$s</string>
+    <string name="own_until_choose">Until… (optional)</string>
+    <string name="own_no_end">No end date</string>
+    <string name="own_record">What you record</string>
+    <string name="own_just_tick">Nothing, just tick it off</string>
+    <string name="own_time">A time</string>
+    <string name="own_reps">Reps</string>
+    <string name="own_distance">A distance</string>
+    <string name="own_weight">A weight</string>
+    <string name="own_number">A number</string>
+    <string name="own_unit">Unit, e.g. laps, floors, cm</string>
+    <string name="own_better">Better is</string>
+    <string name="own_higher">Higher (more, longer)</string>
+    <string name="own_lower">Lower (faster, fewer)</string>
+    <string name="own_timer">Timer in seconds (optional)</string>
+    <string name="own_timer_hint">From 5 to 3600</string>
+    <string name="own_confirm_delete">Delete “%1$s”? Its past results go too.</string>
+    <plurals name="own_parts">
+        <item quantity="one">Its %1$d exercise stays as it is.</item>
+        <item quantity="other">Its %1$d exercises stay as they are.</item>
     </plurals>
 </resources>
