@@ -1669,9 +1669,21 @@ class ServerTest {
         val mine = client.get("/api/v1/messages") { bearerAuth(member) }.body<List<ConversationView>>()
         assertEquals(setOf("coach@example.com", "coach2@example.com"), mine.map { it.with.email }.toSet())
         val conv = mine.single { it.with.email == "coach@example.com" }
-        assertEquals(HttpStatusCode.Created, client.post("/api/v1/comments") {
-            bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Can we move Thursday's session?"))
-        }.status)
+        val tone = javaClass.getResourceAsStream("/voice/tone.ogg")!!.readBytes()
+        val voice = client.post("/api/v1/media/voice") { bearerAuth(member); setBody(tone) }.body<app.anvilfit.server.media.StoredVoice>()
+        val jpeg = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()
+        val photo = client.post("/api/v1/media") { bearerAuth(member); setBody(jpeg) }.body<app.anvilfit.server.media.StoredImage>()
+        val note = client.post("/api/v1/comments") {
+            bearerAuth(member); contentType(ContentType.Application.Json)
+            setBody(NewComment(conv.id, "Can we move Thursday's session?", listOf(photo.id), voice.id))
+        }.body<CommentView>()
+        for (id in listOf(photo.id, voice.id)) {
+            suspend fun read(token: String) = client.get("/api/v1/media/$id?member=$memberId") { bearerAuth(token) }.status
+            assertEquals(HttpStatusCode.OK, read(member))
+            assertEquals(HttpStatusCode.OK, read(coach))
+            assertEquals(HttpStatusCode.NotFound, read(coach2))
+            assertEquals(HttpStatusCode.Forbidden, read(admin))
+        }
 
         val coachSide = client.get("/api/v1/messages") { bearerAuth(coach) }.body<List<ConversationView>>().single()
         assertEquals(conv.id, coachSide.id)
@@ -1684,6 +1696,20 @@ class ServerTest {
             bearerAuth(coach); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "Sure, Friday 7:00?"))
         }.status)
         assertEquals(2, client.get("/api/v1/comments?record=${conv.id}") { bearerAuth(member) }.body<List<CommentView>>().size)
+        client.put("/api/v1/reactions?member=$memberId") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(ReactionRequest(note.id, "👍"))
+        }
+        for (reader in listOf(member, coach, coach2)) {
+            val counts = client.get("/api/v1/comments/counts?member=$memberId&records=${conv.id}") { bearerAuth(reader) }.body<Map<String, ThreadCount>>()
+            val reactions = client.get("/api/v1/reactions?member=$memberId&targets=${note.id}") { bearerAuth(reader) }.body<Map<String, List<ReactionCount>>>()
+            assertEquals(reader != coach2, conv.id in counts)
+            assertEquals(reader != coach2, note.id in reactions)
+        }
+        suspend fun report(token: String) = client.post("/api/v1/reports") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(ReportInput("comment", note.id, "spam"))
+        }.status
+        assertEquals(HttpStatusCode.BadRequest, report(coach2))
+        assertEquals(HttpStatusCode.Created, report(coach))
     }
 
     @Test

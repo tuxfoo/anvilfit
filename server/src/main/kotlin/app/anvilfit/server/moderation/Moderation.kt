@@ -116,7 +116,7 @@ class Moderation(private val ds: DataSource) {
         val target = runCatching { UUID.fromString(input.id) }.getOrNull() ?: throw ModerationException("no such thing to report")
         val (author, snapshot) = ds.connection.use { c ->
             when (input.kind) {
-                "comment" -> c.prepareStatement("SELECT member_id, record_id, author_id, body FROM comments WHERE id = ?").use { st ->
+                "comment" -> c.prepareStatement("SELECT member_id, record_id, author_id, body FROM comments WHERE id = ? AND NOT deleted").use { st ->
                     st.setObject(1, target)
                     st.executeQuery().use { rs ->
                         if (!rs.next() || !canSeeComment(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java))) null
