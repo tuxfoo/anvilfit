@@ -347,11 +347,12 @@ fun Application.anvilfit(
     }
     fun requireRules(user: UUID) { if (!rulesCurrent(user)) throw app.anvilfit.server.moderation.RulesNotAcceptedException() }
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
-    fun dayData(member: UUID, day: LocalDate, tz: TimeZone): DayData {
+    fun dayData(view: RecordQueries, member: UUID, day: LocalDate, tz: TimeZone): DayData {
         val from = day.atStartOfDayIn(tz)
         val to = day.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
-        val recs = queries.inRange(member, listOf(RecordKinds.STEPS, RecordKinds.EXERCISE_SESSION), from, to)
+        val recs = view.inRange(member, listOf(RecordKinds.STEPS, RecordKinds.EXERCISE_SESSION), from, to)
         return DayData(
+            hidden = view.hidden,
             steps = app.anvilfit.core.activity.SessionMetrics.stepsBetween(from, to, recs.filter { it.kind == RecordKinds.STEPS }.map(Payloads::steps)),
             workouts = recs.count { it.kind == RecordKinds.EXERCISE_SESSION && it.startTime >= from },
         )
@@ -363,9 +364,10 @@ fun Application.anvilfit(
      * who are told about this member (e.g. one covering for a sick colleague).
      */
     fun taskDoneTo(task: app.anvilfit.server.tasks.TaskView, member: UUID): List<UUID> {
+        if (task.auto?.hiddenBy(settingsRepo.get(member).kindsHiddenFromCoaches()) == true) return emptyList()
         val creator = task.createdBy?.id?.let(UUID::fromString)
         val cover = tasks.groupCoachesFor(UUID.fromString(task.id), member).intersect(coachIds(member).toSet())
-        return (listOfNotNull(creator) + cover).distinct()
+        return (listOfNotNull(creator) + cover).distinct().filter { coaching.isAssigned(it, member) }
     }
     /** Notifications never get in the way of saving: failures are logged. */
     /** Sessions as a calendar: for a member, who runs each; for its coach, how many booked. */
@@ -444,7 +446,7 @@ fun Application.anvilfit(
         val q = queries.hiding(hidden, Payloads.coachTag(me.toString()))
         return q to DashboardService(q, settingsRepo)
     }
-    val overview = app.anvilfit.server.coach.CoachOverview(queries, tasks, settingsRepo) { m, d, tz -> dayData(m, d, tz) }
+    val overview = app.anvilfit.server.coach.CoachOverview(queries, tasks, settingsRepo, ::dayData)
     val transfer = AccountTransfer(dataSource, sync, settingsRepo, media, comments, personalRecords, mealPlans, workouts, favourites)
     // Photos nobody's entries use any more (never saved, removed, or entry deleted) are cleared hourly.
     launch(Dispatchers.IO) {
@@ -1456,7 +1458,8 @@ fun Application.anvilfit(
                     val day = call.request.queryParameters["date"]?.let { LocalDate.parse(it) } ?: Clock.System.now().toLocalDateTime(tz).date
                     // A member's own tasks are theirs alone: a coach viewing them doesn't see those.
                     val own = subject == call.principal<UserPrincipal>()!!.userId
-                    call.respond(tasks.day(subject, day, withPersonal = own) { dayData(subject, it, tz) })
+                    val view = call.recordsView().first
+                    call.respond(tasks.day(subject, day, withPersonal = own) { dayData(view, subject, it, tz) })
                 }
                 // Record a result (a time, reps…) or tick off a part of a task day; done = false clears it.
                 post("/tasks/{id}/result") {
@@ -1748,8 +1751,10 @@ fun Application.anvilfit(
                     get("/tasks/progress") {
                         val p = call.requireStaff()
                         val members = coaching.membersOf(p.userId)
-                        val tzOf = members.associate { UUID.fromString(it.id) to TimeZone.of(settingsRepo.get(UUID.fromString(it.id)).timeZone) }
-                        call.respond(tasks.progress(p.userId, { Clock.System.now().toLocalDateTime(tzOf.getValue(it)).date }, members) { m, d -> dayData(m, d, tzOf.getValue(m)) })
+                        val settings = members.associate { UUID.fromString(it.id).let { id -> id to settingsRepo.get(id) } }
+                        val tzOf = settings.mapValues { TimeZone.of(it.value.timeZone) }
+                        val views = settings.mapValues { queries.hiding(it.value.kindsHiddenFromCoaches(), Payloads.coachTag(p.userId.toString())) }
+                        call.respond(tasks.progress(p.userId, { Clock.System.now().toLocalDateTime(tzOf.getValue(it)).date }, members) { m, d -> dayData(views.getValue(m), m, d, tzOf.getValue(m)) })
                     }
                 }
                 // Invite links: admins invite members (any coach) and coaches; coaches invite members to themselves.

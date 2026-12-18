@@ -1122,6 +1122,52 @@ class ServerTest {
     }
 
     @Test
+    fun `automatic tasks only count activity visible to the viewer`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val other = client.newUser("other@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
+        val today = kotlin.time.Clock.System.now().toString().take(10) // members' time zone is UTC by default
+
+        val now = kotlin.time.Instant.parse("${today}T12:00:00Z")
+        client.push(member,
+            SyncChange(UUID.randomUUID().toString(), RecordKinds.STEPS, Provenance.anvilfit(), now, now + 1.minutes, buildJsonObject { put("count", 2500) }),
+            SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), now, now + 30.minutes, buildJsonObject { put("type", "RUNNING") }))
+        for (check in listOf(AutoCheck("steps", 2000), AutoCheck("workout"))) {
+            assertEquals(HttpStatusCode.Created, client.post("/api/v1/coach/tasks") {
+                bearerAuth(coach); contentType(ContentType.Application.Json)
+                setBody(NewTask(check.kind, memberId = memberId, date = today, repeat = Repeat.DAILY, auto = check))
+            }.status)
+        }
+        suspend fun viewed() = client.get("/api/v1/tasks/day?member=$memberId") { bearerAuth(coach) }.body<List<TaskDay>>()
+        assertEquals(2, viewed().count { it.auto })
+        val settings = client.get("/api/v1/settings") { bearerAuth(member) }.body<app.anvilfit.core.model.UserSettings>()
+        client.put("/api/v1/settings") {
+            bearerAuth(member); contentType(ContentType.Application.Json)
+            setBody(settings.copy(hiddenFromCoaches = setOf("activity", "workouts")))
+        }
+        val mine = client.get("/api/v1/tasks/day") { bearerAuth(member) }.body<List<TaskDay>>()
+        assertEquals(2, mine.count { it.auto && it.done && it.streak == 1 })
+        assertEquals(2, viewed().count { it.notShared && !it.auto && !it.done && it.streak == null && it.progress == null })
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/tasks/day?member=$memberId") { bearerAuth(other) }.status)
+        val progress = client.get("/api/v1/coach/tasks/progress") { bearerAuth(coach) }.body<List<TaskProgress>>()
+        assertEquals(2, progress.count { it.notShared.single().id == memberId && it.done.isEmpty() && it.notDone.isEmpty() && it.streaks.isEmpty() })
+        val summary = client.get("/api/v1/coach/overview") { bearerAuth(coach) }.body<List<app.anvilfit.server.coach.MemberSummary>>().single()
+        assertEquals(0, summary.tasksDone)
+        assertEquals(0, summary.tasksTotal)
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/tasks/${mine.first().id}/done") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(DoneRequest(true))
+        }.status)
+        assertTrue(client.get("/api/v1/notifications") { bearerAuth(coach) }.body<NotificationList>().items.none { it.type == NotificationType.TASK_DONE })
+    }
+
+    @Test
     fun `coaches set daily tasks for members and groups, members tick them off`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("admin@example.com")

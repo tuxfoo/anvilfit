@@ -119,9 +119,12 @@
     <ul>
       {#each progress as p (p.task.id)}
         <li>
-          <div class="spread"><strong>{p.task.title}</strong><span class="small">{tr('coachTasks.doneOf', { done: p.done.length, count: p.done.length + p.notDone.length })}</span></div>
+          <div class="spread"><strong>{p.task.title}</strong>{#if p.done.length || p.notDone.length}<span class="small">{tr('coachTasks.doneOf', { done: p.done.length, count: p.done.length + p.notDone.length })}</span>{/if}</div>
+          {#if p.done.length || p.notDone.length}
           <div class="bar" aria-hidden="true"><span style:width={`${(p.done.length / (p.done.length + p.notDone.length)) * 100}%`}></span></div>
           <div class="small muted">{#if p.done.length}{tr('coachTasks.done', { names: names(p, p.done) })}{/if}{#if p.done.length && p.notDone.length} · {/if}{#if p.notDone.length}{tr('coachTasks.notYet', { names: names(p, p.notDone) })}{/if}</div>
+          {/if}
+          {#if p.notShared?.length}<div class="small muted">{tr('viewing.tileNotShared')} · {names(p, p.notShared)}</div>{/if}
         </li>
       {/each}
     </ul>

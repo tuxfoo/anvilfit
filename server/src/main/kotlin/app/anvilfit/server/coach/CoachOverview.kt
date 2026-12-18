@@ -49,7 +49,7 @@ class CoachOverview(
     private val queries: RecordQueries,
     private val tasks: Tasks,
     private val settings: SettingsRepository,
-    private val dayData: (UUID, LocalDate, TimeZone) -> DayData,
+    private val dayData: (RecordQueries, UUID, LocalDate, TimeZone) -> DayData,
 ) {
     fun summaries(coach: UUID, members: List<PersonRef>, days: Int): List<MemberSummary> = members.map { m ->
         val id = UUID.fromString(m.id)
@@ -63,7 +63,7 @@ class CoachOverview(
             id, listOf(RecordKinds.EXERCISE_SESSION, RecordKinds.NUTRITION, RecordKinds.STEPS, RecordKinds.BODY_MEASUREMENT),
             from.atStartOfDayIn(tz), today.plus(DatePeriod(days = 1)).atStartOfDayIn(tz),
         )
-        val (done, total) = tasks.doneCount(coach, id, from, today) { dayData(id, it, tz) }
+        val (done, total) = tasks.doneCount(coach, id, from, today) { dayData(view, id, it, tz) }
         val shown = { kind: String -> kind !in hidden }
         val workouts = recs.filter { it.kind == RecordKinds.EXERCISE_SESSION }
         val stepRecs = recs.filter { it.kind == RecordKinds.STEPS }.map(Payloads::steps)
