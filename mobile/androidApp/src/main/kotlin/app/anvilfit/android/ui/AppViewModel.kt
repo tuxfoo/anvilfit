@@ -322,6 +322,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun signOutOthers(id: String): Result<Int> = runCatching { apiFor(id).signOutOthers() }
     suspend fun changePassword(id: String, current: String, new: String): Result<Unit> = runCatching { apiFor(id).changePassword(current, new) }
 
+    /**
+     * Setting up two-step sign-in: the key to add to an authenticator app, or the recovery codes, which the
+     * server shows once. In memory only (never saved state), and here so that rotating or leaving the
+     * screen can't lose them.
+     */
+    data class TwoStep(val account: String, val setup: app.anvilfit.android.net.TwoStepSetup? = null, val codes: List<String>? = null)
+    val twoStep = MutableStateFlow<TwoStep?>(null)
+    suspend fun twoStepStatus(id: String) = runCatching { apiFor(id).twoStep() }
+    private suspend fun twoStepDo(work: suspend () -> TwoStep?): Throwable? =
+        viewModelScope.async { runCatching { work() }.onSuccess { twoStep.value = it }.exceptionOrNull() }.await()
+    suspend fun twoStepBegin(id: String, password: String) = twoStepDo { TwoStep(id, setup = apiFor(id).twoStepSetup(password)) }
+    suspend fun twoStepEnable(id: String, code: String) = twoStepDo { TwoStep(id, codes = apiFor(id).twoStepEnable(code)) }
+    suspend fun newRecoveryCodes(id: String, password: String, code: String) = twoStepDo { TwoStep(id, codes = apiFor(id).newRecoveryCodes(password, code)) }
+    suspend fun twoStepOff(id: String, password: String, code: String) = twoStepDo { apiFor(id).twoStepOff(password, code); null }
+
     /** The account's API, signed in; fails with a message to show. */
     private fun apiFor(id: String): PortalApi {
         val acc = a.accounts.get(id) ?: throw AppError(R.string.error_no_account)

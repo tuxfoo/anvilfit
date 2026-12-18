@@ -72,7 +72,8 @@ or workout count.
 
 ## Keep your account safe
 
-On **Account**, add a passkey (sign in with your screen lock) or turn on two-step sign-in. Store the
+On **Account**, add a passkey (sign in with your screen lock) or turn on two-step sign-in. In the Android app,
+two-step sign-in is under **Settings → your account**. Store the
 recovery codes away from your phone. If you lose a phone, sign it out there under *Where you're signed in*.
 
 On shared computers, use a private window and close it afterwards. Browsers can cache photos and

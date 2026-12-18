@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.imePadding
 import androidx.activity.viewModels
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -124,7 +125,8 @@ class MainActivity : ComponentActivity() {
                         vm.openRequest.value = null
                     }
                     app.anvilfit.android.ui.RulesDialog(vm)
-                    saved.SaveableStateProvider("${stack.size}:$screen") { when {
+                    // Every screen ends above the keyboard, so what's being typed and the button under it can be scrolled to.
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.imePadding()) { saved.SaveableStateProvider("${stack.size}:$screen") { when {
                         screen == "add" -> AddAccountScreen(vm) { reset(listOf("home")) }
                         screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = { go("routes") }, onGrantWrite = { permissions.launch(setOf(it)) })
                         screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back, onHistory = { go("checkins:$id") }) { go("photos:$id") } }
@@ -158,6 +160,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("prefs:") -> screen.removePrefix("prefs:").let { id -> app.anvilfit.android.ui.PreferencesScreen(vm, id, back) { go("goals:$id") } }
                         screen.startsWith("sharing:") -> app.anvilfit.android.ui.SharingScreen(vm, screen.removePrefix("sharing:"), back)
                         screen.startsWith("pushkinds:") -> app.anvilfit.android.ui.PushKindsScreen(vm, screen.removePrefix("pushkinds:"), back)
+                        screen.startsWith("twostep:") -> app.anvilfit.android.ui.TwoStepScreen(vm, screen.removePrefix("twostep:"), back)
                         screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->
                             go(when (target) {
@@ -165,7 +168,7 @@ class MainActivity : ComponentActivity() {
                                 HomeTarget.TASKS -> "tasks:$id"; HomeTarget.WORKOUTS -> "workouts:$id"; HomeTarget.RECORDS -> "records:$id"; HomeTarget.SCHEDULE -> "schedule:$id"; HomeTarget.MESSAGES -> "messages:$id"; HomeTarget.CHAT -> "groups:$id"; HomeTarget.ACCOUNT -> "account:$id"; HomeTarget.NOTIFICATIONS -> "notifications:$id"
                             })
                         }
-                    } }
+                    } } }
                 }
             }
         }

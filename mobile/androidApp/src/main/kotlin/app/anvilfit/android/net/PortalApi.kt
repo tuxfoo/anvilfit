@@ -185,6 +185,11 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class ChatPageRow(val chat: ChatRow, val posts: List<ChatMessageRow>, val more: Boolean = false)
 @Serializable data class ChatInputRow(val body: String, val photos: List<String> = emptyList(), val voice: String? = null)
 @Serializable data class ChatReactionChange(val emoji: String, val on: Boolean)
+@Serializable data class TwoStepStatus(val enabled: Boolean, val recoveryCodesLeft: Int = 0)
+@Serializable data class TwoStepSetup(val secret: String, val uri: String)
+@Serializable data class TwoStepConfirm(val password: String, val code: String? = null)
+@Serializable data class CodeOnly(val code: String)
+@Serializable data class RecoveryCodesRow(val codes: List<String>)
 @Serializable data class UnitsOnly(val units: app.anvilfit.core.model.UnitSystem = app.anvilfit.core.model.UnitSystem.METRIC)
 @Serializable data class Registration(val open: Boolean = false)
 @Serializable data class PasswordOnly(val password: String)
@@ -238,6 +243,16 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun signOutOthers(): Int = call("POST", "/account/sessions/sign-out-others", SignedOutCount.serializer()).signedOut
     suspend fun changePassword(current: String, new: String) =
         call<Unit>("POST", "/account/password", null, json.encodeToString(PasswordChange.serializer(), PasswordChange(current, new)))
+
+    suspend fun twoStep(): TwoStepStatus = call("GET", "/account/two-factor", TwoStepStatus.serializer())
+    suspend fun twoStepSetup(password: String): TwoStepSetup =
+        call("POST", "/account/two-factor/setup", TwoStepSetup.serializer(), json.encodeToString(TwoStepConfirm.serializer(), TwoStepConfirm(password)))
+    suspend fun twoStepEnable(code: String): List<String> =
+        call("POST", "/account/two-factor/enable", RecoveryCodesRow.serializer(), json.encodeToString(CodeOnly.serializer(), CodeOnly(code))).codes
+    suspend fun newRecoveryCodes(password: String, code: String): List<String> =
+        call("POST", "/account/two-factor/recovery-codes", RecoveryCodesRow.serializer(), json.encodeToString(TwoStepConfirm.serializer(), TwoStepConfirm(password, code))).codes
+    suspend fun twoStepOff(password: String, code: String) =
+        call<Unit>("POST", "/account/two-factor/disable", null, json.encodeToString(TwoStepConfirm.serializer(), TwoStepConfirm(password, code)))
 
     suspend fun registrationOpen(): Boolean = runCatching { call("GET", "/auth/registration", Registration.serializer()).open }.getOrDefault(false)
 

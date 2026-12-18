@@ -322,7 +322,7 @@ private fun Resources.signedInText(s: SignedInRow): String {
 }
 
 @Composable
-private fun PasswordField(value: String, @StringRes label: Int, wrong: Boolean = false, onChange: (String) -> Unit) =
+internal fun PasswordField(value: String, @StringRes label: Int, wrong: Boolean = false, onChange: (String) -> Unit) =
     OutlinedTextField(value, onChange, label = { Text(stringResource(label)) }, singleLine = true, isError = wrong, visualTransformation = PasswordVisualTransformation(), keyboardOptions = PASSWORD_KEYBOARD, modifier = Modifier.fillMaxWidth())
 
 @Composable

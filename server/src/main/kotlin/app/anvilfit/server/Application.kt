@@ -1839,7 +1839,7 @@ fun Application.anvilfit(
                             (!needCode || req.code?.let { twoFactor.check(userId, it) } == true)
                         if (!ok) {
                             secondStepFailures.hit(key)
-                            throw AccountException(if (needCode) "the password or code isn't right" else "the password isn't right")
+                            throw if (needCode) AccountException("the password or code isn't right", "password_or_code_wrong") else AccountException("the password isn't right", "current_password_wrong")
                         }
                     }
                     get { call.respond(twoFactor.status(call.principal<UserPrincipal>()!!.userId)) }

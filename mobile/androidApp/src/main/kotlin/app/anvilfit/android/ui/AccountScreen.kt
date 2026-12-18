@@ -140,6 +140,7 @@ fun AccountScreen(vm: AppViewModel, id: String, go: (String) -> Unit, onBack: ()
                     MoreRow(R.string.sharing_title, R.string.sharing_row_hint) { go("sharing:$id") }
                     MoreRow(R.string.blocked_title, R.string.blocked_row_hint) { go("blocked:$id") }
                     MoreRow(R.string.sign_ins_title, R.string.sign_ins_row_hint) { go("signins:$id") }
+                    MoreRow(R.string.two_step_title, R.string.two_step_row_hint) { go("twostep:$id") }
                 }
 
                 HorizontalDivider()
