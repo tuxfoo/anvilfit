@@ -1824,7 +1824,7 @@ fun Application.anvilfit(
                     val req = call.receive<PasswordChange>()
                     val key = p.userId.toString()
                     guard(secondStepFailures.retryAfter(key))
-                    if (!accounts.checkPassword(p.userId, req.current)) { secondStepFailures.hit(key); throw AccountException("current password is wrong") }
+                    if (!accounts.checkPassword(p.userId, req.current)) { secondStepFailures.hit(key); throw AccountException("current password is wrong", "current_password_wrong") }
                     accounts.changePassword(p.userId, req.current, req.new, call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer "))
                     call.respond(HttpStatusCode.NoContent)
                 }
@@ -1911,7 +1911,7 @@ fun Application.anvilfit(
                     demoLocked(p.userId)
                     val key = p.userId.toString()
                     guard(secondStepFailures.retryAfter(key))
-                    if (!accounts.checkPassword(p.userId, call.receive<DeleteAccountRequest>().password)) { secondStepFailures.hit(key); throw AccountException("password is wrong") }
+                    if (!accounts.checkPassword(p.userId, call.receive<DeleteAccountRequest>().password)) { secondStepFailures.hit(key); throw AccountException("password is wrong", "current_password_wrong") }
                     accounts.delete(p.userId)
                     call.respond(HttpStatusCode.NoContent)
                 }
