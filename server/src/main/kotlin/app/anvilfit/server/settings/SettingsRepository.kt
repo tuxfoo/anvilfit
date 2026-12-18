@@ -2,9 +2,28 @@
 package app.anvilfit.server.settings
 
 import app.anvilfit.core.model.UserSettings
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import java.util.UUID
 import javax.sql.DataSource
+
+/**
+ * A change to some of the settings, leaving the rest as they are now. Sending a whole copy back would
+ * undo whatever another device changed since that copy was read (a sharing choice, for example).
+ * [set] replaces top-level settings; [add] and [remove] change single entries of the settings that are
+ * sets of words (hiddenFromCoaches, pushOff, mutedMemberKinds), so two devices can't undo each other there either.
+ */
+@Serializable
+data class SettingsChange(
+    val set: JsonObject = JsonObject(emptyMap()),
+    val add: Map<String, Set<String>> = emptyMap(),
+    val remove: Map<String, Set<String>> = emptyMap(),
+)
 
 class SettingsRepository(private val ds: DataSource) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -32,4 +51,54 @@ class SettingsRepository(private val ds: DataSource) {
             }
         }
     }
+
+    /** Changes the settings as they are at this moment; nobody else's change can come in between. */
+    fun update(userId: UUID, change: (UserSettings) -> UserSettings): UserSettings = ds.connection.use { c ->
+        val auto = c.autoCommit
+        c.autoCommit = false
+        try {
+            // An account that never saved any has no row yet, and there must be one to lock.
+            c.prepareStatement("INSERT INTO user_settings (user_id, settings) VALUES (?, ?::jsonb) ON CONFLICT (user_id) DO NOTHING").use { st ->
+                st.setObject(1, userId)
+                st.setString(2, json.encodeToString(UserSettings.serializer(), UserSettings()))
+                st.executeUpdate()
+            }
+            val now = c.prepareStatement("SELECT settings FROM user_settings WHERE user_id = ? FOR UPDATE").use { st ->
+                st.setObject(1, userId)
+                st.executeQuery().use { rs -> rs.next(); json.decodeFromString(UserSettings.serializer(), rs.getString(1)) }
+            }
+            val next = change(now)
+            next.validationError()?.let { throw IllegalArgumentException(it) }
+            c.prepareStatement("UPDATE user_settings SET settings = ?::jsonb, updated_at = now() WHERE user_id = ?").use { st ->
+                st.setString(1, json.encodeToString(UserSettings.serializer(), next))
+                st.setObject(2, userId)
+                st.executeUpdate()
+            }
+            c.commit()
+            next
+        } catch (e: Throwable) {
+            c.rollback()
+            throw e
+        } finally {
+            c.autoCommit = auto
+        }
+    }
+
+    fun update(userId: UUID, change: SettingsChange): UserSettings {
+        val sets = change.add.keys + change.remove.keys
+        require(WORD_SETS.containsAll(sets)) { "these settings can't be added to: ${(sets - WORD_SETS).joinToString()}" }
+        require(sets.none { it in change.set }) { "a setting can be replaced or added to, not both" }
+        return update(userId) { now ->
+            val before = json.encodeToJsonElement(UserSettings.serializer(), now).jsonObject
+            require(before.keys.containsAll(change.set.keys)) { "unknown settings: ${(change.set.keys - before.keys).joinToString()}" }
+            val words = sets.associateWith { key ->
+                val have = (before[key] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }
+                JsonArray(((have + change.add[key].orEmpty()).toSet() - change.remove[key].orEmpty()).map(::JsonPrimitive))
+            }
+            try { json.decodeFromJsonElement(UserSettings.serializer(), JsonObject(before + change.set + words)) }
+            catch (e: SerializationException) { throw IllegalArgumentException("these settings can't be read") }
+        }
+    }
+
+    private companion object { val WORD_SETS = setOf("hiddenFromCoaches", "pushOff", "mutedMemberKinds") }
 }

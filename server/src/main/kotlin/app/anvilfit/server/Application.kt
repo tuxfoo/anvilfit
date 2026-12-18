@@ -1948,13 +1948,15 @@ fun Application.anvilfit(
                     settingsRepo.put(p.userId, settings)
                     call.respond(settings)
                 }
+                // Only what's named, leaving everything else as it is now: what the website and the app use.
+                put("/settings/changes") {
+                    call.respond(settingsRepo.update(call.principal<UserPrincipal>()!!.userId, call.receive<app.anvilfit.server.settings.SettingsChange>()))
+                }
                 // Only the time zone (the app sets it from the phone's), leaving the other settings as they are.
                 put("/settings/time-zone") {
                     val p = call.principal<UserPrincipal>()!!
                     val tz = knownZone(call.receive<TimeZoneUpdate>().timeZone) ?: throw IllegalArgumentException("unknown time zone")
-                    val updated = settingsRepo.get(p.userId).copy(timeZone = tz)
-                    settingsRepo.put(p.userId, updated)
-                    call.respond(updated)
+                    call.respond(settingsRepo.update(p.userId) { it.copy(timeZone = tz) })
                 }
                 // The goal wizard: the targets these settings would give, without saving them.
                 post("/goals/preview") {
