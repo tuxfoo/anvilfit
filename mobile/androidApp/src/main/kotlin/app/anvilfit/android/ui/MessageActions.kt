@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,8 +24,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import app.anvilfit.android.R
 import app.anvilfit.android.net.ConversationRow
 import app.anvilfit.android.net.MessageRow
@@ -37,7 +42,11 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun EditMessageDialog(id: String, body: String, mayBeEmpty: Boolean, save: suspend (String) -> String?, close: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var text by rememberSaveable(id) { mutableStateOf(body) }
+    // Opens ready to type, with the cursor after the text.
+    var field by rememberSaveable(id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(body, TextRange(body.length))) }
+    val text = field.text
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
@@ -45,7 +54,7 @@ internal fun EditMessageDialog(id: String, body: String, mayBeEmpty: Boolean, sa
         title = { Text(stringResource(R.string.message_edit)) },
         text = {
             Column {
-                OutlinedTextField(text, { text = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.message_text)) }, maxLines = 10)
+                OutlinedTextField(field, { field = if (it.text.length > 4000) it.copy(text = it.text.take(4000)) else it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text(stringResource(R.string.message_text)) }, maxLines = 10)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
