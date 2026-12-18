@@ -120,7 +120,11 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 /** GET /workouts and /programs, what the app shows. */
 @Serializable data class WorkoutRow(val id: String, val workout: app.anvilfit.core.exercises.Workout, val equipment: List<String> = emptyList())
 @Serializable data class ProgramRow(val id: String, val program: app.anvilfit.core.exercises.Program)
-@Serializable data class AssignToday(val date: String)
+/** POST /workouts/{id}/assign for the member's own tasks: once (no [repeat]), or every week on [weekdays]. */
+@Serializable data class AssignRow(val date: String, val repeat: String? = null, val weekdays: List<Int> = emptyList(), val until: String? = null)
+/** GET /exercises, what the app shows. */
+@Serializable data class ExerciseRow(val id: String, val name: String, val primaryMuscles: List<String> = emptyList(), val equipment: List<String> = emptyList())
+@Serializable data class ExercisePageRow(val total: Int, val items: List<ExerciseRow>)
 @Serializable data class StartProgram(val startDate: String)
 @Serializable data class AssignedCount(val tasks: Int)
 /** GET /messages and /comments, what the app shows. */
@@ -317,9 +321,17 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun workouts(): List<WorkoutRow> = call("GET", "/workouts", ListSerializer(WorkoutRow.serializer()))
     suspend fun programs(): List<ProgramRow> = call("GET", "/programs", ListSerializer(ProgramRow.serializer()))
 
-    /** Puts one of the member's own workouts on their own tasks for [date]. */
-    suspend fun workoutOn(id: String, date: String): AssignedCount =
-        call("POST", "/workouts/${java.net.URLEncoder.encode(id, "UTF-8")}/assign", AssignedCount.serializer(), json.encodeToString(AssignToday.serializer(), AssignToday(date)))
+    suspend fun exercises(text: String, muscle: String?, doable: Boolean, offset: Int): ExercisePageRow =
+        call("GET", "/exercises?limit=30&offset=$offset&q=${enc(text)}&muscle=${enc(muscle.orEmpty())}&doable=$doable", ExercisePageRow.serializer())
+    suspend fun saveWorkout(id: String?, w: app.anvilfit.core.exercises.Workout) =
+        call<Unit>(if (id == null) "POST" else "PUT", if (id == null) "/workouts" else "/workouts/${enc(id)}", null, json.encodeToString(app.anvilfit.core.exercises.Workout.serializer(), w))
+    suspend fun saveProgram(id: String?, p: app.anvilfit.core.exercises.Program) =
+        call<Unit>(if (id == null) "POST" else "PUT", if (id == null) "/programs" else "/programs/${enc(id)}", null, json.encodeToString(app.anvilfit.core.exercises.Program.serializer(), p))
+    suspend fun deleteWorkout(id: String) = call<Unit>("DELETE", "/workouts/${enc(id)}", null)
+    suspend fun deleteProgram(id: String) = call<Unit>("DELETE", "/programs/${enc(id)}", null)
+
+    /** Puts one of the member's own workouts on their own tasks. */
+    suspend fun planWorkout(id: String, on: AssignRow): AssignedCount = call("POST", "/workouts/${enc(id)}/assign", AssignedCount.serializer(), json.encodeToString(AssignRow.serializer(), on))
 
     suspend fun startProgram(id: String, date: String): AssignedCount =
         call("POST", "/programs/${java.net.URLEncoder.encode(id, "UTF-8")}/assign", AssignedCount.serializer(), json.encodeToString(StartProgram.serializer(), StartProgram(date)))

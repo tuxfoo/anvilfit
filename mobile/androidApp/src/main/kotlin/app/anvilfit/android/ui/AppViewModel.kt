@@ -386,12 +386,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Triple(api.workouts(), api.programs(), api.taskSettings())
     }
 
-    /** Puts a workout on today's tasks, or starts a program today; an error message, or null. */
-    suspend fun doToday(id: String, workout: String? = null, program: String? = null): String? = runCatching {
-        val today = java.time.LocalDate.now(zoneOf(id)).toString()
-        val api = apiFor(id)
-        if (workout != null) api.workoutOn(workout, today) else api.startProgram(program!!, today)
-    }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    /** Puts a workout on the member's tasks, or starts a program ([on]'s date); an error message, or null. */
+    suspend fun planWorkout(id: String, workout: String, on: app.anvilfit.android.net.AssignRow): String? =
+        runCatching { apiFor(id).planWorkout(workout, on) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun startProgram(id: String, program: String, date: String): String? =
+        runCatching { apiFor(id).startProgram(program, date) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+
+    suspend fun exercises(id: String, text: String, muscle: String?, doable: Boolean, offset: Int) = runCatching { apiFor(id).exercises(text, muscle, doable, offset) }
+    suspend fun saveWorkout(id: String, workout: String?, w: app.anvilfit.core.exercises.Workout): String? =
+        runCatching { apiFor(id).saveWorkout(workout, w) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun saveProgram(id: String, program: String?, p: app.anvilfit.core.exercises.Program): String? =
+        runCatching { apiFor(id).saveProgram(program, p) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun deleteWorkoutPlan(id: String, workout: String): String? =
+        runCatching { apiFor(id).deleteWorkout(workout) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun deleteProgram(id: String, program: String): String? =
+        runCatching { apiFor(id).deleteProgram(program) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
     /** Unread messages and tasks not done today, for Home's buttons (nulls when offline). */
     suspend fun badges(id: String): Badges = kotlinx.coroutines.coroutineScope {

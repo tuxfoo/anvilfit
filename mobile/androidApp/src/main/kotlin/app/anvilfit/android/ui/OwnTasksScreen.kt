@@ -213,7 +213,7 @@ private fun Form(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnTask) 
 /** A date as a button that opens the calendar; [label] has room for the date when there is one. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateButton(label: Int, date: LocalDate?, notBefore: LocalDate? = null, onPick: (LocalDate) -> Unit) {
+internal fun DateButton(label: Int, date: LocalDate?, notBefore: LocalDate? = null, onPick: (LocalDate) -> Unit) {
     val res = LocalResources.current
     var open by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { open = true }) { Text(if (date == null) stringResource(label) else stringResource(label, res.dateText(date, "EEEdMMMy"))) }
