@@ -60,11 +60,14 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
         writableDatabase.transaction { for (s in seqs) delete("outbox", "seq = ?", arrayOf(s.toString())) }
     }
 
-    /** The newest [limit] changes still waiting to be sent for [account], oldest first (offline views show them too). */
+    /**
+     * The newest [limit] changes still waiting to be sent for [account], oldest first (offline views show
+     * them too). What an app says about an entry the person has changed since is left out, as the server will.
+     */
     fun pendingChanges(account: String, limit: Int = 2000): List<SyncChange> =
         readableDatabase.rawQuery("SELECT change FROM (SELECT seq, change FROM outbox WHERE account = ? ORDER BY seq DESC LIMIT ?) ORDER BY seq", arrayOf(account, limit.toString())).use { c ->
             buildList { while (c.moveToNext()) runCatching { json.decodeFromString(SyncChange.serializer(), c.getString(0)) }.onSuccess(::add) }
-        }
+        }.let(::withoutOverruled)
 
     fun pending(account: String): Long =
         readableDatabase.rawQuery("SELECT count(*) FROM outbox WHERE account = ?", arrayOf(account)).use { c -> c.moveToFirst(); c.getLong(0) }
@@ -152,5 +155,13 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
     private inline fun SQLiteDatabase.transaction(block: SQLiteDatabase.() -> Unit) {
         beginTransaction()
         try { block(); setTransactionSuccessful() } finally { endTransaction() }
+    }
+}
+
+/** Drops an app's changes to entries of its own that the person changed earlier in the list. */
+internal fun withoutOverruled(changes: List<SyncChange>): List<SyncChange> {
+    val edited = HashSet<String>()
+    return changes.filter { c ->
+        if (!c.fromSource) { if (c.provenance.isExternal) edited += c.id; true } else c.id !in edited
     }
 }

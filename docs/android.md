@@ -35,6 +35,9 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
   on the phone and sent later.
 - Shows what's already recorded before you add food, weight or sleep, to help avoid duplicates.
 - Shows your day, sleep, heart rate, trends, records, tasks, messages and bookings.
+- Lets you change a workout's type and title, or delete it, with **⋮** on the workout. This works for workouts
+  from other apps too: your change stays in AnvilFit, and the other app keeps its own copy.
+  **Undo my changes** goes back to the other app's version.
 - Lets you add your own tasks under **Tasks → Your own tasks**.
 - Lets you change, delete and report messages, and block people. Open the account in **Settings** to unblock
   them, change your password or sign out a lost phone.

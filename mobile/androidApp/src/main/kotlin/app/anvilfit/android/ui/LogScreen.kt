@@ -341,7 +341,7 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
 private const val LB_KG = 0.45359237
 
 /** The kinds offered for a workout typed in (the website's list). */
-private val WORKOUT_TYPES = listOf("RUNNING", "WALKING", "HIKING", "BIKING", "STRENGTH_TRAINING", "HIIT", "YOGA", "PILATES",
+internal val WORKOUT_TYPES = listOf("RUNNING", "WALKING", "HIKING", "BIKING", "STRENGTH_TRAINING", "HIIT", "YOGA", "PILATES",
     "GROUP_FITNESS", "SWIMMING", "ROWING", "ELLIPTICAL", "OTHER")
 
 internal val TAPE = listOf(

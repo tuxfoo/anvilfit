@@ -116,8 +116,12 @@ class SyncRepository(private val ds: DataSource) {
             // What the source app says now, kept for "revert to the app's version".
             if (ch.fromSource) c.keepSource(id = UUID.fromString(existing.id), ch = ch)
             if (ch.fromSource && existing.userEdited) {
-                // The user's own edit (or deletion) wins over later changes in the source app.
-                accepted += existing; unchanged += existing.id; continue
+                // The user's own edit (or deletion) wins over later changes in the source app. Only a route
+                // that hadn't come yet is added (Health Connect gives those out later than the workout).
+                val late = lateRoute(ch, existing)
+                if (late == null) { accepted += existing; unchanged += existing.id }
+                else accepted += c.update(UUID.fromString(existing.id), late, existing.version + 1, actor, userEdited = true)
+                continue
             }
             // Provenance belongs to the record: clients can't re-label another app's data as their own.
             val change = keepWithheldRoute(if (ex.isExternal) ch.copy(provenance = ex) else ch, existing)
@@ -147,6 +151,15 @@ class SyncRepository(private val ds: DataSource) {
         val new = p["route"] as? kotlinx.serialization.json.JsonArray
         if (withheld && (new == null || new.isEmpty()) && old != null && old.isNotEmpty()) p = kotlinx.serialization.json.JsonObject(p + ("route" to old))
         return ch.copy(payload = p)
+    }
+
+    /** The edited workout with the route the source app sends now, when it has none yet; else null. */
+    private fun lateRoute(ch: SyncChange, existing: SyncRecord): SyncChange? {
+        if (ch.kind != RecordKinds.EXERCISE_SESSION || ch.deleted || existing.deleted) return null
+        fun route(p: JsonObject) = (p["route"] as? kotlinx.serialization.json.JsonArray)?.takeIf { it.isNotEmpty() }
+        val new = route(ch.payload)
+        if (new == null || route(existing.payload) != null) return null
+        return SyncChange(existing.id, existing.kind, existing.provenance, existing.startTime, existing.endTime, JsonObject(existing.payload + ("route" to new)))
     }
 
     /** A source app's version of a record, as it sent it: see [revert]. */

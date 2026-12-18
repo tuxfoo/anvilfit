@@ -830,9 +830,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val pending = a.db.pendingChanges(id).lastOrNull { it.id == recordId }
         if (pending != null) {
             if (pending.deleted) null
-            else app.anvilfit.core.sync.SyncRecord(pending.id, pending.kind, pending.provenance, pending.startTime, pending.endTime, pending.payload, false, 0, 0, Clock.System.now(), "this phone")
+            else app.anvilfit.core.sync.SyncRecord(pending.id, pending.kind, pending.provenance, pending.startTime, pending.endTime, pending.payload, false, 0, 0, Clock.System.now(), "this phone",
+                userEdited = !pending.fromSource && pending.provenance.isExternal)
         } else a.db.record(id, recordId)?.takeUnless { it.deleted }
     }
+    /** Another type, title or route sharing for a workout, whichever app made it. Works offline. */
+    fun editWorkout(id: String, recordId: String, type: app.anvilfit.core.model.ExerciseType, title: String, shareRoute: Boolean) = entry {
+        val change = current(id, recordId)?.takeUnless { it.deleted }?.let { app.anvilfit.core.activity.WorkoutEdit.change(it, type, title, shareRoute) } ?: return@entry
+        record(id, change)
+        message.value = str(R.string.log_workout_saved)
+        syncNow()
+    }
+    /** Deletes a workout in AnvilFit; another app keeps its own. Works offline. */
+    fun deleteWorkout(id: String, recordId: String) = entry {
+        val r = current(id, recordId)?.takeUnless { it.deleted } ?: return@entry
+        record(id, app.anvilfit.core.activity.WorkoutEdit.delete(r))
+        message.value = str(R.string.day_deleted)
+        syncNow()
+    }
+    /** Undoes the member's changes to another app's workout (needs the server, which keeps the app's version). */
+    fun revertWorkout(id: String, recordId: String) = viewModelScope.launch {
+        runCatching { apiFor(id).revert(recordId) }.fold({ syncNow() }) { e ->
+            message.value = if (e is app.anvilfit.android.net.ApiException && e.status == 404) str(R.string.wd_revert_not_kept) else err(e, R.string.error_save)
+        }
+    }
+    /** Whether this workout's route can be shared on its own: someone coaches the member, and routes aren't shared in general. */
+    suspend fun canShareRoute(id: String): Boolean = sharing(id).getOrNull()?.let { (s, coaches) -> coaches.isNotEmpty() && !s.shareRoutes } == true
     /** Charts, zones and splits for a workout (needs the server). */
     suspend fun workoutDetail(id: String, recordId: String): Result<app.anvilfit.core.hr.WorkoutDetail> = runCatching { apiFor(id).workoutDetail(recordId) }
     private val maps = java.util.concurrent.ConcurrentHashMap<String, app.anvilfit.android.net.MapSettingsRow>()

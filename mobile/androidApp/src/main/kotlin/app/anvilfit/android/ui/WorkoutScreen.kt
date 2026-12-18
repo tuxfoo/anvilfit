@@ -93,7 +93,7 @@ private fun clockOf(seconds: Double): String {
 /**
  * One workout, as on the website's workout dialog: the summary from the phone's own copy (so it opens
  * offline), the route on the instance's map tiles, and, from the server, heart-rate zones, charts over
- * the workout and splits. Read-only: titles and types are changed on the website.
+ * the workout and splits. Its type and title can be changed, whichever app made it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,11 +102,12 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
     val zone = vm.zoneOf(id)
     val units = vm.unitsOf(id)
     val changes by vm.localChanges.collectAsState()
-    // null while looking; then the record, or null inside when it was deleted.
-    val lookup by produceState<Result<SyncRecord?>?>(null, id, recordId, changes) { value = Result.success(vm.workoutRecord(id, recordId)) }
-    // Asked again after each sync: a workout still waiting to be sent has none until then.
     val accounts by vm.accounts.collectAsState()
     val lastSync = accounts.firstOrNull { it.id == id }?.lastSyncAt
+    // null while looking; then the record, or null inside when it was deleted. Read again after each sync
+    // too: that's when the server's version of a change made here, or one made elsewhere, arrives.
+    val lookup by produceState<Result<SyncRecord?>?>(null, id, recordId, changes, lastSync) { value = Result.success(vm.workoutRecord(id, recordId)) }
+    // Asked again after each sync: a workout still waiting to be sent has none until then.
     val detail by produceState<Result<WorkoutDetail>?>(null, id, recordId, lastSync) { value = vm.workoutDetail(id, recordId) }
     val map by produceState<MapSettingsRow?>(null, id) { value = vm.mapSettings(id) }
     val r = lookup?.getOrNull()
@@ -117,6 +118,7 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
         TopAppBar(
             title = { Text(typeName) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
+            actions = { if (r != null && s != null) WorkoutMenu(vm, id, r, s, onBack) },
         )
     }) { pad ->
         val d = detail?.getOrNull()
@@ -183,7 +185,7 @@ private fun Summary(r: SyncRecord, s: Payloads.Session, d: WorkoutDetail?, units
             app.anvilfit.core.activity.WorkoutTitle.shown(s.title, res.exerciseName(s.type.name))?.let {
                 Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             }
-            Text("${res.clock(zone, r.startTime, withDay = true)}–${res.clock(zone, end)} · ${res.originLabel(r.provenance.origin)}",
+            Text("${res.clock(zone, r.startTime, withDay = true)}–${res.clock(zone, end)} · ${res.originLabel(r.provenance.origin)}" + if (r.userEdited) " · " + stringResource(R.string.wd_edited) else "",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stat(stringResource(R.string.wd_duration), res.hm(minutes.roundToInt().toLong()))
