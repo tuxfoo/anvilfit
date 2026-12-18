@@ -349,6 +349,8 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     /** A workout's charts, zones and splits, worked out by the server from what was recorded during it. */
     suspend fun workoutDetail(id: String): app.anvilfit.core.hr.WorkoutDetail =
         call("GET", "/dashboard/workout?id=${enc(id)}", app.anvilfit.core.hr.WorkoutDetail.serializer())
+    /** Puts back the source app's version of an entry the member changed. */
+    suspend fun revert(id: String) = call<Unit>("POST", "/records/${enc(id)}/revert", null, "{}")
     /** The instance's map tiles (set by its admin), for route maps. */
     suspend fun mapSettings(): MapSettingsRow = call("GET", "/meta/map", MapSettingsRow.serializer())
     suspend fun hrInsights(): List<app.anvilfit.core.hr.Insight> = call("GET", "/hr/insights", ListSerializer(app.anvilfit.core.hr.Insight.serializer()))

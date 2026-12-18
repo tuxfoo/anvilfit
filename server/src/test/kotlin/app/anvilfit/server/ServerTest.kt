@@ -2645,6 +2645,37 @@ class ServerTest {
     }
 
     @Test
+    fun `an edited run still gets its route when that comes later, and keeps the edit`() = testApplication {
+        val client = setup()
+        val me = client.newUser("late-route@example.com")
+        val start = Instant.parse("2026-12-02T06:00:00Z")
+        val src = Provenance("com.example.tracker", hcRecordId = "run-8")
+        val id = UUID.randomUUID().toString()
+        fun run(points: Int) = SyncChange(id, RecordKinds.EXERCISE_SESSION, src, start, start + 20.minutes, buildJsonObject {
+            put("type", "RUNNING"); put("title", "From the app")
+            if (points > 0) put("route", buildJsonArray { repeat(points) { i -> add(buildJsonObject { put("t", (start + i.minutes).toString()); put("lat", 1.0 + i * 0.001); put("lon", 2.0) }) } })
+            else put("routeWithheld", true)
+        }, fromSource = true)
+        suspend fun stored() = client.get("/api/v1/records?kinds=exercise_session&from=2026-12-02T00:00:00Z&to=2026-12-03T00:00:00Z") { bearerAuth(me) }.body<List<SyncRecord>>()
+        client.push(me, run(0))
+        val edit = app.anvilfit.core.activity.WorkoutEdit.change(stored().single(), app.anvilfit.core.model.ExerciseType.HIKING, "Mine", false)!!
+        client.push(me, edit)
+        client.push(me, run(3))
+        stored().single().let {
+            assertEquals(3, (it.payload["route"] as JsonArray).size)
+            assertEquals(listOf("\"HIKING\"", "\"Mine\""), listOf(it.payload["type"].toString(), it.payload["title"].toString()))
+            assertTrue(it.userEdited)
+        }
+        // Once it has one, the app's other versions are ignored as before.
+        client.push(me, run(5))
+        assertEquals(3, (stored().single().payload["route"] as JsonArray).size)
+        // Deleted stays deleted.
+        client.push(me, app.anvilfit.core.activity.WorkoutEdit.delete(stored().single()))
+        client.push(me, run(5))
+        assertEquals(0, stored().size)
+    }
+
+    @Test
     fun `an imported run without a route gets its climb and distance from the app's records`() = testApplication {
         val client = setup()
         val me = client.newUser("runner@example.com")

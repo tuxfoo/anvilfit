@@ -1506,4 +1506,16 @@
     <string name="prefs_nutrient_reach">Daily goal to reach (%1$s)</string>
     <string name="prefs_nutrient_under">Daily limit to stay under (%1$s)</string>
     <string name="prefs_nutrient_help">Fill in one, both or neither. Empty both to take it off your list.</string>
+    <string name="wd_options">Workout options</string>
+    <string name="wd_edit">Edit workout</string>
+    <string name="wd_edited">edited</string>
+    <string name="wd_edit_kept">Changes are kept in AnvilFit; later syncs from %1$s won\'t overwrite them.</string>
+    <string name="wd_share_route">Share this route with my coaches</string>
+    <string name="wd_delete_title">Delete this workout?</string>
+    <string name="wd_delete_text">It will be deleted here and on the server.</string>
+    <string name="wd_delete_external">It will be deleted in AnvilFit, here and on the server. %1$s keeps its own copy.</string>
+    <string name="wd_revert">Undo my changes</string>
+    <string name="wd_revert_text">Go back to this workout as %1$s has it? Your changes to it are lost.</string>
+    <string name="wd_revert_yes">Undo</string>
+    <string name="wd_revert_not_kept">The app\'s own version of this workout wasn\'t kept, so there\'s nothing to go back to.</string>
 </resources>
