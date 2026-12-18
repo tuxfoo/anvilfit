@@ -11,7 +11,8 @@ const settings = {
 
 export function stub() {
   let signedIn = false
-  return async (req, res, { pathname, searchParams: query }) => {
+  const records = new Map()
+  async function handle(req, res, { pathname, searchParams: query }) {
     const path = pathname.slice('/api/v1'.length)
     const route = req.method + ' ' + path
     let raw = ''
@@ -29,6 +30,36 @@ export function stub() {
     switch (route) {
       case 'POST /auth/logout': signedIn = false; return {}
       case 'GET /me': return { userId: 'kit', email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }
+      case 'POST /sync/changes': {
+        if (handle.expire) {
+          handle.expire = signedIn = false
+          res.statusCode = 401
+          return { error: 'Expired' }
+        }
+        const accepted = body.changes.map(change => {
+          const prior = records.get(change.id)
+          if (prior) assert.equal(change.baseVersion, prior.version)
+          const record = {
+            deleted: false, ...change, version: (prior?.version ?? 0) + 1, seq: handle.writes.length + 1,
+            updatedAt: '2026-12-16T12:00:00Z', updatedBy: 'kit',
+          }
+          records.set(record.id, record)
+          handle.writes.push(record)
+          return record
+        })
+        return { accepted, rejected: [], staleBase: [], unchanged: [] }
+      }
+      case 'GET /records': {
+        const kinds = query.get('kinds')?.split(',')
+        return [...records.values()].filter(r => !r.deleted && (!kinds || kinds.includes(r.kind))
+          && Date.parse(r.endTime ?? r.startTime) >= Date.parse(query.get('from'))
+          && Date.parse(r.startTime) < Date.parse(query.get('to')))
+      }
+      case 'GET /comments/counts': return {}
+      case 'GET /reactions': return {}
+      case 'GET /comments':
+      case 'GET /food/recent':
+      case 'GET /food/favourites': return []
       case 'GET /settings': return settings
       case 'GET /notifications': return { unread: 0, items: [] }
       case 'GET /dashboard/day': return {
@@ -86,9 +117,9 @@ export function stub() {
       case 'GET /meta/nutrients':
       case 'GET /tasks/day':
       case 'GET /announcements':
-      case 'GET /records':
       case 'GET /me/coaches': return []
       default: throw Error('Unexpected API request: ' + route)
     }
   }
+  return Object.assign(handle, { writes: [], expire: false })
 }

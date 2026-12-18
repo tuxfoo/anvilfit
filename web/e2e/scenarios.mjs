@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-async function login({ evaluate, wait, shot }) {
+import assert from 'node:assert/strict'
+
+async function login({ evaluate, wait, shot, fill, click }) {
   await wait("$('input[type=password]')")
   await evaluate("audit()")
   await shot("login")
-  await evaluate(`for (const [type, value] of [['email','kit@example.test'],['password','imaginary-password']]) {
-    const field = $('input[type='+type+']')
-    field.value = value
-    field.dispatchEvent(new Event('input', { bubbles: true }))
-  }
-  $('form .primary').click()`)
+  await fill('input[type=email]', 'kit@example.test')
+  await fill('input[type=password]', 'imaginary-password')
+  await click('form .primary')
   await wait("$('#content h1')")
 }
 
@@ -30,7 +29,69 @@ async function open(t, page) {
   await t.shot(page)
 }
 
+const foodName = 'dialog[open] input[maxlength="200"]'
+const calories = 'dialog[open] input[max="20000"]'
+const saveFood = 'dialog[open] button.primary'
+
+async function addFood(t) {
+  await t.click('main button.primary.writes')
+  await t.fill(foodName, 'Pear toast')
+  await t.evaluate(`[...$('dialog[open]').querySelectorAll('button')].find(b => b.innerText === 'Enter calories myself').click()`)
+  await t.fill(calories, '321')
+  await t.evaluate('audit()')
+  await t.click(saveFood)
+}
+
 export const scenarios = {
+  async recovery(t) {
+    await login(t)
+    await open(t, 'log')
+    t.api.expire = true
+    await addFood(t)
+    await t.wait("document.body.innerText.includes('Your session expired')")
+    assert.equal(t.api.writes.length, 0)
+    await login(t)
+    await t.wait(`location.hash === '#/log' && $('${foodName}')?.value === 'Pear toast' && $('${calories}').value === '321'`)
+    await t.click(saveFood)
+    await t.wait("$('.meal .entry')?.innerText === 'Pear toast'")
+    assert.equal(t.api.writes.length, 1)
+  },
+  async diary(t) {
+    await login(t)
+    await open(t, 'log')
+    await addFood(t)
+    await t.wait("$('.meal .entry')?.innerText === 'Pear toast'")
+    const [food] = t.api.writes
+    assert.equal(food.payload.kcal, 321)
+    await t.click('.meal .entry')
+    await t.fill(foodName, 'Plum toast')
+    await t.click(saveFood)
+    await t.wait("$('.meal .entry')?.innerText === 'Plum toast'")
+    await t.click('.meal .entry')
+    await t.click('dialog[open] button.danger')
+    await t.wait("!$('dialog[open]') && !$('.meal .entry')")
+    assert.deepEqual(t.api.writes.map(r => [r.id, r.payload.name, r.deleted]), [
+      [food.id, 'Pear toast', false], [food.id, 'Plum toast', false], [food.id, 'Plum toast', true],
+    ])
+
+    await t.fill('form input[max="5000"]', '375')
+    await t.click('form:has(input[max="5000"]) .primary')
+    await t.wait("$('main').innerText.includes('375')")
+    assert.equal(t.api.writes.at(-1).payload.volumeMl, 375)
+    await t.fill('.sleep-form input', '2026-12-15T22:30')
+    await t.fill('.sleep-form label:nth-of-type(2) input', '2026-12-16T06:45')
+    await t.click('.sleep-form .primary')
+    await t.wait("$('main button.entry')")
+    const sleep = t.api.writes.at(-1)
+    assert.equal(sleep.kind, 'sleep_session')
+    assert.equal(Date.parse(sleep.endTime) - Date.parse(sleep.startTime), 495 * 60000)
+    await open(t, 'checkins')
+    await t.fill('form input[max="700"]', '71.5')
+    await t.click('form.form .primary')
+    await t.wait("$('main').innerText.includes('71.5')")
+    assert.deepEqual(t.api.writes.at(-1).payload, { type: 'WEIGHT', value: 71.5 })
+    await t.evaluate('audit()')
+  },
   async pages(t) {
     await login(t)
     for (const page in headings) {

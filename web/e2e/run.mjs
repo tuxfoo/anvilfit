@@ -79,6 +79,18 @@ async function run(call, fail, check, inflight) {
             await sleep(30)
           }
         }
+        async function click(selector, twice = false) {
+          const target = '$(' + JSON.stringify(selector) + ')'
+          await wait(target + '?.getClientRects().length && !' + target + '.disabled')
+          await evaluate(`{ const el = ${target}; el.focus(); el.click(); ${twice ? 'el.click()' : ''} }`)
+        }
+        async function fill(selector, value) {
+          const target = '$(' + JSON.stringify(selector) + ')'
+          await wait(target + '?.getClientRects().length && !' + target + '.readOnly && !' + target + '.disabled')
+          await evaluate(`{ const el = ${target}; el.focus(); el.value = ${JSON.stringify(value)}
+            el.dispatchEvent(new Event('input', { bubbles: true }))
+            el.dispatchEvent(new Event('change', { bubbles: true })) }`)
+        }
         async function settle() {
           const deadline = performance.now() + 5000
           do {
@@ -90,7 +102,7 @@ async function run(call, fail, check, inflight) {
           await call('browsingContext.setViewport', { context, viewport: { width, height } })
           await call('browsingContext.navigate', { context, url, wait: 'complete' })
           await wait(`innerWidth===${width} && innerHeight===${height}`)
-          await scenario({ evaluate, wait, settle, api, shot: async page => {
+          await scenario({ evaluate, wait, click, fill, settle, api, shot: async page => {
             if (process.argv.includes('--screenshots')) await screenshot(call, context, label + '-' + page)
           } })
           await settle()

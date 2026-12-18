@@ -92,7 +92,7 @@ export async function withFirefox(signal, run) {
           .catch(e => fail(e.message))
       }
     }
-    await call('session.new', { capabilities: {} })
+    await call('session.new', { capabilities: { alwaysMatch: { unhandledPromptBehavior: { confirm: 'accept' } } } })
     await call('session.subscribe', { events: ['network.beforeRequestSent', 'network.responseCompleted', 'network.fetchError', 'log.entryAdded'] })
     await call('network.addIntercept', { phases: ['beforeRequestSent'] })
     await run(call, fail, () => { if (failure) throw failure }, inflight)
