@@ -82,6 +82,8 @@ export function stub() {
           && Date.parse(r.startTime) < Date.parse(query.get('to')))
       }
       case 'GET /comments/counts': return {}
+      case 'GET /coach/tasks': return []
+      case 'GET /coach/tasks/progress': return [{ task: { id: 'walk', title: 'Daily walk' }, done: [], notDone: [], notShared: [member] }]
       case 'GET /coach/members': return members
       case 'GET /chats': return [chat]
       case 'GET /chats/oak': return { chat, posts, more: false }

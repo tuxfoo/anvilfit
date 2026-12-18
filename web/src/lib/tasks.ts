@@ -27,12 +27,12 @@ export interface Task {
   photos?: string[];
 }
 export interface TaskDay {
-  id: string; task: Task; day: string; done: boolean; auto: boolean; doneAt?: string | null; progress?: number | null; streak?: number | null;
+  id: string; task: Task; day: string; done: boolean; notShared?: boolean; auto: boolean; doneAt?: string | null; progress?: number | null; streak?: number | null;
   results?: TaskResult[]; previous?: Record<string, number>; best?: Record<string, number>;
 }
 /** A group: [coaches] is everyone coaching it. Members not assigned to the reader come without an email. */
 export interface Group { id: string; name: string; members: PersonRef[]; chatEnabled?: boolean; coaches?: PersonRef[] }
-export interface TaskProgress { task: Task; day: string; done: PersonRef[]; notDone: PersonRef[]; streaks?: Record<string, number>; results?: Record<string, number> }
+export interface TaskProgress { task: Task; day: string; done: PersonRef[]; notDone: PersonRef[]; notShared?: PersonRef[]; streaks?: Record<string, number>; results?: Record<string, number> }
 
 /** Short weekday names, Monday first, in the reader's language. */
 export const dayNames = () => [1, 2, 3, 4, 5, 6, 7].map((d) =>

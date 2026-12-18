@@ -17,12 +17,4 @@ class DayThreads(private val ds: DataSource) {
             st.executeQuery().use { it.next(); it.getObject(1, UUID::class.java) }
         }
     }
-
-    /** The day of a member's day thread, or null if [id] isn't one of theirs. */
-    fun dayOf(member: UUID, id: UUID): LocalDate? = ds.connection.use { c ->
-        c.prepareStatement("SELECT day FROM day_threads WHERE id = ? AND member_id = ?").use { st ->
-            st.setObject(1, id); st.setObject(2, member)
-            st.executeQuery().use { rs -> if (rs.next()) LocalDate.parse(rs.getDate(1).toString()) else null }
-        }
-    }
 }

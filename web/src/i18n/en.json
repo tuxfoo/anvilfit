@@ -1015,7 +1015,7 @@
     "export": "Export",
     "downloadEverythingAccountRecords": "Download a ZIP with records, settings and media. Keep it private. Photos and voice notes in the file are unencrypted.",
     "import": "Import",
-    "importAnvilfitExportYoull": "Choosing a file uploads the whole ZIP to this server for preview. You can then choose record types and dates. Those filters don’t apply to photos. Comments, voice notes, meal plans and training programs aren’t restored.",
+    "importAnvilfitExportYoull": "Choosing a file uploads the whole ZIP to this server for preview. You can then choose record types and dates. Only photos linked to imported records are restored, up to your storage limit. Comments, voice notes, meal plans and training programs aren’t restored.",
     "whatImport": "What to import",
     "all": "All",
     "none": "None",

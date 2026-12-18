@@ -3,7 +3,10 @@ package app.anvilfit.server.comments
 
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.server.coach.PersonRef
+import app.anvilfit.server.dashboard.RecordQueries
 import app.anvilfit.server.db.toKotlin
+import app.anvilfit.server.noonUtc
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.sql.ResultSet
@@ -53,12 +56,15 @@ data class InboxThread(
     val latest: CommentView,
 )
 
+internal data class CommentThread(
+    val id: UUID, val kind: String, val startTime: Instant?, val participants: List<UUID>? = null,
+)
+
 class CommentException(message: String) : Exception(message)
 
 /**
- * Comments on a member's entries. Who may read and write a thread is decided by the caller: the
- * member, and coaches assigned to them (see coach assignments). Here: what a comment may hold,
- * who may change it, and read markers.
+ * Comments on a member's entries. The caller checks the assignment before [readableThreads]
+ * resolves the threads open to that reader.
  */
 class Comments(private val ds: DataSource) {
     private val json = Json
@@ -130,6 +136,73 @@ class Comments(private val ds: DataSource) {
         }
     }
 
+    /** Reactions may target a thread directly or one of its live comments. */
+    internal fun threadsOfComments(member: UUID, targets: Collection<UUID>): Map<UUID, UUID> {
+        if (targets.isEmpty()) return emptyMap()
+        return ds.connection.use { c ->
+            c.prepareStatement("SELECT id, record_id FROM comments WHERE member_id = ? AND id = ANY (?) AND NOT deleted").use { st ->
+                st.setObject(1, member); st.setArray(2, c.createArrayOf("uuid", targets.toTypedArray()))
+                st.executeQuery().use { rs ->
+                    buildMap {
+                        while (rs.next()) put(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java))
+                    }
+                }
+            }
+        }
+    }
+
+    /** The caller has checked access to the member. Resolve each distinct thread once, using
+     * the same visibility rules for single reads, attachments, reports and bulk requests. */
+    internal fun readableThreads(
+        reader: UUID, member: UUID, ids: Collection<UUID>, view: RecordQueries,
+    ): Map<UUID, CommentThread> {
+        if (ids.isEmpty()) return emptyMap()
+        return ds.connection.use { c ->
+            c.prepareStatement(
+                """
+                SELECT q.id, conv.coach_id, conv.member_id, r.kind, r.start_time, r.payload ->> 'enteredBy' AS author,
+                       i.day AS task_day, t.personal, d.day AS member_day
+                FROM unnest(?::uuid[]) AS q(id)
+                LEFT JOIN conversations conv ON conv.id = q.id
+                LEFT JOIN records r ON r.id = q.id AND r.user_id = ? AND NOT r.deleted
+                LEFT JOIN task_instances i ON i.id = q.id AND i.member_id = ?
+                LEFT JOIN tasks t ON t.id = i.task_id
+                LEFT JOIN day_threads d ON d.id = q.id AND d.member_id = ?
+                """.trimIndent(),
+            ).use { st ->
+                st.setArray(1, c.createArrayOf("uuid", ids.distinct().toTypedArray()))
+                for (n in 2..4) st.setObject(n, member)
+                st.executeQuery().use { rs ->
+                    buildMap {
+                        while (rs.next()) {
+                            val id = rs.getObject("id", UUID::class.java)
+                            val coach = rs.getObject("coach_id", UUID::class.java)
+                            val kind = rs.getString("kind")
+                            val taskDay = rs.getDate("task_day")
+                            val day = rs.getDate("member_day")
+                            val thread = when {
+                                // A client-supplied record id cannot override a private conversation.
+                                coach != null -> {
+                                    if (rs.getObject("member_id", UUID::class.java) != member || (reader != member && reader != coach)) continue
+                                    CommentThread(id, "message", null, listOf(coach, member))
+                                }
+                                kind != null && kind in COMMENTABLE && view.canRead(kind, rs.getString("author")) ->
+                                    CommentThread(id, kind, rs.getTimestamp("start_time").toKotlin())
+                                taskDay != null -> {
+                                    if (rs.getBoolean("personal") && reader != member) continue
+                                    CommentThread(id, "task", noonUtc(LocalDate.parse(taskDay.toString())))
+                                }
+                                day != null -> CommentThread(id, "day", noonUtc(LocalDate.parse(day.toString())))
+                                else -> continue
+                            }
+                            put(id, thread)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** Comment counts for some of a member's entries, for badges in lists. */
     fun counts(member: UUID, recordIds: List<UUID>, reader: UUID): Map<String, ThreadCount> =
         if (recordIds.isEmpty()) emptyMap() else ds.connection.use { c ->
@@ -185,6 +258,7 @@ class Comments(private val ds: DataSource) {
                     ORDER BY c.created_at DESC LIMIT 1)
             FROM unread u JOIN users m ON m.id = u.member_id
             JOIN records rec ON rec.user_id = u.member_id AND rec.id = u.record_id AND NOT rec.deleted
+            WHERE NOT EXISTS (SELECT 1 FROM conversations conv WHERE conv.id = u.record_id)
             ORDER BY u.latest DESC LIMIT ?
             """.trimIndent(),
         ).use { st ->

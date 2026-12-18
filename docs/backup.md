@@ -92,9 +92,11 @@ can't read the old one's files.
 
 ## If the key is missing
 
-The server checks for a missing key when it has encrypted media or two-step secrets. It tests an
-existing key against the oldest encrypted media file. A successful start alone doesn't prove the key
-is right for email or two-step sign-in. To restore your copy:
+The server checks the key against an encrypted verification value in the database. On the first
+start after upgrading an older encrypted database, the server saves that value if the key can
+decrypt at least one stored photo, voice note, two-step secret or mail password. Later starts
+check only the saved value. If the key is missing or fails the check, startup stops.
+To put the key back, run the following commands.
 
 ```sh
 docker compose stop server &&
@@ -104,9 +106,7 @@ docker compose start server
 ```
 
 Only if the key is gone for good, set `ANVILFIT_MEDIA_KEY_LOST=true` in `.env` and run `docker compose up -d`.
-Old photos and voice notes can't be read. Use recovery codes or ask another admin to turn off
-two-step sign-in, then set it up again. Re-enter the mail password and back up the replacement key.
-
-**Restart warning.** The override leaves unreadable media in place. While the oldest file still
-needs the lost key, removing the override will block startup again. Keeping it on disables the
-key check, so take extra care to verify the key before each restart.
+After one successful start, remove the setting and run `docker compose up -d` again.
+The server now checks the replacement key. Back it up and take a new database dump.
+Old photos and voice notes remain unreadable. Use recovery codes or ask another admin to turn off
+two-step sign-in, then set it up again. Re-enter the mail password.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server.tasks
 
+import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.server.coach.PersonRef
 import app.anvilfit.server.db.toKotlin
 import app.anvilfit.server.db.transaction
@@ -86,6 +87,12 @@ data class AutoCheck(
     val kind: String,
     val target: Int? = null,
 ) {
+    fun hiddenBy(hidden: Set<String>) = when (kind) {
+        "steps" -> RecordKinds.STEPS in hidden
+        "workout" -> RecordKinds.EXERCISE_SESSION in hidden
+        else -> true
+    }
+
     fun validationError(): String? = when (kind) {
         "steps" -> if (target == null || target !in 100..100_000) "step target must be 100–100,000" else null
         "workout" -> null
@@ -159,6 +166,7 @@ data class TaskDay(
     /** Per part ("" for the task): the latest result before this day, and the best ever. */
     val previous: Map<String, Double> = emptyMap(),
     val best: Map<String, Double> = emptyMap(),
+    val notShared: Boolean = false,
 )
 
 @Serializable
@@ -193,6 +201,7 @@ data class TaskProgress(
     val streaks: Map<String, Int> = emptyMap(),
     /** Member id → their result, for tasks that record one (not in parts). */
     val results: Map<String, Double> = emptyMap(),
+    val notShared: List<PersonRef> = emptyList(),
 )
 
 @Serializable
@@ -229,7 +238,7 @@ private data class Resolved(val members: Set<UUID>, val groups: Set<UUID>, val r
 class TaskException(message: String) : Exception(message)
 
 /** The day's data a task can check itself against. */
-data class DayData(val steps: Long, val workouts: Int)
+data class DayData(val steps: Long, val workouts: Int, val hidden: Set<String> = emptySet())
 
 /**
  * Groups and tasks. Coaches manage them for members assigned to them; a task stops showing for a member
@@ -767,11 +776,13 @@ class Tasks(private val ds: DataSource) {
                 val progress = when (t.auto?.kind) { "steps" -> d!!.steps.toInt(); "workout" -> d!!.workouts; else -> null }
                 val autoDone = d != null && autoDone(t, d)
                 val done = doneAt != null || autoDone
-                val streak = if (t.repeat == Repeat.ONCE) null else c.streak(t, member, on, done, dataOn)
+                val hidden = d != null && t.auto!!.hiddenBy(d.hidden)
+                val streak = if (hidden || t.repeat == Repeat.ONCE) null else c.streak(t, member, on, done, dataOn)
                 val results = if (t.measure != null || t.parts.isNotEmpty()) c.results(id) else emptyList()
                 val past = if (t.measures) c.history(UUID.fromString(t.id), member, before = on) else emptyList()
                 TaskDay(
-                    id.toString(), t, on.toString(), done, auto = autoDone && doneAt == null, doneAt = doneAt, progress = progress, streak = streak,
+                    id.toString(), t, on.toString(), done, auto = autoDone && doneAt == null, doneAt = doneAt, progress = progress?.takeUnless { hidden && it == 0 }, streak = streak,
+                    notShared = hidden && !done,
                     results = results,
                     previous = past.groupBy { it.part }.mapValues { (_, xs) -> xs.maxBy { it.day }.value },
                     best = past.groupBy { it.part }.mapNotNull { (part, xs) -> t.measureOf(part)?.let { m -> part to (if (m.better == "lower") xs.minOf { it.value } else xs.maxOf { it.value }) } }.toMap(),
@@ -806,8 +817,18 @@ class Tasks(private val ds: DataSource) {
             }
         }
         val cache = HashMap<LocalDate, DayData>()
-        val done = due.count { (t, on) -> (t.id to on) in ticked || (t.auto != null && autoDone(t, cache.getOrPut(on) { data(on) })) }
-        return done to due.size
+        var done = 0
+        var total = 0
+        for ((t, on) in due) {
+            if ((t.id to on) in ticked) done++
+            else if (t.auto != null) {
+                val visible = cache.getOrPut(on) { data(on) }
+                if (autoDone(t, visible)) done++
+                else if (t.auto.hiddenBy(visible.hidden)) continue
+            }
+            total++
+        }
+        return done to total
     }
 
     /** Whether a task records any results (itself or a part). */
@@ -944,9 +965,10 @@ class Tasks(private val ds: DataSource) {
             val rows = byMember.mapNotNull { (m, v) -> v.second.firstOrNull { it.task.id == t.id }?.let { m to it } }
             if (rows.isEmpty()) null
             else TaskProgress(
-                t, rows.first().second.day, rows.filter { it.second.done }.map { it.first }, rows.filter { !it.second.done }.map { it.first },
+                t, rows.first().second.day, rows.filter { it.second.done }.map { it.first }, rows.filter { !it.second.done && !it.second.notShared }.map { it.first },
                 rows.mapNotNull { (m, r) -> r.streak?.let { m.id to it } }.toMap(),
                 rows.mapNotNull { (m, r) -> r.results.firstOrNull { it.part == "" }?.value?.let { m.id to it } }.toMap(),
+                rows.filter { it.second.notShared }.map { it.first },
             )
         }
     }

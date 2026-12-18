@@ -432,7 +432,9 @@ class Accounts(
             if (!otherAdminExists(c, userId)) throw AccountException("a server needs at least one admin: make someone else admin first")
         }
         fun run(sql: String) = c.prepareStatement(sql).use { st -> st.setObject(1, userId); st.executeUpdate() }
-        // Photos attached to their comments belong to the member whose entry it was.
+        // Attachments on another member's page belong to that member, so the owner's
+        // cascade won't remove them. Find them before deleting the comments.
+        run("DELETE FROM media WHERE purpose = 'voice' AND id::text IN (SELECT voice FROM comments WHERE author_id = ? AND voice IS NOT NULL)")
         run(
             """
             DELETE FROM media WHERE id::text IN (

@@ -96,7 +96,15 @@ class Mailer(
 
     // --- Admin settings -------------------------------------------------------------------------
 
-    fun adminView() = EmailAdminView(email, secret() != null, crypto != null)
+    // The admin must still be able to replace a password encrypted under a lost key.
+    fun adminView(): EmailAdminView {
+        val stored = ds.connection.use { c ->
+            c.createStatement().use { st ->
+                st.executeQuery("SELECT 1 FROM instance_secrets WHERE name = 'smtp_password'").use { it.next() }
+            }
+        }
+        return EmailAdminView(email, stored, crypto != null)
+    }
 
     fun update(by: UUID, u: EmailAdminUpdate): EmailAdminView {
         u.settings.validationError()?.let { throw IllegalArgumentException(it) }
@@ -325,7 +333,7 @@ class Mailer(
 
     companion object {
         /** The id the SMTP password is encrypted under (the media key's AAD wants one). */
-        private val SECRET_ID = UUID(0, 1)
+        internal val SECRET_ID = UUID(0, 1)
         val RESET_LIFETIME = 1.hours
     }
 }

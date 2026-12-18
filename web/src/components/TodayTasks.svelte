@@ -93,6 +93,7 @@
     try { await api.post(`/tasks/${t.id}/done`, { done: !t.done }); await load(); }
     catch (e) { error = e instanceof Error ? e.message : tr('common.couldNotSave'); }
   });
+  const knownCount = $derived(items.filter((i) => !i.notShared).length);
   const doneCount = $derived(items.filter((i) => i.done).length);
 
   // ---- results ----
@@ -240,7 +241,7 @@
     <div class="spread">
       <h2 id="tasks-h">{tr('tasks.today.title')}</h2>
       <span class="row">
-        {#if items.length}<span class="small muted">{tr('tasks.today.doneOf', { done: doneCount, count: items.length })}</span>{/if}
+        {#if knownCount}<span class="small muted">{tr('tasks.today.doneOf', { done: doneCount, count: knownCount })}</span>{/if}
         {#if !viewing}<button class="small-btn" aria-expanded={ownOpen} onclick={openOwn}>{ownOpen ? tr('common.close') : tr('tasks.today.yourOwn')}</button>{/if}
       </span>
     </div>
@@ -281,7 +282,9 @@
         {@const parts = t.task.parts ?? []}
         {@const plain = !parts.length && !t.task.measure}
         <li class:done={t.done}>
-          {#if plain}
+          {#if t.notShared}
+            <div class="check"><span class="title">{t.task.title}</span> · {tr('viewing.tileNotShared')}</div>
+          {:else if plain}
             <label class="check">
               <input type="checkbox" checked={t.done} disabled={!!viewing || t.auto} onchange={() => toggle(t)} />
               <span class="title">{t.task.title}</span>
