@@ -26,11 +26,16 @@ export function stub() {
   }))]
   const chat = { groupId: 'oak', name: 'Oak Walkers', isCoach: true, members: members.length, unread: 0, lastAt: null }
   const posts = []
+  // Behind "Show older posts".
+  const olderPosts = []
   function post(id, body) {
     return {
       id, body, author: { id: 'kit', name: 'Kit', coach: true }, mine: true, photos: [],
       createdAt: '2026-12-16T12:00:00Z', reactions: [], comments: [],
     }
+  }
+  function addOlderPosts() {
+    for (const n of [2, 1]) olderPosts.push({ ...post('old-' + n, 'Older walk ' + n), createdAt: `2026-12-0${n}T12:00:00Z` })
   }
   async function handle(req, res, { pathname, searchParams: query }) {
     assert.ok(pathname.startsWith('/api/v1/'), 'Unexpected API path ' + pathname)
@@ -86,7 +91,14 @@ export function stub() {
       case 'GET /coach/tasks/progress': return [{ task: { id: 'walk', title: 'Daily walk' }, done: [], notDone: [], notShared: [member] }]
       case 'GET /coach/members': return members
       case 'GET /chats': return [chat]
-      case 'GET /chats/oak': return { chat, posts, more: false }
+      case 'GET /chats/oak':
+        if (query.get('before')) return { chat, posts: olderPosts, more: false }
+        return { chat, posts, more: olderPosts.length > 0 }
+      case 'PUT /chats/oak/messages/old-1': {
+        const message = olderPosts.find(p => p.id === 'old-1')
+        Object.assign(message, { body: body.body, editedAt: '2026-12-16T12:01:00Z' })
+        return message
+      }
       case 'POST /chats/oak/posts':
         handle.postAttempts++
         if (handle.rejectPost) {
@@ -97,7 +109,7 @@ export function stub() {
         posts.unshift(post('post-' + posts.length, body.body))
         return posts[0]
       case 'POST /chats/oak/posts/post-0/comments':
-        posts[0].comments.push(post('reply', body.body))
+        posts[0].comments.push(post('reply-' + posts[0].comments.length, body.body))
         return posts[0].comments.at(-1)
       case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) }]
       case 'GET /comments':
@@ -200,5 +212,5 @@ export function stub() {
       default: throw Error('Unexpected API request: ' + route)
     }
   }
-  return Object.assign(handle, { writes: [], loggedOut: false, expire: false, rejectPost: false, postAttempts: 0 })
+  return Object.assign(handle, { addOlderPosts, writes: [], loggedOut: false, expire: false, rejectPost: false, postAttempts: 0 })
 }

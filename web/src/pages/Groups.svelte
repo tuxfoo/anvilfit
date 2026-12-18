@@ -62,15 +62,24 @@
   }
   // Another chat picked before this one answered: drop it.
   const gate = latestOnly();
-  async function loadPage(keepOlder = false) {
+  /** [keepOlder]: keep the posts loaded with "Show older"; "again" asks for those anew too, after a change to one of them. */
+  async function loadPage(keepOlder: boolean | 'again' = false) {
     const run = gate.start();
     if (!keepOlder) { page = null; pageError = ''; }
     if (!selectedId) return;
     try {
       const fresh = await api.get<ChatPage>(base(selectedId));
       if (gate.stale(run)) return;
-      // Keep posts already loaded with "Show older" (refreshing the newest page only).
-      if (keepOlder && page && page.chat.groupId === fresh.chat.groupId) {
+      if (keepOlder === 'again' && page && page.chat.groupId === fresh.chat.groupId) {
+        const end = page.posts.at(-1)?.createdAt ?? '';
+        for (let from = fresh.posts.at(-1)?.createdAt; fresh.more && from && from > end; from = fresh.posts.at(-1)?.createdAt) {
+          const next = await api.get<ChatPage>(`${base(selectedId)}?before=${encodeURIComponent(from)}`);
+          if (gate.stale(run)) return;
+          if (!next.posts.length) break;
+          fresh.posts = [...fresh.posts, ...next.posts];
+          fresh.more = next.more;
+        }
+      } else if (keepOlder && page && page.chat.groupId === fresh.chat.groupId) {
         const ids = new Set(fresh.posts.map((p) => p.id));
         const oldest = fresh.posts.at(-1)?.createdAt ?? '';
         fresh.posts = [...fresh.posts, ...page.posts.filter((p) => p.createdAt < oldest && !ids.has(p.id))];
@@ -118,7 +127,7 @@
       await fn();
       // A 401 on the refresh mustn't bring back a message that was sent.
       sent?.();
-      await loadPage(true);
+      await loadPage('again');
     } catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
     finally { busy = false; }
   }
