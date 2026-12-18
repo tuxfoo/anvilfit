@@ -17,7 +17,7 @@ openssl rand -base64 24      # prints a password
 ```
 
 Put that password in `.env` as `ANVILFIT_DB_PASSWORD`. Add `ANVILFIT_BIND=127.0.0.1` before
-starting so nobody else can claim the first account. Then run
+starting so only local connections can reach the sign-up page. Start the containers with
 
 ```sh
 docker compose up -d --build
@@ -61,7 +61,7 @@ fitness.example.org {
 And in `.env`:
 
 ```sh
-ANVILFIT_BIND=127.0.0.1                          # only the proxy can reach the server
+ANVILFIT_BIND=127.0.0.1                          # listen locally
 ANVILFIT_TRUST_PROXY=true                        # take visitors' addresses from the proxy
 ANVILFIT_PUBLIC_URL=https://fitness.example.org  # the address people open
 ```
@@ -83,8 +83,7 @@ docker compose run --rm server seed-fake demo@example.com 'demo password' 120
 ```
 
 This adds an account with 120 days of made-up data. Use it on a server for trying things out, and delete the
-account afterwards. If the server has no accounts yet, create yours first so this one doesn't become the
-first. For a public demo, see [Demo server](demo-server.md).
+account afterwards. Create your own account first or the demo account will be admin. For a public demo, see [Demo server](demo-server.md).
 
 ## If it doesn't start
 

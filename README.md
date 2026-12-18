@@ -115,9 +115,8 @@ rebuilds the bundled file from the two sources.
 ### Barcode lookups
 
 Scanning a food's barcode looks it up in [Open Food Facts](https://world.openfoodfacts.org) (data
-under the Open Database License, photos CC BY-SA). The server makes the lookups, never members'
-devices, and sends only the barcode with a generic User-Agent; answers are cached and shared by
-everyone on the server. Admins can turn it off on the Server admin page.
+under the Open Database License, photos CC BY-SA). The server sends the barcode with a generic User-Agent and caches
+answers for everyone. It can also fetch a photo from the product’s image host. Admins can turn it off on the Server admin page.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -138,7 +137,7 @@ fitness.example.org {
 and in `.env`:
 
 ```sh
-ANVILFIT_BIND=127.0.0.1      # only the proxy can reach the server
+ANVILFIT_BIND=127.0.0.1      # listen locally
 ANVILFIT_PUBLIC_URL=https://fitness.example.org
 ANVILFIT_TRUST_PROXY=true    # take the client's address from the proxy (X-Forwarded-For)
 ```

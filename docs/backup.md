@@ -5,7 +5,7 @@ description: Back up, restore and update an AnvilFit server.
 # Back up and update
 
 Run these in the folder with your `docker-compose.yml`. Keep keys and dumps outside that folder.
-Docker copies the source folder into the build. Use private directories and restrict new files with `umask 077`.
+Docker copies the source folder into the build. Use private directories.
 
 ## What to back up
 
@@ -22,6 +22,7 @@ The rest of the database, including health data, **isn't** encrypted in the back
 ## Back up
 
 ```sh
+umask 077
 docker compose exec -T db pg_dump -U anvilfit -Fc anvilfit > "$HOME/anvilfit-$(date +%F).dump"
 ```
 
@@ -37,41 +38,51 @@ To make a database backup every night at 02:30, add this to `crontab -e` (change
 that cron needs `\%` for `%`):
 
 ```
-30 2 * * * cd /srv/anvilfit && docker compose exec -T db pg_dump -U anvilfit -Fc anvilfit > /srv/backups/anvilfit-$(date +\%F).dump
+30 2 * * * umask 077 && cd /srv/anvilfit && docker compose exec -T db pg_dump -U anvilfit -Fc anvilfit > /srv/backups/anvilfit-$(date +\%F).dump
 ```
 
 Keep copies on another machine as well, and delete old ones.
 
 ## Restore
 
-**This replaces everything in the database.** On a new machine, first [install](install.md) the same version
-with your old `.env`. Keep the server private until the restore finishes. Check that both key files
-and the dump are readable first. Substitute your dump date below.
+**This replaces everything in the database.** Try it on a separate machine first. Use the same
+source version and your old `.env`. Keep the server private until the restore finishes. Put the
+dump and keys in the locations used above and substitute your dump date below. The commands
+stop at the first error. If that happens, keep the server stopped until the restore succeeds.
 
 ```sh
+(
+set -e
+dump="$HOME/anvilfit-2026-12-31.dump"
+test -s "$HOME/anvilfit-keys/media.key"
+test -s "$HOME/anvilfit-keys/push.key"
 docker compose build server
 docker compose stop server
 docker compose up -d --wait db
+docker compose exec -T db pg_restore --list < "$dump" > /dev/null
 docker compose exec -T db dropdb -U anvilfit anvilfit
 docker compose exec -T db createdb -U anvilfit anvilfit
-docker compose exec -T db pg_restore -U anvilfit -d anvilfit --exit-on-error < "$HOME/anvilfit-2026-12-31.dump"
+docker compose exec -T db pg_restore -U anvilfit -d anvilfit --exit-on-error < "$dump"
 docker compose run --rm -T --no-deps --entrypoint sh server -c \
   'cd /var/lib/anvilfit && rm -f media.key && umask 077 && cat > media.key' < "$HOME/anvilfit-keys/media.key"
 docker compose run --rm -T --no-deps --entrypoint sh server -c \
   'cd /var/lib/anvilfit && rm -f push.key && umask 077 && cat > push.key' < "$HOME/anvilfit-keys/push.key"
 docker compose up -d server
+)
 ```
 
-The two long commands write the keys as the server's own user. With `docker compose cp` they would belong to you,
-and the server couldn't read them.
+Writing the keys as the server’s own user ensures it can read them.
 
-Then sign in and open a photo, to check that both the data and the key are right.
+Then sign in, open a photo and check two-step sign-in and email if enabled.
+Restoring an older backup can bring back deleted accounts and previously revoked sessions.
+Review changes since the backup before reopening access.
 
 ## Update
 
 1. Make a backup.
 2. Get the new version of the source code.
-3. Run `docker compose up -d --build`.
+3. Run `docker compose pull db` for PostgreSQL fixes within the same major version.
+4. Run `docker compose up -d --build`.
 
 The server updates its database when it starts. There's no way back to an older version except restoring the
 backup, so don't skip the first step. Watch `docker compose logs -f server` if it doesn't come back up.
@@ -86,9 +97,9 @@ existing key against the oldest encrypted media file. A successful start alone d
 is right for email or two-step sign-in. To restore your copy:
 
 ```sh
-docker compose stop server
+docker compose stop server &&
 docker compose run --rm -T --no-deps --entrypoint sh server -c \
-  'cd /var/lib/anvilfit && rm -f media.key && umask 077 && cat > media.key' < "$HOME/anvilfit-keys/media.key"
+  'cd /var/lib/anvilfit && rm -f media.key && umask 077 && cat > media.key' < "$HOME/anvilfit-keys/media.key" &&
 docker compose start server
 ```
 
