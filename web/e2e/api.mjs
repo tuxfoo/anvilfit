@@ -21,6 +21,17 @@ export function stub() {
   }))
   let unread = 1
   const reactions = {}
+  const members = [member, ...Array.from({ length: 9 }, (_, i) => ({
+    id: 'member-' + i, displayName: 'Walker ' + i, email: 'walk' + i + '@example.test',
+  }))]
+  const chat = { groupId: 'oak', name: 'Oak Walkers', isCoach: true, members: members.length, unread: 0, lastAt: null }
+  const posts = []
+  function post(id, body) {
+    return {
+      id, body, author: { id: 'kit', name: 'Kit', coach: true }, mine: true, photos: [],
+      createdAt: '2026-12-16T12:00:00Z', reactions: [], comments: [],
+    }
+  }
   async function handle(req, res, { pathname, searchParams: query }) {
     const path = pathname.slice('/api/v1'.length)
     const route = req.method + ' ' + path
@@ -66,6 +77,21 @@ export function stub() {
           && Date.parse(r.startTime) < Date.parse(query.get('to')))
       }
       case 'GET /comments/counts': return {}
+      case 'GET /coach/members': return members
+      case 'GET /chats': return [chat]
+      case 'GET /chats/oak': return { chat, posts, more: false }
+      case 'POST /chats/oak/posts':
+        handle.postAttempts++
+        if (handle.rejectPost) {
+          handle.rejectPost = false
+          res.statusCode = 400
+          return { error: 'Please retry this post' }
+        }
+        posts.unshift(post('post-' + posts.length, body.body))
+        return posts[0]
+      case 'POST /chats/oak/posts/post-0/comments':
+        posts[0].comments.push(post('reply', body.body))
+        return posts[0].comments.at(-1)
       case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) }]
       case 'GET /comments':
         if (records.has(query.get('record'))) return []
@@ -124,12 +150,10 @@ export function stub() {
       case 'GET /admin/users/search': return { total: 0, users: [] }
       case 'GET /energy/days':
       case 'GET /meal-plans':
-      case 'GET /coach/members':
       case 'GET /coach/groups':
       case 'GET /coach/coaches':
       case 'GET /workouts':
       case 'GET /programs':
-      case 'GET /chats':
       case 'GET /bookings/sessions':
       case 'GET /account/sessions':
       case 'GET /blocks':
@@ -150,5 +174,5 @@ export function stub() {
       default: throw Error('Unexpected API request: ' + route)
     }
   }
-  return Object.assign(handle, { writes: [], expire: false })
+  return Object.assign(handle, { writes: [], expire: false, rejectPost: false, postAttempts: 0 })
 }

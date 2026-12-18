@@ -61,6 +61,38 @@ async function checkDialog(t, opener) {
 }
 
 export const scenarios = {
+  async groups(t) {
+    await login(t)
+    await open(t, 'groups')
+    await t.click('.list button')
+    await t.fill('.compose textarea', 'Sunrise walk')
+    t.api.rejectPost = true
+    await t.click('.compose .primary')
+    await t.wait("$('main [role=alert]')?.innerText.includes('Please retry this post')")
+    assert.equal(await t.evaluate("$('.compose textarea').value"), 'Sunrise walk')
+    assert.equal(t.api.postAttempts, 1)
+    await t.click('.compose .primary', true)
+    await t.wait("$('.post')?.innerText.includes('Sunrise walk') && !$('.compose textarea').value")
+    await t.settle()
+    assert.equal(t.api.postAttempts, 2, 'Double click should add only one retry')
+    assert.equal(await t.evaluate("document.querySelectorAll('.post').length"), 1)
+    await t.fill('.reply input', 'Count me in')
+    await t.click('.reply button')
+    await t.wait("$('.post .comments')?.innerText.includes('Count me in') && !$('.reply input').value")
+    await t.evaluate('audit()')
+  },
+  async members(t) {
+    await login(t)
+    await open(t, 'members')
+    const count = "document.querySelectorAll('main .who strong').length"
+    await t.wait(count + ' === 10')
+    await t.fill('.search input', 'PIKE')
+    await t.wait(count + " === 1 && $('main .who strong').innerText === 'River Pike'")
+    await t.fill('.search input', 'walk3@')
+    await t.wait(count + " === 1 && $('main .who strong').innerText === 'Walker 3'")
+    await t.fill('.search input', '')
+    await t.wait(count + ' === 10')
+  },
   async messages(t) {
     await login(t)
     await open(t, 'messages')
