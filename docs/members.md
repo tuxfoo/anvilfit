@@ -19,7 +19,7 @@ Then, in this order:
 ## Everyday use
 
 **Today** adds up your day: calories eaten against your target, steps, workouts, water and last night's
-sleep. Switch to 7, 30 or 90 days or this year or last year for totals and averages.
+sleep. See totals and averages for 7, 30 or 90 days, this year or last year.
 Log your mood on Today. You can also enable fasting and set a water goal in **Settings**.
 
 **Log** is where you add food, water, workouts and sleep for any day.
@@ -41,8 +41,7 @@ on at least 14 of the last 21 completed days and a weight trend starting a week 
 Your goal and any safety floor adjust the result. Open the breakdown on Today to see the steps.
 **Settings** also lets you add all or part of your active calories instead.
 
-Log honestly rather than perfectly: a day with half its food missing makes the estimate worse than a day
-with rough amounts.
+Even a partial day counts as logged. Include every meal, estimating amounts if needed.
 
 ## Who sees your data
 
@@ -50,13 +49,12 @@ Directly assigned coaches and coaches of your groups can see your profile, goals
 health records by default. Admins can assign themselves. Whoever runs the server has access
 to its database.
 
-Choose what to share before a coach is assigned. Under **Account → Who can see your data** you can:
+Choose what to share before a coach is assigned. Open **Account → Who can see your data** to see who has access.
 
-- see exactly which coaches have access;
-- untick categories such as mood or sleep for all your coaches. A coach still sees entries they made for you;
-- share GPS routes (off by default), or share just one from its workout. Shared routes hide the area
-  around each end by default (200 m);
-- share all progress photos or leave the default so each coach sees only those they took for you.
+- Untick categories such as mood or sleep for all your coaches. A coach still sees entries they made for you.
+- Share GPS routes (off by default), or share just one from its workout. Shared routes hide the area
+  around each end by default (200 m).
+- Share all progress photos or leave the default so each coach sees only those they took for you.
 
 Coaches can comment, give you tasks and add check-ins. They can’t edit your own logged records.
 They can manage your **Meal plans**. Check task progress too. Automatic tasks can show your steps
@@ -79,16 +77,16 @@ On shared computers, use a private window and close it afterwards. Browsers can 
 voice notes. Sign out before leaving.
 
 If your server sends email, confirm your address on **Account** so *Forgot password?* works.
-The reset link lasts an hour.
-Otherwise ask the server's admin for a reset link.
+The confirmation link lasts two days and the reset link one hour. If you can’t use email,
+ask your admin for a reset link.
 
 ## Take your data with you
 
 **Account → Export → Download export** creates a ZIP. Keep it private. Photos and voice notes
-inside are unencrypted. It omits things like sign-in details and bookings.
+inside are unencrypted. The [export](export-format.md) omits sign-in details and bookings.
 
 On the other server, use **Account → Import** (up to 1 GB). Choose record types and dates.
-The whole ZIP goes to that server for preview, including photos. Importing settings replaces
+Preview sends the whole ZIP to that server. Record filters don’t exclude photo files. Importing settings replaces
 your preferences, including coach sharing. Repeat imports use the same record IDs. Comments,
 voice notes, meal plans, workout templates and programs are for reading only.
 

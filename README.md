@@ -2,8 +2,8 @@
 
 A privacy-first, self-hostable fitness and health platform. It brings data from your phone's
 Health Connect (heart rate, workouts, steps, sleep, body composition, nutrition) together with
-check-ins, progress photos and calorie goals, and lets you share exactly what you choose with
-your gym or coach.
+check-ins, progress photos and calorie goals, and lets you choose which health records to share
+with your coaches.
 
 **Status:** early development. You can run it and try it, but expect changes and keep backups.
 See [docs/plan.md](docs/plan.md) for what's built and what's next.
@@ -30,7 +30,9 @@ Requires JDK 17+.
 ./gradlew :core:test # core library tests only
 ```
 
-Web dashboard development (needs Node 22+):
+Web dashboard development (use Node 24+ for the full web test suite). Use fake data only.
+The development server has open registration, a known admin password and no media encryption.
+Keep it off public networks. Run Vite in a separate terminal.
 
 ```sh
 (cd web && npm install && npm run build)

@@ -36,8 +36,8 @@ categories or ask to send history again.
 writing water, food (calories and nutrients) and mindfulness sessions to Health Connect, each on its
 own. Each switch covers **all unpaused accounts**, including entries made on the website.
 Other apps with read permission can see these entries. Writing requires Android permission for each
-kind. Only entries from the last 30 days are synced, including edits and deletions in that window. Turning it off stops new writes; what's already there stays in Health Connect until you delete
-it there. The app never writes weight, workouts or anything else.
+kind. Only entries from the last 30 days are written, including edits and deletions in that window.
+Turning it off stops new writes. Previous entries stay in Health Connect until you delete them there. The app never writes weight, workouts or anything else.
 
 **Workout routes** (the GPS track of a run or ride) are sent only if you turn on *GPS routes of
 workouts* for that account. The app doesn't use your phone's location itself.
@@ -50,8 +50,8 @@ Opening a video link takes you to the video provider.
 barcode and are not stored or sent. For a lookup the app sends the barcode to your server. The server may ask
 Open Food Facts or its configured alternative for the product and fetch a product photo.
 
-**Microphone (only when you record).** Used to record voice notes in messages, comments and group posts, up to
-just under three minutes each. Nothing is recorded until you tap the button. The recording is kept in the app's temporary
+**Microphone (only when you record).** Used to record voice notes in messages, comments and group posts
+for up to 2 minutes 58 seconds each. Nothing is recorded until you tap the button. The recording is kept in the app's temporary
 files until you discard it or upload it. When you send it, the server stores it for playback in that thread.
 
 **Notifications (optional).** If you turn them on, your server sends notifications (comments,
@@ -69,7 +69,8 @@ If you enable email notifications, your server uses its mail provider to deliver
 Your sign-in token for each server (encrypted with the Android Keystore), your choices for each
 account, and a local database of synced records and pending uploads. The database doesn’t have separate
 app-level encryption. Android cloud backup is disabled. Removing an account clears its settings,
-records and pending uploads. Shared sync information, such as Health Connect record IDs, can remain.
+records and pending uploads. Shared sync information can remain, including Health Connect IDs,
+entry times and titles of workouts waiting for route permission.
 
 ## Sending and security
 
@@ -79,8 +80,8 @@ network addresses. On HTTP, others on the network could read your password and h
 ## Your choices
 
 - Change what each account receives at any time (account → *What this account gets from Health Connect*),
-  or pause syncing. Changes don’t erase data already sent. Pending uploads can still go through
-  when syncing resumes.
+  or pause syncing. Pausing stops transfers during sync. The phone can still read and queue data.
+  Changing your choices doesn’t erase earlier uploads or cancel items already queued.
 - Remove Health Connect permissions in Android's settings.
 - Download an export. The website can import [selected data](members.md#take-your-data-with-you).
 - Delete your server account from the app or the server's website. See

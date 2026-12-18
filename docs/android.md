@@ -68,15 +68,16 @@ Check these in order:
    background in Android's battery settings.
 6. **Only the last 30 days?** Allow access to past data in Health Connect, then choose **Send history again…** on the account.
 
-In **Settings → Health Connect**, **Sync now…** lets you reread a date range for active accounts.
+Tap **Sync now** on the home screen. To reread a date range for active accounts, use
+**Settings → Health Connect → Sync now…**.
 
 ## Build it yourself
 
-You need a JDK (17 or newer), the Android SDK and the whole repository:
+You need a JDK (17 or newer), Android SDK platform 37 and the whole repository. Set `ANDROID_HOME`
+or put the SDK path in `mobile/local.properties` before building.
 
 ```sh
 cd mobile
-echo "sdk.dir=/path/to/android-sdk" > local.properties
 ./gradlew :androidApp:assembleDebug
 adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```

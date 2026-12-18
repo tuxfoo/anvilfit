@@ -43,14 +43,15 @@ Admins manage all groups. To open a member’s health pages you still need a coa
 ## Reports
 
 Members and coaches can report comments, messages, announcements and people. Read what was written, then
-dismiss the report, remove the text, or remove it and disable the author's account. The person isn't told who
-reported them.
+dismiss the report, remove the text, or remove it and disable the author's account. Admins can see who reported it. The reported person isn’t told.
+Reports keep a copy of the text, even after removal.
 
 ## Regular care
 
 - Check that [backups](backup.md) are being made, and restore one now and then to see that it works.
 - [Update](backup.md#update) AnvilFit, PostgreSQL's image and the machine itself.
-- Keep the list of coaches and their members up to date. It decides who can see health data.
+- Check both direct assignments and group membership when a coach leaves.
+- Check **Photo storage**. Voice notes count too. Cleanup runs hourly for unused files over 24 hours old.
 
 You're responsible for the health data on your server. Depending on where you are, data protection law (such as
 the GDPR) may ask you to tell members what you keep and why.
