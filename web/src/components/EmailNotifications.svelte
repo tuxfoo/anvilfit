@@ -6,7 +6,7 @@
   import { onceWhileBusy } from '../lib/resilience';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
-  import { session } from '../lib/session.svelte';
+  import { saveSettings, session } from '../lib/session.svelte';
   import type { UserSettings } from '../lib/types';
 
   let { kinds }: { kinds: string[][] } = $props();
@@ -28,7 +28,7 @@
   const save = onceWhileBusy(async (next: UserSettings['email']) => {
     if (!session.settings) return;
     error = '';
-    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, email: next }); }
+    try { await saveSettings({ set: { email: next } }); }
     catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
   });
   function setKind(kind: string, on: boolean) {

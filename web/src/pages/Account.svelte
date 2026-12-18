@@ -13,19 +13,19 @@
   import PasskeysCard from '../components/PasskeysCard.svelte';
   import { addDays, num, relativeTime, todayIn } from '../lib/format';
   import { deviceLabel } from '../lib/device';
-  import { loadSession, sessionIssue, rulesPrompt, session, SHARE_CATEGORIES, shareLabel, signOut, tz } from '../lib/session.svelte';
+  import { loadSession, sessionIssue, rulesPrompt, saveSettings, session, type SettingsChange, type WordSetting, SHARE_CATEGORIES, shareLabel, signOut, tz } from '../lib/session.svelte';
   import { renderMarkdown } from '../lib/markdown';
   import { loadRules, type CommunityRules } from '../lib/rules';
   import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
-  import type { ImportPreview, ImportResult, UserSettings } from '../lib/types';
+  import type { ImportPreview, ImportResult } from '../lib/types';
 
   let coaches = $state<{ id: string; email: string; displayName: string }[] | null>(null);
   let sharingBusy = $state(false);
-  async function setSharing(input: HTMLInputElement, change: Partial<UserSettings>) {
+  async function saveCheckbox(input: HTMLInputElement, change: SettingsChange) {
     if (!session.settings || sharingBusy) return;
     const previous = !input.checked;
     sharingBusy = true; error = '';
-    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, ...change }); }
+    try { await saveSettings(change); }
     catch (e) {
       // The browser toggled the checkbox even though the saved settings didn't change.
       input.checked = previous;
@@ -34,35 +34,15 @@
     finally { sharingBusy = false; }
   }
   const MEMBER_KINDS = $derived((['exercise_session', 'nutrition', 'body_measurement', 'progress_photo', 'mood'] as const).map((k) => [k, t(`account.memberKind.${k}`)] as const));
-  async function setMuted(kind: string, notify: boolean) {
-    if (!session.settings) return;
-    const muted = new Set(session.settings.mutedMemberKinds ?? []);
-    if (notify) muted.delete(kind); else muted.add(kind);
-    if (sharingBusy) return;
-    sharingBusy = true; error = '';
-    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, mutedMemberKinds: [...muted] }); }
-    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
-    finally { sharingBusy = false; }
-  }
   // Which bell items are pushed to devices (staff also get their members' entries).
   const PUSH_KINDS = $derived([
     ...(['messages', 'group_chat', 'comments', 'reactions', 'tasks', 'records', 'bookings'] as const).map((k) => [k, t(`account.pushKind.${k}`)]),
     ...(session.me?.isStaff ? (['member_entries'] as const) : (['announcements', 'coach_entries'] as const)).map((k) => [k, t(`account.pushKind.${k}`)]),
   ]);
-  async function setPushed(kind: string, on: boolean) {
-    if (!session.settings) return;
-    const off = new Set(session.settings.pushOff ?? []);
-    if (on) off.delete(kind); else off.add(kind);
-    if (sharingBusy) return;
-    sharingBusy = true; error = '';
-    try { session.settings = await api.put<UserSettings>('/settings', { ...session.settings, pushOff: [...off] }); }
-    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
-    finally { sharingBusy = false; }
-  }
-  function setShared(input: HTMLInputElement) {
-    const hidden = new Set(session.settings?.hiddenFromCoaches ?? []);
-    if (input.checked) hidden.delete(input.value); else hidden.add(input.value);
-    return setSharing(input, { hiddenFromCoaches: [...hidden] });
+  // All three lists store opt-outs, so checking a box removes one entry.
+  function setOptOut(input: HTMLInputElement, key: WordSetting, word: string) {
+    const entry = { [key]: [word] };
+    return saveCheckbox(input, input.checked ? { remove: entry } : { add: entry });
   }
   let pushNow = $state<PushState | null>(null);
   let pushBusy = $state(false);
@@ -291,17 +271,17 @@
     <fieldset class="share">
       <legend class="small">{t('account.whatMyCoachesCan')}</legend>
       {#each SHARE_CATEGORIES as category}
-        <label class="check"><input type="checkbox" value={category} checked={!(session.settings.hiddenFromCoaches ?? []).includes(category)} disabled={sharingBusy} onchange={(e) => setShared(e.currentTarget)} /> {shareLabel(category)}</label>
+        <label class="check"><input type="checkbox" value={category} checked={!(session.settings.hiddenFromCoaches ?? []).includes(category)} disabled={sharingBusy} onchange={(e) => setOptOut(e.currentTarget, 'hiddenFromCoaches', category)} /> {shareLabel(category)}</label>
       {/each}
       <p class="small muted">{t('account.untickedCoachesDontSee')}</p>
     </fieldset>
     <label class="check">
-      <input type="checkbox" checked={session.settings.shareProgressPhotos} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget, { shareProgressPhotos: e.currentTarget.checked })} />
+      <input type="checkbox" checked={session.settings.shareProgressPhotos} disabled={sharingBusy} onchange={(e) => saveCheckbox(e.currentTarget, { set: { shareProgressPhotos: e.currentTarget.checked } })} />
       {t('account.letMyCoachesSee')}
     </label>
     <p class="small muted">{t('account.offCoachesSeeOnly')}</p>
     <label class="check">
-      <input type="checkbox" checked={!!session.settings.shareRoutes} disabled={sharingBusy} onchange={(e) => setSharing(e.currentTarget, { shareRoutes: e.currentTarget.checked })} />
+      <input type="checkbox" checked={!!session.settings.shareRoutes} disabled={sharingBusy} onchange={(e) => saveCheckbox(e.currentTarget, { set: { shareRoutes: e.currentTarget.checked } })} />
       {t('account.letMyCoachesSee2')}
     </label>
     <p class="small muted">{t('account.offCoachesSeeWorkouts')}</p>
@@ -330,7 +310,7 @@
     <fieldset class="share">
       <legend class="small">{t('account.sendMyDevices')}</legend>
       {#each PUSH_KINDS as [k, label]}
-        <label class="check"><input type="checkbox" checked={!(session.settings.pushOff ?? []).includes(k)} disabled={sharingBusy} onchange={(e) => setPushed(k, e.currentTarget.checked)} /> {label}</label>
+        <label class="check"><input type="checkbox" checked={!(session.settings.pushOff ?? []).includes(k)} disabled={sharingBusy} onchange={(e) => setOptOut(e.currentTarget, 'pushOff', k)} /> {label}</label>
       {/each}
       <span class="small muted">{t('account.turnedOffKindsStill')}</span>
     </fieldset>
@@ -352,7 +332,7 @@
     <h2>{t('account.notificationsFromMembers')}</h2>
     <p class="small muted">{t('account.bellTellsWhenMembers')}</p>
     {#each MEMBER_KINDS as [kind, label]}
-      <label class="check"><input type="checkbox" checked={!(session.settings.mutedMemberKinds ?? []).includes(kind)} disabled={sharingBusy} onchange={(e) => setMuted(kind, e.currentTarget.checked)} /> {label}</label>
+      <label class="check"><input type="checkbox" checked={!(session.settings.mutedMemberKinds ?? []).includes(kind)} disabled={sharingBusy} onchange={(e) => setOptOut(e.currentTarget, 'mutedMemberKinds', kind)} /> {label}</label>
     {/each}
   </section>
 {/if}

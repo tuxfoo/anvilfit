@@ -124,13 +124,24 @@ export function stub() {
       case 'GET /food/recent':
       case 'GET /food/favourites': return []
       case 'GET /settings': return handle.savedSettings ?? settings
-      case 'PUT /settings':
+      case 'PUT /settings/changes': {
         if (handle.rejectSettings) {
           res.statusCode = 400
           return { error: 'Settings unavailable' }
         }
-        handle.savedSettings = body
-        return body
+        const next = { ...(handle.savedSettings ?? settings), ...body.set }
+        for (const key of ['hiddenFromCoaches', 'mutedMemberKinds', 'pushOff']) {
+          assert.ok(!(key in (body.set ?? {})), 'Change individual entries of ' + key)
+          if (!body.add?.[key] && !body.remove?.[key]) continue
+          const words = new Set(next[key])
+          for (const word of body.add?.[key] ?? []) words.add(word)
+          for (const word of body.remove?.[key] ?? []) words.delete(word)
+          next[key] = [...words]
+        }
+        handle.lastSettingsChange = body
+        handle.savedSettings = next
+        return next
+      }
       case 'GET /notifications': return { unread: 0, items: [] }
       case 'GET /dashboard/day': return {
         date: query.get('date'), timeZone: 'UTC', profileComplete: false, energy: null, intakeKcal: 0,

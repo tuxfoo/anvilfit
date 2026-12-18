@@ -8,7 +8,8 @@
   import { api, newId } from '../lib/api';
   import { fromKg, num, stepLabel, toKg, todayIn, weightUnit, addDays, zonedToIso } from '../lib/format';
   import { go } from '../lib/router.svelte';
-  import { session, tz } from '../lib/session.svelte';
+  import { settingsDiff } from '../lib/settingsDiff';
+  import { saveSettings, session, tz } from '../lib/session.svelte';
   import { KINDS, ORIGIN_ANVILFIT, type CalorieTarget, type MacroTargets, type TdeeEstimate, type UserSettings } from '../lib/types';
 
   interface GoalPreview { weightKg: number | null; bmr: number | null; tdee: TdeeEstimate | null; target: CalorieTarget | null; macroTargets: MacroTargets | null; missing: string | null }
@@ -26,7 +27,8 @@
   // The latest weight comes from the first preview; what's typed here is saved as today's weigh-in.
   let knownKg = $state<number | null>(null);
   let weightNow = $state<number | null>(null);
-  let goalWeight = $state<number | null>(saved.goalWeightKg != null ? round1(fromKg(saved.goalWeightKg, units)) : null);
+  const initialGoalWeight = saved.goalWeightKg != null ? round1(fromKg(saved.goalWeightKg, units)) : null;
+  let goalWeight = $state<number | null>(initialGoalWeight);
   let pace = $state(Math.abs(saved.goals.weeklyChangeKg) || 0.5);
   let activityFactor = $state(saved.activityFactor);
   let mode = $state(saved.goals.activityMode.type);
@@ -68,15 +70,19 @@
         activityMode: mode === 'earn_back' ? { type: 'earn_back', percent: earnBack } : { type: mode } as UserSettings['goals']['activityMode'],
         floor: floorType === 'custom' ? { type: 'custom', kcal: floorKcal } : { type: floorType } as UserSettings['goals']['floor'],
       },
-      goalWeightKg: aim === 'keep' || goalWeight == null ? (aim === 'keep' ? null : saved.goalWeightKg) : toKg(goalWeight, units),
+      goalWeightKg: aim === 'keep' ? null
+        : goalWeight == null || goalWeight === initialGoalWeight ? saved.goalWeightKg ?? null : toKg(goalWeight, units),
       macros: {
         ...saved.macros,
         enabled: macrosOn,
-        proteinGPerKg: macrosOn ? Number((units === 'IMPERIAL' ? proteinPerWeight * LB_PER_KG : proteinPerWeight).toFixed(3)) : saved.macros.proteinGPerKg,
+        proteinGPerKg: macrosOn && proteinPerWeight != null ? Number((units === 'IMPERIAL' ? proteinPerWeight * LB_PER_KG : proteinPerWeight).toFixed(3)) : saved.macros.proteinGPerKg,
       },
     };
   }
 
+  // Use the same conversions on load and save so rounded display values aren't edits.
+  // "Keep" clears an existing target even if the saved weekly change was already zero.
+  const loaded = { ...draft(), goalWeightKg: saved.goalWeightKg };
   const gate = latestOnly();
   async function refresh() {
     const run = gate.start();
@@ -136,7 +142,7 @@
         await api.push([{ id: newId(), kind: KINDS.body, provenance: { origin: ORIGIN_ANVILFIT }, startTime: zonedToIso(`${todayIn(tz())}T${new Date().toTimeString().slice(0, 5)}`, tz()), payload: { type: 'WEIGHT', value: toKg(weightNow, units) } }]);
         knownKg = toKg(weightNow, units);
       }
-      session.settings = await api.put<UserSettings>('/settings', { ...draft(), language: session.settings?.language ?? null });
+      await saveSettings({ set: settingsDiff(loaded, draft()) });
       go('today');
     } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }

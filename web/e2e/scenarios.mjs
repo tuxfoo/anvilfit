@@ -61,6 +61,35 @@ async function checkDialog(t, opener) {
 }
 
 export const scenarios = {
+  async settings(b) {
+    await login(b)
+    await open(b, 'settings')
+    await b.withSecondTab(async a => {
+      await open(a, 'account')
+      await a.click('fieldset.share input[value=food]')
+      await a.settle()
+      assert.deepEqual(a.api.savedSettings.hiddenFromCoaches, ['food'])
+    })
+
+    await b.fill('main input[max="240"]', '180')
+    await b.click('form .writes .primary')
+    await b.wait("$('form [role=status]')")
+    assert.equal(b.api.savedSettings.maxHrOverride, 180)
+    assert.deepEqual(b.api.savedSettings.hiddenFromCoaches, ['food'], 'Settings must preserve Food hidden in another tab')
+
+    assert.deepEqual(b.api.lastSettingsChange, { set: { maxHrOverride: 180 } })
+    await open(b, 'account')
+    assert.equal(await b.evaluate("$('fieldset.share input[value=food]').checked"), false)
+    await b.click('fieldset.share input[value=sleep]')
+    await b.settle()
+    assert.deepEqual(b.api.lastSettingsChange, { add: { hiddenFromCoaches: ['sleep'] } })
+    assert.deepEqual(b.api.savedSettings.hiddenFromCoaches, ['food', 'sleep'])
+    await b.click('fieldset.share input[value=sleep]')
+    await b.settle()
+    assert.deepEqual(b.api.lastSettingsChange, { remove: { hiddenFromCoaches: ['sleep'] } })
+    assert.deepEqual(b.api.savedSettings.hiddenFromCoaches, ['food'])
+    assert.equal(b.api.savedSettings.maxHrOverride, 180)
+  },
   async groups(t) {
     await login(t)
     await open(t, 'groups')
