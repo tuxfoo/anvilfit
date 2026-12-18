@@ -30,6 +30,12 @@ data class SharePolicy(
         return c
     }
 
+    /**
+     * [c], queued earlier under another policy, as this account may receive it now. What the person entered
+     * in AnvilFit for this account always goes, and so do deletions: they only take data away.
+     */
+    fun applyQueued(c: SyncChange): SyncChange? = if (c.provenance.hcRecordId == null || c.deleted) c else apply(c)
+
     companion object {
         val DEFAULT_CATEGORIES = setOf("workouts", "food", "body", "sleep", "heart", "activity")
 

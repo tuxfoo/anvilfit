@@ -89,4 +89,22 @@ class SyncSessionTest {
         assertEquals(10, res.cursor)
         assertEquals(3, res.received)
     }
+
+    @Test
+    fun `what may no longer be shared leaves the queue without being sent`() {
+        val outbox = FakeOutbox(5, ::change)
+        val pushed = mutableListOf<List<String>>()
+        val transport = object : SyncTransport {
+            override suspend fun push(changes: List<SyncChange>): PushResponse {
+                pushed += changes.map { it.id }
+                return PushResponse(changes.mapIndexed { i, c -> record(c.id, i.toLong()) }, emptyList())
+            }
+            override suspend fun pull(since: Long) = ChangesResponse(emptyList(), since, hasMore = false)
+        }
+        // c1 and c2 fill a whole batch, so that batch isn't sent at all.
+        val res = blocking { SyncSession(transport, outbox, {}, batchSize = 2, allowed = { c -> c.takeIf { it.id !in setOf("c1", "c2", "c4") } }).run(cursor = 0) }
+        assertEquals(listOf(listOf("c3"), listOf("c5")), pushed)
+        assertEquals(0, outbox.items.size)
+        assertEquals(2, res.sent)
+    }
 }

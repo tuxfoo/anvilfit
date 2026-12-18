@@ -40,6 +40,8 @@ data class SyncResult(
  *
  * Rejected changes are dropped from the outbox (and returned), so one bad record can't block the queue.
  * If the server says a batch is too large, smaller batches are sent.
+ * [allowed] is asked just before sending: what it turns down is dropped from the outbox, so nothing queued
+ * before the person stopped sharing it goes out afterwards.
  */
 class SyncSession(
     private val transport: SyncTransport,
@@ -47,6 +49,7 @@ class SyncSession(
     private val sink: RecordSink,
     private val batchSize: Int = 500,
     private val maxPages: Int = 40,
+    private val allowed: (SyncChange) -> SyncChange? = { it },
 ) {
     suspend fun run(cursor: Long): SyncResult {
         var sent = 0
@@ -55,8 +58,10 @@ class SyncSession(
         while (true) {
             val batch = outbox.peek(size)
             if (batch.isEmpty()) break
+            val changes = batch.mapNotNull { allowed(it.second) }
+            if (changes.isEmpty()) { outbox.ack(batch.map { it.first }); continue }
             val res = try {
-                transport.push(batch.map { it.second })
+                transport.push(changes)
             } catch (_: PushTooLargeException) {
                 // Halve the batch; a single change that's still too large is dropped as rejected.
                 if (batch.size > 1) { size = maxOf(1, batch.size / 2); continue }

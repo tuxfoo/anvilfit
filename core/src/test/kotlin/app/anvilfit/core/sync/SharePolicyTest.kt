@@ -126,6 +126,19 @@ class FastPayloadTest {
         assertNull(app.anvilfit.core.model.UserSettings().validationError())
         assertNotNull(app.anvilfit.core.model.UserSettings(fasting = app.anvilfit.core.model.FastingGoal(true, 0.0)).validationError())
     }
+
+    @Test
+    fun `queued phone data follows the choices at the moment of sending, own entries and deletions still go`() {
+        val t = Instant.parse("2026-12-01T08:00:00Z")
+        val route = buildJsonObject { put("type", "RUNNING"); put("route", buildJsonArray { add(buildJsonObject { put("lat", 1.0) }) }) }
+        val run = SyncChange("w1", RecordKinds.EXERCISE_SESSION, Provenance("example.watch", "hc-1"), t, t, route)
+        val now = SharePolicy(setOf("workouts"), routes = false)
+        assertEquals(setOf("type"), now.applyQueued(run)!!.payload.keys, "routes were switched off since")
+        val sleep = SyncChange("s1", RecordKinds.SLEEP_SESSION, Provenance("example.watch", "hc-2"), t, t, buildJsonObject { })
+        assertNull(now.applyQueued(sleep), "sleep was switched off since")
+        assertNotNull(now.applyQueued(sleep.copy(deleted = true)))
+        assertNotNull(now.applyQueued(SyncChange("s2", RecordKinds.SLEEP_SESSION, Provenance("anvilfit"), t, t, buildJsonObject { })), "entered in AnvilFit for this account")
+    }
 }
 
 class VitalPayloadTest {

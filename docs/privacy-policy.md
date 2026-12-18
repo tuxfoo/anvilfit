@@ -81,7 +81,7 @@ network addresses. On HTTP, others on the network could read your password and h
 
 - Change what each account receives at any time (account → *What this account gets from Health Connect*),
   or pause syncing. Pausing stops transfers during sync. The phone can still read and queue data.
-  Changing your choices doesn’t erase earlier uploads or cancel items already queued.
+  Entries still waiting to be sent follow your new choices. Earlier uploads aren’t erased.
 - Remove Health Connect permissions in Android's settings.
 - Download an export. The website can import [selected data](members.md#take-your-data-with-you).
 - Delete your server account from the app or the server's website. See

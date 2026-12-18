@@ -308,7 +308,9 @@ class SyncEngine(
             override fun peek(limit: Int) = db.peek(a.id, limit)
             override fun ack(seqs: List<Long>) = db.ack(seqs)
         }
-        val res = SyncSession(transport, outbox, { db.store(a.id, it) }, BATCH, MAX_PAGES).run(a.cursor)
+        val res = SyncSession(transport, outbox, { db.store(a.id, it) }, BATCH, MAX_PAGES,
+            // The choices as they are now, also when they change during a long first upload.
+            allowed = { c -> accounts.get(a.id)?.share?.applyQueued(c) }).run(a.cursor)
         val settings = api.phoneSettings()?.let { s -> zoneFromPhone(a, api, s) }
         // Today's water goal as the website works it out (by weight it follows the weight trend):
         // asked once a day, when the goal changes, or after new entries when it goes by weight.
