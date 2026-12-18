@@ -83,4 +83,20 @@ class WorkoutDraftTest {
         assertEquals(kept, ProgramDraft.of(kept, IMPERIAL).program())
         assertNull(d.copy(increase = "55").program().validationError())
     }
+
+    @Test fun `equipment and its weights`() {
+        fun list(text: String, comma: Boolean = false) = EquipmentDraft("dumbbell", mode = EquipmentDraft.Mode.LIST, list = text).equipment(METRIC, comma)?.weightsKg
+        assertEquals(listOf(5.0, 10.0, 12.5), list("5, 10 12.5"))
+        assertEquals(listOf(5.0, 10.0), list("5,10,"))
+        assertEquals(listOf(5.0, 12.5), list("5, 12,5", comma = true))
+        for (bad in listOf("", "5, x", "0", "501", "-5")) assertNull(list(bad), bad)
+        fun range(a: String, b: String, c: String) = EquipmentDraft("kettlebell", mode = EquipmentDraft.Mode.RANGE, min = a, max = b, step = c).equipment(IMPERIAL)
+        assertEquals(OwnedEquipment("kettlebell", minKg = 2.268, maxKg = 23.587, stepKg = 2.268), range("5", "52", "5"))
+        assertNull(range("5", "52", "")!!.stepKg)
+        for ((a, b, c) in listOf(Triple("5", "5", ""), Triple("", "5", ""), Triple("5", "9", "9"), Triple("5", "9", "x"))) assertNull(range(a, b, c))
+        // Untouched weights stay exact, also under a new name; weights on things without any are dropped.
+        val e = OwnedEquipment("dumbbell", "Garage", weightsKg = listOf(20.0))
+        assertEquals(e.copy(name = null), EquipmentDraft.of(e, IMPERIAL).copy(name = " ").equipment(IMPERIAL))
+        assertEquals(OwnedEquipment("mat"), EquipmentDraft("mat", mode = EquipmentDraft.Mode.LIST, list = "x").equipment(METRIC))
+    }
 }

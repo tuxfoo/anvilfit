@@ -157,3 +157,57 @@ data class ProgramDraft(
         }
     }
 }
+
+/** A piece of equipment while its weights are being typed, in the owner's units. */
+@Serializable
+data class EquipmentDraft(
+    val kind: String,
+    val name: String = "",
+    val mode: Mode = Mode.NONE,
+    val list: String = "",
+    val min: String = "",
+    val max: String = "",
+    val step: String = "",
+    val from: OwnedEquipment? = null,
+) {
+    enum class Mode { NONE, LIST, RANGE }
+
+    /** Whether it can have weights at all ("other" may). */
+    val weighted: Boolean get() = weighted(kind)
+
+    /** "5, 10 12.5" as numbers; null when something isn't one. [decimalComma]: "12,5" is twelve and a half. */
+    private fun typedList(decimalComma: Boolean): List<Double>? {
+        // A comma before a space separates weights whatever the language.
+        val spaced = list.trim().trimEnd(',', ';').replace(Regex("[,،](?=\\s)"), " ")
+        val text = if (decimalComma) spaced.replace(',', '.') else spaced
+        return text.split(Regex("[;,،\\s]+")).filter { it.isNotEmpty() }.map { it.toDoubleOrNull()?.takeIf { v -> v.isFinite() && v > 0 } ?: return null }
+    }
+
+    /** As stored; null while something is missing or wrong. */
+    fun equipment(units: UnitSystem, decimalComma: Boolean = false): OwnedEquipment? {
+        fun kg(v: Double) = round(v / perKg(units) * 1000) / 1000
+        val before = from?.let { of(it, units) }
+        val bare = OwnedEquipment(kind, name.trim().ifEmpty { null })
+        val e = when {
+            !weighted || mode == Mode.NONE -> bare
+            // Weights nobody touched keep their exact value.
+            before != null && before.copy(name = name) == this -> from.copy(name = bare.name)
+            mode == Mode.LIST -> bare.copy(weightsKg = typedList(decimalComma)?.ifEmpty { null }?.map(::kg) ?: return null)
+            else -> {
+                fun one(text: String) = typed(text)?.takeIf { !it.isNaN() && it > 0 }?.let(::kg)
+                if (step.isNotBlank() && one(step) == null) return null
+                bare.copy(minKg = one(min) ?: return null, maxKg = one(max) ?: return null, stepKg = one(step))
+            }
+        }
+        return e.takeIf { it.validationError() == null }
+    }
+
+    companion object {
+        fun weighted(kind: String) = kind in WEIGHTED_EQUIPMENT || kind == "other"
+        fun of(e: OwnedEquipment, units: UnitSystem): EquipmentDraft {
+            fun show(kg: Double?) = kg?.let { plain(it * perKg(units)) }.orEmpty()
+            val mode = if (e.weightsKg.isNotEmpty()) Mode.LIST else if (e.hasRange) Mode.RANGE else Mode.NONE
+            return EquipmentDraft(e.kind, e.name.orEmpty(), mode, e.weightsKg.joinToString(", ") { show(it) }, show(e.minKg), show(e.maxKg), show(e.stepKg), e)
+        }
+    }
+}

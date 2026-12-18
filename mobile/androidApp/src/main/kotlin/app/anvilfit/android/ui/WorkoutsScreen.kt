@@ -74,7 +74,7 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
     var starting by remember { mutableStateOf<ProgramRow?>(null) }
     var planning by remember { mutableStateOf<Pair<WorkoutRow?, ProgramRow?>?>(null) }
     var deleting by remember { mutableStateOf<Pair<WorkoutRow?, ProgramRow?>?>(null) }
-    // What's being written: "workout:" or "program:" and its id (nothing for a new one).
+    // What's being written: "workout:" or "program:" and its id (nothing for a new one), or "equipment".
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(reload) {
         error = null
@@ -88,6 +88,7 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
         busy = false
         if (e != null) error = e else done = workout ?: program
     }
+    if (editing == "equipment") { EquipmentScreen(vm, id) { saved -> editing = null; if (saved) reload++ }; return }
     editing?.let { what ->
         val d = data
         // After a rotation the lists come first: what's written is kept meanwhile.
@@ -123,7 +124,9 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     when {
                         d == null -> CircularProgressIndicator(Modifier.size(32.dp))
-                        tab == 2 -> ExerciseSearch(vm, id, d.third.equipment.isNotEmpty())
+                        tab == 2 -> {
+                            ExerciseSearch(vm, id, d.third.equipment.isNotEmpty(), onEquipment = { editing = "equipment" })
+                        }
                         tab == 0 -> {
                             Text(stringResource(R.string.workouts_intro), style = MaterialTheme.typography.bodyMedium)
                             Button(onClick = { editing = "workout:" }) { Text(stringResource(R.string.we_new_workout)) }
