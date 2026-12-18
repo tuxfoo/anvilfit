@@ -177,11 +177,12 @@
     const w = editingP!.program.weeks[week];
     w.days = w.days.filter((d) => !(d.weekday === day && d.workoutId === workoutId));
   }
+  /** Which weeks are lighter stays as it is: copying a deload week would stop every increase. */
   function copyWeekToAll() {
     if (!editingP) return;
     const src = $state.snapshot(editingP.program.weeks[weekIdx]);
     if (editingP.program.weeks.some((w, i) => i !== weekIdx && w.days.length) && !confirm(t('workouts.confirmCopyWeek'))) return;
-    editingP.program.weeks = editingP.program.weeks.map((w, i) => (i === weekIdx ? w : structuredClone(src)));
+    editingP.program.weeks = editingP.program.weeks.map((w, i) => (i === weekIdx ? w : { ...structuredClone(src), deload: w.deload }));
   }
   async function saveProgram(e: SubmitEvent) {
     e.preventDefault();

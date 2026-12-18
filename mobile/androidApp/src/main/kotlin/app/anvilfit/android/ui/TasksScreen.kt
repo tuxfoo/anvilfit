@@ -157,7 +157,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOwn: () -> U
 /** How an exercise is done: muscles, equipment, instructions, video and where it's from. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExerciseSheet(vm: AppViewModel, account: String, exerciseId: String, onDismiss: () -> Unit) {
+internal fun ExerciseSheet(vm: AppViewModel, account: String, exerciseId: String, onDismiss: () -> Unit) {
     val res = LocalResources.current
     val uri = LocalUriHandler.current
     val loaded by produceState<Result<app.anvilfit.core.exercises.Exercise>?>(null, exerciseId) { value = vm.exercise(account, exerciseId) }
@@ -238,7 +238,7 @@ private fun TaskCard(
                         p.exerciseId?.let { ex -> TextButton(onClick = { onHowTo(ex) }) { Text(stringResource(R.string.workout_how_to)) } }
                     }
                     ctx.targetText(p.target, units).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                    ClosestWeight(p, settings, exercise)
+                    p.exerciseId?.let { ClosestWeight(it, p.target?.weightKg, settings, exercise) }
                     p.details?.takeIf { it.isNotBlank() }?.let { RichText(it) }
                     val m = p.measure
                     if (m == null) Tick(stringResource(R.string.tasks_tick_done), t.partDone(p.id)) { onResult(ResultRequest(p.id, null, it)) }
@@ -253,9 +253,8 @@ private fun TaskCard(
 
 /** For a weighted exercise: the weight nearest the target among what the member owns, when it differs. */
 @Composable
-private fun ClosestWeight(p: app.anvilfit.core.tasks.TaskPart, settings: app.anvilfit.android.net.TaskSettings, exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?) {
-    val kg = p.target?.weightKg ?: return
-    val ex = p.exerciseId ?: return
+internal fun ClosestWeight(ex: String, targetKg: Double?, settings: app.anvilfit.android.net.TaskSettings, exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?) {
+    val kg = targetKg ?: return
     if (settings.equipment.none { it.kind in app.anvilfit.core.exercises.WEIGHTED_EQUIPMENT }) return
     val needs by produceState<List<String>?>(null, ex) { value = exercise(ex)?.equipment }
     val ctx = LocalResources.current
