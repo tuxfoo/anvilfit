@@ -21,6 +21,14 @@ jobs:
       - run: cd web && npm ci
       - run: cd web && npm test
       - run: cd web && npx svelte-check --threshold warning && node scripts/i18n-check.mjs && npm run build
+      # The built site in headless Firefox, against a stub API (web/e2e/README.md).
+      - run: cd web && node e2e/run.mjs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures
+          path: web/e2e/artifacts/
+          if-no-files-found: ignore
   # The Android app: build, Android lint (errors fail it) and unit tests. The runner's SDK fetches
   # the platform it needs.
   android:
