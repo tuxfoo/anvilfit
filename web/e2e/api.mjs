@@ -12,6 +12,15 @@ const settings = {
 export function stub() {
   let signedIn = false
   const records = new Map()
+  const member = { id: 'river', displayName: 'River Pike', email: 'river@example.test' }
+  const author = { id: 'kit', displayName: 'Kit', email: 'kit@example.test' }
+  const messages = Array.from({ length: 51 }, (_, i) => ({
+    id: 'note-' + i, recordId: 'thread', author: member, mine: false, photos: [],
+    body: i ? 'Walk number ' + i : 'First walk',
+    createdAt: new Date(Date.UTC(2026, 11, 16, 9, i)).toISOString(),
+  }))
+  let unread = 1
+  const reactions = {}
   async function handle(req, res, { pathname, searchParams: query }) {
     const path = pathname.slice('/api/v1'.length)
     const route = req.method + ' ' + path
@@ -57,8 +66,28 @@ export function stub() {
           && Date.parse(r.startTime) < Date.parse(query.get('to')))
       }
       case 'GET /comments/counts': return {}
-      case 'GET /reactions': return {}
+      case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) }]
       case 'GET /comments':
+        if (records.has(query.get('record'))) return []
+        assert.equal(query.get('record'), 'thread')
+        assert.equal(query.get('member'), member.id)
+        unread = 0
+        return messages
+      case 'POST /comments': {
+        assert.equal(body.recordId, 'thread')
+        const message = { ...body, author, id: 'sent', mine: true, createdAt: '2026-12-16T11:59:00Z' }
+        messages.push(message)
+        return message
+      }
+      case 'PUT /comments/sent':
+        return Object.assign(messages.at(-1), { body: body.body, editedAt: '2026-12-16T12:00:00Z' })
+      case 'GET /reactions':
+        return Object.fromEntries(query.get('targets').split(',').map(id => [id, reactions[id] ?? []]))
+      case 'PUT /reactions':
+        assert.equal(body.targetId, 'sent')
+        assert.equal(body.on, true)
+        reactions.sent = [{ emoji: body.emoji, count: 1, mine: true, who: [author] }]
+        return reactions.sent
       case 'GET /food/recent':
       case 'GET /food/favourites': return []
       case 'GET /settings': return settings
@@ -100,7 +129,6 @@ export function stub() {
       case 'GET /coach/coaches':
       case 'GET /workouts':
       case 'GET /programs':
-      case 'GET /messages':
       case 'GET /chats':
       case 'GET /bookings/sessions':
       case 'GET /account/sessions':

@@ -61,6 +61,29 @@ async function checkDialog(t, opener) {
 }
 
 export const scenarios = {
+  async messages(t) {
+    await login(t)
+    await open(t, 'messages')
+    await t.wait("$('.list .unread')?.innerText === '1'")
+    await t.click('.list button')
+    await t.wait("$('.thread')?.innerText.includes('Walk number 50') && !$('.list .unread')")
+    await t.fill('.thread .new textarea', 'Meet at noon')
+    await t.click('.thread .new .primary')
+    await t.wait("$('.comment.mine')?.innerText.includes('Meet at noon')")
+    await t.click('.comment.mine .acts button.link')
+    await t.fill('.comment.mine textarea', 'Meet at one')
+    await t.click('.comment.mine .primary')
+    await t.wait("$('.comment.mine')?.innerText.includes('Meet at one') && !$('.comment.mine textarea')")
+    await t.click('.comment.mine .add')
+    await t.click('.comment.mine .menu button')
+    const reacted = "$('.comment.mine [aria-pressed=true]')?.innerText.includes('👍 1')"
+    await t.wait(reacted)
+    assert.equal(await t.evaluate("$('.thread').innerText.includes('First walk')"), false)
+    await t.click('.thread > button')
+    await t.wait("$('.thread').innerText.includes('First walk')")
+    await t.wait(reacted)
+    await t.evaluate('audit()')
+  },
   async keyboard(t) {
     await login(t)
     await open(t, 'log')
