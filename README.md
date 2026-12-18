@@ -82,9 +82,8 @@ text, and each one is encrypted for its device.
 Email is off until an admin sets it up on **Server admin → Email** with an SMTP server (your
 provider's, or a relay). Then members can confirm their address, reset a forgotten password
 themselves ("Forgot password?" on the sign-in page), and choose notifications by email, each as
-it happens or as a morning digest. Nothing but the confirmation link goes to an address its owner
-hasn't confirmed. The client checks the mail server's certificate and won't send a password
-unencrypted (except to a relay on the same machine). The SMTP password is encrypted with the media
+it happens or as a morning digest. Resets and notifications require a confirmed address. The client checks the mail server's certificate and won't send a password
+unencrypted (except to a relay on the same machine). In Docker the SMTP password is encrypted with the media
 key and is never shown again once saved. Notification emails, like pushes, say who did what and
 never include comment or message text.
 
@@ -151,15 +150,13 @@ need to compress them again.
 
 What the server does on its own:
 
-- **Sign-in attempts are limited.** 10 wrong passwords for one email from one address means waiting
-  15 minutes. 50 from one address, or 100 for one email from anywhere, are also limits. Sign-ups
-  (20 an hour) and unused invite or reset links (30 in 15 minutes) are limited per address too.
-  A signed-in session gets 10 wrong passwords an hour (changing the password, deleting the account,
-  two-step settings), so a stolen session can't be used to guess the password.
+- **Sign-in attempts are limited.** See [Security](docs/security.md) for the windows and per-account limits.
+  Each address also gets 20 registration attempts an hour and 30 invalid invite previews, reset,
+  email confirmation or calendar links combined in 15 minutes.
 - **Request sizes are capped.** 1 MB for ordinary requests, 32 MB for a batch from the phone (it sends
   smaller batches if needed), and each upload type has its own limit.
 - **Pages get a Content Security Policy.** It allows scripts only from the server itself and images
-  from the server plus the map tile server you set. The pages can't be framed by other sites.
+  from the server, local data and blob URLs, and permitted map sources. Embedded videos load in HTTPS frames. The pages can't be framed by other sites.
 - **Passwords are stored as bcrypt hashes and sign-in tokens as SHA-256 hashes.** A database leak
   doesn't give anyone a working token.
 - **Passkeys (optional, per account).** Members can add passkeys on the Account page and then sign
@@ -169,7 +166,7 @@ What the server does on its own:
   `https://fit.example.org`), especially behind a proxy that changes the Host header.
 - **Two-step sign-in (optional, per account).** Members can turn on codes from any authenticator app
   (TOTP) on the Account page, with 10 one-time recovery codes. Each code works once, and wrong codes
-  are limited to 10 an hour per account. The secrets are encrypted with the server's key in the data
+  are limited to 10 an hour per account. In Docker the secrets are encrypted with the server's key in the data
   volume. An admin can turn it off for someone who lost their phone and their recovery codes.
 
 To try it with fake data (never real health data):
