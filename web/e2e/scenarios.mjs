@@ -108,6 +108,18 @@ export const scenarios = {
     await t.fill('.reply input', 'Count me in')
     await t.click('.reply button')
     await t.wait("$('.post .comments')?.innerText.includes('Count me in') && !$('.reply input').value")
+    // A change to a post behind "Show older posts" shows straight away.
+    t.api.addOlderPosts()
+    await t.fill('.reply input', 'Me too')
+    await t.click('.reply button')
+    await t.wait("$('.older')")
+    await t.click('.older')
+    await t.wait("document.querySelectorAll('.post').length === 3 && !$('.older')")
+    await t.click('.post:last-child .tools .link')
+    await t.fill('.post:last-child .edit textarea', 'Older walk, changed')
+    await t.click('.post:last-child .edit .primary')
+    await t.wait("$('.post:last-child').innerText.includes('Older walk, changed') && !$('.post .edit')")
+    assert.equal(await t.evaluate("document.querySelectorAll('.post').length"), 3)
     await t.evaluate('audit()')
   },
   async members(t) {

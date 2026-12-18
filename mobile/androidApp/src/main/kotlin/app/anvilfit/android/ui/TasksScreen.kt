@@ -88,11 +88,11 @@ import java.time.format.DateTimeFormatter
 /**
  * The member's tasks for a day, from the server (tasks need a connection): tick them off, record a
  * result (with last time and best), use a countdown or stopwatch, and tick off the parts of a task.
- * Coaches set tasks on the website; members add their own there too.
+ * Coaches set tasks on the website; members add their own in [OwnTasksScreen].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOwn: () -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
     val today = LocalDate.now(vm.zoneOf(id))
@@ -147,8 +147,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
                         onResult = { req -> save { vm.recordTask(id, t.id, req) } })
                 }
-                Text(stringResource(R.string.tasks_coaches_set_tasks_website),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onOwn) { Text(stringResource(R.string.own_title)) }
             }
         }
     }

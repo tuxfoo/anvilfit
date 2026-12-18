@@ -137,7 +137,8 @@ class MainActivity : ComponentActivity() {
                             app.anvilfit.android.ui.WorkoutScreen(vm, rest.substringBefore('/'), rest.substringAfter('/'), back)
                         }
                         screen == "routes" -> app.anvilfit.android.ui.RoutesScreen(vm, back, askOne, askEach, allowAll)
-                        screen.startsWith("tasks:") -> TasksScreen(vm, screen.removePrefix("tasks:"), back)
+                        screen.startsWith("tasks:") -> screen.removePrefix("tasks:").let { id -> TasksScreen(vm, id, back) { go("mytasks:$id") } }
+                        screen.startsWith("mytasks:") -> app.anvilfit.android.ui.OwnTasksScreen(vm, screen.removePrefix("mytasks:"), back)
                         screen.startsWith("workouts:") -> screen.removePrefix("workouts:").let { id -> app.anvilfit.android.ui.WorkoutsScreen(vm, id, back) { reset(stack.dropLast(1) + "tasks:$id") } }
                         screen.startsWith("groups:") -> app.anvilfit.android.ui.GroupChatScreen(vm, screen.removePrefix("groups:"), back)
                         screen.startsWith("messages:") -> screen.removePrefix("messages:").split("/").let { p -> app.anvilfit.android.ui.MessagesScreen(vm, p[0], back, with = p.getOrNull(1)) }
@@ -153,6 +154,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("sleep:") -> screen.removePrefix("sleep:").let { id -> app.anvilfit.android.ui.SleepScreen(vm, id, back) { go("log:$id") } }
                         screen.startsWith("photos:") -> app.anvilfit.android.ui.ProgressPhotosScreen(vm, screen.removePrefix("photos:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), go, back)
+                        screen.startsWith("blocked:") -> app.anvilfit.android.ui.BlockedScreen(vm, screen.removePrefix("blocked:"), back)
                         screen.startsWith("sharing:") -> app.anvilfit.android.ui.SharingScreen(vm, screen.removePrefix("sharing:"), back)
                         screen.startsWith("pushkinds:") -> app.anvilfit.android.ui.PushKindsScreen(vm, screen.removePrefix("pushkinds:"), back)
                         screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)

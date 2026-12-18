@@ -53,7 +53,7 @@ Choose what to share before a coach is assigned. Open **Account → Who can see 
 
 - Untick categories such as mood or sleep for all your coaches. A coach still sees entries they made for you.
 - Share GPS routes (off by default), or share just one from its workout. Shared routes hide the area
-  around each end by default (200 m).
+  around each end by default (200 m), every time you pass through it.
 - Share all progress photos or leave the default so each coach sees only those they took for you.
 
 Coaches can comment, give you tasks and add check-ins. They can’t edit your own logged records.

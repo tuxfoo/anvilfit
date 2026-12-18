@@ -386,6 +386,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     suspend fun messages(id: String, c: app.anvilfit.android.net.ConversationRow): Result<List<app.anvilfit.android.net.MessageRow>> =
         runCatching { apiFor(id).messages(c, meId(id)) }
+    suspend fun report(id: String, kind: String, target: String, reason: String, details: String?): String? =
+        runCatching { apiFor(id).report(app.anvilfit.android.net.ReportRow(kind, target, reason, details)) }.exceptionOrNull()?.let { err(it, R.string.report_failed) }
+    suspend fun block(id: String, person: String): String? = runCatching { apiFor(id).block(person) }.exceptionOrNull()?.let { err(it, R.string.block_failed) }
+    suspend fun blocked(id: String) = runCatching { apiFor(id).blocked() }
+    suspend fun unblock(id: String, person: String) = runCatching { apiFor(id).unblock(person) }
+    /** [c]: the conversation it's in, or null for a comment in the account's own threads. */
+    suspend fun editMessage(id: String, c: app.anvilfit.android.net.ConversationRow?, m: app.anvilfit.android.net.MessageRow, body: String): String? =
+        runCatching { apiFor(id).editMessage(c, meId(id), m, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun deleteMessage(id: String, c: app.anvilfit.android.net.ConversationRow?, message: String): String? =
+        runCatching { apiFor(id).deleteMessage(c, meId(id), message) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? = runCatching {
         val me = meId(id)
         val member = c.memberId.takeIf { it != me }
@@ -578,6 +588,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }.exceptionOrNull()?.let(::sendError)
     suspend fun react(id: String, chat: String, message: String, emoji: String, on: Boolean): String? =
         runCatching { apiFor(id).react(chat, message, emoji, on) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun editChatMessage(id: String, chat: String, m: app.anvilfit.android.net.ChatMessageRow, body: String): String? =
+        runCatching { apiFor(id).editChatMessage(chat, m.id, body, m.photos) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun deleteChatMessage(id: String, chat: String, message: String): String? =
         runCatching { apiFor(id).deleteChatMessage(chat, message) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
@@ -600,6 +612,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** A picture in a coach–member conversation: stored in the member's account, so a coach asks for it there. */
     suspend fun messagePhoto(id: String, c: app.anvilfit.android.net.ConversationRow, mediaId: String, thumb: Boolean): android.graphics.Bitmap? =
         photo(id, mediaId, thumb, member = c.memberId.takeIf { runCatching { meId(id) }.getOrNull() != it })
+
+    suspend fun ownTasks(id: String) = runCatching { apiFor(id).ownTasks() }
+    suspend fun saveOwnTask(id: String, task: String?, t: app.anvilfit.core.tasks.OwnTask): String? =
+        runCatching { apiFor(id).saveOwnTask(task, t) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun deleteOwnTask(id: String, task: String): String? =
+        runCatching { apiFor(id).deleteOwnTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
     suspend fun setTaskDone(id: String, dayId: String, done: Boolean): String? =
         runCatching { apiFor(id).taskDone(dayId, done) }.exceptionOrNull()?.let { err(it, R.string.error_save) }

@@ -78,7 +78,7 @@ private val REACTIONS = listOf("👍", "💪", "🔥", "👏", "❤️")
 /**
  * Group chats the account is in (from the server): the chats, then one as a feed, newest post
  * first, with comments and reactions under each post. Pictures show (tap for full size) and voice notes
- * play. Posts can carry up to 4 pictures and a voice note; comments are text. Editing is on the website.
+ * play. Posts can carry up to 4 pictures and a voice note; comments are text.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,10 +171,34 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     val voice = rememberVoiceRecorder()
     var busy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ChatMessageRow?>(null) }
+    var editing by rememberSaveable(c.groupId) { mutableStateOf<String?>(null) }
+    val report = rememberReport(vm, account) { older = emptyList(); tick++ }
     LaunchedEffect(c.groupId, tick) {
         while (true) {
-            vm.chat(account, c.groupId).fold({ p -> posts = p.posts; if (older.isEmpty()) more = p.more; error = null }, { error = res.errorText(it, R.string.chat_load_failed); posts = posts ?: emptyList() })
+            vm.chat(account, c.groupId).fold({ p ->
+                // New posts push the last ones off the first page: those move to the older ones instead of vanishing.
+                val last = p.posts.lastOrNull()?.createdAt
+                if (older.isEmpty()) more = p.more
+                else if (last != null) older = posts.orEmpty().filter { o -> o.createdAt < last && older.none { it.id == o.id } } + older
+                posts = p.posts; error = null
+            }, { error = res.errorText(it, R.string.chat_load_failed); posts = posts ?: emptyList() })
             delay(20_000)
+        }
+    }
+    /** Shows a change: the first page again, and the older pages that were loaded (the 20-second refresh leaves those alone). */
+    fun changed() {
+        tick++
+        val oldest = older.lastOrNull()?.createdAt ?: return
+        scope.launch {
+            var from = posts?.lastOrNull()?.createdAt ?: return@launch
+            val again = mutableListOf<ChatMessageRow>()
+            do {
+                val page = vm.chat(account, c.groupId, from).getOrElse { error = res.errorText(it, R.string.chat_load_failed); return@launch }
+                again += page.posts
+                from = page.posts.lastOrNull()?.createdAt ?: break
+                more = page.more
+            } while (page.more && from > oldest)
+            older = again
         }
     }
     val latest = posts?.let { p -> p.firstOrNull()?.id to p.sumOf { it.comments.size } }
@@ -186,12 +210,12 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
         scope.launch {
             val e = vm.writeInChat(account, c.groupId, post, body.trim(), if (post == null) pictures.map { it.toUri() } else emptyList(), if (post == null) voice.ready else null)
             busy = false
-            if (e != null) error = e else { done(); tick++ }
+            if (e != null) error = e else { done(); changed() }
         }
     }
     fun react(m: ChatMessageRow, emoji: String) = scope.launch {
         val on = m.reactions.none { it.emoji == emoji && it.mine }
-        vm.react(account, c.groupId, m.id, emoji, on)?.let { error = it } ?: tick++
+        vm.react(account, c.groupId, m.id, emoji, on)?.let { error = it } ?: changed()
     }
 
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -212,7 +236,10 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
             shown == null -> item { CircularProgressIndicator(Modifier.size(32.dp)) }
             shown.isEmpty() -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
             else -> items(shown, key = { it.id }) { p ->
-                Post(p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onDelete = { deleting = it },
+                Post(p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
+                    onReport = { m ->
+                        report(ReportTarget("chat", m.id, res.getString(if (m.id == p.id) R.string.report_post else R.string.report_comment, m.author.name), m.author.id, m.author.name))
+                    },
                     onComment = { body, done -> write(p.id, body, done) }, photo = { m, thumb -> vm.photo(account, m, thumb) }, voice = { vm.media(account, it) })
             }
         }
@@ -226,6 +253,13 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
         }
     }
 
+    editing?.let { e -> shown?.firstNotNullOfOrNull { p -> if (p.id == e) p else p.comments.firstOrNull { it.id == e } } }?.let { m ->
+        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, save = { body ->
+            vm.editChatMessage(account, c.groupId, m, body).also { failed ->
+                if (failed == null) changed()
+            }
+        }) { editing = null }
+    }
     deleting?.let { m ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -233,7 +267,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
-                    scope.launch { vm.deleteChatMessage(account, c.groupId, m.id)?.let { error = it } ?: run { older = older.filter { it.id != m.id }; tick++ } }
+                    scope.launch { vm.deleteChatMessage(account, c.groupId, m.id)?.let { error = it } ?: changed() }
                 }) { Text(stringResource(R.string.chat_delete)) }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } },
@@ -244,7 +278,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
 @Composable
 private fun Post(
     p: ChatMessageRow, zone: java.time.ZoneId, busy: Boolean, coach: Boolean,
-    onReact: (String) -> Unit, onReactComment: (ChatMessageRow, String) -> Unit, onDelete: (ChatMessageRow) -> Unit,
+    onReact: (String) -> Unit, onReactComment: (ChatMessageRow, String) -> Unit, onEdit: (ChatMessageRow) -> Unit, onDelete: (ChatMessageRow) -> Unit, onReport: (ChatMessageRow) -> Unit,
     onComment: (String, () -> Unit) -> Unit, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?,
 ) {
     var replying by rememberSaveable(p.id) { mutableStateOf(false) }
@@ -254,13 +288,13 @@ private fun Post(
             MessageBody(p, zone, photo, voice)
             Reactions(p, onReact) {
                 if (!replying) TextButton(onClick = { replying = true }) { Text(stringResource(R.string.chat_comment), style = MaterialTheme.typography.labelMedium) }
-                DeleteButton(p, coach, onDelete)
+                MessageButtons(p, coach, onEdit, onDelete, onReport)
             }
             if (p.comments.isNotEmpty()) {
                 HorizontalDivider()
                 for (m in p.comments) Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MessageBody(m, zone, photo, voice)
-                    Reactions(m, { onReactComment(m, it) }) { DeleteButton(m, coach, onDelete) }
+                    Reactions(m, { onReactComment(m, it) }) { MessageButtons(m, coach, onEdit, onDelete, onReport) }
                 }
             }
             if (replying) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -277,7 +311,7 @@ private fun Post(
 private fun MessageBody(m: ChatMessageRow, zone: java.time.ZoneId, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?) {
     val res = LocalResources.current
     Text(
-        listOfNotNull(m.author.name + if (m.author.coach) " · " + stringResource(R.string.chat_coach) else "", res.clock(zone, m.createdAt, withDay = true)).joinToString(" · "),
+        listOfNotNull(m.author.name + if (m.author.coach) " · " + stringResource(R.string.chat_coach) else "", res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "),
         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (plain(m.body).isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium)
@@ -285,9 +319,11 @@ private fun MessageBody(m: ChatMessageRow, zone: java.time.ZoneId, photo: suspen
     m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
 }
 
-/** Your own messages can be deleted, and a group's coaches can delete any (editing is on the website). */
+/** Your own messages can be changed and deleted, others' reported, and a group's coaches can delete any. */
 @Composable
-private fun DeleteButton(m: ChatMessageRow, coach: Boolean, onDelete: (ChatMessageRow) -> Unit) {
+private fun MessageButtons(m: ChatMessageRow, coach: Boolean, onEdit: (ChatMessageRow) -> Unit, onDelete: (ChatMessageRow) -> Unit, onReport: (ChatMessageRow) -> Unit) {
+    if (!m.mine) TextButton(onClick = { onReport(m) }) { Text(stringResource(R.string.report_this), style = MaterialTheme.typography.labelMedium) }
+    if (m.mine) TextButton(onClick = { onEdit(m) }) { Text(stringResource(R.string.common_edit), style = MaterialTheme.typography.labelMedium) }
     if (m.mine || coach) TextButton(onClick = { onDelete(m) }) { Text(stringResource(R.string.chat_delete), style = MaterialTheme.typography.labelMedium) }
 }
 

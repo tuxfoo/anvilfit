@@ -23,7 +23,8 @@ what those apps put there.
 
 You can add more than one account. Each starts with 30 days of history selected. Vitals, mindfulness
 and GPS routes are off by default. Turning a category on can send past entries too. Turning it off
-doesn’t erase earlier uploads. Choose what coaches see separately on the website under **Account**.
+doesn’t erase earlier uploads. What coaches see is a separate choice: open the account in **Settings** and
+tap **What my coaches can see**.
 
 Use HTTPS. Plain HTTP on a local network exposes your password and data to others on that network.
 
@@ -34,6 +35,9 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
   on the phone and sent later.
 - Shows what's already recorded before you add food, weight or sleep, to help avoid duplicates.
 - Shows your day, sleep, heart rate, trends, records, tasks, messages and bookings.
+- Lets you add your own tasks under **Tasks → Your own tasks**.
+- Lets you change, delete and report messages, and block people. Open the account in **Settings** to unblock
+  them, change your password or sign out a lost phone.
 
 ## GPS routes
 

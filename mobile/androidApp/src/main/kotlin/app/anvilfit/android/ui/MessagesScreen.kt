@@ -99,6 +99,10 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
     val open = list?.firstOrNull { it.id == openId }
     val wide = twoPanes()
     BackHandler(enabled = openId != null && !wide) { closeThread() }
+    // Blocking hides the conversation.
+    val onBlocked: () -> Unit = { openId = null; reload++ }
+    val report = rememberReport(vm, id, onBlocked)
+    val block = rememberBlock(vm, id, onBlocked)
     // Each conversation keeps its own draft, also while another one is open next to the list.
     val threads = rememberSaveableStateHolder()
 
@@ -106,7 +110,13 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
         TopAppBar(
             title = { Text(open?.with?.name?.takeIf { !wide } ?: stringResource(R.string.messages_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = { if (openId != null && !wide) closeThread() else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
-            actions = { if (open == null || wide) IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
+            actions = {
+                if (open == null || wide) IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) }
+                if (open != null) MoreMenu(R.string.person_options, listOf(
+                    R.string.report_this to { report(ReportTarget("user", open.with.id, open.with.name, open.with.id, open.with.name)) },
+                    R.string.block_person to { block(open.with.id, open.with.name) },
+                ))
+            },
         )
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
@@ -142,7 +152,7 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
                     Column {
                         if (wide) Text(open.with.name, Modifier.padding(16.dp, 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         // Next to the list, reading or writing shows there at once.
-                        Thread(vm, id, open) { if (wide) reload++ }
+                        Thread(vm, id, open, onBlocked) { if (wide) reload++ }
                     }
                 } else if (!list.isNullOrEmpty()) Text(stringResource(R.string.messages_choose), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -161,7 +171,7 @@ internal fun plain(md: String) = md.replace(Regex("[*_`#>]+"), "").replace(Regex
 
 /** One conversation: messages oldest first (refreshed every 15 s while open) and a box to write. */
 @Composable
-private fun Thread(vm: AppViewModel, account: String, c: ConversationRow, onRead: () -> Unit) {
+private fun Thread(vm: AppViewModel, account: String, c: ConversationRow, onBlocked: () -> Unit, onRead: () -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var messages by remember(c.id) { mutableStateOf<List<MessageRow>?>(null) }
@@ -183,6 +193,7 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow, onRead
     LaunchedEffect(latest) { if (latest != null) onRead() }
     LaunchedEffect(messages?.size) { messages?.size?.takeIf { it > 0 }?.let { state.scrollToItem(it - 1) } }
 
+    val menus = rememberMessageMenus(vm, account, c, messages, onBlocked) { tick++ }
     Column(Modifier.fillMaxSize().imePadding()) {
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
         val list = messages
@@ -191,7 +202,7 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow, onRead
                 list == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
                 list.isEmpty() -> Text(stringResource(R.string.messages_empty), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 else -> LazyColumn(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(list, key = { it.id }) { m -> Bubble(m, zone, voice = { vm.messageMedia(account, c, it) }) { id, thumb -> vm.messagePhoto(account, c, id, thumb) } }
+                    items(list, key = { it.id }) { m -> Bubble(m, zone, voice = { vm.messageMedia(account, c, it) }, menu = menus(m)) { id, thumb -> vm.messagePhoto(account, c, id, thumb) } }
                 }
             }
         }
@@ -222,6 +233,8 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow, onRead
 @Composable
 internal fun Bubble(
     m: MessageRow, zone: java.time.ZoneId, showAuthor: Boolean = false, voice: suspend (String) -> ByteArray? = { null },
+    /** What can be done about the message (see rememberMessageMenus). */
+    menu: (@Composable () -> Unit)? = null,
     photo: suspend (String, Boolean) -> android.graphics.Bitmap?,
 ) {
     val res = LocalResources.current
@@ -243,8 +256,11 @@ internal fun Bubble(
                 val who = m.author?.name?.ifBlank { null }
                 VoiceNote(v, if (who != null && !mine) stringResource(R.string.voice_from, who) else stringResource(R.string.voice_note), voice)
             }
-            Text(res.clock(zone, m.createdAt, withDay = true), style = MaterialTheme.typography.labelSmall,
-                color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(listOfNotNull(res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+                    color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                menu?.invoke()
+            }
         }
     }
 }
