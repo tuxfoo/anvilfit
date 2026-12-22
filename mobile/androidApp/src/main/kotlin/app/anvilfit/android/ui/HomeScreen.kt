@@ -164,6 +164,8 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                     Button(onClick = onAdd) { Icon(Icons.Default.Add, null); Spacer(Modifier.size(8.dp)); Text(stringResource(R.string.accounts_add_account)) }
                     return@Column
                 }
+                // Everything below belongs to one account: switching starts it afresh, so nothing of the last one shows.
+                androidx.compose.runtime.key(a.id) {
                 val pendingCounts by vm.pendingCounts.collectAsState()
                 AccountStatus(a, pendingCounts[a.id] ?: 0) { onOpen(HomeTarget.ACCOUNT, a.id) }
                 if (hc.available && hc.granted == 0) HcHint(onSettings)
@@ -198,6 +200,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 }) {
                     ActionGrid(a, vm, badges, onOpen)
                     thread?.let { if (!threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
+                }
                 }
             }
         }

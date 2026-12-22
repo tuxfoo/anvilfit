@@ -45,4 +45,9 @@ class WorkoutEditTest {
         assertTrue(c.deleted && c.userEdited == true)
         assertEquals(1, c.payload.size)
     }
+
+    @Test fun `a deletion never carries the route`() {
+        val c = WorkoutEdit.delete(workout("""{"type":"RUNNING","routeWithheld":true,"route":[{"lat":1.0,"lon":2.0}]}"""))
+        assertEquals(setOf("type"), c.payload.keys)
+    }
 }

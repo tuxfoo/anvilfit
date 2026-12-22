@@ -158,6 +158,10 @@ data class ProgramDraft(
     }
 }
 
+/** The equipment list being written, with the units it's typed in (kept with it over a rotation). */
+@Serializable
+data class EquipmentDrafts(val units: UnitSystem, val rows: List<EquipmentDraft>)
+
 /** A piece of equipment while its weights are being typed, in the owner's units. */
 @Serializable
 data class EquipmentDraft(
@@ -186,15 +190,16 @@ data class EquipmentDraft(
     /** As stored; null while something is missing or wrong. */
     fun equipment(units: UnitSystem, decimalComma: Boolean = false): OwnedEquipment? {
         fun kg(v: Double) = round(v / perKg(units) * 1000) / 1000
-        val before = from?.let { of(it, units) }
+        fun show(kg: Double) = plain(kg * perKg(units))
         val bare = OwnedEquipment(kind, name.trim().ifEmpty { null })
+        // A weight that still reads as it was shown keeps its exact value (20 kg stays 20 kg after showing 44.09 lb).
+        val shown = from?.let { f -> (f.weightsKg + listOfNotNull(f.minKg, f.maxKg, f.stepKg)).associateBy { show(it).toDouble() } }.orEmpty()
+        fun kept(v: Double) = shown[plain(v).toDouble()] ?: kg(v)
         val e = when {
             !weighted || mode == Mode.NONE -> bare
-            // Weights nobody touched keep their exact value.
-            before != null && before.copy(name = name) == this -> from.copy(name = bare.name)
-            mode == Mode.LIST -> bare.copy(weightsKg = typedList(decimalComma)?.ifEmpty { null }?.map(::kg) ?: return null)
+            mode == Mode.LIST -> bare.copy(weightsKg = typedList(decimalComma)?.ifEmpty { null }?.map(::kept) ?: return null)
             else -> {
-                fun one(text: String) = typed(text)?.takeIf { !it.isNaN() && it > 0 }?.let(::kg)
+                fun one(text: String) = typed(text)?.takeIf { !it.isNaN() && it > 0 }?.let(::kept)
                 if (step.isNotBlank() && one(step) == null) return null
                 bare.copy(minKg = one(min) ?: return null, maxKg = one(max) ?: return null, stepKg = one(step))
             }

@@ -94,10 +94,11 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
         // After a rotation the lists come first: what's written is kept meanwhile.
         if (d == null) AccountPage(R.string.workouts_title, onBack) { NotYet(error) { reload++ } }
         else {
-            val row = what.substringAfter(':')
+            // The id goes along on its own: after a rotation with the lists not loaded, the edit is still a change, not a new one.
+            val row = what.substringAfter(':').ifEmpty { null }
             val close = { saved: Boolean -> editing = null; if (saved) reload++ }
-            if (what.startsWith("workout:")) WorkoutEditor(vm, id, d.first.firstOrNull { it.id == row }, d.third, close)
-            else ProgramEditor(vm, id, d.second.firstOrNull { it.id == row }, d.first, d.third, close)
+            if (what.startsWith("workout:")) WorkoutEditor(vm, id, row, d.first.firstOrNull { it.id == row }, d.third, close)
+            else ProgramEditor(vm, id, row, d.second.firstOrNull { it.id == row }, d.first, d.third, close)
         }
         return
     }

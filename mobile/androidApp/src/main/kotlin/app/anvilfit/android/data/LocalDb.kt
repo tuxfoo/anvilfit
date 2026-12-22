@@ -67,7 +67,14 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
     fun pendingChanges(account: String, limit: Int = 2000): List<SyncChange> =
         readableDatabase.rawQuery("SELECT change FROM (SELECT seq, change FROM outbox WHERE account = ? ORDER BY seq DESC LIMIT ?) ORDER BY seq", arrayOf(account, limit.toString())).use { c ->
             buildList { while (c.moveToNext()) runCatching { json.decodeFromString(SyncChange.serializer(), c.getString(0)) }.onSuccess(::add) }
-        }.let(::withoutOverruled)
+        }.let { list ->
+            // Entries the person changed or deleted, already on the server: an app's later say doesn't win there either.
+            val ids = list.filter { it.fromSource }.map { it.id }.toSet()
+            val edited = if (ids.isEmpty()) emptyMap() else readableDatabase.rawQuery(
+                "SELECT record FROM records WHERE account = ? AND json_extract(record, '$.userEdited') = 1", arrayOf(account),
+            ).use { c -> buildMap { while (c.moveToNext()) runCatching { json.decodeFromString(SyncRecord.serializer(), c.getString(0)) }.onSuccess { if (it.id in ids) put(it.id, it) } } }
+            withoutOverruled(list, edited)
+        }
 
     fun pending(account: String): Long =
         readableDatabase.rawQuery("SELECT count(*) FROM outbox WHERE account = ?", arrayOf(account)).use { c -> c.moveToFirst(); c.getLong(0) }
@@ -158,10 +165,27 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
     }
 }
 
-/** Drops an app's changes to entries of its own that the person changed earlier in the list. */
-internal fun withoutOverruled(changes: List<SyncChange>): List<SyncChange> {
+/**
+ * Drops an app's changes to entries of its own that the person changed: earlier in the list, or already on the
+ * server ([stored], the person's version). As on the server, a route the edited workout didn't have yet still
+ * comes: the change then shows the person's version with that route.
+ */
+internal fun withoutOverruled(changes: List<SyncChange>, stored: Map<String, SyncRecord> = emptyMap()): List<SyncChange> {
     val edited = HashSet<String>()
-    return changes.filter { c ->
-        if (!c.fromSource) { if (c.provenance.isExternal) edited += c.id; true } else c.id !in edited
+    return changes.mapNotNull { c ->
+        val mine = stored[c.id]
+        when {
+            !c.fromSource -> { if (c.provenance.isExternal) edited += c.id; c }
+            c.id in edited -> null
+            mine == null -> c
+            else -> lateRoute(c, mine)
+        }
     }
+}
+
+private fun lateRoute(c: SyncChange, mine: SyncRecord): SyncChange? {
+    fun route(p: kotlinx.serialization.json.JsonObject) = (p["route"] as? kotlinx.serialization.json.JsonArray)?.takeIf { it.isNotEmpty() }
+    if (c.kind != app.anvilfit.core.sync.RecordKinds.EXERCISE_SESSION || c.deleted || mine.deleted || route(mine.payload) != null) return null
+    val new = route(c.payload) ?: return null
+    return SyncChange(mine.id, mine.kind, mine.provenance, mine.startTime, mine.endTime, kotlinx.serialization.json.JsonObject(mine.payload + ("route" to new)), fromSource = true)
 }
