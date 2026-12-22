@@ -96,6 +96,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.TestInstance
 import java.util.UUID
 import kotlin.test.Test
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertContains
@@ -2344,6 +2346,38 @@ class ServerTest {
         client.delete("/api/v1/branding/logo") { bearerAuth(admin) }
         assertEquals(null, client.get("/api/v1/branding").body<PublicBranding>().logoUrl)
         assertEquals(HttpStatusCode.NotFound, client.get(withLogo.logoUrl!!).status)
+    }
+
+    @Test
+    fun `route imports serialize duplicate checks and roll back rejected companion records`() = testApplication {
+        val client = setup()
+        val token = client.newUser()
+        val gpx = """<gpx><trk><trkseg>
+            <trkpt lat="51" lon="1"><time>2026-11-01T07:00:00Z</time></trkpt>
+            <trkpt lat="51.01" lon="1"><time>2026-11-01T07:06:00Z</time></trkpt>
+            </trkseg></trk></gpx>"""
+        suspend fun upload(text: String) = client.post("/api/v1/import/route?filename=run.gpx&merge=true") {
+            bearerAuth(token); setBody(text.toByteArray())
+        }.status
+
+        for (year in listOf("1899", "2999")) assertEquals(HttpStatusCode.BadRequest, upload(gpx.replace("2026", year)))
+        // The GPS fix is unusable, but the associated heart-rate sample is still read.
+        val oldHr = """<trkpt lat="0" lon="0"><time>1899-01-01T00:00:00Z</time><extensions><hr>128</hr></extensions></trkpt>"""
+        assertEquals(HttpStatusCode.BadRequest, upload(gpx.replace("</trkseg>", "$oldHr</trkseg>")))
+        assertTrue(client.pull(token).records.isEmpty())
+
+        val statuses = kotlinx.coroutines.coroutineScope { List(2) { async { upload(gpx) } }.awaitAll() }
+        assertEquals(listOf(201, 409), statuses.map { it.value }.sorted())
+        assertEquals(1, client.pull(token).records.size)
+
+        // An indoor session has nothing to attach to the other workout's route.
+        val indoor = """<TrainingCenterDatabase><Activity><Lap StartTime="2026-11-01T07:00:00Z">
+            <TotalTimeSeconds>360</TotalTimeSeconds></Lap></Activity></TrainingCenterDatabase>"""
+        val added = client.post("/api/v1/import/route?filename=indoor.tcx&merge=true") {
+            bearerAuth(token); setBody(indoor.toByteArray())
+        }.body<app.anvilfit.server.routes.RouteImportResult>()
+        assertTrue(!added.merged)
+        assertEquals(2, client.pull(token).records.size)
     }
 
     @Test

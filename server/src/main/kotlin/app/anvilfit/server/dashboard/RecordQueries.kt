@@ -29,29 +29,29 @@ class RecordQueries(private val ds: DataSource, internal val hidden: Set<String>
 
     /** Records of the given kinds that overlap `[from, to)`. */
     fun inRange(userId: UUID, kinds: Collection<String>, from: Instant, to: Instant, limit: Int = 200_000): List<SyncRecord> =
-        if (hidden.isNotEmpty()) inRangeAll(userId, kinds, from, to, limit).filter(::visible) else inRangeAll(userId, kinds, from, to, limit)
+        ds.connection.use { inRange(it, userId, kinds, from, to, limit) }
 
-    private fun inRangeAll(userId: UUID, kinds: Collection<String>, from: Instant, to: Instant, limit: Int): List<SyncRecord> =
-        ds.connection.use { c ->
-            c.prepareStatement(
-                """
-                SELECT id, kind, origin, hc_record_id, client_record_id, start_time, end_time, payload, version, seq,
-                       updated_at, updated_by, user_edited
-                FROM records
-                WHERE user_id = ? AND NOT deleted AND kind = ANY (?)
-                  AND start_time < ? AND COALESCE(end_time, start_time) >= ?
-                ORDER BY start_time
-                LIMIT ?
-                """.trimIndent(),
-            ).use { st ->
-                st.setObject(1, userId)
-                st.setArray(2, c.createArrayOf("text", kinds.toTypedArray()))
-                st.setTimestamp(3, to.toSql())
-                st.setTimestamp(4, from.toSql())
-                st.setInt(5, limit)
-                st.executeQuery().use { rs -> generateSequence { if (!rs.next()) null else rs.toRecord() }.toList() }
-            }
+    internal fun inRange(c: java.sql.Connection, userId: UUID, kinds: Collection<String>, from: Instant, to: Instant, limit: Int = 200_000): List<SyncRecord> {
+        val records = c.prepareStatement(
+            """
+            SELECT id, kind, origin, hc_record_id, client_record_id, start_time, end_time, payload, version, seq,
+                   updated_at, updated_by, user_edited
+            FROM records
+            WHERE user_id = ? AND NOT deleted AND kind = ANY (?)
+              AND start_time < ? AND COALESCE(end_time, start_time) >= ?
+            ORDER BY start_time
+            LIMIT ?
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, userId)
+            st.setArray(2, c.createArrayOf("text", kinds.toTypedArray()))
+            st.setTimestamp(3, to.toSql())
+            st.setTimestamp(4, from.toSql())
+            st.setInt(5, limit)
+            st.executeQuery().use { rs -> generateSequence { if (!rs.next()) null else rs.toRecord() }.toList() }
         }
+        return if (hidden.isEmpty()) records else records.filter(::visible)
+    }
 
     /** One live record of the user's, by id. */
     fun byId(userId: UUID, id: String, includeDeleted: Boolean = false): SyncRecord? {
