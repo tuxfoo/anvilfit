@@ -77,7 +77,7 @@ class FoodFavourites(private val ds: DataSource) {
      * Favourites from an account export (food-favourites.jsonl): each kept unless the payload isn't a
      * valid food entry or the limit is reached; one for the same food is replaced. Gives how many were kept.
      */
-    fun import(userId: UUID, payloads: List<JsonObject>): Int = ds.connection.use { c ->
+    internal fun import(c: java.sql.Connection, userId: UUID, payloads: List<JsonObject>): Int {
         var kept = 0
         for (p in payloads) {
             val clean = JsonObject(p.filterKeys { it !in DROPPED })
@@ -94,7 +94,7 @@ class FoodFavourites(private val ds: DataSource) {
             }
             kept += n
         }
-        kept
+        return kept
     }
 
     fun remove(userId: UUID, id: UUID): Boolean = ds.connection.use { c ->
