@@ -253,6 +253,8 @@
     <string name="trends_range">%1$s – %2$s</string>
     <string name="trends_load_failed">Couldn\'t load this period.</string>
     <string name="trends_retry">Try again</string>
+    <string name="common_retry">Try again</string>
+    <string name="thread_reload_failed">Couldn\'t refresh the comments.</string>
     <string name="trends_eaten">Eaten, daily average</string>
     <string name="trends_target">target %1$s</string>
     <plurals name="trends_logged_days">

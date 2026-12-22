@@ -113,28 +113,34 @@ class SyncRepository(private val ds: DataSource) {
             if (ch.fromSource && (ch.provenance.origin != ex.origin || ch.provenance.hcRecordId != ex.hcRecordId)) {
                 rejected += Rejection(ch.id, "source change does not match this record's origin"); continue
             }
-            // What the source app says now, kept for "revert to the app's version".
-            if (ch.fromSource) c.keepSource(id = UUID.fromString(existing.id), ch = ch)
-            if (ch.fromSource && existing.userEdited) {
-                // The user's own edit (or deletion) wins over later changes in the source app. Only a route
-                // that hadn't come yet is added (Health Connect gives those out later than the workout).
-                val late = lateRoute(ch, existing)
-                if (late == null) { accepted += existing; unchanged += existing.id }
-                else accepted += c.update(UUID.fromString(existing.id), late, existing.version + 1, actor, userEdited = true)
-                continue
+            val existingId = UUID.fromString(existing.id)
+            // A user's edit wins, except for a route that Health Connect only made available later.
+            val keepEdit = ch.fromSource && existing.userEdited
+            val change = if (keepEdit) lateRoute(ch, existing) else {
+                // Clients can't re-label another app's data as their own.
+                val incoming = if (ex.isExternal) ch.copy(provenance = ex) else ch
+                keepWithheldRoute(incoming, existing.payload.takeUnless { existing.deleted })
             }
-            // Provenance belongs to the record: clients can't re-label another app's data as their own.
-            val change = keepWithheldRoute(if (ex.isExternal) ch.copy(provenance = ex) else ch, existing)
-            if (existing.sameContent(change)) {
+            // Undo and the visible record can inherit different routes. Check both before writing either.
+            val source = if (ch.fromSource) c.sourceChange(existingId, ch) else null
+            val mergedError = listOfNotNull(source, change).firstNotNullOfOrNull {
+                if (it.deleted || it.payload === ch.payload) null else Payloads.validate(it.kind, it.payload)
+            }
+            if (mergedError != null) {
+                rejected += Rejection(ch.id, mergedError); continue
+            }
+            if (source != null) c.keepSource(existingId, source)
+            if (change == null || existing.sameContent(change)) {
                 accepted += existing; unchanged += existing.id; continue
             }
             val userEdited = when {
+                keepEdit -> true
                 !ex.isExternal -> false
                 ch.fromSource -> false
                 else -> ch.userEdited ?: true
             }
-            if (ch.baseVersion != null && ch.baseVersion!! < existing.version) stale += existing.id
-            accepted += c.update(UUID.fromString(existing.id), change, existing.version + 1, actor, userEdited)
+            if (!keepEdit && ch.baseVersion != null && ch.baseVersion!! < existing.version) stale += existing.id
+            accepted += c.update(existingId, change, existing.version + 1, actor, userEdited)
         }
         PushResponse(accepted, rejected, stale, unchanged)
     }
@@ -143,11 +149,11 @@ class SyncRepository(private val ds: DataSource) {
      * A workout sent without its route because the phone couldn't read it this time ("routeWithheld")
      * keeps the route already stored; the marker itself isn't stored.
      */
-    private fun keepWithheldRoute(ch: SyncChange, existing: SyncRecord?): SyncChange {
+    private fun keepWithheldRoute(ch: SyncChange, previous: JsonObject?): SyncChange {
         if (ch.kind != RecordKinds.EXERCISE_SESSION || ch.deleted || "routeWithheld" !in ch.payload) return ch
         val withheld = (ch.payload["routeWithheld"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
         var p = kotlinx.serialization.json.JsonObject(ch.payload - "routeWithheld")
-        val old = existing?.payload?.get("route") as? kotlinx.serialization.json.JsonArray
+        val old = previous?.get("route") as? kotlinx.serialization.json.JsonArray
         val new = p["route"] as? kotlinx.serialization.json.JsonArray
         if (withheld && (new == null || new.isEmpty()) && old != null && old.isNotEmpty()) p = kotlinx.serialization.json.JsonObject(p + ("route" to old))
         return ch.copy(payload = p)
@@ -166,14 +172,17 @@ class SyncRepository(private val ds: DataSource) {
     @kotlinx.serialization.Serializable
     data class SourceVersion(val startTime: Instant, val endTime: Instant? = null, val payload: JsonObject, val deleted: Boolean = false)
 
+    private fun Connection.sourceChange(id: UUID, ch: SyncChange): SyncChange {
+        if (ch.deleted || ch.kind != RecordKinds.EXERCISE_SESSION || "routeWithheld" !in ch.payload) return ch
+        val before = prepareStatement("SELECT source_version FROM records WHERE id = ?").use { st ->
+            st.setObject(1, id)
+            st.executeQuery().use { rs -> if (rs.next()) rs.getString(1)?.let { json.decodeFromString(SourceVersion.serializer(), it) } else null }
+        }
+        return keepWithheldRoute(ch, before?.takeUnless { it.deleted }?.payload)
+    }
+
     private fun Connection.keepSource(id: UUID, ch: SyncChange) {
-        // A version sent without its route (the phone couldn't read it this time) keeps the route kept before,
-        // so going back to the app's version later doesn't lose it.
-        val before = if ("routeWithheld" in ch.payload) prepareStatement("SELECT source_version FROM records WHERE id = ?").use { st ->
-            st.setObject(1, id); st.executeQuery().use { rs -> if (rs.next()) rs.getString(1)?.let { json.decodeFromString(SourceVersion.serializer(), it) } else null }
-        } else null
-        val payload = keepWithheldRoute(ch, before?.let { SyncRecord(id.toString(), ch.kind, ch.provenance, it.startTime, it.endTime, it.payload, it.deleted, 0, 0, it.startTime, "") }).payload
-        val v = SourceVersion(ch.startTime, ch.endTime, payload, ch.deleted)
+        val v = SourceVersion(ch.startTime, ch.endTime, ch.payload, ch.deleted)
         prepareStatement("UPDATE records SET source_version = ?::jsonb WHERE id = ?").use { st ->
             st.setString(1, json.encodeToString(SourceVersion.serializer(), v)); st.setObject(2, id); st.executeUpdate()
         }

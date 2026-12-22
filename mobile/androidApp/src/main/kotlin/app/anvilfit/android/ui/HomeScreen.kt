@@ -182,8 +182,8 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 }
                 val report = rememberReport(vm, a.id) { vm.syncNow(quiet = true) }
                 // Today's comments: read once per sync (or after sending); new ones from a coach come up top, where they're seen.
-                var threadTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-                val thread by produceState<AppViewModel.DayThread?>(null, a.id, a.lastSyncAt, threadTick) { value = vm.dayThread(a.id).getOrNull() ?: value }
+                val live = rememberLiveThread(a.id, a.lastSyncAt) { vm.dayThread(a.id) }
+                val thread = live.thread
                 // Stays up top until the next sync, so replying there doesn't send it to the end.
                 var threadUpHeld by remember(a.id, a.lastSyncAt) { mutableStateOf(false) }
                 if ((thread?.unread ?: 0) > 0) threadUpHeld = true
@@ -191,7 +191,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 val target by produceState<app.anvilfit.android.net.DayTargetRow?>(null, a.id, a.lastSyncAt) { value = vm.calorieTarget(a.id) ?: value }
                 val badges by produceState(Badges(null, null), a.id, a.lastSyncAt) { value = vm.badges(a.id) }
                 CardColumns(wide, first = {
-                    thread?.let { if (threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
+                    if (threadUp) LiveThreadCard(vm, a.id, live)
                     if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }, onReport = report) { onReply(a.id, it) }
                     target?.let { CaloriesCard(t, it) { onOpen(HomeTarget.GOALS, a.id) } }
                     TodayCard(t) { onOpen(HomeTarget.SLEEP, a.id) }
@@ -199,7 +199,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                     if (t.fast != null || t.fasting?.enabled == true) FastingCard(a.id, t, vm)
                 }) {
                     ActionGrid(a, vm, badges, onOpen)
-                    thread?.let { if (!threadUp) DayThreadCard(vm, a.id, it) { threadTick++ } }
+                    if (!threadUp) LiveThreadCard(vm, a.id, live)
                 }
                 }
             }
@@ -250,6 +250,38 @@ private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementR
  * there are comments or someone coaches the member, near the top while some are new), or a workout's.
  * Online only.
  */
+/**
+ * A comment thread, re-read when [keys] change and after every change made in it. If the re-read after a
+ * change (a delete, an edit, a block, a send) fails, the old comments are not shown — they may hold what
+ * was just removed — and a retry is offered instead. A failed routine re-read keeps what's shown.
+ */
+internal class LiveThread(val thread: AppViewModel.DayThread?, val failed: Boolean, val changed: () -> Unit)
+
+@Composable
+internal fun rememberLiveThread(vararg keys: Any?, load: suspend () -> Result<AppViewModel.DayThread>): LiveThread {
+    var tick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var afterChange by remember { mutableStateOf(false) }
+    val state by produceState<Pair<AppViewModel.DayThread?, Boolean>>(null to false, *keys, tick) {
+        val got = load()
+        value = got.fold({ afterChange = false; it to false }, { if (afterChange) null to true else value })
+    }
+    return LiveThread(state.first, state.second) { afterChange = true; tick++ }
+}
+
+@Composable
+internal fun LiveThreadCard(
+    vm: AppViewModel, account: String, live: LiveThread,
+    title: Int = R.string.home_day_thread, empty: Int = R.string.home_day_thread_empty,
+) {
+    if (live.failed) Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.thread_reload_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = live.changed) { Text(stringResource(R.string.common_retry)) }
+        }
+    } else live.thread?.let { DayThreadCard(vm, account, it, title, empty, live.changed) }
+}
+
 @Composable
 internal fun DayThreadCard(
     vm: AppViewModel, account: String, d: AppViewModel.DayThread,

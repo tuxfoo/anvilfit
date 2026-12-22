@@ -307,11 +307,9 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
             }
         }
         "comments" -> {
-            var tick by remember { mutableIntStateOf(0) }
-            val thread by produceState<AppViewModel.DayThread?>(null, t.id, tick) { value = vm.recordThread(account, t.id).getOrNull() ?: value }
-            val d = thread
-            if (d == null) CircularProgressIndicator(Modifier.size(24.dp))
-            else DayThreadCard(vm, account, d, R.string.tasks_comments, R.string.tasks_comments_empty) { tick++ }
+            val live = rememberLiveThread(account, t.id) { vm.recordThread(account, t.id) }
+            if (live.thread == null && !live.failed) CircularProgressIndicator(Modifier.size(24.dp))
+            else LiveThreadCard(vm, account, live, R.string.tasks_comments, R.string.tasks_comments_empty)
         }
     }
 }
