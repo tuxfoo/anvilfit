@@ -82,6 +82,7 @@ import app.anvilfit.core.tasks.TaskDay
 import app.anvilfit.core.tasks.TaskResults
 import app.anvilfit.core.exercises.closestWeight
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -99,17 +100,20 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOwn: () -> U
     val today = LocalDate.now(vm.zoneOf(id))
     var dateStr by rememberSaveable { mutableStateOf(today.toString()) }
     val date = LocalDate.parse(dateStr)
-    var tasks by remember { mutableStateOf<List<TaskDay>?>(null) }
+    // Keep cards during a refresh, but never under another day's heading.
+    var tasks by remember(id, date) { mutableStateOf<List<TaskDay>?>(null) }
     var settings by remember { mutableStateOf(app.anvilfit.android.net.TaskSettings()) }
     var howTo by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember(id, date) { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val ctx = LocalResources.current
 
-    LaunchedEffect(dateStr, reload) {
+    LaunchedEffect(id, date, reload) {
         error = null
-        vm.tasks(id, date).fold({ (t, u) -> tasks = t; settings = u }, { error = ctx.errorText(it, R.string.tasks_load_failed); tasks = tasks ?: emptyList() })
+        val result = vm.tasks(id, date)
+        ensureActive()
+        result.fold({ (t, u) -> tasks = t; settings = u }, { error = ctx.errorText(it, R.string.tasks_load_failed); tasks = tasks ?: emptyList() })
     }
     /** Saves, then reloads so streaks, ticks and "best" are the server's. */
     fun save(op: suspend () -> String?) = scope.launch {
