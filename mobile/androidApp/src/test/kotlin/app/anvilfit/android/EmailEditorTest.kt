@@ -105,6 +105,23 @@ class EmailEditorTest {
     }
 
     @Test
+    fun `changing one kind uses the saved exclusions including another device's edit`() {
+        var reads = 0
+        val saved = EmailNotify("daily", setOf("comments", "tasks"))
+        val editor = EmailEditor(scope, { unverified.copy(verified = true) },
+            preferences = { reads++; EmailNotify("daily") to false },
+            send = { error("unexpected send") },
+            save = { edit ->
+                assertEquals(EmailChange.Kind("comments", false), edit)
+                saved
+            })
+        editor.refresh()
+        editor.change(EmailChange.Kind("comments", false))
+        assertEquals(1, reads)
+        assertEquals(saved, editor.state.value.email)
+    }
+
+    @Test
     fun `failed save stays with the account and leaves the previous choice until success`() {
         var fail = true
         fun editor(address: String) = EmailEditor(scope, { unverified.copy(address = address, verified = true) },
