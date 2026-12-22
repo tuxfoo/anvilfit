@@ -286,6 +286,17 @@
     <string name="plans_no_meals">No meals planned.</string>
     <string name="plans_meal_kcal">%1$s kcal</string>
     <string name="plans_day_total">Day: %1$s kcal · protein %2$s g · carbs %3$s g · fat %4$s g</string>
+    <string name="email_notify_title">Notifications by email</string>
+    <string name="email_notify_confirm_first">Confirm your address (%1$s) to get notifications by email, and to be able to reset your password yourself.</string>
+    <string name="email_notify_server_off">This server doesn\'t send email. Its administrator can set it up.</string>
+    <string name="email_notify_send_link">Email me a confirmation link</string>
+    <string name="email_notify_link_sent">Sent to %1$s. Open the link in it (check your spam folder too).</string>
+    <string name="email_notify_intro">Sent to %1$s.</string>
+    <string name="email_notify_off">No emails</string>
+    <string name="email_notify_instant">As they happen (at most one per item every 30 minutes)</string>
+    <string name="email_notify_daily">A morning digest of what\'s unread</string>
+    <string name="email_notify_which">Email me about</string>
+    <string name="email_notify_english">Notification emails are in English for now.</string>
     <string name="common_retry">Try again</string>
     <string name="thread_reload_failed">Couldn\'t refresh the comments.</string>
     <string name="trends_eaten">Eaten, daily average</string>

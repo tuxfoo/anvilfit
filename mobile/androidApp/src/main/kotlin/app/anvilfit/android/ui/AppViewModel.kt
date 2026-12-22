@@ -307,6 +307,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         settingsLocks.getOrPut(id) { kotlinx.coroutines.sync.Mutex() }.withLock { work() }
     suspend fun sharing(id: String) = runCatching { settingsTurn(id) { apiFor(id).let { it.userSettings() to it.coaches() } } }
     /** The settings, and whether this is a coach's account (which gets other kinds). */
+    suspend fun emailStatus(id: String) = runCatching { apiFor(id).emailStatus() }
+    suspend fun sendEmailConfirmation(id: String) = runCatching { apiFor(id).sendEmailConfirmation() }
     suspend fun pushKinds(id: String) = runCatching { settingsTurn(id) { apiFor(id).let { it.userSettings() to it.me().isStaff } } }
     /** The settings after the change, or null when it wasn't saved (which is said on whatever screen is open). */
     suspend fun changeSettings(id: String, change: kotlinx.serialization.json.JsonObject): app.anvilfit.core.model.UserSettings? = viewModelScope.async {
