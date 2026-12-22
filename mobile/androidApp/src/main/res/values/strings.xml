@@ -290,6 +290,7 @@
     <string name="email_notify_confirm_first">Confirm your address (%1$s) to get notifications by email, and to be able to reset your password yourself.</string>
     <string name="email_notify_server_off">This server doesn\'t send email. Its administrator can set it up.</string>
     <string name="email_notify_send_link">Email me a confirmation link</string>
+    <string name="email_notify_send_failed">Could not send the confirmation link.</string>
     <string name="email_notify_check">Check confirmation status</string>
     <string name="email_notify_link_sent">Sent to %1$s. Open the link in it (check your spam folder too).</string>
     <string name="email_notify_intro">Sent to %1$s.</string>

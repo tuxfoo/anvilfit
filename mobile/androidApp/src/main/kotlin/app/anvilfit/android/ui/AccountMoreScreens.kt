@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,7 +53,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -84,9 +89,17 @@ private val PRIVACY_METRES = listOf(0, 100, 200, 500, 1000)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AccountPage(@StringRes title: Int, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun AccountPage(
+    @StringRes title: Int,
+    onBack: () -> Unit,
+    feedback: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(title)) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
+        Column {
+            TopAppBar(title = { Text(stringResource(title)) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
+            feedback()
+        }
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -255,7 +268,20 @@ fun EmailNotifyScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val editor = remember(vm, id, visit) { vm.emailEditor(id, visit) }
     val state by editor.state.collectAsState()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { editor.refresh() }
-    AccountPage(R.string.email_notify_title, onBack) {
+    AccountPage(R.string.email_notify_title, onBack, feedback = {
+        // Keep feedback in view even when editing the last kind on a small screen.
+        val st = state.address
+        if (st != null && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        val error = state.error
+        if (st != null && error != null) {
+            val fallback = if (st.verified) R.string.error_save else R.string.email_notify_send_failed
+            Text(
+                LocalResources.current.errorText(error, fallback),
+                Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }) {
         EmailNotifications(editor, state)
     }
 }
@@ -269,13 +295,18 @@ private fun EmailNotifications(editor: EmailEditor, state: EmailEditor.State) {
         Text(stringResource(R.string.email_notify_confirm_first, st.address), style = MaterialTheme.typography.bodyMedium)
         Button(enabled = !state.busy, onClick = editor::confirm) { Text(stringResource(R.string.email_notify_send_link)) }
         OutlinedButton(enabled = !state.busy, onClick = editor::refresh) { Text(stringResource(R.string.email_notify_check)) }
-        if (state.sent) Text(stringResource(R.string.email_notify_link_sent, st.address))
+        if (state.sent) Text(
+            stringResource(R.string.email_notify_link_sent, st.address),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
     } else {
         val email = state.email
         Hint(stringResource(R.string.email_notify_intro, st.address))
-        Column {
+        Column(Modifier.selectableGroup()) {
             for ((m, label) in listOf("off" to R.string.email_notify_off, "instant" to R.string.email_notify_instant, "daily" to R.string.email_notify_daily)) Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(email.mode == m, enabled = !state.busy, role = Role.RadioButton) { if (email.mode != m) editor.change(EmailChange.Mode(m)) },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(email.mode == m, enabled = !state.busy, role = Role.RadioButton) {
+                    if (email.mode != m) editor.change(EmailChange.Mode(m))
+                },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(email.mode == m, null, enabled = !state.busy)
@@ -289,11 +320,9 @@ private fun EmailNotifications(editor: EmailEditor, state: EmailEditor.State) {
                     editor.change(EmailChange.Kind(key, on))
                 }
             }
+            Hint(stringResource(R.string.email_notify_english))
         }
-        Hint(stringResource(R.string.email_notify_english))
     }
-    if (state.busy) CircularProgressIndicator()
-    state.error?.let { Text(res.errorText(it, R.string.error_save), color = MaterialTheme.colorScheme.error) }
 }
 
 /** The account's password, and where it's signed in. */
