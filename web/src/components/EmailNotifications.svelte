@@ -5,7 +5,8 @@
   import Resource from './Resource.svelte';
   import { onceWhileBusy } from '../lib/resilience';
   import { t } from '../lib/i18n.svelte';
-  import { api } from '../lib/api';
+  import { api, auth } from '../lib/api';
+  import { emailChange, type EmailEdit } from '../lib/settingsDiff';
   import { saveSettings, session } from '../lib/session.svelte';
   import type { UserSettings } from '../lib/types';
 
@@ -25,17 +26,15 @@
     catch (e) { error = e instanceof Error ? e.message : t('common.somethingWrong'); }
     finally { busy = false; }
   }
-  const save = onceWhileBusy(async (next: UserSettings['email']) => {
+  const save = onceWhileBusy(async (edit: EmailEdit) => {
     if (!session.settings) return;
     error = '';
-    try { await saveSettings({ set: { email: next } }); }
-    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
+    try {
+      const token = auth.token;
+      const change = await emailChange(edit, async () => (await api.get<UserSettings>('/settings')).email?.off ?? []);
+      if (auth.token === token) await saveSettings(change);
+    } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
   });
-  function setKind(kind: string, on: boolean) {
-    const off = new Set(pref.off);
-    if (on) off.delete(kind); else off.add(kind);
-    save({ ...pref, off: [...off] });
-  }
 </script>
 
 <Resource read={() => api.get<EmailStatus>('/account/email')} apply={(s) => { status = s; }} />
@@ -51,14 +50,14 @@
       <fieldset class="modes">
         <legend class="sr-only">{t('emailNotify.title')}</legend>
         {#each ['off', 'instant', 'daily'] as const as m (m)}
-          <label class="check"><input type="radio" name="email-mode" value={m} checked={pref.mode === m} onchange={() => save({ ...pref, mode: m })} /> {t(`emailNotify.mode.${m}`)}</label>
+          <label class="check"><input type="radio" name="email-mode" value={m} checked={pref.mode === m} onchange={() => save({ mode: m })} /> {t(`emailNotify.mode.${m}`)}</label>
         {/each}
       </fieldset>
       {#if pref.mode !== 'off'}
         <fieldset class="share">
           <legend class="small">{t('emailNotify.which')}</legend>
           {#each kinds as [k, label] (k)}
-            <label class="check"><input type="checkbox" checked={!pref.off.includes(k)} onchange={(e) => setKind(k, e.currentTarget.checked)} /> {label}</label>
+            <label class="check"><input type="checkbox" checked={!pref.off.includes(k)} onchange={(e) => save({ kind: k, on: e.currentTarget.checked })} /> {label}</label>
           {/each}
         </fieldset>
         <p class="small muted">{t('emailNotify.english')}</p>
