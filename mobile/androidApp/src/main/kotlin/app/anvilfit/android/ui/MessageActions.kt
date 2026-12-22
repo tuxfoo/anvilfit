@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
  * null when it worked, else what went wrong. [mayBeEmpty]: there are pictures or a voice note to keep.
  */
 @Composable
-internal fun EditMessageDialog(id: String, body: String, mayBeEmpty: Boolean, save: suspend (String) -> String?, close: () -> Unit) {
+internal fun EditMessageDialog(id: String, body: String, mayBeEmpty: Boolean, max: Int = 4000, save: suspend (String) -> String?, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     // Opens ready to type, with the cursor after the text.
     var field by rememberSaveable(id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(body, TextRange(body.length))) }
@@ -54,7 +54,7 @@ internal fun EditMessageDialog(id: String, body: String, mayBeEmpty: Boolean, sa
         title = { Text(stringResource(R.string.message_edit)) },
         text = {
             Column {
-                OutlinedTextField(field, { field = if (it.text.length > 4000) it.copy(text = it.text.take(4000)) else it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text(stringResource(R.string.message_text)) }, maxLines = 10)
+                OutlinedTextField(field, { if (it.text.length <= max || it.text.length <= field.text.length) field = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text(stringResource(R.string.message_text)) }, maxLines = 10)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },

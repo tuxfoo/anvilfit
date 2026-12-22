@@ -26,6 +26,7 @@ import app.anvilfit.core.sync.SyncRecord
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import androidx.core.content.edit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flowOn
@@ -211,6 +212,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         acc.token?.let { runCatching { PortalApi(acc.serverUrl, it).logout() } }
         a.db.forget(id)
         a.accounts.remove(id)
+        twoStepDone(id)
     }
 
     /** Saves the account's export to [uri] (from the system's "save as"); null when done, else what went wrong. */
@@ -243,6 +245,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         UnifiedPush.unregister(getApplication(), id)
         a.db.forget(id)
         a.accounts.remove(id)
+        twoStepDone(id)
         message.value = str(R.string.account_deleted, acc.label)
         null
     }.getOrElse { err(it, R.string.error_delete) }
@@ -325,17 +328,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Setting up two-step sign-in: the key to add to an authenticator app, or the recovery codes, which the
      * server shows once. In memory only (never saved state), and here so that rotating or leaving the
-     * screen can't lose them.
+     * screen can't lose them. Per account, so setting it up on one never drops another's codes.
      */
     data class TwoStep(val account: String, val setup: app.anvilfit.android.net.TwoStepSetup? = null, val codes: List<String>? = null)
-    val twoStep = MutableStateFlow<TwoStep?>(null)
+    val twoStep = MutableStateFlow<Map<String, TwoStep>>(emptyMap())
+    fun twoStepDone(id: String) = twoStep.update { it - id }
     suspend fun twoStepStatus(id: String) = runCatching { apiFor(id).twoStep() }
-    private suspend fun twoStepDo(work: suspend () -> TwoStep?): Throwable? =
-        viewModelScope.async { runCatching { work() }.onSuccess { twoStep.value = it }.exceptionOrNull() }.await()
-    suspend fun twoStepBegin(id: String, password: String) = twoStepDo { TwoStep(id, setup = apiFor(id).twoStepSetup(password)) }
-    suspend fun twoStepEnable(id: String, code: String) = twoStepDo { TwoStep(id, codes = apiFor(id).twoStepEnable(code)) }
-    suspend fun newRecoveryCodes(id: String, password: String, code: String) = twoStepDo { TwoStep(id, codes = apiFor(id).newRecoveryCodes(password, code)) }
-    suspend fun twoStepOff(id: String, password: String, code: String) = twoStepDo { apiFor(id).twoStepOff(password, code); null }
+    private suspend fun twoStepDo(id: String, work: suspend () -> TwoStep?): Throwable? =
+        viewModelScope.async { runCatching { work() }.onSuccess { t -> twoStep.update { if (t == null) it - id else it + (id to t) } }.exceptionOrNull() }.await()
+    suspend fun twoStepBegin(id: String, password: String) = twoStepDo(id) { TwoStep(id, setup = apiFor(id).twoStepSetup(password)) }
+    suspend fun twoStepEnable(id: String, code: String) = twoStepDo(id) { TwoStep(id, codes = apiFor(id).twoStepEnable(code)) }
+    suspend fun newRecoveryCodes(id: String, password: String, code: String) = twoStepDo(id) { TwoStep(id, codes = apiFor(id).newRecoveryCodes(password, code)) }
+    suspend fun twoStepOff(id: String, password: String, code: String) = twoStepDo(id) { apiFor(id).twoStepOff(password, code); null }
 
     /** The account's API, signed in; fails with a message to show. */
     private fun apiFor(id: String): PortalApi {
@@ -612,6 +616,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val count = api.commentCount(thread)
             DayThread(thread, if (count.total > 0) api.comments(thread) else emptyList(), coached.await(), count.unread)
         }
+    }
+    /** The comments on one of the account's records (a workout), shown whether or not anyone coaches the member. */
+    suspend fun recordThread(id: String, record: String): Result<DayThread> = runCatching {
+        val api = apiFor(id)
+        val count = api.commentCount(record)
+        DayThread(record, if (count.total > 0) api.comments(record) else emptyList(), coached = true, count.unread)
     }
     suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? =
         runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures), uploadVoice(id, voice)) }.exceptionOrNull()?.let(::sendError)

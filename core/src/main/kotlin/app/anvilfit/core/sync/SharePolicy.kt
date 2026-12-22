@@ -5,6 +5,7 @@ import app.anvilfit.core.model.SHARE_CATEGORIES
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * What one account receives from a phone. Shared by every mobile client (the Android app today, an
@@ -32,9 +33,22 @@ data class SharePolicy(
 
     /**
      * [c], queued earlier under another policy, as this account may receive it now. What the person entered
-     * in AnvilFit for this account always goes, and so do deletions: they only take data away.
+     * in AnvilFit for this account always goes, and so do deletions (they only take data away) and their own
+     * changes to another app's records. A route this account doesn't get never goes along: a change keeps the
+     * one the server already has.
      */
-    fun applyQueued(c: SyncChange): SyncChange? = if (c.provenance.hcRecordId == null || c.deleted) c else apply(c)
+    fun applyQueued(c: SyncChange): SyncChange? = when {
+        c.deleted -> withoutRoute(c, keepServers = false)
+        c.provenance.hcRecordId == null -> c
+        c.userEdited == true -> withoutRoute(c, keepServers = true)
+        else -> apply(c)
+    }
+
+    private fun withoutRoute(c: SyncChange, keepServers: Boolean): SyncChange {
+        if (c.kind != RecordKinds.EXERCISE_SESSION || routes) return c
+        val p = c.payload - "route" - "routeWithheld"
+        return c.copy(payload = JsonObject(if (keepServers && !c.deleted) p + ("routeWithheld" to JsonPrimitive(true)) else p))
+    }
 
     companion object {
         val DEFAULT_CATEGORIES = setOf("workouts", "food", "body", "sleep", "heart", "activity")

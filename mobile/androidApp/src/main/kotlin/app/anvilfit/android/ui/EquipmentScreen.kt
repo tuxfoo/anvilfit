@@ -34,6 +34,7 @@ import app.anvilfit.android.errorText
 import app.anvilfit.android.net.setTo
 import app.anvilfit.core.exercises.EQUIPMENT
 import app.anvilfit.core.exercises.EquipmentDraft
+import app.anvilfit.core.exercises.EquipmentDrafts
 import app.anvilfit.core.exercises.MAX_OWNED_EQUIPMENT
 import app.anvilfit.core.exercises.OwnedEquipment
 import app.anvilfit.core.model.UnitSystem
@@ -64,9 +65,11 @@ internal fun EquipmentScreen(vm: AppViewModel, id: String, onClose: (saved: Bool
 @Composable
 private fun EquipmentEditor(vm: AppViewModel, id: String, settings: UserSettings, onClose: (saved: Boolean) -> Unit) {
     val res = LocalResources.current
-    val units = settings.units
     val comma = DecimalFormatSymbols.getInstance(res.configuration.locales[0]).decimalSeparator == ','
-    val draft = rememberDraft(settings.equipment.map { EquipmentDraft.of(it, units) }, ListSerializer(EquipmentDraft.serializer()))
+    val all = rememberDraft(EquipmentDrafts(settings.units, settings.equipment.map { EquipmentDraft.of(it, settings.units) }), EquipmentDrafts.serializer())
+    // Typed in the units the draft was started in, even if they changed elsewhere meanwhile.
+    val units = all.now.units
+    val draft = Draft(all.now.rows, all.changed) { all.set(all.now.copy(rows = it)) }
     val rows = draft.now
     val saver = rememberSaver(vm, id) { onClose(true) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }

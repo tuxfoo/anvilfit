@@ -37,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -157,6 +158,12 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
                             else Text(stringResource(R.string.wd_nothing_recorded), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             SplitsCard(d, units, s.type.name)
                         }
+                    }
+                    // Once the server has the workout: before that there's nothing to comment on.
+                    if (d != null) {
+                        var tick by remember { mutableIntStateOf(0) }
+                        val thread by produceState<AppViewModel.DayThread?>(null, id, recordId, lastSync, tick) { value = vm.recordThread(id, recordId).getOrNull() ?: value }
+                        thread?.let { DayThreadCard(vm, id, it, R.string.wd_comments, R.string.wd_comments_empty) { tick++ } }
                     }
                 }
             }

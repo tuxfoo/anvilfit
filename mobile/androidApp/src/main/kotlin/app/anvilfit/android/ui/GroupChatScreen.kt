@@ -253,7 +253,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     }
 
     editing?.let { e -> shown?.firstNotNullOfOrNull { p -> if (p.id == e) p else p.comments.firstOrNull { it.id == e } } }?.let { m ->
-        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, save = { body ->
+        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, max = 5000, save = { body ->
             vm.editChatMessage(account, c.groupId, m, body).also { failed ->
                 if (failed == null) changed()
             }

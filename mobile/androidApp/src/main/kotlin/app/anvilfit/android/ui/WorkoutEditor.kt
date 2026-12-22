@@ -124,7 +124,7 @@ private fun NameAndDescription(name: String, description: String, onName: (Strin
 
 /** Writes a workout, or changes [row]. Online only. */
 @Composable
-internal fun WorkoutEditor(vm: AppViewModel, id: String, row: WorkoutRow?, settings: TaskSettings, onClose: (saved: Boolean) -> Unit) {
+internal fun WorkoutEditor(vm: AppViewModel, id: String, rowId: String?, row: WorkoutRow?, settings: TaskSettings, onClose: (saved: Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     val draft = rememberDraft(row?.let { WorkoutDraft.of(it.workout, settings.units) } ?: WorkoutDraft(settings.units), WorkoutDraft.serializer())
     val d = draft.now
@@ -147,7 +147,7 @@ internal fun WorkoutEditor(vm: AppViewModel, id: String, row: WorkoutRow?, setti
         }
         return
     }
-    EditorPage(if (row == null) R.string.we_new_workout else R.string.we_edit_workout, draft.changed, { onClose(false) }) {
+    EditorPage(if (rowId == null) R.string.we_new_workout else R.string.we_edit_workout, draft.changed, { onClose(false) }) {
         NameAndDescription(d.name, d.description, { draft.set(d.copy(name = it)) }, { draft.set(d.copy(description = it)) })
         Heading(stringResource(R.string.we_exercises))
         if (d.items.isEmpty()) Hint(stringResource(R.string.we_no_exercises))
@@ -165,7 +165,7 @@ internal fun WorkoutEditor(vm: AppViewModel, id: String, row: WorkoutRow?, setti
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(enabled = !busy && d.complete, onClick = {
             busy = true; error = null
-            scope.launch { error = vm.saveWorkout(id, row?.id, d.workout()); busy = false; if (error == null) onClose(true) }
+            scope.launch { error = vm.saveWorkout(id, rowId, d.workout()); busy = false; if (error == null) onClose(true) }
         }) { Text(stringResource(R.string.common_save)) }
     }
 }
@@ -219,7 +219,7 @@ private fun ItemCard(
 /** Writes a program from the member's [workouts], or changes one. Online only. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ProgramEditor(vm: AppViewModel, id: String, row: app.anvilfit.android.net.ProgramRow?, workouts: List<WorkoutRow>, settings: TaskSettings, onClose: (saved: Boolean) -> Unit) {
+internal fun ProgramEditor(vm: AppViewModel, id: String, rowId: String?, row: app.anvilfit.android.net.ProgramRow?, workouts: List<WorkoutRow>, settings: TaskSettings, onClose: (saved: Boolean) -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     val draft = rememberDraft(row?.let { ProgramDraft.of(it.program, settings.units) } ?: ProgramDraft(settings.units), ProgramDraft.serializer())
@@ -234,7 +234,7 @@ internal fun ProgramEditor(vm: AppViewModel, id: String, row: app.anvilfit.andro
     var error by remember { mutableStateOf<String?>(null) }
     val names = workouts.associate { it.id to it.workout.name }
 
-    EditorPage(if (row == null) R.string.we_new_program else R.string.we_edit_program, draft.changed, { onClose(false) }) {
+    EditorPage(if (rowId == null) R.string.we_new_program else R.string.we_edit_program, draft.changed, { onClose(false) }) {
         NameAndDescription(p.name, p.description, { draft.set(d.copy(program = p.copy(name = it))) }, { draft.set(d.copy(program = p.copy(description = it))) })
         Row(verticalAlignment = Alignment.CenterVertically) {
             Heading(pluralStringResource(R.plurals.workouts_weeks, p.weeks.size, p.weeks.size))
@@ -292,7 +292,7 @@ internal fun ProgramEditor(vm: AppViewModel, id: String, row: app.anvilfit.andro
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(enabled = !busy && d.complete, onClick = {
             busy = true; error = null
-            scope.launch { error = vm.saveProgram(id, row?.id, d.program()); busy = false; if (error == null) onClose(true) }
+            scope.launch { error = vm.saveProgram(id, rowId, d.program()); busy = false; if (error == null) onClose(true) }
         }) { Text(stringResource(R.string.common_save)) }
     }
     if (dropping) Ask(stringResource(R.string.we_drop_week), R.string.common_remove, { dropping = false }) { dropping = false; draft.set(d.weeks(p.weeks.size - 1)) }

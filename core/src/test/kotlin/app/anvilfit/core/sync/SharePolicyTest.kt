@@ -31,6 +31,19 @@ class SharePolicyTest {
     }
 
     @Test
+    fun `queued deletions and own edits never carry a route the account doesn't get`() {
+        val hc = run.copy(provenance = Provenance("com.example.app", hcRecordId = "hc-1"))
+        val off = SharePolicy()
+        assertNull(off.applyQueued(hc.copy(deleted = true))!!.payload["route"])
+        val edit = off.applyQueued(hc.copy(userEdited = true))!!
+        assertNull(edit.payload["route"])
+        assertEquals("true", edit.payload["routeWithheld"].toString(), "the server keeps the route it has")
+        assertNull(off.copy(categories = emptySet()).applyQueued(hc), "an import of a kind not shared stays home")
+        assertNotNull(off.copy(categories = emptySet()).applyQueued(hc.copy(userEdited = true)), "the person's own edit goes")
+        assertEquals(10, (SharePolicy(routes = true).applyQueued(hc.copy(deleted = true))!!.payload["route"] as JsonArray).size)
+    }
+
+    @Test
     fun `newly shared kinds are what gets read again`() {
         val off = SharePolicy(categories = setOf("workouts"))
         assertEquals(setOf(RecordKinds.EXERCISE_SESSION), SharePolicy.newlyShared(off, off.copy(routes = true)))

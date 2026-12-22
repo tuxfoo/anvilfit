@@ -61,7 +61,7 @@ import kotlinx.coroutines.withContext
 fun TwoStepScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
-    val going = vm.twoStep.collectAsState().value?.takeIf { it.account == id }
+    val going = vm.twoStep.collectAsState().value[id]
     var status by remember(id) { mutableStateOf<TwoStepStatus?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -88,8 +88,8 @@ fun TwoStepScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     AccountPage(R.string.two_step_title, onBack) {
         val codes = going?.codes
         val setup = going?.setup
-        if (codes != null) return@AccountPage Codes(vm, codes) { vm.twoStep.value = null }
-        if (setup != null) return@AccountPage Scan(setup, code, { code = it; error = null }, error, busy, onCancel = { clear(); vm.twoStep.value = null }) { run { vm.twoStepEnable(id, code.filter(Char::isDigit)) } }
+        if (codes != null) return@AccountPage Codes(vm, codes) { vm.twoStepDone(id) }
+        if (setup != null) return@AccountPage Scan(setup, code, { code = it; error = null }, error, busy, onCancel = { clear(); vm.twoStepDone(id) }) { run { vm.twoStepEnable(id, code.filter(Char::isDigit)) } }
         val s = status ?: return@AccountPage NotYet(loadError) { reload++ }
         Text(stringResource(if (s.enabled) R.string.two_step_on else R.string.two_step_off_why))
         if (s.enabled) {

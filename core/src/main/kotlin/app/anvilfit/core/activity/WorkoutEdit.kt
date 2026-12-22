@@ -27,7 +27,8 @@ object WorkoutEdit {
         return if (p == old) null else changed(r, JsonObject(p), deleted = false)
     }
 
-    fun delete(r: SyncRecord): SyncChange = changed(r, r.payload, deleted = true)
+    /** Without the route: a deletion has no use for it, and it mustn't carry one the account doesn't get. */
+    fun delete(r: SyncRecord): SyncChange = changed(r, JsonObject(r.payload - "route" - "routeWithheld"), deleted = true)
 
     /** Marked as the person's own, so it also holds when the app's version is still on its way to the server. */
     private fun changed(r: SyncRecord, payload: JsonObject, deleted: Boolean) = SyncChange(

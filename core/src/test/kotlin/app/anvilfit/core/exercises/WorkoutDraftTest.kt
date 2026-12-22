@@ -97,6 +97,11 @@ class WorkoutDraftTest {
         // Untouched weights stay exact, also under a new name; weights on things without any are dropped.
         val e = OwnedEquipment("dumbbell", "Garage", weightsKg = listOf(20.0))
         assertEquals(e.copy(name = null), EquipmentDraft.of(e, IMPERIAL).copy(name = " ").equipment(IMPERIAL))
+        // Changing one end of a range in pounds keeps the other exact.
+        val r = OwnedEquipment("dumbbell", minKg = 20.0, maxKg = 30.0, stepKg = 2.5)
+        assertEquals(r.copy(maxKg = 31.751), EquipmentDraft.of(r, IMPERIAL).copy(max = "70").equipment(IMPERIAL))
+        val l = OwnedEquipment("dumbbell", weightsKg = listOf(20.0, 22.5))
+        assertEquals(listOf(20.0, 22.5, 4.536), EquipmentDraft.of(l, IMPERIAL).let { it.copy(list = it.list + ", 10") }.equipment(IMPERIAL)!!.weightsKg)
         assertEquals(OwnedEquipment("mat"), EquipmentDraft("mat", mode = EquipmentDraft.Mode.LIST, list = "x").equipment(METRIC))
     }
 }
