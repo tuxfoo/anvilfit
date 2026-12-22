@@ -14,7 +14,7 @@ class PushScreenTest {
         assertEquals("schedule", appScreen("#/schedule", "booking"))
         assertEquals("records", appScreen("#/records", "record"))
         assertEquals("workouts", appScreen("#/workouts?tab=programs", "coach_entry"))
-        assertEquals("food", appScreen("#/meal-plans", "coach_entry"))
+        assertEquals("plans", appScreen("#/meal-plans", "coach_entry"))
         assertEquals("tasks", appScreen("#/today", "task"))
         assertEquals("groups", appScreen("#/groups", "group_chat"))
     }

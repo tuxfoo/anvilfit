@@ -77,7 +77,7 @@ internal fun notificationTarget(n: NotificationRow, me: String, account: String,
         n.recordKind == "report" -> NotificationTarget.Web("#/admin?tab=reports")
         n.type == "booking" -> NotificationTarget.App("schedule:$account")
         n.recordKind == "workout_plan" || n.recordKind == "program" -> NotificationTarget.App("workouts:$account")
-        n.recordKind == "meal_plan" -> NotificationTarget.App("food:$account")
+        n.recordKind == "meal_plan" -> NotificationTarget.App("plans:$account")
         !mine -> NotificationTarget.Web("#/members") // a member's entries: the coach tools are on the website
         n.type == "record" -> NotificationTarget.App("records:$account")
         n.type == "announcement" || n.recordKind == "announcement" -> NotificationTarget.Home

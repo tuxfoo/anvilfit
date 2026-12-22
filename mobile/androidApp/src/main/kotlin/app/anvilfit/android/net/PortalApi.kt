@@ -101,6 +101,12 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 )
 /** GET /exercises/{id}, what the app shows. */
 @Serializable data class ExerciseOnly(val id: String, val exercise: app.anvilfit.core.exercises.Exercise)
+/** GET /meal-plans: a plan in the account, who wrote it (a coach) and whether it's the one followed. */
+@Serializable data class MealPlanRow(
+    val id: String, val plan: app.anvilfit.core.food.MealPlan, val createdBy: PersonRefRow? = null,
+    val active: Boolean = false, val startDate: String? = null, val averageKcal: Double? = null,
+)
+@Serializable data class ActivePlanBody(val planId: String? = null, val startDate: String? = null)
 /** GET /meal-plans/day: what the followed meal plan has for a day. */
 @Serializable data class PlanDayOnly(val name: String, val day: app.anvilfit.core.food.PlanDay, val totals: app.anvilfit.core.food.PlanTotals)
 /** GET /personal-records, what the app shows. */
@@ -307,6 +313,11 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun exercise(id: String): ExerciseOnly = call("GET", "/exercises/${java.net.URLEncoder.encode(id, "UTF-8")}", ExerciseOnly.serializer())
 
     /** What the followed meal plan has on [date]; null when no plan is followed (or it hasn't started). */
+    suspend fun mealPlans(): List<MealPlanRow> = call("GET", "/meal-plans", ListSerializer(MealPlanRow.serializer()))
+    /** Follow [planId] from [startDate] (yyyy-mm-dd), or none (null). The plans as they are now. */
+    suspend fun followPlan(planId: String?, startDate: String?): List<MealPlanRow> =
+        call("PUT", "/meal-plans/active", ListSerializer(MealPlanRow.serializer()), json.encodeToString(ActivePlanBody.serializer(), ActivePlanBody(planId, startDate)))
+    suspend fun deletePlan(id: String) = call<Unit>("DELETE", "/meal-plans/${enc(id)}", null)
     suspend fun planDay(date: String): PlanDayOnly? = call("GET", "/meal-plans/day?date=$date", PlanDayOnly.serializer().nullable)
 
     suspend fun personalRecords(): RecordsData = call("GET", "/personal-records", RecordsData.serializer())
