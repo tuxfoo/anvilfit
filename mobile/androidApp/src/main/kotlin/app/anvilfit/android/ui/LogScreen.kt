@@ -106,6 +106,7 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
     var mergeRoutes by rememberSaveable { mutableStateOf(true) }
     val batch = vm.routeImports.collectAsState().value[accountId]
     val importing = batch?.running == true
+    val paused = vm.accounts.collectAsState().value.firstOrNull { it.id == accountId }?.paused == true
     // Saved: the phone may close the app while the file picker is open.
     var routeStartMs by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(0L) }
     var routeMinutes by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(30) }
@@ -313,6 +314,7 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
                     androidx.compose.material3.Checkbox(mergeRoutes, null)
                     Text(stringResource(R.string.log_route_merge), Modifier.padding(start = 8.dp))
                 }
+                if (mergeRoutes && paused) Text(stringResource(R.string.log_route_paused), style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(
                     onClick = {
                         routeStartMs = wAt.atZone(zone).toInstant().toEpochMilli()

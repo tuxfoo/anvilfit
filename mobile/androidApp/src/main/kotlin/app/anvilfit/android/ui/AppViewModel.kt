@@ -640,6 +640,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (chunks == null) return@withContext RouteImported(name, false, str(R.string.log_route_too_big))
             ensureActive()
             runCatching {
+                if (merge) a.engine.beforeRouteMerge(id)
                 val api = apiFor(id)
                 if (a.accounts.get(id)?.encryptedToken != session) throw AppError(R.string.error_sign_in_again)
                 api.importRoute(chunks, name, start, minutes, merge)
