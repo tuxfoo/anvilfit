@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server
 
+import app.anvilfit.core.model.UserSettings
+import app.anvilfit.core.sync.SyncRecord
+import app.anvilfit.server.account.AccountTransfer
+import app.anvilfit.server.account.ImportException
+import app.anvilfit.server.settings.SettingsRepository
+import app.anvilfit.server.sync.SyncRepository
 import app.anvilfit.core.sync.ChangesResponse
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.server.account.ImportPreview
@@ -50,6 +56,10 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlinx.serialization.json.Json
+import kotlin.test.assertFailsWith
 import javax.imageio.ImageIO
 import kotlin.test.assertNotEquals
 
@@ -214,6 +224,92 @@ class AccountTransferTest {
         assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/$newId") { bearerAuth(other) }.status)
         // Importing again doesn't duplicate.
         assertEquals(0, client.post("/api/v1/account/import?kinds=${RecordKinds.NUTRITION}") { bearerAuth(other); setBody(zip) }.body<ImportResult>().photosImported)
+    }
+
+    private fun archive(vararg entries: Pair<String, ByteArray>): ByteArray = ByteArrayOutputStream().also { out ->
+        ZipOutputStream(out).use { zip ->
+            for ((name, bytes) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+    }.toByteArray()
+
+    @Test
+    fun `account ZIP budgets count ignored entries and unread tails including photos`() {
+        val ds = pg.postgresDatabase
+        val transfer = AccountTransfer(ds, SyncRepository(ds), SettingsRepository(ds), MediaStore(ds))
+        val zip = archive("notes.txt" to byteArrayOf(1, 2), "photos/${UUID.randomUUID()}.jpg" to byteArrayOf(3, 4))
+        fun read(entries: Int = 2, expanded: Long = 4, photo: Long = 2) =
+            transfer.readZip(zip.inputStream(), entries, expanded, photo) { name, stream ->
+                if (name == "notes.txt") assertEquals(1, stream.read())
+            }
+        read()
+        assertFailsWith<ImportException> { read(entries = 1) }
+        assertFailsWith<ImportException> { read(expanded = 3) }
+        assertFailsWith<ImportException> { read(photo = 1) }
+        for (name in listOf("../notes.txt", "/notes.txt", "photos\\notes.txt")) {
+            val invalid = archive(name to byteArrayOf(1))
+            assertFailsWith<ImportException> { transfer.readZip(invalid.inputStream()) { _, _ -> } }
+        }
+    }
+
+    @Test
+    fun `preview and restore reject invalid settings and incomplete exports without changing the account`() = testApplication {
+        application { anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true), pg.postgresDatabase) }
+        val client = createClient { install(ContentNegotiation) { json() } }
+        client.post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(RegisterRequest("restore@example.com", "restore password 1"))
+        }
+        val token = client.login("restore@example.com", "restore password 1")
+        val photo = UUID.randomUUID().toString()
+        val now = Clock.System.now()
+        val food = SyncRecord(
+            UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), now,
+            payload = buildJsonObject {
+                put("name", "Soup"); put("kcal", 200); put("photos", JsonArray(listOf(JsonPrimitive(photo))))
+            },
+            version = 1, seq = 1, updatedAt = now, updatedBy = "import",
+        )
+        fun export(count: Int?, zone: String = "Pacific/Auckland", record: SyncRecord = food, photoFirst: Boolean = false): ByteArray {
+            val line = Json.encodeToString(SyncRecord.serializer(), record).toByteArray()
+            val entries = listOfNotNull(
+                "settings.json" to """{"timeZone":"$zone"}""".toByteArray(),
+                "records.jsonl" to line,
+                "food-favourites.jsonl" to line,
+                "photos/$photo.jpg" to sidewaysJpeg(),
+                count?.let { "manifest.json" to """{"format":"anvilfit-export","version":1,"exportedAt":"$now","recordCount":$it}""".toByteArray() },
+            )
+            return archive(*(if (photoFirst) entries.reversed() else entries).toTypedArray())
+        }
+        suspend fun settings() = client.get("/api/v1/settings") { bearerAuth(token) }.body<UserSettings>()
+        suspend fun favourites() = client.get("/api/v1/food/favourites") { bearerAuth(token) }.body<List<SyncRecord>>()
+        suspend fun usage() = client.get("/api/v1/me/storage") { bearerAuth(token) }.body<StorageUsage>().usedBytes
+        suspend fun submit(zip: ByteArray, preview: Boolean) = client.post(
+            "/api/v1/account/import" + if (preview) "/preview" else "?kinds=nutrition&settings=true"
+        ) { bearerAuth(token); setBody(zip) }
+        val before = settings()
+        val invalid = listOf(
+            export(null), export(2), export(1, "Unknown/Zone"), export(1, photoFirst = true),
+            export(1, record = food.copy(deleted = true)), export(1, record = food.copy(kind = "unknown")),
+        )
+        for (bad in invalid) {
+            assertEquals(HttpStatusCode.BadRequest, submit(bad, true).status)
+            assertEquals(HttpStatusCode.BadRequest, submit(bad, false).status)
+            assertEquals(before, settings())
+            assertTrue(client.countAll(token).isEmpty())
+            assertTrue(favourites().isEmpty())
+            assertEquals(0L, usage())
+        }
+        // The same data with the correct footer exercises every write and commits as one.
+        val result = submit(export(1), false).body<ImportResult>()
+        assertEquals(1L, result.imported)
+        assertEquals(1L, result.photosImported)
+        assertEquals("Pacific/Auckland", settings().timeZone)
+        assertEquals(1, favourites().size)
+        assertTrue(usage() > 0)
     }
 
     @Test

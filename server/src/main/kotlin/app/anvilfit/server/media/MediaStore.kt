@@ -48,7 +48,10 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
     private val log = org.slf4j.LoggerFactory.getLogger(MediaStore::class.java)
 
     /** Stores an image. With [id], does nothing if that id already exists (imports are idempotent). */
-    fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID(), quotaBytes: Long = 0): StoredImage {
+    fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID(), quotaBytes: Long = 0): StoredImage =
+        putImage(null, owner, input, kind, id, quotaBytes)
+
+    internal fun putImage(connection: Connection?, owner: UUID?, input: InputStream, kind: ImageKind, id: UUID, quotaBytes: Long): StoredImage {
         val raw = readLimited(input, MAX_UPLOAD_BYTES)
         val image = decode(raw)
         val exif = readExif(raw)
@@ -57,7 +60,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         val thumb = if (kind == ImageKind.PHOTO) encode(scaleDown(scaled, THUMB_SIDE, keepAlpha = false), kind) else null
         val fullBytes = crypto?.encrypt(id, "full", bytes) ?: bytes
         val thumbBytes = thumb?.let { crypto?.encrypt(id, "thumb", it) ?: it }
-        ds.transaction { c ->
+        fun store(c: Connection) {
             if (owner != null && quotaBytes > 0) {
                 // Serialize imports for this account. Count both stored sizes, including encryption.
                 c.prepareStatement("SELECT id FROM users WHERE id = ? FOR UPDATE").use { st ->
@@ -86,6 +89,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                 st.executeUpdate()
             }
         }
+        if (connection == null) ds.transaction(::store) else store(connection)
         return StoredImage(id.toString(), scaled.width, scaled.height, exif.takenAt)
     }
 
@@ -217,8 +221,11 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
     }
 
     /** The subset of [ids] that [owner] has (only those stored for [purpose], if given). */
-    fun owned(owner: UUID, ids: Collection<UUID>, purpose: String? = null): Set<UUID> = if (ids.isEmpty()) emptySet() else ds.connection.use { c ->
-        c.prepareStatement("SELECT id FROM media WHERE owner_id = ? AND id = ANY (?)" + if (purpose != null) " AND purpose = ?" else "").use { st ->
+    fun owned(owner: UUID, ids: Collection<UUID>, purpose: String? = null): Set<UUID> = if (ids.isEmpty()) emptySet() else ds.connection.use { owned(it, owner, ids, purpose) }
+
+    internal fun owned(c: Connection, owner: UUID, ids: Collection<UUID>, purpose: String? = null): Set<UUID> {
+        if (ids.isEmpty()) return emptySet()
+        return c.prepareStatement("SELECT id FROM media WHERE owner_id = ? AND id = ANY (?)" + if (purpose != null) " AND purpose = ?" else "").use { st ->
             st.setObject(1, owner)
             st.setArray(2, c.createArrayOf("uuid", ids.toTypedArray()))
             if (purpose != null) st.setString(3, purpose)

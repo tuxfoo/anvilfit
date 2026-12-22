@@ -69,17 +69,19 @@ class SettingsRepository(private val ds: DataSource) {
     }
 
     fun put(userId: UUID, settings: UserSettings) {
-        ds.connection.use { c ->
-            c.prepareStatement(
-                """
-                INSERT INTO user_settings (user_id, settings) VALUES (?, ?::jsonb)
-                ON CONFLICT (user_id) DO UPDATE SET settings = EXCLUDED.settings, updated_at = now()
-                """.trimIndent(),
-            ).use { st ->
-                st.setObject(1, userId)
-                st.setString(2, json.encodeToString(UserSettings.serializer(), settings))
-                st.executeUpdate()
-            }
+        ds.connection.use { put(it, userId, settings) }
+    }
+
+    internal fun put(c: java.sql.Connection, userId: UUID, settings: UserSettings) {
+        c.prepareStatement(
+            """
+            INSERT INTO user_settings (user_id, settings) VALUES (?, ?::jsonb)
+            ON CONFLICT (user_id) DO UPDATE SET settings = EXCLUDED.settings, updated_at = now()
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, userId)
+            st.setString(2, json.encodeToString(UserSettings.serializer(), settings))
+            st.executeUpdate()
         }
     }
 
