@@ -116,7 +116,8 @@
   });
   // New posts from others show up while the page is open.
   onDestroy(poll(30_000, async () => {
-    await Promise.all([loadPage(true), loadChats()]);
+    // A first-page poll mustn't supersede the edit's refresh of older pages.
+    await Promise.all([busy ? undefined : loadPage(true), loadChats()]);
     return !pageError && !listError;
   }));
 

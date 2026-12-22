@@ -75,8 +75,18 @@ internal fun proteinKept(typed: Double, units: UnitSystem): Double =
 
 /** The change that sets (or, with null, clears) one nutrient's daily goal and limit, leaving the others. */
 internal fun nutrientChange(m: MacroSettings, key: String, goal: Double?, limit: Double?): JsonObject {
-    fun Map<String, Double>.with(v: Double?): JsonElement = JsonObject((if (v == null || v <= 0) this - key else this + (key to v)).mapValues { JsonPrimitive(it.value) })
-    return mergeInto("macros", mapOf("goals" to m.goals.with(goal), "limits" to m.limits.with(limit)))
+    // Compare with the two decimals shown in the dialog so changing a limit keeps the exact goal.
+    val format = java.text.NumberFormat.getNumberInstance(java.util.Locale.ROOT).apply { maximumFractionDigits = 2; isGroupingUsed = false }
+    return JsonObject(buildMap {
+        fun changed(field: String, old: Double?, value: Double?) {
+            val next = value?.takeIf { it > 0 }
+            if (next != old && next != old?.let { format.format(it).toDouble() }) {
+                put(field, JsonObject(mapOf(key to JsonPrimitive(next))))
+            }
+        }
+        changed("nutrientGoals", m.goals[key], goal)
+        changed("nutrientLimits", m.limits[key], limit)
+    })
 }
 
 /** Which number is being typed. */

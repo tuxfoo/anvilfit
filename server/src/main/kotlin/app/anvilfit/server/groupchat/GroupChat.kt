@@ -164,17 +164,20 @@ class GroupChat(private val ds: DataSource) {
      */
     fun page(reader: UUID, a: Access, before: Instant?, limit: Int = 20): ChatPage = ds.connection.use { c ->
         val hidden = c.blockedEitherWay(reader)
+        val excluded = c.createArrayOf("uuid", hidden.toTypedArray())
         val posts = c.messages(
-            "m.group_id = ? AND m.parent_id IS NULL AND NOT m.deleted" + (if (before != null) " AND m.created_at < ?" else "") +
+            "m.group_id = ? AND m.parent_id IS NULL AND NOT m.deleted AND m.author_id <> ALL (?)" +
+                (if (before != null) " AND m.created_at < ?" else "") +
                 " ORDER BY m.created_at DESC LIMIT ${limit + 1}",
-            listOfNotNull(a.group, before?.let { java.sql.Timestamp.from(java.time.Instant.ofEpochSecond(it.epochSeconds, it.nanosecondsOfSecond.toLong())) }),
+            listOfNotNull(a.group, excluded, before?.let { java.sql.Timestamp.from(java.time.Instant.ofEpochSecond(it.epochSeconds, it.nanosecondsOfSecond.toLong())) }),
             reader, a.coaches,
-        ).filter { UUID.fromString(it.author.id) !in hidden }
+        )
         val shown = posts.take(limit)
         val ids = shown.map { UUID.fromString(it.id) }
         val comments = if (ids.isEmpty()) emptyList() else c.messages(
-            "m.parent_id = ANY (?) AND NOT m.deleted ORDER BY m.created_at", listOf(c.createArrayOf("uuid", ids.toTypedArray())), reader, a.coaches,
-        ).filter { UUID.fromString(it.author.id) !in hidden }
+            "m.parent_id = ANY (?) AND NOT m.deleted AND m.author_id <> ALL (?) ORDER BY m.created_at",
+            listOf(c.createArrayOf("uuid", ids.toTypedArray()), excluded), reader, a.coaches,
+        )
         val parentOf = if (ids.isEmpty()) emptyMap() else c.prepareStatement("SELECT id, parent_id FROM group_chat WHERE parent_id = ANY (?)").use { st ->
             st.setArray(1, c.createArrayOf("uuid", ids.toTypedArray()))
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getString(1) to rs.getString(2) else null }.toMap() }

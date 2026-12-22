@@ -86,6 +86,23 @@ class SettingsChangesTest {
     }
 
     @Test
+    fun `nutrient changes keep other devices' goals and limits and clear only named entries`() = testApplication {
+        val client = setup()
+        val t = client.user("changes-nutrients@example.com", "UTC")
+        // Another device updates iron and sugar after the phone opened its fibre dialog.
+        client.change(t, """{"merge":{"macros":{"enabled":true,"goals":{"ironMg":18},"limits":{"sugarG":50}}}}""")
+        val saved = client.change(t, """{"nutrientGoals":{"fiberG":35},"nutrientLimits":{"fiberG":60}}""").body<UserSettings>()
+        assertEquals(mapOf("ironMg" to 18.0, "fiberG" to 35.0), saved.macros.goals)
+        assertEquals(mapOf("sugarG" to 50.0, "fiberG" to 60.0), saved.macros.limits)
+        assertEquals(HttpStatusCode.OK, client.change(t, """{"nutrientGoals":{"fiberG":null}}""").status)
+        val cleared = client.settings(t)
+        assertEquals(saved.copy(macros = saved.macros.copy(goals = mapOf("ironMg" to 18.0))), cleared)
+        // Existing clients still clear a whole map with an empty replacement.
+        val replaced = client.change(t, """{"merge":{"macros":{"limits":{}}}}""").body<UserSettings>()
+        assertEquals(cleared.copy(macros = cleared.macros.copy(limits = emptyMap())), replaced)
+    }
+
+    @Test
     fun `a change that can't be right is refused and saves nothing`() = testApplication {
         val client = setup()
         val t = client.user("changes-bad@example.com", "UTC")
@@ -102,6 +119,10 @@ class SettingsChangesTest {
             """{"sett":{"shareRoutes":true}}""",
             """{"set":{"macros":{"enabld":true}}}""",
             """{"merge":{"macros":{"enabld":true}}}""",
+            """{"nutrientGoals":{"typo":null}}""",
+            """{"nutrientGoals":{"fiberG":30},"nutrientLimits":{"sugarG":-1}}""",
+            """{"nutrientGoals":{"fiberG":30},"merge":{"macros":{"goals":{}}}}""",
+            """{"nutrientLimits":{"sugarG":50},"set":{"macros":{}}}""",
             """{"merge":{"timeZone":{"x":1}}}""",
             """{"merge":{"nothing":{"x":1}}}""",
             """{"set":{"macros":{}},"merge":{"macros":{"enabled":true}}}""",
