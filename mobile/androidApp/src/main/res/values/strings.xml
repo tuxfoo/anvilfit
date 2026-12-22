@@ -1209,6 +1209,8 @@
     <string name="voice_not_available">This voice note can\'t be played.</string>
     <string name="home_day_thread">Comments on today</string>
     <string name="home_day_thread_empty">Your coaches can comment on your day as a whole here, and you can reply.</string>
+    <string name="wd_comments">Comments</string>
+    <string name="wd_comments_empty">No comments yet. Your coaches can comment on this workout, and you can too.</string>
     <string name="home_day_thread_write">Write a comment…</string>
     <string name="notifications_title">Notifications</string>
     <string name="notifications_mark_all">Mark all read</string>

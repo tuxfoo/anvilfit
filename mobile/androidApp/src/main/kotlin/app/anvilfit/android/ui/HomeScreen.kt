@@ -243,12 +243,15 @@ private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementR
 }
 
 /**
- * Today's comments with the member's coaches (the website's "Comments on today"), and a box to reply.
- * Online only; shown when there are comments or someone coaches the member. With comments the member hadn't
- * seen it sits near the top of Home (reading them marks them seen), otherwise at the end.
+ * A comment thread with a box to reply: today's (the website's "Comments on today"; on Home, shown when
+ * there are comments or someone coaches the member, near the top while some are new), or a workout's.
+ * Online only.
  */
 @Composable
-private fun DayThreadCard(vm: AppViewModel, account: String, d: AppViewModel.DayThread, onSent: () -> Unit) {
+internal fun DayThreadCard(
+    vm: AppViewModel, account: String, d: AppViewModel.DayThread,
+    title: Int = R.string.home_day_thread, empty: Int = R.string.home_day_thread_empty, onSent: () -> Unit,
+) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     if (d.comments.isEmpty() && !d.coached) return
     var text by rememberSaveable(d.id) { mutableStateOf("") }
@@ -260,10 +263,10 @@ private fun DayThreadCard(vm: AppViewModel, account: String, d: AppViewModel.Day
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.home_day_thread), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                Text(stringResource(title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 if (d.unread > 0) androidx.compose.material3.Badge { Text(pluralStringResource(R.plurals.notifications_count, d.unread, d.unread)) }
             }
-            if (d.comments.isEmpty()) Text(stringResource(R.string.home_day_thread_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (d.comments.isEmpty()) Text(stringResource(empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val menus = rememberMessageMenus(vm, account, null, d.comments, onBlocked = onSent, onChanged = onSent)
             d.comments.forEach { m -> Bubble(m, zone, showAuthor = true, voice = { vm.media(account, it) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb) } }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

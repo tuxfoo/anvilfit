@@ -613,6 +613,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             DayThread(thread, if (count.total > 0) api.comments(thread) else emptyList(), coached.await(), count.unread)
         }
     }
+    /** The comments on one of the account's records (a workout), shown whether or not anyone coaches the member. */
+    suspend fun recordThread(id: String, record: String): Result<DayThread> = runCatching {
+        val api = apiFor(id)
+        val count = api.commentCount(record)
+        DayThread(record, if (count.total > 0) api.comments(record) else emptyList(), coached = true, count.unread)
+    }
     suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? =
         runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures), uploadVoice(id, voice)) }.exceptionOrNull()?.let(::sendError)
 
