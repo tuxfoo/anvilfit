@@ -94,10 +94,20 @@ internal fun AccountPage(
     onBack: () -> Unit,
     feedback: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
+) = AccountPageTitled(stringResource(title), onBack, feedback, content)
+
+/** [AccountPage] with a title that isn't a fixed string (a person's name, for example). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AccountPageTitled(
+    title: String,
+    onBack: () -> Unit,
+    feedback: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(topBar = {
         Column {
-            TopAppBar(title = { Text(stringResource(title)) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
+            TopAppBar(title = { Text(title) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
             feedback()
         }
     }) { pad ->

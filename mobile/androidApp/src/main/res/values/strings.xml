@@ -1720,4 +1720,25 @@
     <string name="members_notify_on">You\'re told about %1$s\'s new entries and comments. Turn off if another coach looks after them.</string>
     <string name="members_notify_off">You have access but aren\'t told about %1$s\'s entries and comments.</string>
     <string name="members_message">Message</string>
+    <string name="members_view">View their day</string>
+    <string name="member_day_intro">What %1$s shares with coaches, read-only.</string>
+    <string name="member_day_previous">Previous day</string>
+    <string name="member_day_next">Next day</string>
+    <string name="member_day_food">Food</string>
+    <string name="member_day_food_line">%1$s kcal · protein %2$s g · carbs %3$s g · fat %4$s g</string>
+    <string name="member_day_water">Water: %1$s ml</string>
+    <string name="member_day_activity">Activity</string>
+    <string name="member_day_steps">%1$s steps · %2$s on foot</string>
+    <plurals name="member_day_steps_only">
+        <item quantity="one">%1$s step</item>
+        <item quantity="other">%1$s steps</item>
+    </plurals>
+    <string name="member_day_resting_hr">Resting heart rate %1$d bpm</string>
+    <string name="member_day_sleep">Sleep</string>
+    <string name="member_day_slept">%1$s asleep, %2$s to %3$s</string>
+    <string name="member_day_weight">Weight: %1$s</string>
+    <string name="member_day_mindful">Mindfulness: %1$s</string>
+    <string name="member_day_workouts">Workouts</string>
+    <string name="member_day_nothing">Nothing recorded.</string>
+    <string name="member_day_not_shared">Not shared with coaches</string>
 </resources>

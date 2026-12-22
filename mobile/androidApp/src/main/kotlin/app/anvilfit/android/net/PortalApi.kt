@@ -179,6 +179,19 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val foodDays: Int? = null, val avgSteps: Int? = null, val lastEntry: kotlin.time.Instant? = null, val notShared: List<String> = emptyList(),
 )
 @Serializable data class NotifyBody(val notify: Boolean)
+/** A member's day as their coach may see it (GET /dashboard/day?member=); kinds they don't share come back empty. */
+@Serializable data class MemberDayRow(
+    val date: String, val timeZone: String = "UTC", val intakeKcal: Double = 0.0, val macros: MemberMacros = MemberMacros(),
+    val hydrationMl: Double = 0.0, val steps: Long = 0, val distanceOnFootM: Double = 0.0, val restingHr: Int? = null,
+    val sleep: MemberSleep? = null, val sessions: List<MemberSession> = emptyList(), val latestWeightKg: Double? = null,
+    val mindfulMinutes: Long = 0,
+)
+@Serializable data class MemberMacros(val proteinG: Double = 0.0, val carbsG: Double = 0.0, val fatG: Double = 0.0)
+@Serializable data class MemberSleep(val start: kotlin.time.Instant, val end: kotlin.time.Instant, val minutes: Long)
+@Serializable data class MemberSession(
+    val id: String, val type: String, val title: String? = null, val start: kotlin.time.Instant, val durationMin: Long = 0,
+    val activeKcal: Double? = null, val distanceM: Double? = null, val avgHr: Int? = null,
+)
 @Serializable data class PersonRefRow(val id: String, val email: String = "", val displayName: String = "") {
     val name: String get() = displayName.ifBlank { email }
 }
@@ -263,6 +276,8 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun unblock(person: String): List<PersonRefRow> = call("DELETE", "/blocks/${enc(person)}", ListSerializer(PersonRefRow.serializer()))
     suspend fun coaches(): List<PersonRefRow> = call("GET", "/me/coaches", ListSerializer(PersonRefRow.serializer()))
     suspend fun coachMembers(): List<CoachedMemberRow> = call("GET", "/coach/members", ListSerializer(CoachedMemberRow.serializer()))
+    suspend fun memberDay(member: String, date: String): MemberDayRow = call("GET", "/dashboard/day?member=${enc(member)}&date=${enc(date)}", MemberDayRow.serializer())
+    suspend fun memberSettings(member: String): app.anvilfit.core.model.UserSettings = call("GET", "/settings?member=${enc(member)}", app.anvilfit.core.model.UserSettings.serializer())
     suspend fun coachOverview(days: Int): List<MemberSummaryRow> = call("GET", "/coach/overview?days=$days", ListSerializer(MemberSummaryRow.serializer()))
     suspend fun setMemberNotify(member: String, notify: Boolean): List<CoachedMemberRow> =
         call("PUT", "/coach/members/${enc(member)}/notify", ListSerializer(CoachedMemberRow.serializer()), json.encodeToString(NotifyBody.serializer(), NotifyBody(notify)))
