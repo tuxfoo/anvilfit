@@ -269,6 +269,8 @@
     <string name="plans_intro">Plans in your account, your own and those your coach gave you. The plan you follow shows under Add food. Write or change plans on the website.</string>
     <string name="plans_none">No meal plans yet. You or your coach can write one on the website.</string>
     <string name="plans_following_since">Following since %1$s</string>
+    <string name="plans_starts">Starts on %1$s</string>
+    <string name="plans_action">%1$s, %2$s</string>
     <string name="plans_about_kcal">about %1$s kcal a day</string>
     <string name="plans_from">from %1$s</string>
     <string name="plans_weekly">Weekly</string>
