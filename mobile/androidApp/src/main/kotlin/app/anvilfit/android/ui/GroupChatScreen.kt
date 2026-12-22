@@ -174,16 +174,18 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     // Every change (a post, edit, delete, reaction, block) starts a new generation: a read begun before it
     // is dropped when it answers, so a slow earlier read can't bring back what was changed or blocked.
     val gen = remember(c.groupId) { intArrayOf(0) }
-    var refreshing by remember(c.groupId) { mutableIntStateOf(0) }
-    // After a block nothing shown before stays up: the chat reads itself again from the start.
-    val report = rememberReport(vm, account) { gen[0]++; posts = null; older = emptyList(); more = false; tick++ }
+    var refreshing by remember(c.groupId) { mutableStateOf(false) }
     var loadingOlder by remember(c.groupId) { mutableStateOf(false) }
+    // After a block nothing shown before stays up: the chat reads itself again from the start.
+    val report = rememberReport(vm, account) { gen[0]++; refreshing = false; loadingOlder = false; posts = null; older = emptyList(); more = false; tick++ }
     LaunchedEffect(c.groupId, tick) {
         while (true) {
+            // A poll started during a refresh could finish after it and overwrite the fresh page.
+            if (refreshing) { delay(20_000); continue }
             val g = gen[0]
             val got = vm.chat(account, c.groupId)
-            // A refresh after a change is under way: it sets both lists; this one would only race it.
-            if (g == gen[0] && refreshing == 0) got.fold({ p ->
+            // Keep the page boundary fixed while Older reads from it, or a new post can leave a gap.
+            if (g == gen[0] && !loadingOlder) got.fold({ p ->
                 // New posts push the last ones off the first page: those move to the older ones instead of vanishing.
                 val last = p.posts.lastOrNull()?.createdAt
                 if (older.isEmpty()) more = p.more
@@ -202,12 +204,16 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     suspend fun refresh(g: Int) {
         run {
             val first = vm.chat(account, c.groupId).getOrElse { if (g == gen[0]) failedAfterChange(it); return }
+            if (g != gen[0]) return
             val oldest = older.lastOrNull()?.createdAt
             val again = mutableListOf<ChatMessageRow>()
             var hasMore = first.more
             var from = first.posts.lastOrNull()?.createdAt
             while (oldest != null && hasMore && from != null && from > oldest) {
-                val page = vm.chat(account, c.groupId, from).getOrElse { if (g == gen[0]) failedAfterChange(it); return }
+                val page = vm.chat(account, c.groupId, from).getOrElse {
+                    if (g == gen[0]) { posts = first.posts; failedAfterChange(it) }
+                    return
+                }
                 if (g != gen[0]) return
                 again += page.posts
                 hasMore = page.more
@@ -219,9 +225,10 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     }
     fun changed() {
         val g = ++gen[0]
-        refreshing++
+        loadingOlder = false
+        refreshing = true
         scope.launch {
-            try { refresh(g) } finally { refreshing-- }
+            try { refresh(g) } finally { if (g == gen[0]) refreshing = false }
         }
     }
     val latest = posts?.let { p -> p.firstOrNull()?.id to p.sumOf { it.comments.size } }
@@ -268,12 +275,13 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
         }
         if (more) item {
             // Not while a refresh after a change sets the pages, nor twice at once.
-            OutlinedButton(enabled = refreshing == 0 && !loadingOlder, onClick = {
+            OutlinedButton(enabled = !refreshing && !loadingOlder, onClick = {
+                if (refreshing || loadingOlder) return@OutlinedButton
                 val oldest = shown?.lastOrNull()?.createdAt ?: return@OutlinedButton
                 val g = gen[0]
                 loadingOlder = true
                 scope.launch {
-                    val got = try { vm.chat(account, c.groupId, oldest) } finally { loadingOlder = false }
+                    val got = try { vm.chat(account, c.groupId, oldest) } finally { if (g == gen[0]) loadingOlder = false }
                     if (g == gen[0]) got.fold({ p -> older = older + p.posts.filter { n -> older.none { it.id == n.id } }; more = p.more }, { error = res.errorText(it, R.string.chat_load_failed) })
                 }
             }) { Text(stringResource(R.string.chat_older)) }
@@ -281,9 +289,15 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     }
 
     editing?.let { e -> shown?.firstNotNullOfOrNull { p -> if (p.id == e) p else p.comments.firstOrNull { it.id == e } } }?.let { m ->
-        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, max = 5000, save = { body ->
-            vm.editChatMessage(account, c.groupId, m, body).also { failed ->
-                if (failed == null) changed()
+        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, max = 5000, save = { newBody ->
+            vm.editChatMessage(account, c.groupId, m, newBody).also { failed ->
+                if (failed == null) {
+                    // Keep a confirmed edit even if the first page cannot be fetched again.
+                    fun ChatMessageRow.edited() = if (id == m.id) copy(body = newBody) else this
+                    fun List<ChatMessageRow>.updated() = map { p -> p.edited().copy(comments = p.comments.map { it.edited() }) }
+                    posts = posts?.updated(); older = older.updated()
+                    changed()
+                }
             }
         }) { editing = null }
     }
