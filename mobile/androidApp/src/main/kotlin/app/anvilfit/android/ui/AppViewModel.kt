@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import androidx.core.content.edit
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.async
@@ -214,6 +215,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         acc.token?.let { runCatching { PortalApi(acc.serverUrl, it).logout() } }
         a.db.forget(id)
         a.accounts.remove(id)
+        routeImports.update { it - id }
         twoStepDone(id)
     }
 
@@ -247,6 +249,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         UnifiedPush.unregister(getApplication(), id)
         a.db.forget(id)
         a.accounts.remove(id)
+        routeImports.update { it - id }
         twoStepDone(id)
         message.value = str(R.string.account_deleted, acc.label)
         null
@@ -587,23 +590,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * what happened (null text: imported; merged says it went onto a workout already there).
      */
     data class RouteImported(val file: String, val merged: Boolean, val error: String?)
-    suspend fun importRoutes(id: String, files: List<android.net.Uri>, start: kotlin.time.Instant, minutes: Int, merge: Boolean): List<RouteImported> {
-        val cr = getApplication<Application>().contentResolver
-        val out = files.map { uri ->
+    data class RouteBatch(val running: Boolean, val results: List<RouteImported>)
+    val routeImports = MutableStateFlow<Map<String, RouteBatch>>(emptyMap())
+
+    // The picker belongs to the screen, but an upload can outlive it (rotation, Back).
+    fun importRoutes(id: String, files: List<android.net.Uri>, start: kotlin.time.Instant, minutes: Int, merge: Boolean) = viewModelScope.launch {
+        if (routeImports.value[id]?.running == true) return@launch
+        val session = a.accounts.get(id)?.encryptedToken ?: return@launch
+        val results = mutableListOf<RouteImported>()
+        fun publish(running: Boolean) {
+            if (a.accounts.get(id)?.encryptedToken == session) {
+                routeImports.update { it + (id to RouteBatch(running, results.toList())) }
+            } else routeImports.update { it - id }
+        }
+        publish(true)
+        try {
+            for (uri in files) {
+                ensureActive()
+                if (a.accounts.get(id)?.encryptedToken != session) break
+                results += importRoute(id, session, uri, start, minutes, merge)
+                publish(true)
+            }
+        } finally {
+            publish(false)
+            if (results.any { it.error == null }) syncNow(quiet = true)
+        }
+    }
+
+    private suspend fun importRoute(id: String, session: String, uri: android.net.Uri, start: kotlin.time.Instant, minutes: Int, merge: Boolean): RouteImported =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val cr = a.contentResolver
             val name = runCatching {
                 cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            }.getOrNull() ?: uri.lastPathSegment ?: "route"
+            }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "route"
+            val bytes = try {
+                cr.openInputStream(uri)?.use { it.readNBytes(ROUTE_MAX_BYTES + 1) }
+            } catch (_: Exception) { ensureActive(); null }
+            if (bytes == null) return@withContext RouteImported(name, false, str(R.string.log_route_unreadable))
+            if (bytes.size > ROUTE_MAX_BYTES) return@withContext RouteImported(name, false, str(R.string.log_route_too_big))
+            ensureActive()
             runCatching {
-                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    cr.openInputStream(uri)?.use { it.readNBytes(ROUTE_MAX_BYTES + 1) } ?: throw AppError(R.string.log_route_unreadable)
-                }
-                if (bytes.size > ROUTE_MAX_BYTES) throw AppError(R.string.log_route_too_big)
-                apiFor(id).importRoute(bytes, name, start, minutes, merge)
+                val api = apiFor(id)
+                if (a.accounts.get(id)?.encryptedToken != session) throw AppError(R.string.error_sign_in_again)
+                api.importRoute(bytes, name, start, minutes, merge)
             }.fold({ RouteImported(name, it.merged, null) }, { RouteImported(name, false, err(it, R.string.log_route_failed)) })
         }
-        if (out.any { it.error == null }) syncNow(quiet = true)
-        return out
-    }
 
     /** An error to show for a failed send: a picture that's too big says so. */
     private fun sendError(e: Throwable) = if (e is IllegalArgumentException && e.message != null) e.message!! else err(e, R.string.error_save)
