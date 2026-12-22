@@ -3,6 +3,7 @@ package app.anvilfit.server.dashboard
 
 import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.SyncRecord
+import app.anvilfit.server.COACH_WRITABLE
 import app.anvilfit.server.db.toKotlin
 import app.anvilfit.server.db.toSql
 import kotlinx.serialization.json.Json
@@ -19,10 +20,12 @@ import kotlin.time.Instant
 class RecordQueries(private val ds: DataSource, internal val hidden: Set<String> = emptySet(), private val enteredBy: String? = null) {
 
     /** The same queries without [kinds] (unless entered by [enteredBy]). */
-    fun hiding(kinds: Set<String>, enteredBy: String?) = if (kinds.isEmpty()) this else RecordQueries(ds, kinds, enteredBy)
+    fun hiding(kinds: Set<String>, enteredBy: String?) = RecordQueries(ds, kinds, enteredBy)
+
+    internal val coachView get() = enteredBy != null
 
     internal fun canRead(kind: String, author: String?) =
-        kind !in hidden || (enteredBy != null && author == enteredBy)
+        kind !in hidden || (coachView && kind in COACH_WRITABLE && author == enteredBy)
 
     private fun visible(r: SyncRecord) =
         canRead(r.kind, (r.payload["enteredBy"] as? kotlinx.serialization.json.JsonPrimitive)?.content)
@@ -32,13 +35,14 @@ class RecordQueries(private val ds: DataSource, internal val hidden: Set<String>
         ds.connection.use { inRange(it, userId, kinds, from, to, limit) }
 
     internal fun inRange(c: java.sql.Connection, userId: UUID, kinds: Collection<String>, from: Instant, to: Instant, limit: Int = 200_000): List<SyncRecord> {
-        val records = c.prepareStatement(
+        return c.prepareStatement(
             """
             SELECT id, kind, origin, hc_record_id, client_record_id, start_time, end_time, payload, version, seq,
                    updated_at, updated_by, user_edited
             FROM records
             WHERE user_id = ? AND NOT deleted AND kind = ANY (?)
               AND start_time < ? AND COALESCE(end_time, start_time) >= ?
+              AND (kind <> ALL (?) OR (kind = ANY (?) AND payload ->> 'enteredBy' = ?))
             ORDER BY start_time
             LIMIT ?
             """.trimIndent(),
@@ -47,10 +51,13 @@ class RecordQueries(private val ds: DataSource, internal val hidden: Set<String>
             st.setArray(2, c.createArrayOf("text", kinds.toTypedArray()))
             st.setTimestamp(3, to.toSql())
             st.setTimestamp(4, from.toSql())
-            st.setInt(5, limit)
+            // Apply visibility before LIMIT so private rows cannot crowd out shared ones.
+            st.setArray(5, c.createArrayOf("text", hidden.toTypedArray()))
+            st.setArray(6, c.createArrayOf("text", COACH_WRITABLE.toTypedArray()))
+            st.setString(7, enteredBy)
+            st.setInt(8, limit)
             st.executeQuery().use { rs -> generateSequence { if (!rs.next()) null else rs.toRecord() }.toList() }
         }
-        return if (hidden.isEmpty()) records else records.filter(::visible)
     }
 
     /** One live record of the user's, by id. */

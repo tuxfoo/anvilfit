@@ -164,9 +164,47 @@ class PersonalRecords(private val ds: DataSource, private val records: RecordQue
         }
     }
 
+    /**
+     * A cached DISTANCE effort, or even AVERAGE for a single watch sample, can be based on
+     * hidden activity. Keep manual and route results and rebuild the rest from the shared
+     * workout's own distance. Do this before ranking so a private best cannot affect history.
+     */
+    private fun withoutActivity(user: UUID, cached: List<Row>): List<Row> {
+        val safe = cached.filter { it.source == EffortSource.MANUAL || it.source == EffortSource.ROUTE }
+        val routed = safe.mapTo(HashSet()) { it.sourceId }
+        return ds.connection.use { c ->
+            c.prepareStatement(
+                """
+                SELECT r.id, r.start_time, r.end_time, r.payload ->> 'type', r.payload ->> 'distanceM'
+                FROM records r WHERE r.user_id = ? AND r.kind = ? AND NOT r.deleted
+                  AND r.payload ->> 'distanceM' IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM best_effort_exclusions x WHERE x.user_id = r.user_id AND x.workout_id = r.id)
+                """.trimIndent(),
+            ).use { st ->
+                st.setObject(1, user); st.setString(2, RecordKinds.EXERCISE_SESSION)
+                st.executeQuery().use { rs ->
+                    buildList {
+                        addAll(safe)
+                        while (rs.next()) {
+                            val id = rs.getObject(1, UUID::class.java)
+                            if (id in routed) continue
+                            val sport = RecordSport.of(app.anvilfit.core.model.ExerciseType.valueOf(rs.getString(4))) ?: continue
+                            val end = rs.getTimestamp(3)?.toKotlin() ?: continue
+                            for (e in BestEfforts.of(sport, rs.getTimestamp(2).toKotlin(), end, rs.getDouble(5))) {
+                                add(Row(id, sport, e.distanceM, e.seconds, e.start, e.source))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** Current records and how each got there (call [refresh] first for the latest workouts). */
-    fun list(user: UUID): RecordsView {
-        val records = efforts(user).groupBy { it.sport to it.distanceM }.map { (key, rows) ->
+    fun list(user: UUID, hideActivity: Boolean = false): RecordsView {
+        val cached = efforts(user)
+        val visible = if (hideActivity) withoutActivity(user, cached) else cached
+        val records = visible.groupBy { it.sport to it.distanceM }.map { (key, rows) ->
             // The progression: each effort faster than everything before it.
             val history = ArrayList<Row>()
             for (r in rows.sortedWith(compareBy({ it.achievedAt }, { it.seconds }))) if (history.isEmpty() || r.seconds <= history.last().seconds - MIN_GAIN) history += r

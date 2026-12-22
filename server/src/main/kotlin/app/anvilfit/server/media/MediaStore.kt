@@ -182,7 +182,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                 SELECT 1 FROM records r
                 WHERE r.user_id = ? AND NOT r.deleted AND r.payload -> 'photos' @> jsonb_build_array(?::text)
                   AND (r.kind <> 'progress_photo' OR ? OR r.payload ->> 'enteredBy' = ?)
-                  AND (r.kind <> ALL (?) OR r.payload ->> 'enteredBy' = ?)
+                  AND (r.kind <> ALL (?) OR (r.kind = 'body_measurement' AND r.payload ->> 'enteredBy' = ?))
                 LIMIT 1
                 """.trimIndent(),
             ).use { st ->

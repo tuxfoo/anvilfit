@@ -143,6 +143,19 @@ import app.anvilfit.server.security.bodyLimitFor
 import app.anvilfit.server.security.clientAddress
 import app.anvilfit.server.security.tileSource
 
+/** Only display and sharing information needed on member pages. Keep UserSettings wire-compatible. */
+@Serializable
+private data class MemberSettings(
+    val timeZone: String,
+    val units: app.anvilfit.core.model.UnitSystem,
+    val hiddenFromCoaches: Set<String>,
+    val shareProgressPhotos: Boolean,
+    val fasting: FastingDisplay,
+) {
+    @Serializable
+    data class FastingDisplay(val enabled: Boolean)
+}
+
 @Serializable
 data class RegisterRequest(
     val email: String, val password: String, val displayName: String = "", val invite: String? = null, val acceptRules: Boolean = false,
@@ -443,8 +456,8 @@ fun Application.anvilfit(
         val subject = subjectId()
         val me = principal<UserPrincipal>()!!.userId
         if (subject == me) return queries to dashboard
-        val hidden = settingsRepo.get(subject).kindsHiddenFromCoaches()
-        if (hidden.isEmpty()) return queries to dashboard
+        val s = settingsRepo.get(subject)
+        val hidden = s.kindsHiddenFromCoaches() + if (s.shareProgressPhotos) emptySet() else setOf(RecordKinds.PROGRESS_PHOTO)
         val q = queries.hiding(hidden, Payloads.coachTag(me.toString()))
         return q to DashboardService(q, settingsRepo)
     }
@@ -945,8 +958,8 @@ fun Application.anvilfit(
                             ?: (if (subject != p.userId) media.getOwned(id, p.userId, thumb = thumb) else null)
                             ?: (if (media.sharedWith(p.userId, id)) media.getAny(id, thumb) else null)
                     if (img == null) { call.respond(HttpStatusCode.NotFound, ErrorResponse("no such photo")); return@get }
-                    // Ids never change content, so the browser may keep it; "private" keeps shared caches out.
-                    call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
+                    // A member can withdraw sharing or change coaches between two reads of the same URL.
+                    call.response.header(HttpHeaders.CacheControl, if (subject == p.userId) "private, max-age=31536000, immutable" else "private, no-store")
                     call.response.header("X-Content-Type-Options", "nosniff")
                     call.respondBytes(img.bytes, ContentType.parse(img.contentType))
                 }
@@ -1232,7 +1245,16 @@ fun Application.anvilfit(
                 // Meal plans in the member's account (or the viewed member's, for their coach), and the one they follow.
                 route("/meal-plans") {
                     fun ApplicationCall.planId() = runCatching { UUID.fromString(parameters["id"]) }.getOrNull() ?: throw MissingException("no such meal plan")
-                    get { call.respond(mealPlans.list(call.subjectId())) }
+                    // Food sharing covers meal plans too. A coach keeps access to plans they wrote.
+                    fun ApplicationCall.planAuthor(member: UUID): UUID? = principal<UserPrincipal>()!!.userId.takeIf {
+                        it != member && "food" in settingsRepo.get(member).hiddenFromCoaches
+                    }
+                    fun ApplicationCall.visiblePlan(member: UUID, id: UUID) =
+                        mealPlans.get(member, id, planAuthor(member)) ?: throw MissingException("no such meal plan")
+                    get {
+                        val member = call.subjectId()
+                        call.respond(mealPlans.list(member, call.planAuthor(member)))
+                    }
                     post {
                         val p = call.principal<UserPrincipal>()!!
                         val member = call.subjectId()
@@ -1245,23 +1267,32 @@ fun Application.anvilfit(
                     // What the followed plan has for a day (204: no plan for that day).
                     get("/day") {
                         val date = runCatching { LocalDate.parse(call.requireParam("date")) }.getOrNull() ?: throw IllegalArgumentException("bad date")
-                        val day = mealPlans.dayOf(call.subjectId(), date)
+                        val member = call.subjectId()
+                        val day = mealPlans.dayOf(member, date, call.planAuthor(member))
                         if (day == null) call.respond(HttpStatusCode.NoContent) else call.respond(day)
                     }
                     put("/active") {
                         val req = call.receive<app.anvilfit.server.food.ActivePlanRequest>()
                         val id = req.planId?.let { runCatching { UUID.fromString(it) }.getOrNull() ?: throw MissingException("no such meal plan") }
                         if (id != null && req.startDate == null) throw IllegalArgumentException("a start date is needed")
-                        mealPlans.setActive(call.subjectId(), id, req.startDate)
-                        call.respond(mealPlans.list(call.subjectId()))
+                        val member = call.subjectId()
+                        if (id != null) call.visiblePlan(member, id)
+                        mealPlans.setActive(member, id, req.startDate)
+                        call.respond(mealPlans.list(member, call.planAuthor(member)))
                     }
-                    get("/{id}") { call.respond(mealPlans.get(call.subjectId(), call.planId()) ?: throw MissingException("no such meal plan")) }
+                    get("/{id}") { call.respond(call.visiblePlan(call.subjectId(), call.planId())) }
                     put("/{id}") {
                         val plan = call.receive<app.anvilfit.core.food.MealPlan>()
-                        call.respond(mealPlans.update(call.subjectId(), call.planId(), plan) ?: throw MissingException("no such meal plan"))
+                        val member = call.subjectId()
+                        val id = call.planId()
+                        call.visiblePlan(member, id)
+                        call.respond(mealPlans.update(member, id, plan) ?: throw MissingException("no such meal plan"))
                     }
                     delete("/{id}") {
-                        if (!mealPlans.delete(call.subjectId(), call.planId())) throw MissingException("no such meal plan")
+                        val member = call.subjectId()
+                        val id = call.planId()
+                        call.visiblePlan(member, id)
+                        if (!mealPlans.delete(member, id)) throw MissingException("no such meal plan")
                         call.respond(HttpStatusCode.NoContent)
                     }
                     // A coach gives a copy of one of their own plans to a member they coach, or to another coach.
@@ -1942,7 +1973,13 @@ fun Application.anvilfit(
                     call.respond(sync.pull(p.userId, since, limit))
                 }
                 get("/settings") {
-                    call.respond(settingsRepo.get(call.subjectId()))
+                    val member = call.subjectId()
+                    val s = settingsRepo.get(member)
+                    if (member == call.principal<UserPrincipal>()!!.userId) call.respond(s)
+                    else call.respond(MemberSettings(
+                        s.timeZone, s.units, s.hiddenFromCoaches, s.shareProgressPhotos,
+                        MemberSettings.FastingDisplay(s.fasting.enabled && "fasting" !in s.hiddenFromCoaches),
+                    ))
                 }
                 put("/settings") {
                     val p = call.principal<UserPrincipal>()!!
@@ -1983,12 +2020,13 @@ fun Application.anvilfit(
                 get("/personal-records") {
                     val uid = call.subjectId()
                     val me = call.principal<UserPrincipal>()!!.userId
-                    if (uid != me && RecordKinds.EXERCISE_SESSION in settingsRepo.get(uid).kindsHiddenFromCoaches()) {
+                    val hidden = if (uid == me) emptySet() else settingsRepo.get(uid).kindsHiddenFromCoaches()
+                    if (RecordKinds.EXERCISE_SESSION in hidden) {
                         call.respond(app.anvilfit.server.records.RecordsView(emptyList(), emptyList())); return@get
                     }
                     call.respond(withContext(Dispatchers.IO) {
                         tellRecords(uid, personalRecords.refresh(uid))
-                        personalRecords.list(uid).let { if (uid == me) it else it.copy(excluded = emptyList()) }
+                        personalRecords.list(uid, hideActivity = RecordKinds.DISTANCE in hidden).let { if (uid == me) it else it.copy(excluded = emptyList()) }
                     })
                 }
                 post("/personal-records") {
@@ -2036,11 +2074,6 @@ fun Application.anvilfit(
                     val to = Instant.parse(call.requireParam("to"))
                     var recs = call.recordsView().first.inRange(uid, kinds, from, to, limit = 5000)
                     val me = call.principal<UserPrincipal>()!!.userId
-                    if (uid != me && !settingsRepo.get(uid).shareProgressPhotos) {
-                        // Progress photos are private unless the member shares them; a coach sees the ones they took.
-                        val tag = Payloads.coachTag(me.toString())
-                        recs = recs.filter { it.kind != RecordKinds.PROGRESS_PHOTO || (it.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content == tag }
-                    }
                     if (uid != me) { val s = settingsRepo.get(uid); val seed = accounts.routeZoneSeed(uid); recs = recs.map { it.routeFor(s, seed) } }
                     // ?routes=0: workouts without their GPS routes (~100 KB each), for lists and trends that
                     // only need times; GET /records/{id} still has the whole workout.
@@ -2068,9 +2101,7 @@ fun Application.anvilfit(
                     val uid = call.subjectId()
                     val me = call.principal<UserPrincipal>()!!.userId
                     val rec = call.recordsView().first.byId(uid, call.parameters["id"].orEmpty())
-                    val hidden = rec != null && uid != me && rec.kind == RecordKinds.PROGRESS_PHOTO && !settingsRepo.get(uid).shareProgressPhotos &&
-                        (rec.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content != Payloads.coachTag(me.toString())
-                    if (rec == null || hidden) throw MissingException("no such entry")
+                        ?: throw MissingException("no such entry")
                     call.respond(if (uid != me) rec.routeFor(settingsRepo.get(uid), accounts.routeZoneSeed(uid)) else rec)
                 }
                 // A workout's route as a GPX file (with heart rate when there is some). Coaches get only what they may see.
@@ -2190,7 +2221,7 @@ fun Application.anvilfit(
 }
 
 /** What a coach may write into an assigned member's account. */
-private val COACH_WRITABLE = setOf(RecordKinds.BODY_MEASUREMENT, RecordKinds.PROGRESS_PHOTO)
+internal val COACH_WRITABLE = setOf(RecordKinds.BODY_MEASUREMENT, RecordKinds.PROGRESS_PHOTO)
 
 @Serializable
 data class FavouriteRequest(val entryId: String)
@@ -2229,11 +2260,15 @@ internal fun noonUtc(day: LocalDate): Instant = LocalDateTime(day, LocalTime(12,
  * [seed] so they don't point at the places. `"routeHidden": true` tells the app there was a route.
  */
 private fun app.anvilfit.core.sync.SyncRecord.routeFor(settings: app.anvilfit.core.model.UserSettings, seed: Long): app.anvilfit.core.sync.SyncRecord {
-    if (kind != RecordKinds.EXERCISE_SESSION || "route" !in payload) return this
+    if (kind != RecordKinds.EXERCISE_SESSION) return this
+    // Zones are generated for this response only. Never echo stored coordinates from an old view.
+    val payload = JsonObject(this.payload - "routeZones")
+    if ("route" !in payload) return copy(payload = payload)
     if (!settings.shareRoutes && (payload["shareRoute"] as? JsonPrimitive)?.content != "true") {
         return copy(payload = JsonObject(payload - "route" + ("routeHidden" to JsonPrimitive(true))))
     }
-    val route = (payload["route"] as? kotlinx.serialization.json.JsonArray) ?: return this
+    val route = (payload["route"] as? kotlinx.serialization.json.JsonArray)
+        ?: return copy(payload = JsonObject(payload - "route"))
     fun num(p: kotlinx.serialization.json.JsonElement, k: String) = ((p as? JsonObject)?.get(k) as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0
     val hidden = app.anvilfit.core.routes.RoutePrivacy.zones(route, settings.routePrivacyM, seed, { num(it, "lat") }, { num(it, "lon") })
     // "gap": the route went through a hidden part before this point, so no line is drawn to it.
