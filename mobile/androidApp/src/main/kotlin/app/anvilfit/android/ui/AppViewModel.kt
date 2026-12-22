@@ -888,7 +888,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (pending != null) {
             if (pending.deleted) null
             else app.anvilfit.core.sync.SyncRecord(pending.id, pending.kind, pending.provenance, pending.startTime, pending.endTime, pending.payload, false, 0, 0, Clock.System.now(), "this phone",
-                userEdited = !pending.fromSource && pending.provenance.isExternal)
+                userEdited = pending.userEdited == true || (!pending.fromSource && pending.provenance.isExternal))
         } else a.db.record(id, recordId)?.takeUnless { it.deleted }
     }
     /** Another type, title or route sharing for a workout, whichever app made it. Works offline. */
