@@ -39,6 +39,30 @@ class EmailEditorTest {
     }
 
     @Test
+    fun `rechecking keeps loaded settings through a failure and clears the error on recovery`() {
+        val verified = unverified.copy(verified = true)
+        val email = EmailNotify("daily", setOf("tasks"))
+        var recheck: CompletableDeferred<EmailStatusRow>? = null
+        val editor = EmailEditor(scope, { recheck?.await() ?: verified }, { email to true },
+            send = { error("unexpected confirmation") }, save = { error("unexpected save") })
+        editor.refresh()
+        val loaded = EmailEditor.State(verified, email, staff = true)
+        assertEquals(loaded, editor.state.value)
+
+        recheck = CompletableDeferred()
+        editor.refresh()
+        assertEquals(loaded.copy(busy = true), editor.state.value)
+        recheck.completeExceptionally(IllegalStateException("offline"))
+        val failed = editor.state.value
+        assertEquals("offline", failed.error?.message)
+        assertEquals(loaded, failed.copy(refreshError = null))
+
+        recheck = null
+        editor.refresh()
+        assertEquals(loaded, editor.state.value)
+    }
+
+    @Test
     fun `resuming during send keeps one result until the link is confirmed`() {
         val sent = CompletableDeferred<Unit>()
         var calls = 0
@@ -91,6 +115,7 @@ class EmailEditorTest {
         a.refresh()
         b.refresh()
         a.change(EmailChange.Mode("daily"))
+        a.refresh()
         assertEquals("instant", a.state.value.email.mode)
         assertEquals("save failed", a.state.value.error?.message)
         assertNull(b.state.value.error)
