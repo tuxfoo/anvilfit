@@ -26,9 +26,8 @@ export const auth = {
  * server would write to the coach's own account). Set via session.svelte.ts.
  */
 export const viewAs: { memberId: string | null } = { memberId: null };
-const OWN_ONLY = ['/comments/inbox', '/me', '/meta', '/branding', '/coach', '/admin', '/auth', '/sync', '/account', '/push', '/exercises', '/workouts', '/programs'];
+const OWN_ONLY = ['/comments/inbox', '/me', '/messages', '/meta', '/branding', '/coach', '/admin', '/auth', '/sync', '/account', '/push', '/exercises', '/workouts', '/programs'];
 
-/** Adds `member=` to a read path while viewing a member. */
 /** fetch, but a request that never reached the server (offline, server down) says so in words. */
 async function reach(url: string, init: RequestInit): Promise<Response> {
   try {
@@ -39,8 +38,11 @@ async function reach(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
+/** Adds `member=` to a read path while viewing a member. */
 export function withMember(path: string): string {
-  if (/[?&]member=/.test(path) || !viewAs.memberId || OWN_ONLY.some((p) => path.startsWith(p))) return path;
+  if (!viewAs.memberId || /[?&]member=/.test(path)) return path;
+  const [pathname] = path.split('?', 1);
+  if (OWN_ONLY.some((p) => pathname === p || pathname.startsWith(p + '/'))) return path;
   return `${path}${path.includes('?') ? '&' : '?'}member=${encodeURIComponent(viewAs.memberId)}`;
 }
 
@@ -68,6 +70,8 @@ async function response(method: string, path: string, body?: unknown, raw?: Body
   if (method === 'GET') path = withMember(path);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await reach(`/api/v1${path}`, {
+    // Also bypass older, long-lived cached member photos after sharing is revoked.
+    cache: /[?&]member=/.test(path) ? 'no-store' : 'default',
     signal: method === 'GET' && !path.startsWith('/account/export') ? AbortSignal.timeout?.(45_000) : undefined,
     method,
     headers,

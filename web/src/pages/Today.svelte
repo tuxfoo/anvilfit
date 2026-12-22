@@ -253,8 +253,8 @@
     <TodayTasks {date} />
     <MealPlanCard {date} eatenKcal={day.intakeKcal} />
     {#if !notSharedWithMe('mood')}<MoodCard {date} tz={tz()} {entryTime} />{/if}
-    {#if session.settings?.fasting?.enabled}
-      <FastingCard {date} tz={tz()} {isToday} defaultGoal={session.settings.fasting.goalHours} />
+    {#if session.viewing ? session.memberSettings?.fasting.enabled : session.settings?.fasting?.enabled}
+      <FastingCard {date} tz={tz()} {isToday} defaultGoal={session.viewing ? undefined : session.settings?.fasting?.goalHours} />
     {/if}
 
     <div class="tiles">

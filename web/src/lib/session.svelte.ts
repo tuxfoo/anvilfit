@@ -15,11 +15,14 @@ export const rulesPrompt = $state({ open: false });
 /** App-wide state: who is signed in and their settings. */
 export interface PersonRef { id: string; email: string; displayName: string }
 
+type MemberSettings = Pick<UserSettings, 'timeZone' | 'units' | 'hiddenFromCoaches' | 'shareProgressPhotos'>
+  & { fasting: { enabled: boolean } };
+
 export const session = $state<{
   me: Me | null; settings: UserSettings | null; nutrients: Nutrient[]; ready: boolean;
   /** The assigned member a coach is looking at (read-only), or null for their own data. */
-  viewing: PersonRef | null;
-}>({ me: null, settings: null, nutrients: [], ready: false, viewing: null });
+  viewing: PersonRef | null; memberSettings: MemberSettings | null;
+}>({ me: null, settings: null, nutrients: [], ready: false, viewing: null, memberSettings: null });
 
 export type WordSetting = 'hiddenFromCoaches' | 'mutedMemberKinds' | 'pushOff';
 export interface SettingsChange {
@@ -34,7 +37,8 @@ export async function saveSettings(change: SettingsChange) {
   session.settings = await api.put<UserSettings>('/settings/changes', change);
 }
 
-let ownSettings: UserSettings | null = null;
+/** Display preferences for the active view. Account editors always use session.settings. */
+export const displaySettings = () => session.memberSettings ?? session.settings;
 
 // Which member this tab is viewing survives a reload (this tab only, and only for the same coach).
 const VIEWING_KEY = 'anvilfit.viewing';
@@ -55,14 +59,13 @@ function rememberedViewing(by: string): PersonRef | null {
 let viewRun = 0;
 export async function viewMember(m: PersonRef) {
   const run = ++viewRun;
-  let settings: UserSettings;
-  try { settings = await api.get<UserSettings>(`/settings?member=${encodeURIComponent(m.id)}`); }
+  let settings: MemberSettings;
+  try { settings = await api.get<MemberSettings>(`/settings?member=${encodeURIComponent(m.id)}`); }
   catch (e) { if (run !== viewRun) return false; throw e; }
   if (run !== viewRun) return false;
   if (session.ready && session.viewing?.id !== m.id) clearDrafts();
-  if (!session.viewing) ownSettings = session.settings;
   viewAs.memberId = m.id;
-  session.settings = settings;
+  session.memberSettings = settings;
   session.viewing = m;
   rememberViewing(m);
   return true;
@@ -72,7 +75,7 @@ export async function viewMember(m: PersonRef) {
 export const SHARE_CATEGORIES = ['workouts', 'food', 'body', 'sleep', 'heart', 'activity', 'mood', 'fasting', 'vitals', 'mindfulness'] as const;
 export const shareLabel = (c: (typeof SHARE_CATEGORIES)[number]) => t(`share.${c}`);
 /** True while a coach views a member who keeps [c] from their coaches: show "not shared", not an empty list. */
-export const notSharedWithMe = (c: (typeof SHARE_CATEGORIES)[number]) => !!session.viewing && !!session.settings?.hiddenFromCoaches?.includes(c);
+export const notSharedWithMe = (c: (typeof SHARE_CATEGORIES)[number]) => !!session.viewing && !!session.memberSettings?.hiddenFromCoaches?.includes(c);
 
 /** How the server marks entries a coach made: `coach:<their user id>`. */
 export const myCoachTag = () => `coach:${session.me?.userId ?? ''}`;
@@ -95,8 +98,7 @@ function resetViewing() {
   rememberViewing(null);
   viewAs.memberId = null;
   session.viewing = null;
-  if (ownSettings) session.settings = ownSettings;
-  ownSettings = null;
+  session.memberSettings = null;
 }
 
 export const sessionIssue = $state({ error: '', expired: false });
@@ -168,5 +170,5 @@ async function doSignOut() {
   session.settings = null;
 }
 
-export const units = () => session.settings?.units ?? 'METRIC';
-export const tz = () => session.settings?.timeZone ?? 'UTC';
+export const units = () => displaySettings()?.units ?? 'METRIC';
+export const tz = () => displaySettings()?.timeZone ?? 'UTC';

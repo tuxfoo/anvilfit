@@ -147,6 +147,17 @@ export const scenarios = {
     await t.wait(count + " === 1 && $('main .who strong').innerText === 'Walker 3'")
     await t.fill('.search input', '')
     await t.wait(count + ' === 10')
+    await t.fill('.search input', 'PIKE')
+    await t.wait(count + ' === 1')
+    await t.click('main li button.primary')
+    await t.wait("$('.viewing')?.innerText.includes('sleep') && $('main h1')?.innerText === 'Today'")
+    await t.settle()
+    assert.equal(t.api.dayMember, 'river')
+    assert.equal(await t.evaluate(`!!$('nav a[href="#/settings"]')`), false)
+    await open(t, 'meal-plans')
+    assert.equal(t.api.planMember, 'river')
+    await t.click('.viewing button')
+    await open(t, 'settings')
   },
   async messages(t) {
     await login(t)
