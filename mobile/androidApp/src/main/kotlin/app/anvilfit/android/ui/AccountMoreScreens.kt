@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.anvilfit.android.R
 import app.anvilfit.android.errorText
 import app.anvilfit.android.net.PersonRefRow
@@ -248,85 +251,49 @@ private fun notifyKinds(staff: Boolean) = listOf(
 /** Notifications by email: its own page, since it doesn't need push on this phone. */
 @Composable
 fun EmailNotifyScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
-    val res = LocalResources.current
-    var settings by remember(id) { mutableStateOf<UserSettings?>(null) }
-    var staff by remember(id) { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
-    var saving by remember(id) { mutableStateOf(false) }
-    var saveError by remember(id) { mutableStateOf<String?>(null) }
-    fun save(change: EmailChange) {
-        if (saving) return
-        saving = true
-        saveError = null
-        scope.launch {
-            vm.changeEmail(id, change).fold({ settings = it }, { saveError = res.errorText(it, R.string.error_save) })
-            saving = false
-        }
-    }
-    LaunchedEffect(id, reload) {
-        error = null
-        vm.pushKinds(id).fold({ (s, isStaff) -> staff = isStaff; settings = s }) { error = res.errorText(it, R.string.error_load) }
-    }
+    val visit = rememberSaveable(id) { java.util.UUID.randomUUID().toString() }
+    val editor = remember(vm, id, visit) { vm.emailEditor(id, visit) }
+    val state by editor.state.collectAsState()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { editor.refresh() }
     AccountPage(R.string.email_notify_title, onBack) {
-        val s = settings ?: return@AccountPage NotYet(error) { reload++ }
-        EmailNotifications(vm, id, s, notifyKinds(staff), saving, ::save)
-        saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        EmailNotifications(editor, state)
     }
 }
 
-/**
- * Notifications by email, as on the website: confirm the address first, then off, each as it happens or a
- * morning digest, for the kinds ticked. Only when the server sends email.
- */
 @Composable
-private fun EmailNotifications(vm: AppViewModel, id: String, s: UserSettings, kinds: List<Pair<String, Int>>, saving: Boolean, save: (EmailChange) -> Unit) {
+private fun EmailNotifications(editor: EmailEditor, state: EmailEditor.State) {
     val res = LocalResources.current
-    val scope = rememberCoroutineScope()
-    var status by remember(id) { mutableStateOf<app.anvilfit.android.net.EmailStatusRow?>(null) }
-    var sending by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf<String?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    var loadFailed by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(id) { vm.emailStatus(id).fold({ status = it; loadFailed = null }, { loadFailed = res.errorText(it, R.string.error_load) }) }
-    loadFailed?.let { Text(it, color = MaterialTheme.colorScheme.error); return }
-    val st = status ?: run { CircularProgressIndicator(); return }
+    val st = state.address ?: return NotYet(state.error?.let { res.errorText(it, R.string.error_load) }, editor::refresh)
     if (!st.serverSends) { Text(stringResource(R.string.email_notify_server_off)); return }
     if (!st.verified) {
         Text(stringResource(R.string.email_notify_confirm_first, st.address), style = MaterialTheme.typography.bodyMedium)
-        Button(enabled = !sending, onClick = {
-            sending = true; note = null
-            scope.launch {
-                vm.sendEmailConfirmation(id).fold(
-                    { failed = false; note = res.getString(R.string.email_notify_link_sent, st.address) },
-                    { failed = true; note = res.errorText(it, R.string.error_save) },
-                )
-                sending = false
-            }
-        }) { Text(stringResource(R.string.email_notify_send_link)) }
+        Button(enabled = !state.busy, onClick = editor::confirm) { Text(stringResource(R.string.email_notify_send_link)) }
+        OutlinedButton(enabled = !state.busy, onClick = editor::refresh) { Text(stringResource(R.string.email_notify_check)) }
+        if (state.sent) Text(stringResource(R.string.email_notify_link_sent, st.address))
     } else {
+        val email = state.email
         Hint(stringResource(R.string.email_notify_intro, st.address))
         Column {
             for ((m, label) in listOf("off" to R.string.email_notify_off, "instant" to R.string.email_notify_instant, "daily" to R.string.email_notify_daily)) Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(s.email.mode == m, enabled = !saving, role = Role.RadioButton) { if (s.email.mode != m) save(EmailChange.Mode(m)) },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(email.mode == m, enabled = !state.busy, role = Role.RadioButton) { if (email.mode != m) editor.change(EmailChange.Mode(m)) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(s.email.mode == m, null, enabled = !saving)
+                RadioButton(email.mode == m, null, enabled = !state.busy)
                 Text(stringResource(label), Modifier.padding(start = 12.dp))
             }
         }
-        if (s.email.mode != "off") {
+        if (email.mode != "off") {
             Text(stringResource(R.string.email_notify_which), style = MaterialTheme.typography.bodyMedium)
             Column {
-                for ((key, label) in kinds) TickRow(stringResource(label), key !in s.email.off, !saving) { on ->
-                    save(EmailChange.Kind(key, on))
+                for ((key, label) in notifyKinds(state.staff)) TickRow(stringResource(label), key !in email.off, !state.busy) { on ->
+                    editor.change(EmailChange.Kind(key, on))
                 }
             }
         }
         Hint(stringResource(R.string.email_notify_english))
     }
-    note?.let { Text(it, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall) }
+    if (state.busy) CircularProgressIndicator()
+    state.error?.let { Text(res.errorText(it, R.string.error_save), color = MaterialTheme.colorScheme.error) }
 }
 
 /** The account's password, and where it's signed in. */
