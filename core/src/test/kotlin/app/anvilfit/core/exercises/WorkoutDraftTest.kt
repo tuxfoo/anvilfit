@@ -84,6 +84,20 @@ class WorkoutDraftTest {
         assertNull(d.copy(increase = "55").program().validationError())
     }
 
+    @Test fun `weights with the same display keep their own precision until edited`() {
+        val pair = OwnedEquipment("dumbbell", weightsKg = listOf(10.001, 10.002))
+        val draft = EquipmentDraft.of(pair, METRIC).copy(name = "Garage")
+        assertEquals("10, 10", draft.list)
+        assertEquals(pair.copy(name = "Garage"), draft.equipment(METRIC))
+        assertEquals(listOf(10.001, 10.005), draft.copy(list = "10, 10.005").equipment(METRIC)!!.weightsKg)
+        assertEquals(listOf(10.0, 10.002), draft.copy(list = "10.000, 10").equipment(METRIC)!!.weightsKg)
+
+        val range = OwnedEquipment("dumbbell", minKg = 10.001, maxKg = 30.0, stepKg = 10.002)
+        val bounds = EquipmentDraft.of(range, METRIC)
+        assertEquals(range, bounds.equipment(METRIC))
+        assertEquals(range.copy(stepKg = 10.005), bounds.copy(step = "10,005").equipment(METRIC))
+    }
+
     @Test fun `equipment and its weights`() {
         fun list(text: String, comma: Boolean = false) = EquipmentDraft("dumbbell", mode = EquipmentDraft.Mode.LIST, list = text).equipment(METRIC, comma)?.weightsKg
         assertEquals(listOf(5.0, 10.0, 12.5), list("5, 10 12.5"))

@@ -39,8 +39,28 @@ class SharePolicyTest {
         assertNull(edit.payload["route"])
         assertEquals("true", edit.payload["routeWithheld"].toString(), "the server keeps the route it has")
         assertNull(off.copy(categories = emptySet()).applyQueued(hc), "an import of a kind not shared stays home")
-        assertNotNull(off.copy(categories = emptySet()).applyQueued(hc.copy(userEdited = true)), "the person's own edit goes")
+        assertNotNull(off.copy(categories = emptySet()).applyQueued(hc.copy(userEdited = true, baseVersion = 1)), "an edit of a server copy goes")
         assertEquals(10, (SharePolicy(routes = true).applyQueued(hc.copy(deleted = true))!!.payload["route"] as JsonArray).size)
+    }
+
+    @Test
+    fun `an unsynced edit follows its original so undo works without sharing GPS`() {
+        val original = run.copy(provenance = Provenance("com.example.app", "hc-1"), fromSource = true)
+        val edit = original.copy(fromSource = false, userEdited = true, payload = buildJsonObject {
+            put("type", "HIKING")
+            put("route", original.payload.getValue("route"))
+        })
+        val queue = listOf(original, edit)
+        val disabled = SharePolicy(categories = emptySet(), routes = true)
+        assertEquals(emptyList(), queue.mapNotNull(disabled::applyQueued))
+        assertNull(disabled.applyQueued(edit.copy(deleted = true)))
+
+        val allowed = queue.mapNotNull(SharePolicy()::applyQueued)
+        assertEquals(listOf(
+            original.copy(payload = buildJsonObject { put("type", "RUNNING") }),
+            edit.copy(payload = buildJsonObject { put("type", "HIKING"); put("routeWithheld", true) }),
+        ), allowed)
+        assertEquals(queue, queue.mapNotNull(SharePolicy(routes = true)::applyQueued))
     }
 
     @Test
