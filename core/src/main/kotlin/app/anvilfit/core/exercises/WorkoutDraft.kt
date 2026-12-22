@@ -179,30 +179,37 @@ data class EquipmentDraft(
     /** Whether it can have weights at all ("other" may). */
     val weighted: Boolean get() = weighted(kind)
 
-    /** "5, 10 12.5" as numbers; null when something isn't one. [decimalComma]: "12,5" is twelve and a half. */
-    private fun typedList(decimalComma: Boolean): List<Double>? {
+    /** Keep the typed precision of each weight. With [decimalComma], "12,5" is twelve and a half. */
+    private fun weightFields(decimalComma: Boolean): List<String> {
         // A comma before a space separates weights whatever the language.
         val spaced = list.trim().trimEnd(',', ';').replace(Regex("[,،](?=\\s)"), " ")
         val text = if (decimalComma) spaced.replace(',', '.') else spaced
-        return text.split(Regex("[;,،\\s]+")).filter { it.isNotEmpty() }.map { it.toDoubleOrNull()?.takeIf { v -> v.isFinite() && v > 0 } ?: return null }
+        return text.split(Regex("[;,،\\s]+")).filter { it.isNotEmpty() }
     }
 
     /** As stored; null while something is missing or wrong. */
     fun equipment(units: UnitSystem, decimalComma: Boolean = false): OwnedEquipment? {
-        fun kg(v: Double) = round(v / perKg(units) * 1000) / 1000
-        fun show(kg: Double) = plain(kg * perKg(units))
+        fun weight(text: String, original: Double?): Double? {
+            val field = text.trim().replace(',', '.')
+            if (original != null && field == plain(original * perKg(units))) return original
+            val value = field.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: return null
+            return round(value / perKg(units) * 1000) / 1000
+        }
         val bare = OwnedEquipment(kind, name.trim().ifEmpty { null })
-        // A weight that still reads as it was shown keeps its exact value (20 kg stays 20 kg after showing 44.09 lb).
-        val shown = from?.let { f -> (f.weightsKg + listOfNotNull(f.minKg, f.maxKg, f.stepKg)).associateBy { show(it).toDouble() } }.orEmpty()
-        fun kept(v: Double) = shown[plain(v).toDouble()] ?: kg(v)
         val e = when {
             !weighted || mode == Mode.NONE -> bare
-            mode == Mode.LIST -> bare.copy(weightsKg = typedList(decimalComma)?.ifEmpty { null }?.map(::kept) ?: return null)
-            else -> {
-                fun one(text: String) = typed(text)?.takeIf { !it.isNaN() && it > 0 }?.let(::kept)
-                if (step.isNotBlank() && one(step) == null) return null
-                bare.copy(minKg = one(min) ?: return null, maxKg = one(max) ?: return null, stepKg = one(step))
+            mode == Mode.LIST -> {
+                val fields = weightFields(decimalComma)
+                if (fields.isEmpty()) return null
+                bare.copy(weightsKg = fields.mapIndexed { index, text ->
+                    weight(text, from?.weightsKg?.getOrNull(index)) ?: return null
+                })
             }
+            else -> bare.copy(
+                minKg = weight(min, from?.minKg) ?: return null,
+                maxKg = weight(max, from?.maxKg) ?: return null,
+                stepKg = if (step.isBlank()) null else weight(step, from?.stepKg) ?: return null,
+            )
         }
         return e.takeIf { it.validationError() == null }
     }
