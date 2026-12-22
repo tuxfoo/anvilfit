@@ -278,6 +278,14 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun coachMembers(): List<CoachedMemberRow> = call("GET", "/coach/members", ListSerializer(CoachedMemberRow.serializer()))
     suspend fun memberDay(member: String, date: String): MemberDayRow = call("GET", "/dashboard/day?member=${enc(member)}&date=${enc(date)}", MemberDayRow.serializer())
     suspend fun memberSettings(member: String): app.anvilfit.core.model.UserSettings = call("GET", "/settings?member=${enc(member)}", app.anvilfit.core.model.UserSettings.serializer())
+    /** A task for these members (the own-task fields plus who it's for). */
+    suspend fun giveTask(task: app.anvilfit.core.tasks.OwnTask, memberIds: List<String>) {
+        val body = buildJsonObject {
+            for ((k, v) in json.encodeToJsonElement(app.anvilfit.core.tasks.OwnTask.serializer(), task).jsonObject) put(k, v)
+            putJsonArray("memberIds") { memberIds.forEach { add(it) } }
+        }
+        call<Unit>("POST", "/coach/tasks", null, body.toString())
+    }
     suspend fun coachOverview(days: Int): List<MemberSummaryRow> = call("GET", "/coach/overview?days=$days", ListSerializer(MemberSummaryRow.serializer()))
     suspend fun setMemberNotify(member: String, notify: Boolean): List<CoachedMemberRow> =
         call("PUT", "/coach/members/${enc(member)}/notify", ListSerializer(CoachedMemberRow.serializer()), json.encodeToString(NotifyBody.serializer(), NotifyBody(notify)))
