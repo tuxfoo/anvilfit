@@ -41,18 +41,21 @@ object RouteImport {
     ): ImportedWorkout {
         var pts = route.points
         val timed = pts.isNotEmpty() && pts.all { it.t != null }
-        if (!timed) {
+        if (!timed && pts.isNotEmpty()) {
             val s = start ?: route.start ?: throw RouteParseException("this file has no times: enter when the workout started and how long it took")
             val d = duration ?: route.durationS?.seconds ?: throw RouteParseException("this file has no times: enter how long the workout took")
             pts = spreadTimes(pts, s, d)
         } else {
             pts = pts.sortedBy { it.t }
         }
-        val first = pts.firstOrNull()?.t ?: start ?: route.start!!
-        val last = pts.lastOrNull()?.t ?: (route.durationS?.let { first + it.seconds } ?: first)
+        // Indoor FIT/TCX sessions have their own start and no GPS points. The form's fallback
+        // must not stretch a past session all the way to the day the member imports it.
+        val first = pts.firstOrNull()?.t ?: route.start ?: start ?: throw RouteParseException("missing workout start")
+        val last = pts.lastOrNull()?.t ?: (route.durationS?.seconds ?: duration)?.let { first + it } ?: first
         val sessionStart = minOf(route.start ?: first, first)
         val sessionEnd = maxOf(last, route.durationS?.let { sessionStart + it.seconds } ?: last)
 
+        if (sessionEnd <= sessionStart) throw RouteParseException("the workout needs a positive duration")
         val distance = route.distanceM ?: pathLength(pts).takeIf { it > 0 }
         val stored = thin(pts, MAX_STORED_POINTS).map { Payloads.Point(it.t!!, round6(it.lat), round6(it.lon), it.alt?.let(::round1)) }
         val session = Payloads.Session(
@@ -105,7 +108,7 @@ object RouteImport {
         }
     }
 
-    fun pathLength(pts: List<RawPoint>): Double = pts.zipWithNext { a, b -> metres(a, b) }.sum()
+    fun pathLength(pts: List<RawPoint>): Double = (1 until pts.size).sumOf { metres(pts[it - 1], pts[it]) }
 
     /** Climb with a 3 m dead band, so GPS altitude noise doesn't add up to hills. */
     fun elevationGain(pts: List<RawPoint>): Double? = climb(pts.mapNotNull { it.alt })

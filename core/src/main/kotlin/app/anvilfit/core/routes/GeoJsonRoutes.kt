@@ -12,7 +12,9 @@ import kotlin.time.Instant
 /** GeoJSON LineString / MultiLineString, with times from `properties.coordTimes` when present. */
 internal object GeoJsonRoutes {
     fun parse(bytes: ByteArray): ParsedRoute {
-        val root = Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject ?: throw RouteParseException("not GeoJSON")
+        val text = bytes.decodeToString()
+        checkStructure(text)
+        val root = Json.parseToJsonElement(text) as? JsonObject ?: throw RouteParseException("not GeoJSON")
         val features: List<JsonObject> = when ((root["type"] as? JsonPrimitive)?.content) {
             "FeatureCollection" -> (root["features"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
             "Feature" -> listOf(root)
@@ -42,10 +44,31 @@ internal object GeoJsonRoutes {
                     val lon = (a.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: return@forEachIndexed
                     val lat = (a.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: return@forEachIndexed
                     val t = (lineTimes.getOrNull(i) as? JsonPrimitive)?.content?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                    RouteFiles.checkSamples(pts.size + 1)
                     pts += RawPoint(t, lat, lon, (a.getOrNull(2) as? JsonPrimitive)?.doubleOrNull)
                 }
             }
         }
         return ParsedRoute(RouteFormat.GEOJSON, name = name, points = pts)
+    }
+
+    /** Bound the JSON tree before allocating it. The JSON decoder still checks the syntax. */
+    internal fun checkStructure(text: String, maxDepth: Int = 64, maxParts: Int = 1_500_000) {
+        var quoted = false
+        var escaped = false
+        var depth = 0
+        var parts = 0
+        for (ch in text) {
+            if (escaped) { escaped = false; continue }
+            if (quoted && ch == '\\') { escaped = true; continue }
+            if (ch == '"') quoted = !quoted
+            if (quoted) continue
+            when (ch) {
+                '[', '{' -> { depth++; parts++ }
+                ']', '}' -> depth--
+                ',', ':' -> parts++
+            }
+            if (depth > maxDepth || parts > maxParts) throw RouteParseException("GeoJSON is too complex")
+        }
     }
 }

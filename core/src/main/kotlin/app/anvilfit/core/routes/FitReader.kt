@@ -55,13 +55,27 @@ internal object FitReader {
         if (b.size < 12) throw RouteParseException("not a FIT file")
         val headerSize = b[0].toInt() and 0xFF
         if (String(b, 8, 4, Charsets.US_ASCII) != ".FIT" || headerSize < 12) throw RouteParseException("not a FIT file")
-        val end = minOf(b.size, headerSize + le32(b, 4).toInt())
+        val bodyLength = le32(b, 4)
+        if (bodyLength > b.size - headerSize) throw RouteParseException("incomplete FIT file")
+        val end = headerSize + bodyLength.toInt()
         val defs = HashMap<Int, Def>()
         val acc = Acc()
         var p = headerSize
         var lastTs = 0L
 
+        fun need(n: Int) {
+            if (n > end - p) throw RouteParseException("incomplete FIT message")
+        }
+        var messages = 0
+        var records = 0
+        fun values(def: Def): Map<Int, Long> {
+            val width = def.fields.sumOf { it.size } + def.devBytes
+            need(width)
+            if (def.global == MSG_RECORD) RouteFiles.checkSamples(++records)
+            return readValues(b, p, def).also { p += width }
+        }
         while (p < end) {
+            if (++messages > 1_000_000) throw RouteParseException("too many FIT messages")
             val h = b[p++].toInt() and 0xFF
             if (h and 0x80 != 0) {
                 // Compressed timestamp header: a 5-bit offset from the last full timestamp.
@@ -70,28 +84,30 @@ internal object FitReader {
                 if (offset < (lastTs and 0x1F)) ts += 0x20
                 lastTs = ts
                 val def = defs[(h shr 5) and 0x3] ?: throw RouteParseException("broken FIT file")
-                acc.handle(def.global, readValues(b, p, def), ts)
-                p += size(def)
+                acc.handle(def.global, values(def), ts)
             } else if (h and 0x40 != 0) {
+                need(5)
                 val hasDev = h and 0x20 != 0
                 val big = b[p + 1].toInt() == 1
                 val global = if (big) ((b[p + 2].toInt() and 0xFF) shl 8) or (b[p + 3].toInt() and 0xFF) else le16(b, p + 2)
                 val n = b[p + 4].toInt() and 0xFF
                 p += 5
+                need(n * 3)
                 val fields = (0 until n).map { i -> Field(b[p + i * 3].toInt() and 0xFF, b[p + i * 3 + 1].toInt() and 0xFF, b[p + i * 3 + 2].toInt() and 0xFF) }
                 p += n * 3
                 var dev = 0
                 if (hasDev) {
+                    need(1)
                     val dn = b[p].toInt() and 0xFF
                     p++
+                    need(dn * 3)
                     for (i in 0 until dn) dev += b[p + i * 3 + 1].toInt() and 0xFF
                     p += dn * 3
                 }
                 defs[h and 0x0F] = Def(global, big, fields, dev)
             } else {
                 val def = defs[h and 0x0F] ?: throw RouteParseException("broken FIT file")
-                val values = readValues(b, p, def)
-                p += size(def)
+                val values = values(def)
                 values[253]?.let { lastTs = it }
                 acc.handle(def.global, values, values[253])
             }
@@ -101,8 +117,6 @@ internal object FitReader {
             kcal = acc.kcal, distanceM = acc.distance, start = acc.start, durationS = acc.duration,
         )
     }
-
-    private fun size(d: Def) = d.fields.sumOf { it.size } + d.devBytes
 
     /** Field values as unsigned/signed longs; null-valued ("invalid") fields are left out. */
     private fun readValues(b: ByteArray, at: Int, d: Def): Map<Int, Long> {

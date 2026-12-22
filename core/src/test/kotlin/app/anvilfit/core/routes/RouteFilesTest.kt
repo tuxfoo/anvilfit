@@ -158,4 +158,66 @@ class RouteFilesTest {
         assertFailsWith<RouteParseException> { RouteFiles.parse("x.txt", "hello".toByteArray()) }
         assertFailsWith<RouteParseException> { RouteFiles.parse("x.gpx", "<gpx><trk>".toByteArray()) }
     }
+
+    @Test fun `plain doctype is not part of the supported XML format`() {
+        val xml = kml.replace("<kml ", "<!DOCTYPE kml><kml ")
+        assertFailsWith<RouteParseException> { RouteFiles.parse("loop.kml", xml.toByteArray()) }
+    }
+
+    @Test fun `KMZ accounts for all members read before the route`() {
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { z ->
+                z.putNextEntry(ZipEntry("notes.txt")); z.write(1); z.closeEntry()
+                z.putNextEntry(ZipEntry("doc.kml")); z.write(kml.toByteArray()); z.closeEntry()
+            }
+        }.toByteArray()
+        val size = kml.toByteArray().size + 1
+        assertEquals(3, XmlRoutes.kmz(zip, maxEntries = 2, maxExpanded = size).points.size)
+        assertFailsWith<RouteParseException> { XmlRoutes.kmz(zip, maxEntries = 1) }
+        assertFailsWith<RouteParseException> { XmlRoutes.kmz(zip, maxExpanded = size - 1) }
+    }
+
+    @Test fun `FIT requires the whole declared body even if both GPS samples arrived`() {
+        val file = fit()
+        assertFailsWith<RouteParseException> { RouteFiles.parse("watch.fit", file.copyOf(file.size - 14)) }
+        assertFailsWith<RouteParseException> { RouteFiles.parse("watch.fit", file.copyOf(11)) }
+        RouteFiles.checkSamples(RouteFiles.MAX_SAMPLES)
+        assertFailsWith<RouteParseException> { RouteFiles.checkSamples(RouteFiles.MAX_SAMPLES + 1) }
+    }
+
+    @Test fun `GeoJSON structural limits ignore punctuation inside labels`() {
+        val text = """{"note":"a \"[b,c]\"","coordinates":[[1,2]]}"""
+        GeoJsonRoutes.checkStructure(text, maxDepth = 3, maxParts = 7)
+        assertFailsWith<RouteParseException> { GeoJsonRoutes.checkStructure(text, maxDepth = 2) }
+        assertFailsWith<RouteParseException> { GeoJsonRoutes.checkStructure(text, maxParts = 6) }
+    }
+
+    @Test fun `ignore missing altitude and invalid positions without inventing a climb`() {
+        val xml = gpx.replace("<ele>10", "<ele>NaN").replace("51.002", "91.0")
+        val w = RouteImport.toWorkout(RouteFiles.parse("run.gpx", xml.toByteArray()))
+        assertEquals(2, w.session.route.size)
+        assertEquals(null, w.session.route.first().alt)
+        assertEquals(null, w.session.elevationGainM)
+    }
+
+    @Test fun `indoor session uses the device clock and rejects invalid totals`() {
+        fun file(seconds: String) = """<TrainingCenterDatabase><Activity>
+            <Lap StartTime="$t0"><TotalTimeSeconds>$seconds</TotalTimeSeconds></Lap>
+            </Activity></TrainingCenterDatabase>""".toByteArray()
+        val w = RouteImport.toWorkout(RouteFiles.parse("bike.tcx", file("600")), start = t0 + 60.minutes, duration = 30.minutes)
+        assertEquals(t0, w.start)
+        assertEquals(t0 + 10.minutes, w.end)
+        val noTotal = file("").decodeToString().replace("<TotalTimeSeconds></TotalTimeSeconds>", "").toByteArray()
+        assertEquals(t0 + 30.minutes, RouteImport.toWorkout(RouteFiles.parse("bike.tcx", noTotal), duration = 30.minutes).end)
+        for (invalid in listOf("NaN", "Infinity", "-1", "0")) {
+            assertFailsWith<RouteParseException> { RouteImport.toWorkout(RouteFiles.parse("bike.tcx", file(invalid))) }
+        }
+    }
+
+    @Test fun `equal track times are refused but a stationary timed session is valid`() {
+        val xml = gpx.replace("07:00:40", "07:00:00").replace("07:01:20", "07:00:00")
+        assertFailsWith<RouteParseException> { RouteImport.toWorkout(RouteFiles.parse("run.gpx", xml.toByteArray())) }
+        val stationary = gpx.replace("51.001", "51.000").replace("51.002", "51.000")
+        assertTrue(RouteImport.toWorkout(RouteFiles.parse("run.gpx", stationary.toByteArray())).end > t0)
+    }
 }
