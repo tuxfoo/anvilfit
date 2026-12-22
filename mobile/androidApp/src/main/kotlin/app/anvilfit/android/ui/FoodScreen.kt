@@ -55,6 +55,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +76,7 @@ import app.anvilfit.core.model.MealType
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.SyncRecord
 import kotlinx.coroutines.launch
+import kotlinx.serialization.serializer
 import java.time.LocalTime
 
 private val MEALS = listOf(MealType.BREAKFAST to R.string.meal_breakfast, MealType.LUNCH to R.string.meal_lunch, MealType.DINNER to R.string.meal_dinner, MealType.SNACK to R.string.meal_snack)
@@ -91,6 +94,15 @@ private fun fmt(v: Double?): String = when {
 /** Typed numbers: a comma works as a decimal point too; negative or nonsense is "not given". */
 private fun num(s: String): Double? = s.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 && it.isFinite() }
 
+// Keep the selected food alongside the editable fields when visiting Meal plans. Recreating only
+// the visible text would lose the serving, extra nutrients and photo credit when the draft is saved.
+@Composable
+private inline fun <reified T : Any> rememberFoodValue(account: String) =
+    rememberSaveable(account, stateSaver = Saver<T?, String>(
+        save = { value -> value?.let { Payloads.json.encodeToString(serializer<T>(), it) } },
+        restore = { Payloads.json.decodeFromString(serializer<T>(), it) },
+    )) { mutableStateOf<T?>(null) }
+
 /**
  * Logging food on the phone: by hand, from a recent food, or by scanning the package's barcode
  * (looked up through the account's own server). Saved like water: kept on the phone until sent.
@@ -101,23 +113,23 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onPlans:
     val context = LocalContext.current
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
-    var meal by remember { mutableStateOf(mealNow()) }
-    var name by remember { mutableStateOf("") }
-    var brand by remember { mutableStateOf("") }
-    var kcal by remember { mutableStateOf("") }
-    var protein by remember { mutableStateOf("") }
-    var carbs by remember { mutableStateOf("") }
-    var fat by remember { mutableStateOf("") }
+    var meal by rememberSaveable(accountId) { mutableStateOf(mealNow()) }
+    var name by rememberSaveable(accountId) { mutableStateOf("") }
+    var brand by rememberSaveable(accountId) { mutableStateOf("") }
+    var kcal by rememberSaveable(accountId) { mutableStateOf("") }
+    var protein by rememberSaveable(accountId) { mutableStateOf("") }
+    var carbs by rememberSaveable(accountId) { mutableStateOf("") }
+    var fat by rememberSaveable(accountId) { mutableStateOf("") }
     // Calories worked out from protein, carbs and fat unless the person enters them (or a label lists others).
-    var kcalLocked by remember { mutableStateOf(true) }
+    var kcalLocked by rememberSaveable(accountId) { mutableStateOf(true) }
     // What the form started from (a product, a recent food): keeps its other nutrients and serving.
-    var base by remember { mutableStateOf<Payloads.Nutrition?>(null) }
-    var barcode by remember { mutableStateOf<String?>(null) }
-    var product by remember { mutableStateOf<FoodProduct?>(null) }
-    var perServing by remember { mutableStateOf(true) }
-    var servings by remember { mutableStateOf("1") }
+    var base by rememberFoodValue<Payloads.Nutrition>(accountId)
+    var barcode by rememberSaveable(accountId) { mutableStateOf<String?>(null) }
+    var product by rememberFoodValue<FoodProduct>(accountId)
+    var perServing by rememberSaveable(accountId) { mutableStateOf(true) }
+    var servings by rememberSaveable(accountId) { mutableStateOf("1") }
     var scanning by remember { mutableStateOf(false) }
-    var typed by remember { mutableStateOf("") }
+    var typed by rememberSaveable(accountId) { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var looking by remember { mutableStateOf(false) }
     var recent by remember { mutableStateOf<List<SyncRecord>>(emptyList()) }
@@ -126,10 +138,10 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onPlans:
     var favourites by remember { mutableStateOf<List<SyncRecord>>(emptyList()) }
     LaunchedEffect(accountId) { favourites = vm.favouriteFoods(accountId) }
     // The favourite or recent food the form was filled from (its id), for adding or removing it.
-    var chosen by remember { mutableStateOf<SyncRecord?>(null) }
+    var chosen by rememberFoodValue<SyncRecord>(accountId)
     var faveBusy by remember { mutableStateOf(false) }
     // The scanned product's package photo, once the server has fetched it into the account's photos.
-    var packagePhoto by remember { mutableStateOf<app.anvilfit.android.net.ProductPhoto?>(null) }
+    var packagePhoto by rememberFoodValue<app.anvilfit.android.net.ProductPhoto>(accountId)
     var fetchingPhoto by remember { mutableStateOf(false) }
     // The followed meal plan's day (needs a connection), and what's been eaten (the phone's copy).
     val accounts by vm.accounts.collectAsState()
@@ -400,7 +412,7 @@ private fun PlanCard(p: app.anvilfit.android.net.PlanDayOnly, meal: MealType, to
                 stringResource(R.string.plan_today_kcal, res.num(Math.round(today.intakeKcal)), res.num(Math.round(p.totals.kcal))),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (items.all { it.items.isEmpty() }) Text(stringResource(R.string.plan_meal_none), style = MaterialTheme.typography.bodyMedium)
+            if (items.all { it.items.isEmpty() && it.note.isNullOrBlank() }) Text(stringResource(R.string.plan_meal_none), style = MaterialTheme.typography.bodyMedium)
             for (m in items) {
                 for (f in m.items) {
                     val label = stringResource(R.string.plan_log_label, f.name)
