@@ -53,6 +53,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -73,7 +74,18 @@ fun TwoStepScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var asked by remember { mutableStateOf(false) }
     val busy = asked || id in vm.twoStepBusy.collectAsState().value
-    LaunchedEffect(id, reload, going == null) { loadError = null; vm.twoStepStatus(id).fold({ status = it }) { loadError = res.errorText(it, R.string.error_load) } }
+    LaunchedEffect(id, reload, going == null, busy) {
+        // Rotation cancels the old screen's waiter. Reconcile the restored form with the completed request.
+        if (going != null) asking = null
+        if (busy) return@LaunchedEffect
+        loadError = null
+        val result = vm.twoStepStatus(id)
+        ensureActive()
+        result.fold({ s ->
+            status = s
+            if (s.enabled && asking == "on" || !s.enabled && (asking == "off" || asking == "codes")) asking = null
+        }) { loadError = res.errorText(it, R.string.error_load) }
+    }
 
     fun clear() { password = ""; code = ""; error = null }
     fun run(work: suspend () -> Throwable?) {

@@ -27,6 +27,7 @@ import app.anvilfit.core.sync.SyncRecord
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import androidx.core.content.edit
 import kotlinx.coroutines.launch
@@ -341,18 +342,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch { accounts.collect { list -> twoStep.update { m -> m.filterKeys { id -> list.any { it.id == id && !it.signedOut } } } } }
     }
-    suspend fun twoStepStatus(id: String) = runCatching { apiFor(id).twoStep() }
+    // An expired session may first be noticed on this screen, especially when sync is paused.
+    private fun twoStepFailure(id: String, session: String?, e: Throwable) {
+        if (e is ApiException && e.status == 401 && session != null && a.accounts.get(id)?.encryptedToken == session) {
+            a.accounts.update(id) { if (it.encryptedToken == session) it.copy(signedOut = true, lastError = str(R.string.sync_signed_out)) else it }
+        }
+    }
+    suspend fun twoStepStatus(id: String): Result<app.anvilfit.android.net.TwoStepStatus> {
+        val session = a.accounts.get(id)?.encryptedToken
+        return runCatching { apiFor(id).twoStep() }.onFailure { twoStepFailure(id, session, it) }
+    }
     /** Accounts with a two-step request on its way: one at a time, whatever the screen does (it can rotate). */
     val twoStepBusy = MutableStateFlow<Set<String>>(emptySet())
     private suspend fun twoStepDo(id: String, work: suspend () -> TwoStep?): Throwable? {
-        var mine = false
-        twoStepBusy.update { if (id in it) it else { mine = true; it + id } }
-        if (!mine) return AppError(R.string.two_step_busy)
+        if (id in twoStepBusy.getAndUpdate { it + id }) return AppError(R.string.two_step_busy)
         // The answer only counts for the session that asked: not after removal, expiry or signing in again.
         val session = a.accounts.get(id)?.encryptedToken
         return viewModelScope.async {
             try {
-                runCatching { work() }.onSuccess { t ->
+                runCatching { work() }.onFailure { twoStepFailure(id, session, it) }.onSuccess { t ->
                     val same = session != null && accounts.value.any { it.id == id && !it.signedOut && it.encryptedToken == session }
                     twoStep.update { if (t == null || !same) it - id else it + (id to t) }
                 }.exceptionOrNull()
