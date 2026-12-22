@@ -310,6 +310,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun emailStatus(id: String) = runCatching { apiFor(id).emailStatus() }
     suspend fun sendEmailConfirmation(id: String) = runCatching { apiFor(id).sendEmailConfirmation() }
     suspend fun pushKinds(id: String) = runCatching { settingsTurn(id) { apiFor(id).let { it.userSettings() to it.me().isStaff } } }
+    internal suspend fun changeEmail(id: String, change: EmailChange) = viewModelScope.async {
+        runCatching {
+            settingsTurn(id) {
+                val api = apiFor(id)
+                api.changeSettings(change.body { api.userSettings().email.off })
+            }.also { keep(id, it) }
+        }
+    }.await()
     /** The settings after the change, or null when it wasn't saved (which is said on whatever screen is open). */
     suspend fun changeSettings(id: String, change: kotlinx.serialization.json.JsonObject): app.anvilfit.core.model.UserSettings? = viewModelScope.async {
         runCatching { settingsTurn(id) { apiFor(id).changeSettings(change) } }.onFailure { message.value = err(it, R.string.error_save) }.getOrNull()?.also { keep(id, it) }

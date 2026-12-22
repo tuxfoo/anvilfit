@@ -4,7 +4,9 @@ package app.anvilfit.android
 import app.anvilfit.android.net.addTo
 import app.anvilfit.android.net.removeFrom
 import app.anvilfit.android.net.setTo
+import app.anvilfit.android.ui.EmailChange
 import app.anvilfit.android.ui.goalChange
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -14,6 +16,17 @@ import kotlin.test.assertEquals
 
 /** What PUT /settings/changes is sent (the server's side is SettingsChangesTest). */
 class SettingsChangeBodyTest {
+    @Test
+    fun `email edits merge just the changed field and use current opt outs`() = runBlocking {
+        val mode = EmailChange.Mode("daily").body { error("mode needs no settings read") }
+        assertEquals("""{"merge":{"email":{"mode":"daily"}}}""", mode.toString())
+        val disable = EmailChange.Kind("tasks", false)
+        val current = setOf("messages", "member_entries")
+        assertEquals("""{"merge":{"email":{"off":["member_entries","messages","tasks"]}}}""", disable.body { current }.toString())
+        assertEquals("""{"merge":{"email":{"off":["member_entries"]}}}""", EmailChange.Kind("messages", true).body { current }.toString())
+        assertEquals("""{"merge":{"email":{"off":[]}}}""", EmailChange.Kind("tasks", true).body { setOf("tasks") }.toString())
+    }
+
     @Test
     fun `a change names only itself`() {
         assertEquals("""{"set":{"shareRoutes":true}}""", setTo("shareRoutes", JsonPrimitive(true)).toString())

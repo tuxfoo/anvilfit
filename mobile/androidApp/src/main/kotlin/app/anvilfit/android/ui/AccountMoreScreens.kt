@@ -64,9 +64,6 @@ import app.anvilfit.core.model.UserSettings
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.buildJsonObject
-import app.anvilfit.android.net.setTo
 import java.time.ZoneId
 import kotlin.time.toJavaInstant
 
@@ -256,14 +253,26 @@ fun EmailNotifyScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var staff by remember(id) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
-    val saver = rememberSaver(vm, id) { settings = it }
+    val scope = rememberCoroutineScope()
+    var saving by remember(id) { mutableStateOf(false) }
+    var saveError by remember(id) { mutableStateOf<String?>(null) }
+    fun save(change: EmailChange) {
+        if (saving) return
+        saving = true
+        saveError = null
+        scope.launch {
+            vm.changeEmail(id, change).fold({ settings = it }, { saveError = res.errorText(it, R.string.error_save) })
+            saving = false
+        }
+    }
     LaunchedEffect(id, reload) {
         error = null
         vm.pushKinds(id).fold({ (s, isStaff) -> staff = isStaff; settings = s }) { error = res.errorText(it, R.string.error_load) }
     }
     AccountPage(R.string.email_notify_title, onBack) {
         val s = settings ?: return@AccountPage NotYet(error) { reload++ }
-        EmailNotifications(vm, id, s, notifyKinds(staff), saver)
+        EmailNotifications(vm, id, s, notifyKinds(staff), saving, ::save)
+        saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }
 
@@ -272,7 +281,7 @@ fun EmailNotifyScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
  * morning digest, for the kinds ticked. Only when the server sends email.
  */
 @Composable
-private fun EmailNotifications(vm: AppViewModel, id: String, s: UserSettings, kinds: List<Pair<String, Int>>, saver: Saver) {
+private fun EmailNotifications(vm: AppViewModel, id: String, s: UserSettings, kinds: List<Pair<String, Int>>, saving: Boolean, save: (EmailChange) -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var status by remember(id) { mutableStateOf<app.anvilfit.android.net.EmailStatusRow?>(null) }
@@ -284,9 +293,6 @@ private fun EmailNotifications(vm: AppViewModel, id: String, s: UserSettings, ki
     loadFailed?.let { Text(it, color = MaterialTheme.colorScheme.error); return }
     val st = status ?: run { CircularProgressIndicator(); return }
     if (!st.serverSends) { Text(stringResource(R.string.email_notify_server_off)); return }
-    fun emailChange(mode: String = s.email.mode, off: Set<String> = s.email.off) = setTo("email", buildJsonObject {
-        put("mode", JsonPrimitive(mode)); put("off", JsonArray(off.sorted().map(::JsonPrimitive)))
-    })
     if (!st.verified) {
         Text(stringResource(R.string.email_notify_confirm_first, st.address), style = MaterialTheme.typography.bodyMedium)
         Button(enabled = !sending, onClick = {
@@ -303,18 +309,18 @@ private fun EmailNotifications(vm: AppViewModel, id: String, s: UserSettings, ki
         Hint(stringResource(R.string.email_notify_intro, st.address))
         Column {
             for ((m, label) in listOf("off" to R.string.email_notify_off, "instant" to R.string.email_notify_instant, "daily" to R.string.email_notify_daily)) Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(s.email.mode == m, enabled = !saver.busy, role = Role.RadioButton) { saver.save(emailChange(mode = m)) },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(s.email.mode == m, enabled = !saving, role = Role.RadioButton) { if (s.email.mode != m) save(EmailChange.Mode(m)) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(s.email.mode == m, null, enabled = !saver.busy)
+                RadioButton(s.email.mode == m, null, enabled = !saving)
                 Text(stringResource(label), Modifier.padding(start = 12.dp))
             }
         }
         if (s.email.mode != "off") {
             Text(stringResource(R.string.email_notify_which), style = MaterialTheme.typography.bodyMedium)
             Column {
-                for ((key, label) in kinds) TickRow(stringResource(label), key !in s.email.off, !saver.busy) { on ->
-                    saver.save(emailChange(off = if (on) s.email.off - key else s.email.off + key))
+                for ((key, label) in kinds) TickRow(stringResource(label), key !in s.email.off, !saving) { on ->
+                    save(EmailChange.Kind(key, on))
                 }
             }
         }
