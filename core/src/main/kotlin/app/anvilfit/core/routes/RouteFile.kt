@@ -36,6 +36,11 @@ class RouteParseException(message: String) : Exception(message)
 
 object RouteFiles {
     const val MAX_BYTES = 50 * 1024 * 1024
+    // Raw samples are kept until distance and splits have been calculated, before thinning.
+    internal const val MAX_SAMPLES = 250_000
+    internal fun checkSamples(count: Int) {
+        if (count > MAX_SAMPLES) throw RouteParseException("too many samples in the route")
+    }
 
     /** Picks the format from the file name, falling back to the first bytes. */
     fun detect(fileName: String?, bytes: ByteArray): RouteFormat {
@@ -70,7 +75,16 @@ object RouteFiles {
         } catch (e: Exception) {
             throw RouteParseException("could not read the ${format.ext.uppercase()} file")
         }
-        val points = parsed.points.filter { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 && !(it.lat == 0.0 && it.lon == 0.0) }
+        if (listOfNotNull(parsed.durationS, parsed.kcal, parsed.distanceM).any { !it.isFinite() || it < 0 }) {
+            throw RouteParseException("invalid workout totals")
+        }
+        val points = parsed.points.mapNotNull {
+            when {
+                it.lat !in -90.0..90.0 || it.lon !in -180.0..180.0 || (it.lat == 0.0 && it.lon == 0.0) -> null
+                it.alt != null && !it.alt.isFinite() -> it.copy(alt = null)
+                else -> it
+            }
+        }
         if (points.size < 2 && parsed.start == null) throw RouteParseException("no route or activity found in the file")
         return parsed.copy(points = points)
     }

@@ -11,7 +11,9 @@ import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.core.sync.SyncRecord
 import app.anvilfit.server.dashboard.RecordQueries
+import app.anvilfit.server.db.transaction
 import app.anvilfit.server.sync.SyncRepository
+import java.sql.Connection
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -61,33 +63,40 @@ class RouteImporter(private val ds: DataSource, private val sync: SyncRepository
     ): RouteImportResult {
         val parsed = RouteFiles.parse(fileName, bytes)
         val w = RouteImport.toWorkout(parsed, type, title, start, duration)
+        // A merge uses the existing session's times, so sync cannot check the file's times for us.
+        val now = kotlin.time.Clock.System.now()
+        if (w.start < SyncRepository.EARLIEST || w.start > now + SyncRepository.MAX_AHEAD ||
+            w.end > now + SyncRepository.MAX_AHEAD * 2) throw RouteParseException("time out of range")
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        if (alreadyImported(userId, hash)) throw RouteImportConflict("this file was already imported")
-        if (merge) overlapping(userId, w.start, w.end)?.let { return mergeInto(userId, it, w, hash) }
+        return ds.transaction { c ->
+            sync.lockWriter(c, userId)
+            if (alreadyImported(c, userId, hash)) throw RouteImportConflict("this file was already imported")
+            if (merge && w.session.route.isNotEmpty()) overlapping(c, userId, w.start, w.end)?.let { return@transaction mergeInto(c, userId, it, w, hash) }
 
-        val origin = "import:${parsed.format.ext}"
-        val changes = buildList {
-            add(SyncChange(
-                UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance(origin, clientRecordId = hash),
-                w.start, w.end, Payloads.encode(Payloads.Session.serializer(), w.session),
-            ))
-            w.heartRate?.let { hr ->
+            val origin = "import:${parsed.format.ext}"
+            val changes = buildList {
                 add(SyncChange(
-                    UUID.randomUUID().toString(), RecordKinds.HEART_RATE_SERIES, Provenance(origin, clientRecordId = "$hash:hr"),
-                    hr.samples.first().t, hr.samples.last().t, Payloads.encode(Payloads.HeartRateSeries.serializer(), hr),
+                    UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance(origin, clientRecordId = hash),
+                    w.start, w.end, Payloads.encode(Payloads.Session.serializer(), w.session),
                 ))
+                w.heartRate?.let { hr ->
+                    add(SyncChange(
+                        UUID.randomUUID().toString(), RecordKinds.HEART_RATE_SERIES, Provenance(origin, clientRecordId = "$hash:hr"),
+                        hr.samples.first().t, hr.samples.last().t, Payloads.encode(Payloads.HeartRateSeries.serializer(), hr),
+                    ))
+                }
+                cadenceChange(w, Provenance(origin, clientRecordId = "$hash:cad"))?.let(::add)
             }
-            cadenceChange(w, Provenance(origin, clientRecordId = "$hash:cad"))?.let(::add)
+            val res = sync.pushLocked(c, userId, "import", changes)
+            if (res.rejected.isNotEmpty()) throw RouteParseException(res.rejected.joinToString("; ") { it.reason })
+            RouteImportResult(res.accepted.first { it.kind == RecordKinds.EXERCISE_SESSION }, w.heartRate?.samples?.size ?: 0, cadenceSamples = w.cadence?.samples?.size ?: 0)
         }
-        val res = sync.push(userId, "import", changes)
-        if (res.rejected.isNotEmpty()) throw RouteParseException(res.rejected.joinToString("; ") { it.reason })
-        return RouteImportResult(res.accepted.first { it.kind == RecordKinds.EXERCISE_SESSION }, w.heartRate?.samples?.size ?: 0, cadenceSamples = w.cadence?.samples?.size ?: 0)
     }
 
     /** The workout that overlaps [start]–[end] the most, if it overlaps by at least half of the shorter of the two. */
-    private fun overlapping(userId: UUID, start: Instant, end: Instant): SyncRecord? {
+    private fun overlapping(c: Connection, userId: UUID, start: Instant, end: Instant): SyncRecord? {
         val mine = (end - start).inWholeSeconds.coerceAtLeast(1)
-        return queries.inRange(userId, listOf(RecordKinds.EXERCISE_SESSION), start - 1.days, end)
+        return queries.inRange(c, userId, listOf(RecordKinds.EXERCISE_SESSION), start - 1.days, end)
             .mapNotNull { r ->
                 val rEnd = r.endTime ?: return@mapNotNull null
                 val overlap = (minOf(end, rEnd) - maxOf(start, r.startTime)).inWholeSeconds
@@ -97,7 +106,7 @@ class RouteImporter(private val ds: DataSource, private val sync: SyncRepository
             .maxByOrNull { it.second }?.first
     }
 
-    private fun mergeInto(userId: UUID, target: SyncRecord, w: app.anvilfit.core.routes.ImportedWorkout, hash: String): RouteImportResult {
+    private fun mergeInto(c: Connection, userId: UUID, target: SyncRecord, w: app.anvilfit.core.routes.ImportedWorkout, hash: String): RouteImportResult {
         val existing = Payloads.decode(Payloads.Session.serializer(), target)
         if (existing.route.isNotEmpty()) {
             throw RouteImportConflict("\"${existing.title ?: "A workout"}\" at the same time already has a route. Import it as a separate workout instead, or delete that one first.")
@@ -111,9 +120,9 @@ class RouteImporter(private val ds: DataSource, private val sync: SyncRepository
             put(IMPORTED_FILE, hash)
         }
         val payload = JsonObject(target.payload + fills)
-        val hasHr = w.heartRate != null && queries.inRange(userId, listOf(RecordKinds.HEART_RATE_SERIES), target.startTime - 1.days, target.endTime ?: w.end)
+        val hasHr = w.heartRate != null && queries.inRange(c, userId, listOf(RecordKinds.HEART_RATE_SERIES), target.startTime - 1.days, target.endTime ?: w.end)
             .any { it.endTime != null && it.endTime!! > w.start && it.startTime < w.end }
-        val hasCadence = w.cadenceKind != null && queries.inRange(userId, listOf(w.cadenceKind!!), target.startTime - 1.days, target.endTime ?: w.end)
+        val hasCadence = w.cadenceKind != null && queries.inRange(c, userId, listOf(w.cadenceKind!!), target.startTime - 1.days, target.endTime ?: w.end)
             .any { it.endTime != null && it.endTime!! > w.start && it.startTime < w.end }
         val changes = buildList {
             add(SyncChange(target.id, target.kind, target.provenance, target.startTime, target.endTime, payload, baseVersion = target.version))
@@ -125,7 +134,7 @@ class RouteImporter(private val ds: DataSource, private val sync: SyncRepository
                 ))
             }
         }
-        val res = sync.push(userId, "import", changes)
+        val res = sync.pushLocked(c, userId, "import", changes)
         if (res.rejected.isNotEmpty()) throw RouteParseException(res.rejected.joinToString("; ") { it.reason })
         return RouteImportResult(
             res.accepted.first { it.kind == RecordKinds.EXERCISE_SESSION },
@@ -134,8 +143,8 @@ class RouteImporter(private val ds: DataSource, private val sync: SyncRepository
         )
     }
 
-    private fun alreadyImported(userId: UUID, hash: String): Boolean = ds.connection.use { c ->
-        c.prepareStatement(
+    private fun alreadyImported(c: Connection, userId: UUID, hash: String): Boolean {
+        return c.prepareStatement(
             "SELECT 1 FROM records WHERE user_id = ? AND kind = ? AND NOT deleted AND (client_record_id = ? OR payload ->> '$IMPORTED_FILE' = ?)",
         ).use { st ->
             st.setObject(1, userId); st.setString(2, RecordKinds.EXERCISE_SESSION); st.setString(3, hash); st.setString(4, hash)

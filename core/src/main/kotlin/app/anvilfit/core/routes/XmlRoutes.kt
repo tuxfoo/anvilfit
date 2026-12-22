@@ -1,41 +1,77 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.routes
 
-import org.w3c.dom.Element
-import org.w3c.dom.Node
+import org.xml.sax.Attributes
+import org.xml.sax.helpers.DefaultHandler
 import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 import javax.xml.XMLConstants
-import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.SAXParserFactory
 import kotlin.time.Instant
 
 /** GPX, TCX and KML/KMZ. Namespaces are ignored (files in the wild disagree about them). */
 internal object XmlRoutes {
 
+    // Retain only the attributes and leaf text used by the readers, never a full DOM.
+    private class Element(val name: String, val attributes: Map<String, String>) {
+        val children = ArrayList<Element>()
+        var textContent = ""
+        fun getAttribute(key: String) = attributes[key].orEmpty()
+        fun child(name: String) = children.firstOrNull { it.name == name }
+        fun all(name: String): Sequence<Element> = sequence {
+            for (child in children) {
+                if (child.name == name) yield(child)
+                if (child.children.isNotEmpty()) yieldAll(child.all(name))
+            }
+        }
+    }
+
+    private val textFields = setOf(
+        "name", "type", "time", "ele", "hr", "cad", "Time", "LatitudeDegrees", "LongitudeDegrees",
+        "AltitudeMeters", "Value", "Cadence", "RunCadence", "Id", "Notes", "Calories", "DistanceMeters",
+        "TotalTimeSeconds", "when", "coord", "coordinates",
+    )
+
     private fun parseXml(bytes: ByteArray): Element {
-        val f = DocumentBuilderFactory.newInstance()
-        // No external entities or DTDs: route files come from users.
-        f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-        runCatching { f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        runCatching { f.setFeature("http://xml.org/sax/features/external-general-entities", false) }
-        runCatching { f.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-        f.isXIncludeAware = false
-        f.isExpandEntityReferences = false
-        f.isNamespaceAware = true
-        return f.newDocumentBuilder().parse(ByteArrayInputStream(bytes)).documentElement
-    }
-
-    private val Node.name: String get() = localName ?: nodeName.substringAfter(':')
-
-    private fun Element.all(name: String): Sequence<Element> = sequence {
-        val list = getElementsByTagNameNS("*", name)
-        for (i in 0 until list.length) yield(list.item(i) as Element)
-    }
-
-    private fun Element.child(name: String): Element? {
-        var n = firstChild
-        while (n != null) { if (n is Element && n.name == name) return n; n = n.nextSibling }
-        return null
+        val parser = SAXParserFactory.newInstance().apply {
+            isNamespaceAware = true
+            isXIncludeAware = false
+            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            setFeature("http://xml.org/sax/features/external-general-entities", false)
+            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        }.newSAXParser()
+        parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "")
+        parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+        val root = Element("", emptyMap())
+        val stack = ArrayDeque<Element>()
+        stack.addLast(root)
+        val text = StringBuilder()
+        var count = 0
+        parser.parse(ByteArrayInputStream(bytes), object : DefaultHandler() {
+            override fun startElement(uri: String, localName: String, qName: String, attributes: Attributes) {
+                if (stack.size > 64 || ++count > 750_000) throw RouteParseException("route XML is too complex")
+                val attrs = when (localName) {
+                    "trkpt", "rtept" -> mapOf("lat" to attributes.getValue("lat").orEmpty(), "lon" to attributes.getValue("lon").orEmpty())
+                    "Activity" -> mapOf("Sport" to attributes.getValue("Sport").orEmpty())
+                    "Lap" -> mapOf("StartTime" to attributes.getValue("StartTime").orEmpty())
+                    else -> emptyMap()
+                }
+                val element = Element(localName, attrs)
+                stack.last().children.add(element)
+                stack.addLast(element)
+                text.clear()
+            }
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                if (stack.last().name in textFields) text.append(ch, start, length)
+            }
+            override fun endElement(uri: String, localName: String, qName: String) {
+                val element = stack.removeLast()
+                if (text.isNotEmpty()) element.textContent = text.toString()
+                text.clear()
+            }
+        })
+        return root.children.single()
     }
 
     private fun Element.text(name: String): String? = child(name)?.textContent?.trim()?.takeIf { it.isNotEmpty() }
@@ -48,8 +84,9 @@ internal object XmlRoutes {
         val pts = ArrayList<RawPoint>()
         val hr = ArrayList<RawHr>()
         val cad = ArrayList<RawCadence>()
-        val nodes = root.all("trkpt").toList().ifEmpty { root.all("rtept").toList() }
-        for (p in nodes) {
+        val nodes = root.all("trkpt").ifEmpty { root.all("rtept") }
+        for ((index, p) in nodes.withIndex()) {
+            RouteFiles.checkSamples(index + 1)
             val lat = p.getAttribute("lat").toDoubleOrNull() ?: continue
             val lon = p.getAttribute("lon").toDoubleOrNull() ?: continue
             val t = time(p.text("time"))
@@ -73,7 +110,8 @@ internal object XmlRoutes {
         val pts = ArrayList<RawPoint>()
         val hr = ArrayList<RawHr>()
         val cad = ArrayList<RawCadence>()
-        for (tp in activity.all("Trackpoint")) {
+        for ((index, tp) in activity.all("Trackpoint").withIndex()) {
+            RouteFiles.checkSamples(index + 1)
             val t = time(tp.text("Time"))
             val pos = tp.child("Position")
             val lat = pos?.text("LatitudeDegrees")?.toDoubleOrNull()
@@ -99,14 +137,17 @@ internal object XmlRoutes {
         )
     }
 
+    private val WHITESPACE = Regex("\\s+")
+
     fun kml(bytes: ByteArray, format: RouteFormat): ParsedRoute {
         val root = parseXml(bytes)
         val pts = ArrayList<RawPoint>()
         // gx:Track: <when> times paired with <gx:coord> "lon lat alt".
         for (track in root.all("Track")) {
             val whens = track.all("when").map { time(it.textContent.trim()) }.toList()
-            val coords = track.all("coord").map { it.textContent.trim().split(Regex("\\s+")) }.toList()
-            coords.forEachIndexed { i, c ->
+            track.all("coord").forEachIndexed { i, coord ->
+                RouteFiles.checkSamples(pts.size + 1)
+                val c = coord.textContent.trim().split(WHITESPACE, limit = 4)
                 val lon = c.getOrNull(0)?.toDoubleOrNull() ?: return@forEachIndexed
                 val lat = c.getOrNull(1)?.toDoubleOrNull() ?: return@forEachIndexed
                 pts += RawPoint(whens.getOrNull(i), lat, lon, c.getOrNull(2)?.toDoubleOrNull())
@@ -115,8 +156,9 @@ internal object XmlRoutes {
         // Plain LineString: "lon,lat[,alt] lon,lat[,alt] ...", no times.
         if (pts.isEmpty()) for (ls in root.all("LineString")) {
             val text = ls.text("coordinates") ?: continue
-            for (tuple in text.split(Regex("\\s+"))) {
-                val c = tuple.split(',')
+            for (tuple in text.splitToSequence(WHITESPACE)) {
+                RouteFiles.checkSamples(pts.size + 1)
+                val c = tuple.split(',', limit = 4)
                 val lon = c.getOrNull(0)?.toDoubleOrNull() ?: continue
                 val lat = c.getOrNull(1)?.toDoubleOrNull() ?: continue
                 pts += RawPoint(null, lat, lon, c.getOrNull(2)?.toDoubleOrNull())
@@ -126,21 +168,25 @@ internal object XmlRoutes {
         return ParsedRoute(format, name = placemark?.text("name") ?: root.all("Document").firstOrNull()?.text("name"), points = pts)
     }
 
-    fun kmz(bytes: ByteArray): ParsedRoute {
+    fun kmz(bytes: ByteArray, maxEntries: Int = 1024, maxExpanded: Int = RouteFiles.MAX_BYTES): ParsedRoute {
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            val buf = ByteArray(64 * 1024)
+            var remaining = maxExpanded
+            var entries = 0
             while (true) {
                 val e = zip.nextEntry ?: break
-                if (e.name.lowercase().endsWith(".kml")) {
-                    val out = java.io.ByteArrayOutputStream()
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = zip.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        if (out.size() > RouteFiles.MAX_BYTES) throw RouteParseException("file is too large")
-                    }
-                    return kml(out.toByteArray(), RouteFormat.KMZ)
+                if (++entries > maxEntries) throw RouteParseException("too many entries in KMZ")
+                val isKml = !e.isDirectory && e.name.endsWith(".kml", ignoreCase = true)
+                // Drain even skipped entries through the same expanded-byte budget.
+                val out = if (isKml) java.io.ByteArrayOutputStream() else null
+                while (true) {
+                    val n = zip.read(buf, 0, minOf(buf.size, remaining + 1))
+                    if (n < 0) break
+                    remaining -= n
+                    if (remaining < 0) throw RouteParseException("KMZ contents are too large")
+                    out?.write(buf, 0, n)
                 }
+                if (out != null) return kml(out.toByteArray(), RouteFormat.KMZ)
             }
         }
         throw RouteParseException("no KML inside the KMZ file")

@@ -57,12 +57,21 @@ class SyncRepository(private val ds: DataSource) {
      *   and its ID is listed in staleBase so the client re-pulls.
      */
     fun push(userId: UUID, actor: String, changes: List<SyncChange>): PushResponse = ds.transaction { c ->
+        lockWriter(c, userId)
+        pushLocked(c, userId, actor, changes)
+    }
+
+    internal fun lockWriter(c: Connection, userId: UUID) {
         // One writer per user at a time, so this user's seq values commit in order and a pull can
         // never move its cursor past a write that hasn't committed yet.
         c.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").use { st ->
             st.setString(1, userId.toString())
             st.executeQuery().close()
         }
+    }
+
+    /** The caller holds lockWriter for this user until the entire import commits. */
+    internal fun pushLocked(c: Connection, userId: UUID, actor: String, changes: List<SyncChange>): PushResponse {
         val accepted = ArrayList<SyncRecord>()
         val rejected = ArrayList<Rejection>()
         val stale = ArrayList<String>()
@@ -142,7 +151,7 @@ class SyncRepository(private val ds: DataSource) {
             if (!keepEdit && ch.baseVersion != null && ch.baseVersion!! < existing.version) stale += existing.id
             accepted += c.update(existingId, change, existing.version + 1, actor, userEdited)
         }
-        PushResponse(accepted, rejected, stale, unchanged)
+        return PushResponse(accepted, rejected, stale, unchanged)
     }
 
     /**
