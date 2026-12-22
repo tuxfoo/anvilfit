@@ -479,8 +479,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val unread = async { runCatching { api.conversations().sumOf { it.unread } }.getOrNull() }
         val left = async { runCatching { api.tasksDay(java.time.LocalDate.now(zoneOf(id)).toString()).count { !it.done } }.getOrNull() }
         val chats = async { runCatching { api.chats() }.getOrNull() }
-        Badges(unread.await(), left.await(), chats.await()?.takeIf { it.isNotEmpty() }?.sumOf { it.unread })
+        val staff = async { staffCache[id] ?: runCatching { api.me().isStaff }.getOrNull()?.also { staffCache[id] = it } }
+        Badges(unread.await(), left.await(), chats.await()?.takeIf { it.isNotEmpty() }?.sumOf { it.unread }, coach = staff.await() == true)
     }
+
+    /** Whether the account is a coach or admin (cached; a role change shows after the app restarts). */
+    private val staffCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    suspend fun coachMembers(id: String) = runCatching { apiFor(id).coachMembers() }
+    suspend fun coachOverview(id: String, days: Int) = runCatching { apiFor(id).coachOverview(days) }
+    suspend fun setMemberNotify(id: String, member: String, notify: Boolean) = runCatching { apiFor(id).setMemberNotify(member, notify) }
 
     /** Who the account signs in as (cached: it doesn't change). */
     private val meCache = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -1071,8 +1078,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** [chatUnread]: new in the account's group chats; null when it's in none (no button then). */
-data class Badges(val unread: Int?, val tasksLeft: Int?, val chatUnread: Int? = null)
+/** [chatUnread]: new in the account's group chats; null when it's in none (no button then). [coach]: show Members. */
+data class Badges(val unread: Int?, val tasksLeft: Int?, val chatUnread: Int? = null, val coach: Boolean = false)
 
 /** [waterGoalMl]: null when the account has no goal (turned off) or hasn't synced yet. */
 /** [fast]: one running now; [fasting]: the account's fasting setting (null until the first sync). */

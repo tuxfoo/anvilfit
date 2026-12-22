@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -102,7 +103,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { GOALS, SLEEP, TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS }
+enum class HomeTarget { GOALS, SLEEP, TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS, MEMBERS }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -642,6 +643,8 @@ private fun ActionGrid(a: Account, vm: AppViewModel, badges: Badges, onOpen: (Ho
         Item(Icons.AutoMirrored.Outlined.Chat, stringResource(R.string.messages_title), true, HomeTarget.MESSAGES, badges.unread, R.plurals.messages_unread),
         // Only for accounts in a group chat.
         badges.chatUnread?.let { Item(Icons.Outlined.Forum, stringResource(R.string.chat_title), true, HomeTarget.CHAT, it, R.plurals.chat_new) },
+        // Coaches and admins: the members they look after.
+        if (badges.coach) Item(Icons.Outlined.Groups, stringResource(R.string.members_title), true, HomeTarget.MEMBERS) else null,
     )
     // Three across on a tablet or an unfolded phone, two on a phone.
     BoxWithConstraints {

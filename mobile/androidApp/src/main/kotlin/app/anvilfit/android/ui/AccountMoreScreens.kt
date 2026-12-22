@@ -79,7 +79,7 @@ import kotlin.time.toJavaInstant
 // All of it lives on the server, so these screens need a connection.
 
 /** What a member can keep from their coaches, in the website's order (core: SHARE_CATEGORIES). */
-private val COACH_CATEGORIES = listOf(
+internal val COACH_CATEGORIES = listOf(
     "workouts" to R.string.coach_sees_workouts, "food" to R.string.coach_sees_food, "body" to R.string.coach_sees_body,
     "sleep" to R.string.coach_sees_sleep, "heart" to R.string.coach_sees_heart, "activity" to R.string.coach_sees_activity,
     "mood" to R.string.coach_sees_mood, "fasting" to R.string.coach_sees_fasting, "vitals" to R.string.coach_sees_vitals,
