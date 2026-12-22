@@ -118,10 +118,16 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = stack.size > 1) { back() }
                     // A notification asked for a screen (messages:<account>, schedule:<account>…): show that account, open it.
                     val opening by vm.openRequest.collectAsState()
+                    var planOpen by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
                     LaunchedEffect(opening) {
                         val o = opening ?: return@LaunchedEffect
                         val account = o.substringAfter(':')
-                        if (vm.accounts.value.any { it.id == account }) { vm.setActive(account); reset(listOf("home", o)) }
+                        if (vm.accounts.value.any { it.id == account }) {
+                            // Two meal-plan pushes in succession can target exactly the same stack.
+                            if (o == screen && o.startsWith("plans:")) planOpen++
+                            vm.setActive(account)
+                            reset(listOf("home", o))
+                        }
                         vm.openRequest.value = null
                     }
                     app.anvilfit.android.ui.RulesDialog(vm)
@@ -133,7 +139,9 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("goals:") -> app.anvilfit.android.ui.GoalsScreen(vm, screen.removePrefix("goals:"), back)
                         screen.startsWith("checkins:") -> app.anvilfit.android.ui.CheckInsScreen(vm, screen.removePrefix("checkins:"), back)
                         screen.startsWith("food:") -> screen.removePrefix("food:").let { id -> FoodScreen(vm, id, back) { go("plans:$id") } }
-                        screen.startsWith("plans:") -> app.anvilfit.android.ui.MealPlansScreen(vm, screen.removePrefix("plans:"), back)
+                        screen.startsWith("plans:") -> androidx.compose.runtime.key(planOpen) {
+                            app.anvilfit.android.ui.MealPlansScreen(vm, screen.removePrefix("plans:"), back)
+                        }
                         screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back, onWorkout = { w -> go("workout:$id/$w") }) { d -> go("heart:$id/$d") } }
                         // The account id has no "/"; the workout's id may.
                         screen.startsWith("workout:") -> screen.removePrefix("workout:").let { rest ->

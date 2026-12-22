@@ -312,12 +312,12 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
 
     suspend fun exercise(id: String): ExerciseOnly = call("GET", "/exercises/${java.net.URLEncoder.encode(id, "UTF-8")}", ExerciseOnly.serializer())
 
-    /** What the followed meal plan has on [date]; null when no plan is followed (or it hasn't started). */
     suspend fun mealPlans(): List<MealPlanRow> = call("GET", "/meal-plans", ListSerializer(MealPlanRow.serializer()))
     /** Follow [planId] from [startDate] (yyyy-mm-dd), or none (null). The plans as they are now. */
     suspend fun followPlan(planId: String?, startDate: String?): List<MealPlanRow> =
         call("PUT", "/meal-plans/active", ListSerializer(MealPlanRow.serializer()), json.encodeToString(ActivePlanBody.serializer(), ActivePlanBody(planId, startDate)))
     suspend fun deletePlan(id: String) = call<Unit>("DELETE", "/meal-plans/${enc(id)}", null)
+    /** What the followed meal plan has on [date]; null when no plan is followed (or it hasn't started). */
     suspend fun planDay(date: String): PlanDayOnly? = call("GET", "/meal-plans/day?date=$date", PlanDayOnly.serializer().nullable)
 
     suspend fun personalRecords(): RecordsData = call("GET", "/personal-records", RecordsData.serializer())

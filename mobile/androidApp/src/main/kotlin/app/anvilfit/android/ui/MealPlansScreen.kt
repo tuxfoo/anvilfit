@@ -41,6 +41,7 @@ import app.anvilfit.android.net.MealPlanRow
 import app.anvilfit.core.food.MealPlan
 import app.anvilfit.core.food.MealPlans
 import app.anvilfit.core.model.MealType
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -60,22 +61,27 @@ fun MealPlansScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var plans by remember(id) { mutableStateOf<List<MealPlanRow>?>(null) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember(id) { mutableStateOf(true) }
     var opened by rememberSaveable(id) { mutableStateOf(setOf<String>()) }
     var following by rememberSaveable(id) { mutableStateOf<String?>(null) }
     var deleting by remember(id) { mutableStateOf<MealPlanRow?>(null) }
     val zone = vm.zoneOf(id)
 
     LaunchedEffect(id, reload) {
-        vm.mealPlans(id).fold({ plans = it; error = null }, { error = res.errorText(it, R.string.error_load) })
+        val result = vm.mealPlans(id)
+        ensureActive()
+        result.fold({ plans = it; error = null }, { error = res.errorText(it, R.string.error_load) })
+        busy = false
     }
-    fun act(work: suspend () -> Result<*>) {
+    fun act(work: suspend () -> Result<List<MealPlanRow>>) {
         if (busy) return
         busy = true
         scope.launch {
-            val r = work()
+            val result = work()
+            ensureActive()
+            // PUT returns the updated list. A second GET could fail and leave the old plan actionable.
+            result.fold({ plans = it; error = null }, { error = res.errorText(it, R.string.error_save) })
             busy = false
-            r.exceptionOrNull()?.let { error = res.errorText(it, R.string.error_save) } ?: run { error = null; reload++ }
         }
     }
 
@@ -83,7 +89,7 @@ fun MealPlansScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         Text(stringResource(R.string.plans_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         error?.let { e ->
             Text(e, color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { reload++ }) { Text(stringResource(R.string.common_retry)) }
+            TextButton(enabled = !busy, onClick = { busy = true; reload++ }) { Text(stringResource(R.string.common_retry)) }
         }
         val list = plans
         when {
@@ -131,7 +137,7 @@ fun MealPlansScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         DatePickerDialog(
             onDismissRequest = { following = null },
             confirmButton = {
-                TextButton(enabled = state.selectedDateMillis != null && !busy, onClick = {
+                TextButton(enabled = state.selectedDateMillis != null && !busy && plans?.any { it.id == planId && !it.active } == true, onClick = {
                     val start = java.time.Instant.ofEpochMilli(state.selectedDateMillis!!).atZone(ZoneOffset.UTC).toLocalDate()
                     following = null
                     act { vm.followPlan(id, planId, start) }
@@ -144,7 +150,12 @@ fun MealPlansScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { deleting = null },
             text = { Text(stringResource(R.string.plans_confirm_delete, v.plan.name)) },
-            confirmButton = { TextButton(onClick = { deleting = null; act { vm.deletePlan(id, v.id) } }) { Text(stringResource(R.string.chat_delete)) } },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    deleting = null
+                    act { vm.deletePlan(id, v.id).map { plans.orEmpty().filterNot { it.id == v.id } } }
+                }) { Text(stringResource(R.string.chat_delete)) }
+            },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
