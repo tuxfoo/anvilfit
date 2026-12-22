@@ -32,4 +32,22 @@ class OverruledTest {
         assertEquals(setOf("type", "route"), late.payload.keys)
         assertEquals("\"YOGA\"", late.payload["type"].toString())
     }
+
+    @Test fun `only the first missing route gets in, after an edit still waiting too`() {
+        val t = Instant.parse("2026-11-04T06:00:00Z")
+        fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+        val stored = SyncRecord("a", RecordKinds.EXERCISE_SESSION, Provenance("app.example.tracker"), t, null, json("""{"type":"YOGA"}"""), false, 2, 5, t, "me", userEdited = true)
+        val r1 = change("a", true).copy(payload = json("""{"type":"RUNNING","route":[{"lat":1.0,"lon":2.0}]}"""))
+        val r2 = change("a", true).copy(payload = json("""{"type":"RUNNING","route":[{"lat":3.0,"lon":4.0}]}"""))
+        // Stored edit: the first route merges, the second finds a route already there.
+        val both = withoutOverruled(listOf(r1, r2), mapOf("a" to stored))
+        assertEquals(1, both.size)
+        assertEquals("1.0", both.single().payload["route"]!!.toString().substringAfter("\"lat\":").substringBefore(","))
+        // An edit still in the queue takes the first route the same way, keeping the person's fields.
+        val edit = change("a", false).copy(payload = json("""{"type":"WALKING"}"""))
+        val queued = withoutOverruled(listOf(edit, r1, r2))
+        assertEquals(2, queued.size)
+        assertEquals(setOf("type", "route"), queued[1].payload.keys)
+        assertEquals("\"WALKING\"", queued[1].payload["type"].toString())
+    }
 }

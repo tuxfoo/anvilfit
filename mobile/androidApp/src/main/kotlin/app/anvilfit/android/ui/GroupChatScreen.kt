@@ -171,10 +171,17 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     var busy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ChatMessageRow?>(null) }
     var editing by rememberSaveable(c.groupId) { mutableStateOf<String?>(null) }
-    val report = rememberReport(vm, account) { older = emptyList(); tick++ }
+    // Every change (a post, edit, delete, reaction, block) starts a new generation: a read begun before it
+    // is dropped when it answers, so a slow earlier read can't bring back what was changed or blocked.
+    val gen = remember(c.groupId) { intArrayOf(0) }
+    var refreshing by remember(c.groupId) { mutableIntStateOf(0) }
+    val report = rememberReport(vm, account) { gen[0]++; older = emptyList(); tick++ }
     LaunchedEffect(c.groupId, tick) {
         while (true) {
-            vm.chat(account, c.groupId).fold({ p ->
+            val g = gen[0]
+            val got = vm.chat(account, c.groupId)
+            // A refresh after a change is under way: it sets both lists; this one would only race it.
+            if (g == gen[0] && refreshing == 0) got.fold({ p ->
                 // New posts push the last ones off the first page: those move to the older ones instead of vanishing.
                 val last = p.posts.lastOrNull()?.createdAt
                 if (older.isEmpty()) more = p.more
@@ -188,20 +195,29 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
      * Shows a change: the first page again, then the older pages that were loaded (the 20-second refresh leaves
      * those alone), one after another from the fresh first page, so nothing read earlier can overwrite them.
      */
-    fun changed() {
-        scope.launch {
-            val first = vm.chat(account, c.groupId).getOrElse { error = res.errorText(it, R.string.chat_load_failed); return@launch }
+    suspend fun refresh(g: Int) {
+        run {
+            val first = vm.chat(account, c.groupId).getOrElse { if (g == gen[0]) error = res.errorText(it, R.string.chat_load_failed); return }
             val oldest = older.lastOrNull()?.createdAt
             val again = mutableListOf<ChatMessageRow>()
             var hasMore = first.more
             var from = first.posts.lastOrNull()?.createdAt
             while (oldest != null && hasMore && from != null && from > oldest) {
-                val page = vm.chat(account, c.groupId, from).getOrElse { error = res.errorText(it, R.string.chat_load_failed); return@launch }
+                val page = vm.chat(account, c.groupId, from).getOrElse { if (g == gen[0]) error = res.errorText(it, R.string.chat_load_failed); return }
+                if (g != gen[0]) return
                 again += page.posts
                 hasMore = page.more
                 from = page.posts.lastOrNull()?.createdAt
             }
+            if (g != gen[0]) return
             posts = first.posts; older = again; more = hasMore; error = null
+        }
+    }
+    fun changed() {
+        val g = ++gen[0]
+        refreshing++
+        scope.launch {
+            try { refresh(g) } finally { refreshing-- }
         }
     }
     val latest = posts?.let { p -> p.firstOrNull()?.id to p.sumOf { it.comments.size } }
@@ -249,8 +265,10 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
         if (more) item {
             OutlinedButton(onClick = {
                 val oldest = shown?.lastOrNull()?.createdAt ?: return@OutlinedButton
+                val g = gen[0]
                 scope.launch {
-                    vm.chat(account, c.groupId, oldest).fold({ p -> older = older + p.posts; more = p.more }, { error = res.errorText(it, R.string.chat_load_failed) })
+                    val got = vm.chat(account, c.groupId, oldest)
+                    if (g == gen[0]) got.fold({ p -> older = older + p.posts.filter { n -> older.none { it.id == n.id } }; more = p.more }, { error = res.errorText(it, R.string.chat_load_failed) })
                 }
             }) { Text(stringResource(R.string.chat_older)) }
         }

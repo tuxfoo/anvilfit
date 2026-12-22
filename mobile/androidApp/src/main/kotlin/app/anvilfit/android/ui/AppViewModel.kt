@@ -333,9 +333,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     data class TwoStep(val account: String, val setup: app.anvilfit.android.net.TwoStepSetup? = null, val codes: List<String>? = null)
     val twoStep = MutableStateFlow<Map<String, TwoStep>>(emptyMap())
     fun twoStepDone(id: String) = twoStep.update { it - id }
+    /** Codes on screen only while the account is here and signed in: a late answer, removal or expiry drops them. */
+    private fun keepsTwoStep(id: String) = accounts.value.any { it.id == id && !it.signedOut }
+    init {
+        viewModelScope.launch { accounts.collect { list -> twoStep.update { m -> m.filterKeys { id -> list.any { it.id == id && !it.signedOut } } } } }
+    }
     suspend fun twoStepStatus(id: String) = runCatching { apiFor(id).twoStep() }
     private suspend fun twoStepDo(id: String, work: suspend () -> TwoStep?): Throwable? =
-        viewModelScope.async { runCatching { work() }.onSuccess { t -> twoStep.update { if (t == null) it - id else it + (id to t) } }.exceptionOrNull() }.await()
+        viewModelScope.async { runCatching { work() }.onSuccess { t -> twoStep.update { if (t == null || !keepsTwoStep(id)) it - id else it + (id to t) } }.exceptionOrNull() }.await()
     suspend fun twoStepBegin(id: String, password: String) = twoStepDo(id) { TwoStep(id, setup = apiFor(id).twoStepSetup(password)) }
     suspend fun twoStepEnable(id: String, code: String) = twoStepDo(id) { TwoStep(id, codes = apiFor(id).twoStepEnable(code)) }
     suspend fun newRecoveryCodes(id: String, password: String, code: String) = twoStepDo(id) { TwoStep(id, codes = apiFor(id).newRecoveryCodes(password, code)) }

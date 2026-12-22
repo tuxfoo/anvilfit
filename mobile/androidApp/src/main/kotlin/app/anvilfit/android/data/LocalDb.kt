@@ -171,19 +171,21 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
  * comes: the change then shows the person's version with that route.
  */
 internal fun withoutOverruled(changes: List<SyncChange>, stored: Map<String, SyncRecord> = emptyMap()): List<SyncChange> {
-    val edited = HashSet<String>()
+    // The person's version of each edited entry as the queue goes: the stored one, then each edit of theirs in
+    // the list, then that with a late route. Only the first route an edited workout is missing gets in.
+    val mine = HashMap<String, SyncChange>()
+    stored.values.forEach { r -> mine[r.id] = SyncChange(r.id, r.kind, r.provenance, r.startTime, r.endTime, r.payload, r.deleted, fromSource = true) }
     return changes.mapNotNull { c ->
-        val mine = stored[c.id]
+        val edited = mine[c.id]
         when {
-            !c.fromSource -> { if (c.provenance.isExternal) edited += c.id; c }
-            c.id in edited -> null
-            mine == null -> c
-            else -> lateRoute(c, mine)
+            !c.fromSource -> { if (c.provenance.isExternal) mine[c.id] = c; c }
+            edited == null -> c
+            else -> lateRoute(c, edited)?.also { mine[c.id] = it }
         }
     }
 }
 
-private fun lateRoute(c: SyncChange, mine: SyncRecord): SyncChange? {
+private fun lateRoute(c: SyncChange, mine: SyncChange): SyncChange? {
     fun route(p: kotlinx.serialization.json.JsonObject) = (p["route"] as? kotlinx.serialization.json.JsonArray)?.takeIf { it.isNotEmpty() }
     if (c.kind != app.anvilfit.core.sync.RecordKinds.EXERCISE_SESSION || c.deleted || mine.deleted || route(mine.payload) != null) return null
     val new = route(c.payload) ?: return null

@@ -161,9 +161,8 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
                     }
                     // Once the server has the workout: before that there's nothing to comment on.
                     if (d != null) {
-                        var tick by remember { mutableIntStateOf(0) }
-                        val thread by produceState<AppViewModel.DayThread?>(null, id, recordId, lastSync, tick) { value = vm.recordThread(id, recordId).getOrNull() ?: value }
-                        thread?.let { DayThreadCard(vm, id, it, R.string.wd_comments, R.string.wd_comments_empty) { tick++ } }
+                        val live = rememberLiveThread(id, recordId, lastSync) { vm.recordThread(id, recordId) }
+                        LiveThreadCard(vm, id, live, R.string.wd_comments, R.string.wd_comments_empty)
                     }
                 }
             }
