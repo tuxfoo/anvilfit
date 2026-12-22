@@ -2688,6 +2688,13 @@ class ServerTest {
         // Once it has one, the app's other versions are ignored as before.
         client.push(me, run(5))
         assertEquals(3, (stored().single().payload["route"] as JsonArray).size)
+        // A later version from the app without the route (not readable this time): going back to the app's
+        // version still brings the route.
+        client.push(me, run(0))
+        val back = client.post("/api/v1/records/$id/revert") { bearerAuth(me) }.body<SyncRecord>()
+        assertEquals(5, (back.payload["route"] as JsonArray).size, "the app's latest route")
+        assertEquals(null, back.payload["routeWithheld"])
+        assertEquals("\"RUNNING\"", back.payload["type"].toString())
         // Deleted stays deleted.
         client.push(me, app.anvilfit.core.activity.WorkoutEdit.delete(stored().single()))
         client.push(me, run(5))

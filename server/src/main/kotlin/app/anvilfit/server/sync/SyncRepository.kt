@@ -167,7 +167,13 @@ class SyncRepository(private val ds: DataSource) {
     data class SourceVersion(val startTime: Instant, val endTime: Instant? = null, val payload: JsonObject, val deleted: Boolean = false)
 
     private fun Connection.keepSource(id: UUID, ch: SyncChange) {
-        val v = SourceVersion(ch.startTime, ch.endTime, ch.payload, ch.deleted)
+        // A version sent without its route (the phone couldn't read it this time) keeps the route kept before,
+        // so going back to the app's version later doesn't lose it.
+        val before = if ("routeWithheld" in ch.payload) prepareStatement("SELECT source_version FROM records WHERE id = ?").use { st ->
+            st.setObject(1, id); st.executeQuery().use { rs -> if (rs.next()) rs.getString(1)?.let { json.decodeFromString(SourceVersion.serializer(), it) } else null }
+        } else null
+        val payload = keepWithheldRoute(ch, before?.let { SyncRecord(id.toString(), ch.kind, ch.provenance, it.startTime, it.endTime, it.payload, it.deleted, 0, 0, it.startTime, "") }).payload
+        val v = SourceVersion(ch.startTime, ch.endTime, payload, ch.deleted)
         prepareStatement("UPDATE records SET source_version = ?::jsonb WHERE id = ?").use { st ->
             st.setString(1, json.encodeToString(SourceVersion.serializer(), v)); st.setObject(2, id); st.executeUpdate()
         }

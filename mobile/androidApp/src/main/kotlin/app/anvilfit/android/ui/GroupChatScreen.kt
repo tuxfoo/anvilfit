@@ -184,20 +184,24 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
             delay(20_000)
         }
     }
-    /** Shows a change: the first page again, and the older pages that were loaded (the 20-second refresh leaves those alone). */
+    /**
+     * Shows a change: the first page again, then the older pages that were loaded (the 20-second refresh leaves
+     * those alone), one after another from the fresh first page, so nothing read earlier can overwrite them.
+     */
     fun changed() {
-        tick++
-        val oldest = older.lastOrNull()?.createdAt ?: return
         scope.launch {
-            var from = posts?.lastOrNull()?.createdAt ?: return@launch
+            val first = vm.chat(account, c.groupId).getOrElse { error = res.errorText(it, R.string.chat_load_failed); return@launch }
+            val oldest = older.lastOrNull()?.createdAt
             val again = mutableListOf<ChatMessageRow>()
-            do {
+            var hasMore = first.more
+            var from = first.posts.lastOrNull()?.createdAt
+            while (oldest != null && hasMore && from != null && from > oldest) {
                 val page = vm.chat(account, c.groupId, from).getOrElse { error = res.errorText(it, R.string.chat_load_failed); return@launch }
                 again += page.posts
-                from = page.posts.lastOrNull()?.createdAt ?: break
-                more = page.more
-            } while (page.more && from > oldest)
-            older = again
+                hasMore = page.more
+                from = page.posts.lastOrNull()?.createdAt
+            }
+            posts = first.posts; older = again; more = hasMore; error = null
         }
     }
     val latest = posts?.let { p -> p.firstOrNull()?.id to p.sumOf { it.comments.size } }
