@@ -284,9 +284,10 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
                 h.getOrThrow().isEmpty() -> Text(stringResource(R.string.tasks_history_none), style = MaterialTheme.typography.bodySmall)
                 else -> Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     fun measureOf(part: String) = if (part.isEmpty()) t.task.measure else t.task.parts.firstOrNull { it.id == part }?.measure
-                    // Best of everything listed, today's result included (t.best is only the days before).
+                    // The best so far: t.best (the days before; the list stops at 200) and what's listed, today included.
                     val bests = h.getOrThrow().groupBy { it.part }.mapValues { (part, rows) ->
-                        if (measureOf(part)?.better == "lower") rows.minOf { it.value } else rows.maxOf { it.value }
+                        val all = rows.map { it.value } + listOfNotNull(t.best[part])
+                        if (measureOf(part)?.better == "lower") all.min() else all.max()
                     }
                     for (p in h.getOrThrow().asReversed().take(20)) {
                         val part = t.task.parts.firstOrNull { it.id == p.part }
