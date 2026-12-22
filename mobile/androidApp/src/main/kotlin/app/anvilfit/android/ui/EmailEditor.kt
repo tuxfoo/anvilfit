@@ -23,8 +23,11 @@ internal class EmailEditor(
         val staff: Boolean = false,
         val busy: Boolean = false,
         val sent: Boolean = false,
-        val error: Throwable? = null,
-    )
+        val actionError: Throwable? = null,
+        val refreshError: Throwable? = null,
+    ) {
+        val error get() = refreshError ?: actionError
+    }
 
     private val current = MutableStateFlow(State())
     val state = current.asStateFlow()
@@ -37,14 +40,14 @@ internal class EmailEditor(
             refreshPending = true
             return
         }
-        current.value = State(busy = true)
-        run {
+        current.value = old.copy(busy = true, refreshError = null)
+        run(refreshing = true) {
             val st = status()
             val next = if (st.serverSends && st.verified) {
                 val (email, staff) = preferences()
                 State(st, email, staff)
             } else State(st)
-            if (st == old.address) next.copy(sent = old.sent, error = old.error) else next
+            if (st == old.address) next.copy(sent = old.sent, actionError = old.actionError) else next
         }
     }
 
@@ -52,10 +55,10 @@ internal class EmailEditor(
         val old = current.value
         val st = old.address ?: return
         if (old.busy || !st.serverSends || st.verified) return
-        current.value = old.copy(busy = true, sent = false, error = null)
+        current.value = old.copy(busy = true, sent = false, actionError = null, refreshError = null)
         run {
             send()
-            old.copy(sent = true, error = null)
+            old.copy(sent = true, actionError = null, refreshError = null)
         }
     }
 
@@ -63,18 +66,19 @@ internal class EmailEditor(
         val old = current.value
         val st = old.address ?: return
         if (old.busy || !st.serverSends || !st.verified) return
-        current.value = old.copy(busy = true, error = null)
-        run { old.copy(email = save(edit), error = null) }
+        current.value = old.copy(busy = true, actionError = null, refreshError = null)
+        run { old.copy(email = save(edit), actionError = null, refreshError = null) }
     }
 
-    private fun run(work: suspend () -> State) {
+    private fun run(refreshing: Boolean = false, work: suspend () -> State) {
         scope.launch {
             current.value = try {
                 work()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                current.value.copy(busy = false, error = e)
+                if (refreshing) current.value.copy(busy = false, refreshError = e)
+                else current.value.copy(busy = false, actionError = e)
             }
             if (refreshPending) {
                 refreshPending = false
