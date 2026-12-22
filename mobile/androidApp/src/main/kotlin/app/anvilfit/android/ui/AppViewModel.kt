@@ -489,6 +489,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun coachOverview(id: String, days: Int) = runCatching { apiFor(id).coachOverview(days) }
     suspend fun memberDay(id: String, member: String, date: java.time.LocalDate) = runCatching { apiFor(id).memberDay(member, date.toString()) }
     suspend fun memberSettings(id: String, member: String) = runCatching { apiFor(id).memberSettings(member) }
+    /** Null when the task was set, else what went wrong. */
+    suspend fun giveTask(id: String, member: String, task: app.anvilfit.core.tasks.OwnTask): String? =
+        runCatching { apiFor(id).giveTask(task, listOf(member)) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun setMemberNotify(id: String, member: String, notify: Boolean) = runCatching { apiFor(id).setMemberNotify(member, notify) }
 
     /** Who the account signs in as (cached: it doesn't change). */

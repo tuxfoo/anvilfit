@@ -1741,4 +1741,9 @@
     <string name="member_day_workouts">Workouts</string>
     <string name="member_day_nothing">Nothing recorded.</string>
     <string name="member_day_not_shared">Not shared with coaches</string>
+    <string name="members_give_task">Give a task</string>
+    <string name="give_task_title">Give a task</string>
+    <string name="give_task_for">For %1$s. It shows on their Tasks from the start day, and they're notified.</string>
+    <string name="give_task_done_plain">Task set.</string>
+    <string name="give_task_done">Task set for %1$s.</string>
 </resources>

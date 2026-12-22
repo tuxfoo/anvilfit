@@ -103,7 +103,7 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             ) {
                 val task = editing
                 if (task != null) {
-                    Form(Json.decodeFromString(OwnTask.serializer(), draftJson), busy, error, { draftJson = Json.encodeToString(OwnTask.serializer(), it) }) { done ->
+                    TaskForm(Json.decodeFromString(OwnTask.serializer(), draftJson), busy, error, { draftJson = Json.encodeToString(OwnTask.serializer(), it) }) { done ->
                         busy = true; error = null
                         scope.launch {
                             error = vm.saveOwnTask(id, task.ifEmpty { null }, done)
@@ -153,7 +153,7 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Form(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnTask) -> Unit, onSave: (OwnTask) -> Unit) {
+internal fun TaskForm(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnTask) -> Unit, onSave: (OwnTask) -> Unit) {
     val res = LocalResources.current
     @Composable fun label(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
     OutlinedTextField(t.title, { onChange(t.copy(title = it.take(120))) }, label = { Text(stringResource(R.string.own_task)) }, placeholder = { Text(stringResource(R.string.own_task_example)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
