@@ -384,15 +384,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         api.tasksDay(date.toString()) to api.taskSettings()
     }
 
-    /** What the followed meal plan has today (null: none; failure: offline). */
-    suspend fun planToday(id: String): Result<app.anvilfit.android.net.PlanDayOnly?> = runCatching {
-        apiFor(id).planDay(java.time.LocalDate.now(zoneOf(id)).toString())
+    // A follow, stop or delete survives Back and rotation. Both screens wait for it before reading.
+    private val planLocks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
+    private suspend fun <T> planTurn(id: String, work: suspend (PortalApi) -> T) = runCatching {
+        planLocks.getOrPut(id) { kotlinx.coroutines.sync.Mutex() }.withLock { work(apiFor(id)) }
     }
 
+    /** What the followed meal plan has today (null: none; failure: offline). */
+    suspend fun planToday(id: String) = planTurn(id) { it.planDay(java.time.LocalDate.now(zoneOf(id)).toString()) }
+    suspend fun mealPlans(id: String) = planTurn(id) { it.mealPlans() }
+    suspend fun followPlan(id: String, planId: String?, start: java.time.LocalDate?) = viewModelScope.async {
+        planTurn(id) { it.followPlan(planId, start?.toString()) }
+    }.await()
+    suspend fun deletePlan(id: String, planId: String) = viewModelScope.async {
+        planTurn(id) { it.deletePlan(planId) }
+    }.await()
+
     /** Logs a planned food as eaten in [meal], now; stays on the screen. */
-    suspend fun mealPlans(id: String) = runCatching { apiFor(id).mealPlans() }
-    suspend fun followPlan(id: String, planId: String?, start: java.time.LocalDate?) = runCatching { apiFor(id).followPlan(planId, start?.toString()) }
-    suspend fun deletePlan(id: String, planId: String) = runCatching { apiFor(id).deletePlan(planId) }
     fun logPlanned(id: String, f: app.anvilfit.core.food.PlannedFood, meal: app.anvilfit.core.model.MealType) = addFood(id, app.anvilfit.core.food.MealPlans.entry(f, meal))
 
     suspend fun records(id: String): Result<Pair<app.anvilfit.android.net.RecordsData, app.anvilfit.core.model.UnitSystem>> = runCatching {
