@@ -175,6 +175,7 @@ fun AccountScreen(vm: AppViewModel, id: String, go: (String) -> Unit, onBack: ()
                 }
                 a.pushError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 if (a.push && !a.signedOut) MoreRow(R.string.push_kinds_title, null) { go("pushkinds:$id") }
+                if (!a.signedOut) MoreRow(R.string.email_notify_title, null) { go("emailnotify:$id") }
                 HorizontalDivider()
                 TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.account_remove_account_from_phone), color = MaterialTheme.colorScheme.error) }
             }

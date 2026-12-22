@@ -133,6 +133,8 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class ExercisePageRow(val total: Int, val items: List<ExerciseRow>)
 @Serializable data class StartProgram(val startDate: String)
 @Serializable data class AssignedCount(val tasks: Int)
+/** GET /account/email: the address, whether it's confirmed, and whether the server sends email at all. */
+@Serializable data class EmailStatusRow(val address: String = "", val verified: Boolean = false, val serverSends: Boolean = false)
 /** POST /import/route: what became of a route file. */
 @Serializable data class RouteImportRow(val heartRateSamples: Int = 0, val merged: Boolean = false)
 /** GET /tasks/{id}/history: an earlier result ("" part: the task's own). */
@@ -312,6 +314,8 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
 
     suspend fun exercise(id: String): ExerciseOnly = call("GET", "/exercises/${java.net.URLEncoder.encode(id, "UTF-8")}", ExerciseOnly.serializer())
 
+    suspend fun emailStatus(): EmailStatusRow = call("GET", "/account/email", EmailStatusRow.serializer())
+    suspend fun sendEmailConfirmation() = call<Unit>("POST", "/account/email/confirm", null)
     suspend fun mealPlans(): List<MealPlanRow> = call("GET", "/meal-plans", ListSerializer(MealPlanRow.serializer()))
     /** Follow [planId] from [startDate] (yyyy-mm-dd), or none (null). The plans as they are now. */
     suspend fun followPlan(planId: String?, startDate: String?): List<MealPlanRow> =

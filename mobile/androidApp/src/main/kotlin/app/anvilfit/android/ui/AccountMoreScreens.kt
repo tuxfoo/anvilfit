@@ -64,6 +64,9 @@ import app.anvilfit.core.model.UserSettings
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonObject
+import app.anvilfit.android.net.setTo
 import java.time.ZoneId
 import kotlin.time.toJavaInstant
 
@@ -227,12 +230,7 @@ fun PushKindsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     }
     AccountPage(R.string.push_kinds_title, onBack) {
         val s = settings ?: return@AccountPage NotYet(error) { reload++ }
-        val kinds = listOf(
-            "messages" to R.string.push_kind_messages, "group_chat" to R.string.push_kind_group_chat, "comments" to R.string.push_kind_comments,
-            "reactions" to R.string.push_kind_reactions, "tasks" to R.string.push_kind_tasks, "records" to R.string.push_kind_records, "bookings" to R.string.push_kind_bookings,
-            (if (staff) "member_entries" to R.string.push_kind_member_entries else "announcements" to R.string.push_kind_announcements),
-            "coach_entries" to R.string.push_kind_coach_entries,
-        )
+        val kinds = notifyKinds(staff)
         Column {
             for ((key, label) in kinds) TickRow(stringResource(label), key !in s.pushOff, !saver.busy) { on ->
                 saver.save(if (on) removeFrom("pushOff", key) else addTo("pushOff", key))
@@ -240,6 +238,89 @@ fun PushKindsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         }
         Hint(stringResource(R.string.push_kinds_hint))
     }
+}
+
+/** What can be notified about, as on the website (push and email alike). */
+private fun notifyKinds(staff: Boolean) = listOf(
+    "messages" to R.string.push_kind_messages, "group_chat" to R.string.push_kind_group_chat, "comments" to R.string.push_kind_comments,
+    "reactions" to R.string.push_kind_reactions, "tasks" to R.string.push_kind_tasks, "records" to R.string.push_kind_records, "bookings" to R.string.push_kind_bookings,
+    (if (staff) "member_entries" to R.string.push_kind_member_entries else "announcements" to R.string.push_kind_announcements),
+    "coach_entries" to R.string.push_kind_coach_entries,
+)
+
+/** Notifications by email: its own page, since it doesn't need push on this phone. */
+@Composable
+fun EmailNotifyScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+    val res = LocalResources.current
+    var settings by remember(id) { mutableStateOf<UserSettings?>(null) }
+    var staff by remember(id) { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    val saver = rememberSaver(vm, id) { settings = it }
+    LaunchedEffect(id, reload) {
+        error = null
+        vm.pushKinds(id).fold({ (s, isStaff) -> staff = isStaff; settings = s }) { error = res.errorText(it, R.string.error_load) }
+    }
+    AccountPage(R.string.email_notify_title, onBack) {
+        val s = settings ?: return@AccountPage NotYet(error) { reload++ }
+        EmailNotifications(vm, id, s, notifyKinds(staff), saver)
+    }
+}
+
+/**
+ * Notifications by email, as on the website: confirm the address first, then off, each as it happens or a
+ * morning digest, for the kinds ticked. Only when the server sends email.
+ */
+@Composable
+private fun EmailNotifications(vm: AppViewModel, id: String, s: UserSettings, kinds: List<Pair<String, Int>>, saver: Saver) {
+    val res = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var status by remember(id) { mutableStateOf<app.anvilfit.android.net.EmailStatusRow?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(id) { vm.emailStatus(id).fold({ status = it; loadFailed = null }, { loadFailed = res.errorText(it, R.string.error_load) }) }
+    loadFailed?.let { Text(it, color = MaterialTheme.colorScheme.error); return }
+    val st = status ?: run { CircularProgressIndicator(); return }
+    if (!st.serverSends) { Text(stringResource(R.string.email_notify_server_off)); return }
+    fun emailChange(mode: String = s.email.mode, off: Set<String> = s.email.off) = setTo("email", buildJsonObject {
+        put("mode", JsonPrimitive(mode)); put("off", JsonArray(off.sorted().map(::JsonPrimitive)))
+    })
+    if (!st.verified) {
+        Text(stringResource(R.string.email_notify_confirm_first, st.address), style = MaterialTheme.typography.bodyMedium)
+        Button(enabled = !sending, onClick = {
+            sending = true; note = null
+            scope.launch {
+                vm.sendEmailConfirmation(id).fold(
+                    { failed = false; note = res.getString(R.string.email_notify_link_sent, st.address) },
+                    { failed = true; note = res.errorText(it, R.string.error_save) },
+                )
+                sending = false
+            }
+        }) { Text(stringResource(R.string.email_notify_send_link)) }
+    } else {
+        Hint(stringResource(R.string.email_notify_intro, st.address))
+        Column {
+            for ((m, label) in listOf("off" to R.string.email_notify_off, "instant" to R.string.email_notify_instant, "daily" to R.string.email_notify_daily)) Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(s.email.mode == m, enabled = !saver.busy, role = Role.RadioButton) { saver.save(emailChange(mode = m)) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(s.email.mode == m, null, enabled = !saver.busy)
+                Text(stringResource(label), Modifier.padding(start = 12.dp))
+            }
+        }
+        if (s.email.mode != "off") {
+            Text(stringResource(R.string.email_notify_which), style = MaterialTheme.typography.bodyMedium)
+            Column {
+                for ((key, label) in kinds) TickRow(stringResource(label), key !in s.email.off, !saver.busy) { on ->
+                    saver.save(emailChange(off = if (on) s.email.off - key else s.email.off + key))
+                }
+            }
+        }
+        Hint(stringResource(R.string.email_notify_english))
+    }
+    note?.let { Text(it, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall) }
 }
 
 /** The account's password, and where it's signed in. */

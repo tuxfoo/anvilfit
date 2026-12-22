@@ -168,6 +168,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("blocked:") -> app.anvilfit.android.ui.BlockedScreen(vm, screen.removePrefix("blocked:"), back)
                         screen.startsWith("prefs:") -> screen.removePrefix("prefs:").let { id -> app.anvilfit.android.ui.PreferencesScreen(vm, id, back) { go("goals:$id") } }
                         screen.startsWith("sharing:") -> app.anvilfit.android.ui.SharingScreen(vm, screen.removePrefix("sharing:"), back)
+                        screen.startsWith("emailnotify:") -> app.anvilfit.android.ui.EmailNotifyScreen(vm, screen.removePrefix("emailnotify:"), back)
                         screen.startsWith("pushkinds:") -> app.anvilfit.android.ui.PushKindsScreen(vm, screen.removePrefix("pushkinds:"), back)
                         screen.startsWith("twostep:") -> app.anvilfit.android.ui.TwoStepScreen(vm, screen.removePrefix("twostep:"), back)
                         screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)
