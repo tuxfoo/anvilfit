@@ -134,6 +134,16 @@
       if (historyRuns.get(t.id) === run) history[t.id] = results;
     } catch (e) { if (historyRuns.get(t.id) === run) error = e instanceof Error ? e.message : tr('common.somethingWrong'); }
   }
+  /** The best of the listed results per part, today's included (t.best only covers the days before). */
+  function bestsOf(task: Task, h: PastResult[]): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const r of h) {
+      const cur = out[r.part], lower = measureOf(task, r.part)?.better === 'lower';
+      if (cur == null || (lower ? r.value < cur : r.value > cur)) out[r.part] = r.value;
+    }
+    return out;
+  }
+
   function toggleHistory(t: TaskDay) {
     if (history[t.id]) { historyRuns.set(t.id, (historyRuns.get(t.id) ?? 0) + 1); history[t.id] = undefined; } else loadHistory(t);
   }
@@ -337,6 +347,7 @@
           </div>
           {#if history[t.id]}
             {@const h = history[t.id]!}
+            {@const bests = bestsOf(t.task, h)}
             {#if !h.length}<p class="small muted body">{tr('tasks.today.noResults')}</p>
             {:else}
               <div class="table-scroll"><table class="history small body">
@@ -344,7 +355,7 @@
                 <tbody>
                   {#each [...h].reverse().slice(0, 20) as r (r.day + r.part)}
                     {@const m = measureOf(t.task, r.part)}
-                    <tr class:best={t.best?.[r.part] === r.value}><td>{calendarDate(r.day)}</td>{#if parts.length}<td>{partName(t.task, r.part)}</td>{/if}<td class="num">{formatResult(m, r.value, units())}</td></tr>
+                    <tr class:best={bests[r.part] === r.value}><td>{calendarDate(r.day)}</td>{#if parts.length}<td>{partName(t.task, r.part)}</td>{/if}<td class="num">{formatResult(m, r.value, units())}</td></tr>
                   {/each}
                 </tbody>
               </table></div>

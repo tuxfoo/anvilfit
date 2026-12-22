@@ -790,6 +790,13 @@
     <string name="perm_use_history_why">Sending your history once, when you add an account.</string>
     <string name="perm_use_background">Reading in the background</string>
     <string name="perm_use_background_why">Keeping your accounts up to date every few hours without opening the app.</string>
+    <string name="tasks_history">Earlier results</string>
+    <string name="tasks_history_hide">Hide earlier results</string>
+    <string name="tasks_history_none">No results recorded yet.</string>
+    <string name="tasks_history_best">best</string>
+    <string name="tasks_comments">Comments</string>
+    <string name="tasks_comments_hide">Hide comments</string>
+    <string name="tasks_comments_empty">No comments yet. Ask your coach about this task here.</string>
     <string name="tasks_tick_done">Done</string>
     <string name="notify_someone">Someone</string>
     <string name="notify_entry_exercise_session">workout</string>

@@ -57,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -142,10 +143,13 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOwn: () -> U
                 when {
                     list == null -> CircularProgressIndicator(Modifier.size(32.dp))
                     list.isEmpty() && error == null -> Text(stringResource(R.string.tasks_no_tasks_day), style = MaterialTheme.typography.bodyMedium)
-                    else -> for (t in list) TaskCard(t, settings, photo = { m, thumb -> vm.photo(id, m, thumb) },
-                        exercise = { vm.exercise(id, it).getOrNull() }, onHowTo = { howTo = it },
-                        onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
-                        onResult = { req -> save { vm.recordTask(id, t.id, req) } })
+                    else -> for (t in list) key(t.id) {
+                        TaskCard(t, settings, photo = { m, thumb -> vm.photo(id, m, thumb) },
+                            exercise = { vm.exercise(id, it).getOrNull() }, onHowTo = { howTo = it },
+                            onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
+                            onResult = { req -> save { vm.recordTask(id, t.id, req) } })
+                        TaskExtras(vm, id, t, settings, reload)
+                    }
                 }
                 OutlinedButton(onClick = onOwn) { Text(stringResource(R.string.own_title)) }
             }
@@ -247,6 +251,67 @@ private fun TaskCard(
                     p.target?.restSeconds?.takeIf { it in 5..3600 }?.let { Countdown(it, stringResource(R.string.workout_rest_timer, ctx.workoutClock(it))) }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Under a task: its earlier results (when it records any), and its comments with the coach (not on the
+ * member's own tasks), as on the website. Online only, read when opened.
+ */
+@Composable
+private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, reload: Int) {
+    val res = LocalResources.current
+    val measured = t.task.measure != null || t.task.parts.any { it.measure != null }
+    if (!measured && t.task.personal) return
+    var showing by rememberSaveable(t.id) { mutableStateOf<String?>(null) }
+    Row {
+        if (measured) TextButton(onClick = { showing = if (showing == "history") null else "history" }) {
+            Text(stringResource(if (showing == "history") R.string.tasks_history_hide else R.string.tasks_history))
+        }
+        if (!t.task.personal) TextButton(onClick = { showing = if (showing == "comments") null else "comments" }) {
+            Text(stringResource(if (showing == "comments") R.string.tasks_comments_hide else R.string.tasks_comments))
+        }
+    }
+    when (showing) {
+        "history" -> {
+            // Read again after a result is saved here.
+            val history by produceState<Result<List<app.anvilfit.android.net.PastResultRow>>?>(null, t.id, reload) { value = vm.taskHistory(account, t.id) }
+            val h = history
+            when {
+                h == null -> CircularProgressIndicator(Modifier.size(24.dp))
+                h.isFailure -> Text(res.errorText(h.exceptionOrNull()!!, R.string.tasks_load_failed), color = MaterialTheme.colorScheme.error)
+                h.getOrThrow().isEmpty() -> Text(stringResource(R.string.tasks_history_none), style = MaterialTheme.typography.bodySmall)
+                else -> Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    fun measureOf(part: String) = if (part.isEmpty()) t.task.measure else t.task.parts.firstOrNull { it.id == part }?.measure
+                    // Best of everything listed, today's result included (t.best is only the days before).
+                    val bests = h.getOrThrow().groupBy { it.part }.mapValues { (part, rows) ->
+                        if (measureOf(part)?.better == "lower") rows.minOf { it.value } else rows.maxOf { it.value }
+                    }
+                    for (p in h.getOrThrow().asReversed().take(20)) {
+                        val part = t.task.parts.firstOrNull { it.id == p.part }
+                        val m = measureOf(p.part)
+                        val best = bests[p.part] == p.value
+                        Text(
+                            listOfNotNull(
+                                runCatching { LocalDate.parse(p.day).let { d -> res.dateText(d, if (d.year == LocalDate.now().year) "EEEdMMM" else "EEEdMMMy") } }.getOrDefault(p.day),
+                                part?.title,
+                                m?.let { res.resultText(it, p.value, settings.units) } ?: p.value.toString(),
+                                if (best) stringResource(R.string.tasks_history_best) else null,
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (best) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                        )
+                    }
+                }
+            }
+        }
+        "comments" -> {
+            var tick by remember { mutableIntStateOf(0) }
+            val thread by produceState<AppViewModel.DayThread?>(null, t.id, tick) { value = vm.recordThread(account, t.id).getOrNull() ?: value }
+            val d = thread
+            if (d == null) CircularProgressIndicator(Modifier.size(24.dp))
+            else DayThreadCard(vm, account, d, R.string.tasks_comments, R.string.tasks_comments_empty) { tick++ }
         }
     }
 }
