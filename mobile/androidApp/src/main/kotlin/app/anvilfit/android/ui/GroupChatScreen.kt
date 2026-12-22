@@ -175,7 +175,9 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     // is dropped when it answers, so a slow earlier read can't bring back what was changed or blocked.
     val gen = remember(c.groupId) { intArrayOf(0) }
     var refreshing by remember(c.groupId) { mutableIntStateOf(0) }
-    val report = rememberReport(vm, account) { gen[0]++; older = emptyList(); tick++ }
+    // After a block nothing shown before stays up: the chat reads itself again from the start.
+    val report = rememberReport(vm, account) { gen[0]++; posts = null; older = emptyList(); more = false; tick++ }
+    var loadingOlder by remember(c.groupId) { mutableStateOf(false) }
     LaunchedEffect(c.groupId, tick) {
         while (true) {
             val g = gen[0]
@@ -195,15 +197,17 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
      * Shows a change: the first page again, then the older pages that were loaded (the 20-second refresh leaves
      * those alone), one after another from the fresh first page, so nothing read earlier can overwrite them.
      */
+    // A re-read after a change failed: the older pages may still hold what was changed, so they go; "Older" reads them again.
+    fun failedAfterChange(e: Throwable) { error = res.errorText(e, R.string.chat_load_failed); if (older.isNotEmpty()) { older = emptyList(); more = true } }
     suspend fun refresh(g: Int) {
         run {
-            val first = vm.chat(account, c.groupId).getOrElse { if (g == gen[0]) error = res.errorText(it, R.string.chat_load_failed); return }
+            val first = vm.chat(account, c.groupId).getOrElse { if (g == gen[0]) failedAfterChange(it); return }
             val oldest = older.lastOrNull()?.createdAt
             val again = mutableListOf<ChatMessageRow>()
             var hasMore = first.more
             var from = first.posts.lastOrNull()?.createdAt
             while (oldest != null && hasMore && from != null && from > oldest) {
-                val page = vm.chat(account, c.groupId, from).getOrElse { if (g == gen[0]) error = res.errorText(it, R.string.chat_load_failed); return }
+                val page = vm.chat(account, c.groupId, from).getOrElse { if (g == gen[0]) failedAfterChange(it); return }
                 if (g != gen[0]) return
                 again += page.posts
                 hasMore = page.more
@@ -263,11 +267,13 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
             }
         }
         if (more) item {
-            OutlinedButton(onClick = {
+            // Not while a refresh after a change sets the pages, nor twice at once.
+            OutlinedButton(enabled = refreshing == 0 && !loadingOlder, onClick = {
                 val oldest = shown?.lastOrNull()?.createdAt ?: return@OutlinedButton
                 val g = gen[0]
+                loadingOlder = true
                 scope.launch {
-                    val got = vm.chat(account, c.groupId, oldest)
+                    val got = try { vm.chat(account, c.groupId, oldest) } finally { loadingOlder = false }
                     if (g == gen[0]) got.fold({ p -> older = older + p.posts.filter { n -> older.none { it.id == n.id } }; more = p.more }, { error = res.errorText(it, R.string.chat_load_failed) })
                 }
             }) { Text(stringResource(R.string.chat_older)) }
@@ -288,7 +294,14 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
-                    scope.launch { vm.deleteChatMessage(account, c.groupId, m.id)?.let { error = it } ?: changed() }
+                    scope.launch {
+                        vm.deleteChatMessage(account, c.groupId, m.id)?.let { error = it } ?: run {
+                            // Gone at once, whether or not the re-read gets through.
+                            fun List<ChatMessageRow>.without() = filter { it.id != m.id }.map { p -> p.copy(comments = p.comments.filter { it.id != m.id }) }
+                            posts = posts?.without(); older = older.without()
+                            changed()
+                        }
+                    }
                 }) { Text(stringResource(R.string.chat_delete)) }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } },

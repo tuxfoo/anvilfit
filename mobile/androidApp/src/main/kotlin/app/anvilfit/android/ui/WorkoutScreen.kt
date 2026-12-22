@@ -161,7 +161,7 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
                     }
                     // Once the server has the workout: before that there's nothing to comment on.
                     if (d != null) {
-                        val live = rememberLiveThread(id, recordId, lastSync) { vm.recordThread(id, recordId) }
+                        val live = rememberLiveThread(vm, id, recordId, lastSync) { vm.recordThread(id, recordId) }
                         LiveThreadCard(vm, id, live, R.string.wd_comments, R.string.wd_comments_empty)
                     }
                 }

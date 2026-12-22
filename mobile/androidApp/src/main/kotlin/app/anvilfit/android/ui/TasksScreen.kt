@@ -307,7 +307,7 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
             }
         }
         "comments" -> {
-            val live = rememberLiveThread(account, t.id) { vm.recordThread(account, t.id) }
+            val live = rememberLiveThread(vm, account, t.id, reload) { vm.recordThread(account, t.id) }
             if (live.thread == null && !live.failed) CircularProgressIndicator(Modifier.size(24.dp))
             else LiveThreadCard(vm, account, live, R.string.tasks_comments, R.string.tasks_comments_empty)
         }
