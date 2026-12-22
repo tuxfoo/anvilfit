@@ -9,8 +9,8 @@ import kotlin.test.assertEquals
 class PreferencesTest {
     @Test fun `a nutrient's goal and limit change without touching the others`() {
         val m = MacroSettings(goals = mapOf("fiberG" to 30.0, "ironMg" to 8.0), limits = mapOf("sugarG" to 50.0))
-        assertEquals("""{"merge":{"macros":{"goals":{"fiberG":35.0,"ironMg":8.0},"limits":{"sugarG":50.0,"fiberG":60.0}}}}""", nutrientChange(m, "fiberG", 35.0, 60.0).toString())
-        assertEquals("""{"merge":{"macros":{"goals":{"ironMg":8.0},"limits":{"sugarG":50.0}}}}""", nutrientChange(m, "fiberG", null, null).toString())
+        assertEquals("""{"nutrientGoals":{"fiberG":35.0},"nutrientLimits":{"fiberG":60.0}}""", nutrientChange(m, "fiberG", 35.0, 60.0).toString())
+        assertEquals("""{"nutrientGoals":{"fiberG":null}}""", nutrientChange(m, "fiberG", null, null).toString())
     }
 
     @Test fun `protein typed per pound is kept per kilogram`() {

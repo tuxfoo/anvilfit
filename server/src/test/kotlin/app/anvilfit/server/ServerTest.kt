@@ -2267,6 +2267,25 @@ class ServerTest {
         assertEquals("", client.get("/api/v1/blocks") { bearerAuth(ann) }.body<List<PersonRef>>().single().email)
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/chats/${group.id}/messages/$comment") { bearerAuth(coach) }.status)
 
+        // A block in either direction mustn't consume a slot in the page or its lookahead.
+        suspend fun addPost(token: String, text: String) =
+            post(token, "/posts", ChatInput(text)).body<Map<String, String>>().getValue("id")
+        val walks = (1..22).map { addPost(coach, "Walk $it") }.reversed()
+        val annPost = addPost(ann, "Ann's walk")
+        val bobPost = addPost(bob, "Bob's walk")
+        suspend fun visiblePosts(token: String): List<String> {
+            val first = page(token).body<ChatPage>()
+            assertEquals(20, first.posts.size)
+            assertTrue(first.more)
+            val second = client.get("/api/v1/chats/${group.id}?before=${first.posts.last().createdAt}") {
+                bearerAuth(token)
+            }.body<ChatPage>()
+            assertFalse(second.more)
+            return (first.posts + second.posts).map { it.id }
+        }
+        assertEquals(listOf(annPost) + walks + postId, visiblePosts(ann))
+        assertEquals(listOf(bobPost) + walks, visiblePosts(bob))
+
         // Pictures on tasks: the members it's for see them; others don't; it must be the coach's own photo.
         val howTo = upload(coach)
         val annId = ids.getValue("ann@example.com")

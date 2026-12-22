@@ -117,7 +117,21 @@ export const scenarios = {
     await t.wait("document.querySelectorAll('.post').length === 3 && !$('.older')")
     await t.click('.post:last-child .tools .link')
     await t.fill('.post:last-child .edit textarea', 'Older walk, changed')
+    // Returning to a visible tab runs the same poll as the timer. Trigger it while the
+    // edit refresh is fetching its second page, before that page can be applied.
+    await t.evaluate(`{
+      const original = window.fetch
+      window.fetch = (...args) => {
+        if (String(args[0]).includes('/chats/oak?before=')) {
+          window.fetch = original
+          window.polledDuringEdit = true
+          document.dispatchEvent(new Event('visibilitychange'))
+        }
+        return original(...args)
+      }
+    }`)
     await t.click('.post:last-child .edit .primary')
+    await t.wait('window.polledDuringEdit')
     await t.wait("$('.post:last-child').innerText.includes('Older walk, changed') && !$('.post .edit')")
     assert.equal(await t.evaluate("document.querySelectorAll('.post').length"), 3)
     await t.evaluate('audit()')

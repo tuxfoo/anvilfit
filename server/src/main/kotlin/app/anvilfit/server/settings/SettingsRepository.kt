@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server.settings
 
+import app.anvilfit.core.model.NutrientCatalog
 import app.anvilfit.core.model.UserSettings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -26,7 +27,29 @@ data class SettingsChange(
     val merge: Map<String, JsonObject> = emptyMap(),
     val add: Map<String, Set<String>> = emptyMap(),
     val remove: Map<String, Set<String>> = emptyMap(),
+    /** Per-nutrient changes. Null clears one entry. Existing merge.macros callers replace whole maps. */
+    val nutrientGoals: Map<String, Double?> = emptyMap(),
+    val nutrientLimits: Map<String, Double?> = emptyMap(),
 ) {
+    fun applyNutrients(settings: UserSettings): UserSettings {
+        if (nutrientGoals.isEmpty() && nutrientLimits.isEmpty()) return settings
+        fun patch(field: String, current: Map<String, Double>, changes: Map<String, Double?>): Map<String, Double> {
+            if (changes.isEmpty()) return current
+            require("macros" !in set && field !in merge["macros"].orEmpty()) { "can't replace and patch nutrient $field together" }
+            return current.toMutableMap().apply {
+                for ((key, value) in changes) {
+                    require(key in NutrientCatalog.byKey) { "unknown nutrient '$key'" }
+                    if (value == null) remove(key) else put(key, value)
+                }
+            }
+        }
+        val macros = settings.macros
+        return settings.copy(macros = macros.copy(
+            goals = patch("goals", macros.goals, nutrientGoals),
+            limits = patch("limits", macros.limits, nutrientLimits),
+        ))
+    }
+
     companion object {
         /** Anything unknown is refused: a misspelled change mustn't look saved. */
         fun read(body: JsonObject): SettingsChange = Json.decodeFromJsonElement(serializer(), body)
@@ -108,8 +131,9 @@ class SettingsRepository(private val ds: DataSource) {
                 JsonArray(((have + change.add[key].orEmpty()).toSet() - change.remove[key].orEmpty()).map(::JsonPrimitive))
             }
             // Strictly: what was there has only known fields, so an unknown one is a mistake in the change.
-            try { Json.decodeFromJsonElement(UserSettings.serializer(), JsonObject(before + change.set + merged + words)) }
+            val settings = try { Json.decodeFromJsonElement(UserSettings.serializer(), JsonObject(before + change.set + merged + words)) }
             catch (e: SerializationException) { throw IllegalArgumentException("these settings can't be read") }
+            change.applyNutrients(settings)
         }
     }
 
