@@ -86,6 +86,32 @@ class SettingsChangesTest {
     }
 
     @Test
+    fun `email exclusions compose with other changes and still allow whole list replacements`() = testApplication {
+        val client = setup()
+        val t = client.user("changes-email@example.com", "UTC")
+        client.change(t, """{"set":{"email":{"mode":"instant","off":["tasks"]}}}""")
+        val added = client.change(t, """{"merge":{"email":{"mode":"daily"}},"add":{"email.off":["comments"],"pushOff":["messages"]}}""").body<UserSettings>()
+        assertEquals("daily", added.email.mode)
+        assertEquals(setOf("tasks", "comments"), added.email.off)
+        assertEquals(setOf("messages"), added.pushOff)
+        val removed = client.change(t, """{"remove":{"email.off":["tasks"]}}""").body<UserSettings>()
+        assertEquals(added.copy(email = added.email.copy(off = setOf("comments"))), removed)
+        client.change(t, """{"merge":{"email":{"off":[]}}}""")
+        assertEquals(removed.email.copy(off = emptySet()), client.settings(t).email)
+    }
+
+    @Test
+    fun `concurrent email exclusions are both kept`() = testApplication {
+        val client = setup()
+        val t = client.user("changes-email-race@example.com", null)
+        val kinds = setOf("comments", "tasks")
+        coroutineScope {
+            kinds.map { k -> async(Dispatchers.IO) { client.change(t, """{"add":{"email.off":["$k"]}}""").status } }.awaitAll()
+        }.forEach { assertEquals(HttpStatusCode.OK, it) }
+        assertEquals(kinds, client.settings(t).email.off)
+    }
+
+    @Test
     fun `nutrient changes keep other devices' goals and limits and clear only named entries`() = testApplication {
         val client = setup()
         val t = client.user("changes-nutrients@example.com", "UTC")
@@ -113,6 +139,11 @@ class SettingsChangesTest {
             """{"set":{"routePrivacyM":-5}}""",
             """{"set":{"units":"METRIC","language":"!!"}}""",
             """{"add":{"hiddenFromCoaches":["everything"]}}""",
+            """{"add":{"email.off":["comments","typo"]}}""",
+            """{"remove":{"email.off":["typo"]}}""",
+            """{"add":{"email.mode":["daily"]}}""",
+            """{"set":{"email":{}},"add":{"email.off":["tasks"]}}""",
+            """{"merge":{"email":{"off":[]}},"remove":{"email.off":["tasks"]}}""",
             """{"add":{"equipment":["barbell"]}}""",
             """{"set":{"hiddenFromCoaches":[]},"add":{"hiddenFromCoaches":["food"]}}""",
             """{"set":{"shareRoutes":null}}""",
