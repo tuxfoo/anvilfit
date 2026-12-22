@@ -14,6 +14,7 @@ import app.anvilfit.android.data.Secrets
 import app.anvilfit.core.sync.SharePolicy
 import app.anvilfit.android.net.ApiException
 import app.anvilfit.android.net.PortalApi
+import app.anvilfit.android.net.readRouteChunks
 import app.anvilfit.android.net.TWO_FACTOR_REQUIRED
 import app.anvilfit.android.sync.SyncWorker
 import app.anvilfit.core.day.DayView
@@ -54,8 +55,6 @@ data class HcState(
 
 /** The server takes pictures up to 15 MB. */
 private const val MAX_PHOTO_BYTES = 15 * 1024 * 1024
-/** As the server: route files up to 50 MB. */
-private const val ROUTE_MAX_BYTES = 50 * 1024 * 1024
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val a = app as AnvilFitApp
@@ -623,16 +622,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val name = runCatching {
                 cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "route"
-            val bytes = try {
-                cr.openInputStream(uri)?.use { it.readNBytes(ROUTE_MAX_BYTES + 1) }
-            } catch (_: Exception) { ensureActive(); null }
-            if (bytes == null) return@withContext RouteImported(name, false, str(R.string.log_route_unreadable))
-            if (bytes.size > ROUTE_MAX_BYTES) return@withContext RouteImported(name, false, str(R.string.log_route_too_big))
+            val chunks = try {
+                val input = cr.openInputStream(uri) ?: throw java.io.IOException()
+                input.use { it.readRouteChunks(app.anvilfit.core.routes.RouteFiles.MAX_BYTES) }
+            } catch (_: Exception) {
+                ensureActive()
+                return@withContext RouteImported(name, false, str(R.string.log_route_unreadable))
+            }
+            if (chunks == null) return@withContext RouteImported(name, false, str(R.string.log_route_too_big))
             ensureActive()
             runCatching {
                 val api = apiFor(id)
                 if (a.accounts.get(id)?.encryptedToken != session) throw AppError(R.string.error_sign_in_again)
-                api.importRoute(bytes, name, start, minutes, merge)
+                api.importRoute(chunks, name, start, minutes, merge)
             }.fold({ RouteImported(name, it.merged, null) }, { RouteImported(name, false, err(it, R.string.log_route_failed)) })
         }
 
