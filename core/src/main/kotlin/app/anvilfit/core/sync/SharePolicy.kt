@@ -3,7 +3,6 @@ package app.anvilfit.core.sync
 
 import app.anvilfit.core.model.SHARE_CATEGORIES
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -18,26 +17,21 @@ data class SharePolicy(
     val categories: Set<String> = DEFAULT_CATEGORIES,
     val routes: Boolean = false,
 ) {
+    private fun sharesKind(kind: String) = categories.any { kind in SHARE_CATEGORIES[it].orEmpty() }
+
     /** [c] as this account may receive it (route stripped unless shared), or null if it doesn't get that kind. */
     fun apply(c: SyncChange): SyncChange? {
-        val category = SHARE_CATEGORIES.entries.firstOrNull { c.kind in it.value }?.key ?: return null
-        if (category !in categories) return null
-        if (c.kind == RecordKinds.EXERCISE_SESSION && !routes && !c.deleted) {
-            val route = c.payload["route"] as? JsonArray
-            if (route != null && route.isNotEmpty()) return c.copy(payload = JsonObject(c.payload - "route"))
-            // Not sharing routes: nothing asks the server to keep one either.
-            if ("routeWithheld" in c.payload) return c.copy(payload = JsonObject(c.payload - "routeWithheld"))
-        }
-        return c
+        if (!sharesKind(c.kind)) return null
+        return if (c.deleted) c else withoutRoute(c, keepServers = false)
     }
 
     /**
-     * [c], queued earlier under another policy, as this account may receive it now. What the person entered
-     * in AnvilFit for this account always goes, and so do deletions (they only take data away) and their own
-     * changes to another app's records. A route this account doesn't get never goes along: a change keeps the
-     * one the server already has.
+     * Recheck queued imports against today's policy. Until we've seen a server version, the user's
+     * edit follows the same category choice as the original queued ahead of it. Once synced, edits
+     * can still update that copy. AnvilFit entries and ordinary deletions always go through.
      */
     fun applyQueued(c: SyncChange): SyncChange? = when {
+        c.provenance.hcRecordId != null && c.userEdited == true && (c.baseVersion ?: 0) <= 0 && !sharesKind(c.kind) -> null
         c.deleted -> withoutRoute(c, keepServers = false)
         c.provenance.hcRecordId == null -> c
         c.userEdited == true -> withoutRoute(c, keepServers = true)
