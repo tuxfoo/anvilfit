@@ -666,6 +666,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun deleteOwnTask(id: String, task: String): String? =
         runCatching { apiFor(id).deleteOwnTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
+    suspend fun taskHistory(id: String, dayId: String) = runCatching { apiFor(id).taskHistory(dayId) }
     suspend fun setTaskDone(id: String, dayId: String, done: Boolean): String? =
         runCatching { apiFor(id).taskDone(dayId, done) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 

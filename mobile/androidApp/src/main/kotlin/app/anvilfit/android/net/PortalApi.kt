@@ -127,6 +127,8 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class ExercisePageRow(val total: Int, val items: List<ExerciseRow>)
 @Serializable data class StartProgram(val startDate: String)
 @Serializable data class AssignedCount(val tasks: Int)
+/** GET /tasks/{id}/history: an earlier result ("" part: the task's own). */
+@Serializable data class PastResultRow(val day: String, val part: String = "", val value: Double)
 /** GET /messages and /comments, what the app shows. */
 @Serializable data class MessageRow(
     val id: String, val author: app.anvilfit.core.tasks.TaskPerson? = null, val mine: Boolean, val body: String,
@@ -297,6 +299,7 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun units(): app.anvilfit.core.model.UnitSystem =
         runCatching { call("GET", "/settings", UnitsOnly.serializer()).units }.getOrDefault(app.anvilfit.core.model.UnitSystem.METRIC)
 
+    suspend fun taskHistory(dayId: String): List<PastResultRow> = call("GET", "/tasks/${enc(dayId)}/history", ListSerializer(PastResultRow.serializer()))
     suspend fun taskSettings(): TaskSettings = runCatching { call("GET", "/settings", TaskSettings.serializer()) }.getOrDefault(TaskSettings())
 
     suspend fun exercise(id: String): ExerciseOnly = call("GET", "/exercises/${java.net.URLEncoder.encode(id, "UTF-8")}", ExerciseOnly.serializer())
