@@ -55,7 +55,7 @@ private const val BATCH = 50
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onMessage: (String) -> Unit) {
+fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (String) -> Unit, onMessage: (String) -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var members by remember(id) { mutableStateOf<List<CoachedMemberRow>?>(null) }
@@ -104,7 +104,7 @@ fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onMessage: (
                 )
                 val matches = remember(list, query) { memberMatches(list, query) }
                 if (matches.isEmpty()) Text(stringResource(R.string.members_no_match))
-                for (m in matches.take(limit)) MemberCard(m, summaries[m.id], days, busy == m.id, enabled = busy == null, onMessage = { onMessage(m.id) }) { on ->
+                for (m in matches.take(limit)) MemberCard(m, summaries[m.id], days, busy == m.id, enabled = busy == null, onView = { onView(m.id) }, onMessage = { onMessage(m.id) }) { on ->
                     busy = m.id
                     scope.launch {
                         // The server answers with the whole list, as it is now.
@@ -127,7 +127,7 @@ internal fun memberMatches(list: List<CoachedMemberRow>, query: String): List<Co
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MemberCard(m: CoachedMemberRow, s: MemberSummaryRow?, days: Int, saving: Boolean, enabled: Boolean, onMessage: () -> Unit, onNotify: (Boolean) -> Unit) {
+private fun MemberCard(m: CoachedMemberRow, s: MemberSummaryRow?, days: Int, saving: Boolean, enabled: Boolean, onView: () -> Unit, onMessage: () -> Unit, onNotify: (Boolean) -> Unit) {
     val res = LocalResources.current
     val name = m.displayName.ifBlank { m.email }
     Card(Modifier.fillMaxWidth()) {
@@ -157,6 +157,7 @@ private fun MemberCard(m: CoachedMemberRow, s: MemberSummaryRow?, days: Int, sav
                 Switch(m.notify, null, enabled = enabled)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Button(onClick = onView) { Text(stringResource(R.string.members_view)) }
                 OutlinedButton(onClick = onMessage) { Text(stringResource(R.string.members_message)) }
             }
         }

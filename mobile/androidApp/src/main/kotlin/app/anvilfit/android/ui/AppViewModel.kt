@@ -487,6 +487,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val staffCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     suspend fun coachMembers(id: String) = runCatching { apiFor(id).coachMembers() }
     suspend fun coachOverview(id: String, days: Int) = runCatching { apiFor(id).coachOverview(days) }
+    suspend fun memberDay(id: String, member: String, date: java.time.LocalDate) = runCatching { apiFor(id).memberDay(member, date.toString()) }
+    suspend fun memberSettings(id: String, member: String) = runCatching { apiFor(id).memberSettings(member) }
     suspend fun setMemberNotify(id: String, member: String, notify: Boolean) = runCatching { apiFor(id).setMemberNotify(member, notify) }
 
     /** Who the account signs in as (cached: it doesn't change). */

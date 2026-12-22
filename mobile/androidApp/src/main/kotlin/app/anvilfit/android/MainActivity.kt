@@ -171,7 +171,8 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("emailnotify:") -> app.anvilfit.android.ui.EmailNotifyScreen(vm, screen.removePrefix("emailnotify:"), back)
                         screen.startsWith("pushkinds:") -> app.anvilfit.android.ui.PushKindsScreen(vm, screen.removePrefix("pushkinds:"), back)
                         screen.startsWith("twostep:") -> app.anvilfit.android.ui.TwoStepScreen(vm, screen.removePrefix("twostep:"), back)
-                        screen.startsWith("members:") -> screen.removePrefix("members:").let { id -> app.anvilfit.android.ui.MembersScreen(vm, id, back) { m -> go("messages:$id/$m") } }
+                        screen.startsWith("members:") -> screen.removePrefix("members:").let { id -> app.anvilfit.android.ui.MembersScreen(vm, id, back, onView = { m -> go("member:$id/$m") }) { m -> go("messages:$id/$m") } }
+                        screen.startsWith("member:") -> screen.removePrefix("member:").split("/").let { p -> app.anvilfit.android.ui.MemberDayScreen(vm, p[0], p[1], back) }
                         screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->
                             go(when (target) {
