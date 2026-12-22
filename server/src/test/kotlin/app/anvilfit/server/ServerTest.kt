@@ -2664,6 +2664,45 @@ class ServerTest {
     }
 
     @Test
+    fun `a withheld route never comes from a deleted version even on undo`() = testApplication {
+        val client = setup()
+        val me = client.newUser()
+        val start = Instant.parse("2026-12-02T06:00:00Z")
+        val id = UUID.randomUUID().toString()
+        val run = SyncChange(id, RecordKinds.EXERCISE_SESSION, Provenance("watch", id), start, start + 20.minutes,
+            buildJsonObject { put("type", "RUNNING"); put("routeWithheld", true) }, fromSource = true)
+        val deletion = run.copy(deleted = true, payload = buildJsonObject {
+            put("route", buildJsonArray { add(buildJsonObject { put("t", start.toString()); put("lat", 1.0); put("lon", 2.0) }) })
+        })
+        client.push(me, deletion)
+        val restored = client.push(me, run).accepted.single()
+        assertEquals(setOf("type"), restored.payload.keys)
+        val edit = run.copy(fromSource = false, payload = buildJsonObject { put("type", "HIKING") })
+        client.push(me, edit, deletion, run)
+        val back = client.post("/api/v1/records/$id/revert") { bearerAuth(me) }.body<SyncRecord>()
+        assertFalse(back.deleted)
+        assertEquals(restored.payload, back.payload)
+    }
+
+    @Test
+    fun `a withheld update rejects an invalid merged source before changing the record`() = testApplication {
+        val client = setup()
+        val me = client.newUser()
+        val start = Instant.parse("2026-12-02T06:00:00Z")
+        val id = UUID.randomUUID().toString()
+        val run = SyncChange(id, RecordKinds.EXERCISE_SESSION, Provenance("watch", id), start, start + 20.minutes,
+            buildJsonObject { put("type", "RUNNING") }, fromSource = true)
+        val original = client.push(me, run).accepted.single()
+        // Simulate a malformed stored route. The incoming payload alone passes validation.
+        pg.postgresDatabase.connection.use { c ->
+            c.createStatement().use { it.execute("""UPDATE records SET source_version = jsonb_set(source_version, '{payload,route}', '[{}]')""") }
+        }
+        val update = run.copy(payload = buildJsonObject { put("type", "HIKING"); put("routeWithheld", true) })
+        assertEquals(id, client.push(me, update).rejected.single().id)
+        assertEquals(original, client.pull(me).records.single())
+    }
+
+    @Test
     fun `an edited run still gets its route when that comes later, and keeps the edit`() = testApplication {
         val client = setup()
         val me = client.newUser("late-route@example.com")
