@@ -189,5 +189,6 @@ private fun lateRoute(c: SyncChange, mine: SyncChange): SyncChange? {
     fun route(p: kotlinx.serialization.json.JsonObject) = (p["route"] as? kotlinx.serialization.json.JsonArray)?.takeIf { it.isNotEmpty() }
     if (c.kind != app.anvilfit.core.sync.RecordKinds.EXERCISE_SESSION || c.deleted || mine.deleted || route(mine.payload) != null) return null
     val new = route(c.payload) ?: return null
-    return SyncChange(mine.id, mine.kind, mine.provenance, mine.startTime, mine.endTime, kotlinx.serialization.json.JsonObject(mine.payload + ("route" to new)), fromSource = true)
+    // The route came from the source, but the displayed workout is still the person's edit.
+    return mine.copy(payload = kotlinx.serialization.json.JsonObject(mine.payload + ("route" to new)), fromSource = true, userEdited = true)
 }
