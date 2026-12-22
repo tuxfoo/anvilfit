@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -99,6 +102,20 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
     var wDistance by rememberSaveable { mutableStateOf("") }
     var picking by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
+    // Route files: online, one at a time; what became of each is listed.
+    var mergeRoutes by rememberSaveable { mutableStateOf(true) }
+    var importing by remember { mutableStateOf(false) }
+    var imported by remember { mutableStateOf<List<AppViewModel.RouteImported>>(emptyList()) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Saved: the phone may close the app while the file picker is open.
+    var routeStartMs by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var routeMinutes by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(30) }
+    val pickRoutes = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty() || routeStartMs == 0L) return@rememberLauncherForActivityResult
+        val start = Instant.fromEpochMilliseconds(routeStartMs); val minutes = routeMinutes
+        importing = true; imported = emptyList()
+        scope.launch { imported = vm.importRoutes(accountId, uris.take(20), start, minutes, mergeRoutes); importing = false }
+    }
     // What's already recorded (another app through Health Connect, or an earlier entry), so nothing is
     // entered twice: the latest weight and body fat, and the sleep for the chosen waking day.
     // Read again after an entry is written on the phone or a sync brings new data.
@@ -288,6 +305,33 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
                 info?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 Text(stringResource(R.string.log_saved_phone_sent_next),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                androidx.compose.material3.HorizontalDivider()
+                Text(stringResource(R.string.log_route_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.log_route_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleable(mergeRoutes, role = androidx.compose.ui.semantics.Role.Checkbox) { mergeRoutes = it }) {
+                    androidx.compose.material3.Checkbox(mergeRoutes, null)
+                    Text(stringResource(R.string.log_route_merge), Modifier.padding(start = 8.dp))
+                }
+                OutlinedButton(
+                    onClick = {
+                        routeStartMs = wAt.atZone(zone).toInstant().toEpochMilli(); routeMinutes = minutes ?: 30
+                        pickRoutes.launch(arrayOf("*/*"))
+                    },
+                    enabled = !importing, modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (importing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text(stringResource(R.string.log_route_pick))
+                }
+                for (r in imported) Text(
+                    when {
+                        r.error != null -> stringResource(R.string.log_route_result_failed, r.file, r.error)
+                        r.merged -> stringResource(R.string.log_route_result_merged, r.file)
+                        else -> stringResource(R.string.log_route_result_new, r.file)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (r.error != null) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified,
+                )
             }
         }
     }

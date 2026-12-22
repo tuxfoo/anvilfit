@@ -53,6 +53,8 @@ data class HcState(
 
 /** The server takes pictures up to 15 MB. */
 private const val MAX_PHOTO_BYTES = 15 * 1024 * 1024
+/** As the server: route files up to 50 MB. */
+private const val ROUTE_MAX_BYTES = 50 * 1024 * 1024
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val a = app as AnvilFitApp
@@ -580,6 +582,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { voice.readBytes() }
         return apiFor(id).uploadVoice(bytes, member).id.also { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { voice.delete() } }
     }
+    /**
+     * Route files to workouts, one at a time, then a sync brings them to the phone. Per file: its name and
+     * what happened (null text: imported; merged says it went onto a workout already there).
+     */
+    data class RouteImported(val file: String, val merged: Boolean, val error: String?)
+    suspend fun importRoutes(id: String, files: List<android.net.Uri>, start: kotlin.time.Instant, minutes: Int, merge: Boolean): List<RouteImported> {
+        val cr = getApplication<Application>().contentResolver
+        val out = files.map { uri ->
+            val name = runCatching {
+                cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull() ?: uri.lastPathSegment ?: "route"
+            runCatching {
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    cr.openInputStream(uri)?.use { it.readNBytes(ROUTE_MAX_BYTES + 1) } ?: throw AppError(R.string.log_route_unreadable)
+                }
+                if (bytes.size > ROUTE_MAX_BYTES) throw AppError(R.string.log_route_too_big)
+                apiFor(id).importRoute(bytes, name, start, minutes, merge)
+            }.fold({ RouteImported(name, it.merged, null) }, { RouteImported(name, false, err(it, R.string.log_route_failed)) })
+        }
+        if (out.any { it.error == null }) syncNow(quiet = true)
+        return out
+    }
+
     /** An error to show for a failed send: a picture that's too big says so. */
     private fun sendError(e: Throwable) = if (e is IllegalArgumentException && e.message != null) e.message!! else err(e, R.string.error_save)
 

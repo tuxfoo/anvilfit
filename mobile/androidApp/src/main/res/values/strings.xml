@@ -254,6 +254,16 @@
     <string name="trends_load_failed">Couldn\'t load this period.</string>
     <string name="trends_retry">Try again</string>
     <string name="two_step_busy">Still working on the last request. Wait a moment, then try again.</string>
+    <string name="log_route_title">From a route file</string>
+    <string name="log_route_hint">GPX, TCX, FIT, KML, KMZ or GeoJSON, from another app or a watch. A file without times uses the start and minutes above. Needs a connection.</string>
+    <string name="log_route_merge">Add to a matching workout (one already logged at that time)</string>
+    <string name="log_route_pick">Choose route files…</string>
+    <string name="log_route_result_new">%1$s: added as a new workout</string>
+    <string name="log_route_result_merged">%1$s: route added to the workout already there</string>
+    <string name="log_route_result_failed">%1$s: %2$s</string>
+    <string name="log_route_unreadable">Couldn\'t read the file.</string>
+    <string name="log_route_too_big">The file is too large (50 MB at most).</string>
+    <string name="log_route_failed">Couldn\'t import the route.</string>
     <string name="common_retry">Try again</string>
     <string name="thread_reload_failed">Couldn\'t refresh the comments.</string>
     <string name="trends_eaten">Eaten, daily average</string>

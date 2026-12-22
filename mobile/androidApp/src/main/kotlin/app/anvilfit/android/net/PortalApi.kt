@@ -127,6 +127,8 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class ExercisePageRow(val total: Int, val items: List<ExerciseRow>)
 @Serializable data class StartProgram(val startDate: String)
 @Serializable data class AssignedCount(val tasks: Int)
+/** POST /import/route: what became of a route file. */
+@Serializable data class RouteImportRow(val heartRateSamples: Int = 0, val merged: Boolean = false)
 /** GET /tasks/{id}/history: an earlier result ("" part: the task's own). */
 @Serializable data class PastResultRow(val day: String, val part: String = "", val value: Double)
 /** GET /messages and /comments, what the app shows. */
@@ -471,10 +473,18 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     /** Uploads a voice note (Opus in Ogg, as the phone records it); the server rewrites it into its own WebM. */
     suspend fun uploadVoice(bytes: ByteArray, member: String? = null): StoredVoiceRow = upload("/media/voice", bytes, member, StoredVoiceRow.serializer())
 
+    /**
+     * A workout from a route file (GPX, TCX, FIT, KML, KMZ or GeoJSON). A file without times uses [start] and
+     * [minutes]; with [merge], a route overlapping a workout already there is added to it instead.
+     */
+    suspend fun importRoute(bytes: ByteArray, filename: String, start: kotlin.time.Instant, minutes: Int, merge: Boolean): RouteImportRow =
+        upload("/import/route", bytes, null, RouteImportRow.serializer(), "filename=${enc(filename)}&start=${enc(start.toString())}&durationMin=$minutes&merge=$merge")
+
     /** Sends [bytes] as the request body. With [member], a coach's upload for that member: it's stored in the member's account. */
-    private suspend fun <T> upload(path: String, bytes: ByteArray, member: String?, out: kotlinx.serialization.KSerializer<T>): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> upload(path: String, bytes: ByteArray, member: String?, out: kotlinx.serialization.KSerializer<T>, query: String = ""): T = withContext(Dispatchers.IO) {
         require(member == null || Regex("[0-9a-fA-F-]{36}").matches(member)) { "not a member id" }
-        val conn = open("$base/api/v1$path" + (member?.let { "?member=$it" } ?: ""))
+        val q = listOfNotNull(query.ifEmpty { null }, member?.let { "member=$it" }).joinToString("&")
+        val conn = open("$base/api/v1$path" + (if (q.isEmpty()) "" else "?$q"))
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 120_000
