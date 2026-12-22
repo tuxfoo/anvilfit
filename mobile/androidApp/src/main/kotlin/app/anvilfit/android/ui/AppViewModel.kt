@@ -216,6 +216,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         a.db.forget(id)
         a.accounts.remove(id)
         routeImports.update { it - id }
+        emailEditors.remove(id)
         twoStepDone(id)
     }
 
@@ -250,6 +251,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         a.db.forget(id)
         a.accounts.remove(id)
         routeImports.update { it - id }
+        emailEditors.remove(id)
         twoStepDone(id)
         message.value = str(R.string.account_deleted, acc.label)
         null
@@ -307,9 +309,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         settingsLocks.getOrPut(id) { kotlinx.coroutines.sync.Mutex() }.withLock { work() }
     suspend fun sharing(id: String) = runCatching { settingsTurn(id) { apiFor(id).let { it.userSettings() to it.coaches() } } }
     /** The settings, and whether this is a coach's account (which gets other kinds). */
-    suspend fun emailStatus(id: String) = runCatching { apiFor(id).emailStatus() }
-    suspend fun sendEmailConfirmation(id: String) = runCatching { apiFor(id).sendEmailConfirmation() }
     suspend fun pushKinds(id: String) = runCatching { settingsTurn(id) { apiFor(id).let { it.userSettings() to it.me().isStaff } } }
+
+    // Keep results across rotation, but don't show an old "sent" or error on a fresh visit.
+    private val emailEditors = mutableMapOf<String, Pair<String, EmailEditor>>()
+    internal fun emailEditor(id: String, visit: String): EmailEditor {
+        val previous = emailEditors[id]
+        val editor = if (previous != null && (previous.first == visit || previous.second.state.value.busy)) {
+            previous.second
+        } else EmailEditor(
+            viewModelScope,
+            status = { apiFor(id).emailStatus() },
+            preferences = { pushKinds(id).getOrThrow().let { (s, staff) -> s.email to staff } },
+            send = { apiFor(id).sendEmailConfirmation() },
+            save = { change ->
+                settingsTurn(id) {
+                    val api = apiFor(id)
+                    api.changeSettings(change.body { api.userSettings().email.off })
+                }.also { keep(id, it) }.email
+            },
+        )
+        emailEditors[id] = visit to editor
+        return editor
+    }
+
     /** The settings after the change, or null when it wasn't saved (which is said on whatever screen is open). */
     suspend fun changeSettings(id: String, change: kotlinx.serialization.json.JsonObject): app.anvilfit.core.model.UserSettings? = viewModelScope.async {
         runCatching { settingsTurn(id) { apiFor(id).changeSettings(change) } }.onFailure { message.value = err(it, R.string.error_save) }.getOrNull()?.also { keep(id, it) }
