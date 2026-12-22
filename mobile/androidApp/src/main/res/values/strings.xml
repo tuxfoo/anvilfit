@@ -257,6 +257,7 @@
     <string name="log_route_title">From a route file</string>
     <string name="log_route_hint">GPX, TCX, FIT, KML, KMZ or GeoJSON, from another app or a watch. A file without times uses the start and minutes above. Needs a connection.</string>
     <string name="log_route_merge">Add to a matching workout (one already logged at that time)</string>
+    <string name="log_route_paused">Sync is paused. Only workouts already on the server can match. Resume sync first if you have pending workouts or edits.</string>
     <string name="log_route_pick">Choose route files…</string>
     <string name="log_route_result_new">%1$s: added as a new workout</string>
     <string name="log_route_result_merged">%1$s: route added to the workout already there</string>

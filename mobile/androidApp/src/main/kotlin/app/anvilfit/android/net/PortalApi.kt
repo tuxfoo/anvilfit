@@ -480,19 +480,19 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun pull(since: Long, limit: Int = 500): ChangesResponse = call("GET", "/sync/changes?since=$since&limit=$limit", ChangesResponse.serializer())
 
     /** Uploads a picture to the account's photos (the server turns it upright, shrinks it and strips its metadata). */
-    suspend fun uploadPhoto(bytes: ByteArray, member: String? = null): StoredImageRow = upload("/media", bytes, member, StoredImageRow.serializer())
+    suspend fun uploadPhoto(bytes: ByteArray, member: String? = null): StoredImageRow = upload("/media", listOf(bytes), member, StoredImageRow.serializer())
     /** Uploads a voice note (Opus in Ogg, as the phone records it); the server rewrites it into its own WebM. */
-    suspend fun uploadVoice(bytes: ByteArray, member: String? = null): StoredVoiceRow = upload("/media/voice", bytes, member, StoredVoiceRow.serializer())
+    suspend fun uploadVoice(bytes: ByteArray, member: String? = null): StoredVoiceRow = upload("/media/voice", listOf(bytes), member, StoredVoiceRow.serializer())
 
     /**
      * A workout from a route file (GPX, TCX, FIT, KML, KMZ or GeoJSON). A file without times uses [start] and
      * [minutes]; with [merge], a route overlapping a workout already there is added to it instead.
      */
-    suspend fun importRoute(bytes: ByteArray, filename: String, start: kotlin.time.Instant, minutes: Int, merge: Boolean): RouteImportRow =
-        upload("/import/route", bytes, null, RouteImportRow.serializer(), "filename=${enc(filename)}&start=${enc(start.toString())}&durationMin=$minutes&merge=$merge")
+    suspend fun importRoute(chunks: List<ByteArray>, filename: String, start: kotlin.time.Instant, minutes: Int, merge: Boolean): RouteImportRow =
+        upload("/import/route", chunks, null, RouteImportRow.serializer(), "filename=${enc(filename)}&start=${enc(start.toString())}&durationMin=$minutes&merge=$merge")
 
-    /** Sends [bytes] as the request body. With [member], a coach's upload for that member: it's stored in the member's account. */
-    private suspend fun <T> upload(path: String, bytes: ByteArray, member: String?, out: kotlinx.serialization.KSerializer<T>, query: String = ""): T = withContext(Dispatchers.IO) {
+    /** Sends [chunks] as one request body. With [member], a coach's upload for that member: it's stored in the member's account. */
+    private suspend fun <T> upload(path: String, chunks: List<ByteArray>, member: String?, out: kotlinx.serialization.KSerializer<T>, query: String = ""): T = withContext(Dispatchers.IO) {
         require(member == null || Regex("[0-9a-fA-F-]{36}").matches(member)) { "not a member id" }
         val q = listOfNotNull(query.ifEmpty { null }, member?.let { "member=$it" }).joinToString("&")
         val conn = open("$base/api/v1$path" + (if (q.isEmpty()) "" else "?$q"))
@@ -502,10 +502,10 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
             conn.instanceFollowRedirects = false
             conn.requestMethod = "POST"
             conn.doOutput = true
-            conn.setFixedLengthStreamingMode(bytes.size)
+            conn.setFixedLengthStreamingMode(chunks.sumOf { it.size })
             conn.setRequestProperty("Content-Type", "application/octet-stream")
             token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
-            conn.outputStream.use { it.write(bytes) }
+            conn.outputStream.use { stream -> chunks.forEach { stream.write(it) } }
             val status = conn.responseCode
             val text = (if (status in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
             if (status !in 200..299) {

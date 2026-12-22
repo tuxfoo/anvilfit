@@ -76,6 +76,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.outlined.Timer
@@ -268,8 +269,12 @@ internal fun rememberLiveThread(vm: AppViewModel, account: String, vararg keys: 
     val blocks = vm.blockChanges.collectAsState().value[account] ?: 0
     var seenBlocks by remember { androidx.compose.runtime.mutableIntStateOf(blocks) }
     if (blocks != seenBlocks) { seenBlocks = blocks; afterChange = true }
-    val state by produceState<Pair<AppViewModel.DayThread?, Boolean>>(null to false, account, *keys, tick, blocks) {
+    val generation = tick
+    val state by produceState<Pair<AppViewModel.DayThread?, Boolean>>(null to false, account, *keys, generation, blocks) {
         val got = load()
+        ensureActive()
+        // A change can arrive before recomposition cancels this read. Only its own read may clear afterChange.
+        if (generation != tick || blocks != (vm.blockChanges.value[account] ?: 0)) return@produceState
         value = got.fold({ afterChange = false; it to false }, { if (afterChange || (value.first == null && !quietFirst)) null to true else value })
     }
     return LiveThread(state.first, state.second) { afterChange = true; tick++ }

@@ -14,6 +14,7 @@ import app.anvilfit.android.data.Secrets
 import app.anvilfit.core.sync.SharePolicy
 import app.anvilfit.android.net.ApiException
 import app.anvilfit.android.net.PortalApi
+import app.anvilfit.android.net.readRouteChunks
 import app.anvilfit.android.net.TWO_FACTOR_REQUIRED
 import app.anvilfit.android.sync.SyncWorker
 import app.anvilfit.core.day.DayView
@@ -26,9 +27,11 @@ import app.anvilfit.core.sync.SyncRecord
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import androidx.core.content.edit
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.async
@@ -53,8 +56,6 @@ data class HcState(
 
 /** The server takes pictures up to 15 MB. */
 private const val MAX_PHOTO_BYTES = 15 * 1024 * 1024
-/** As the server: route files up to 50 MB. */
-private const val ROUTE_MAX_BYTES = 50 * 1024 * 1024
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val a = app as AnvilFitApp
@@ -214,6 +215,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         acc.token?.let { runCatching { PortalApi(acc.serverUrl, it).logout() } }
         a.db.forget(id)
         a.accounts.remove(id)
+        routeImports.update { it - id }
         twoStepDone(id)
     }
 
@@ -247,6 +249,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         UnifiedPush.unregister(getApplication(), id)
         a.db.forget(id)
         a.accounts.remove(id)
+        routeImports.update { it - id }
         twoStepDone(id)
         message.value = str(R.string.account_deleted, acc.label)
         null
@@ -339,18 +342,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch { accounts.collect { list -> twoStep.update { m -> m.filterKeys { id -> list.any { it.id == id && !it.signedOut } } } } }
     }
-    suspend fun twoStepStatus(id: String) = runCatching { apiFor(id).twoStep() }
+    // An expired session may first be noticed on this screen, especially when sync is paused.
+    private fun twoStepFailure(id: String, session: String?, e: Throwable) {
+        if (e is ApiException && e.status == 401 && session != null && a.accounts.get(id)?.encryptedToken == session) {
+            a.accounts.update(id) { if (it.encryptedToken == session) it.copy(signedOut = true, lastError = str(R.string.sync_signed_out)) else it }
+        }
+    }
+    suspend fun twoStepStatus(id: String): Result<app.anvilfit.android.net.TwoStepStatus> {
+        val session = a.accounts.get(id)?.encryptedToken
+        return runCatching { apiFor(id).twoStep() }.onFailure { twoStepFailure(id, session, it) }
+    }
     /** Accounts with a two-step request on its way: one at a time, whatever the screen does (it can rotate). */
     val twoStepBusy = MutableStateFlow<Set<String>>(emptySet())
     private suspend fun twoStepDo(id: String, work: suspend () -> TwoStep?): Throwable? {
-        var mine = false
-        twoStepBusy.update { if (id in it) it else { mine = true; it + id } }
-        if (!mine) return AppError(R.string.two_step_busy)
+        if (id in twoStepBusy.getAndUpdate { it + id }) return AppError(R.string.two_step_busy)
         // The answer only counts for the session that asked: not after removal, expiry or signing in again.
         val session = a.accounts.get(id)?.encryptedToken
         return viewModelScope.async {
             try {
-                runCatching { work() }.onSuccess { t ->
+                runCatching { work() }.onFailure { twoStepFailure(id, session, it) }.onSuccess { t ->
                     val same = session != null && accounts.value.any { it.id == id && !it.signedOut && it.encryptedToken == session }
                     twoStep.update { if (t == null || !same) it - id else it + (id to t) }
                 }.exceptionOrNull()
@@ -590,23 +600,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * what happened (null text: imported; merged says it went onto a workout already there).
      */
     data class RouteImported(val file: String, val merged: Boolean, val error: String?)
-    suspend fun importRoutes(id: String, files: List<android.net.Uri>, start: kotlin.time.Instant, minutes: Int, merge: Boolean): List<RouteImported> {
-        val cr = getApplication<Application>().contentResolver
-        val out = files.map { uri ->
+    data class RouteBatch(val running: Boolean, val results: List<RouteImported>)
+    val routeImports = MutableStateFlow<Map<String, RouteBatch>>(emptyMap())
+
+    // The picker belongs to the screen, but an upload can outlive it (rotation, Back).
+    fun importRoutes(id: String, files: List<android.net.Uri>, start: kotlin.time.Instant, minutes: Int, merge: Boolean) = viewModelScope.launch {
+        if (routeImports.value[id]?.running == true) return@launch
+        val session = a.accounts.get(id)?.encryptedToken ?: return@launch
+        val results = mutableListOf<RouteImported>()
+        fun publish(running: Boolean) {
+            if (a.accounts.get(id)?.encryptedToken == session) {
+                routeImports.update { it + (id to RouteBatch(running, results.toList())) }
+            } else routeImports.update { it - id }
+        }
+        publish(true)
+        try {
+            for (uri in files) {
+                ensureActive()
+                if (a.accounts.get(id)?.encryptedToken != session) break
+                results += importRoute(id, session, uri, start, minutes, merge)
+                publish(true)
+            }
+        } finally {
+            publish(false)
+            if (results.any { it.error == null }) syncNow(quiet = true)
+        }
+    }
+
+    private suspend fun importRoute(id: String, session: String, uri: android.net.Uri, start: kotlin.time.Instant, minutes: Int, merge: Boolean): RouteImported =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val cr = a.contentResolver
             val name = runCatching {
                 cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            }.getOrNull() ?: uri.lastPathSegment ?: "route"
+            }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "route"
+            val chunks = try {
+                val input = cr.openInputStream(uri) ?: throw java.io.IOException()
+                input.use { it.readRouteChunks(app.anvilfit.core.routes.RouteFiles.MAX_BYTES) }
+            } catch (_: Exception) {
+                ensureActive()
+                return@withContext RouteImported(name, false, str(R.string.log_route_unreadable))
+            }
+            if (chunks == null) return@withContext RouteImported(name, false, str(R.string.log_route_too_big))
+            ensureActive()
             runCatching {
-                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    cr.openInputStream(uri)?.use { it.readNBytes(ROUTE_MAX_BYTES + 1) } ?: throw AppError(R.string.log_route_unreadable)
-                }
-                if (bytes.size > ROUTE_MAX_BYTES) throw AppError(R.string.log_route_too_big)
-                apiFor(id).importRoute(bytes, name, start, minutes, merge)
+                if (merge) a.engine.beforeRouteMerge(id)
+                val api = apiFor(id)
+                if (a.accounts.get(id)?.encryptedToken != session) throw AppError(R.string.error_sign_in_again)
+                api.importRoute(chunks, name, start, minutes, merge)
             }.fold({ RouteImported(name, it.merged, null) }, { RouteImported(name, false, err(it, R.string.log_route_failed)) })
         }
-        if (out.any { it.error == null }) syncNow(quiet = true)
-        return out
-    }
 
     /** An error to show for a failed send: a picture that's too big says so. */
     private fun sendError(e: Throwable) = if (e is IllegalArgumentException && e.message != null) e.message!! else err(e, R.string.error_save)

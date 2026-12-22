@@ -79,6 +79,13 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
     fun pending(account: String): Long =
         readableDatabase.rawQuery("SELECT count(*) FROM outbox WHERE account = ?", arrayOf(account)).use { c -> c.moveToFirst(); c.getLong(0) }
 
+    /** Include workouts outside the bounded pendingChanges window, even during a large first sync. */
+    fun hasPendingWorkout(account: String): Boolean =
+        readableDatabase.rawQuery(
+            "SELECT 1 FROM outbox WHERE account = ? AND json_extract(change, '$.kind') = ? LIMIT 1",
+            arrayOf(account, app.anvilfit.core.sync.RecordKinds.EXERCISE_SESSION),
+        ).use { it.moveToFirst() }
+
     // ---- Health Connect index ----
     data class HcEntry(val id: String, val kind: String, val origin: String, val start: String, val end: String?)
 

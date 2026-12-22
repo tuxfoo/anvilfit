@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -95,8 +94,9 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
     // A workout typed in: started half an hour ago by default.
     var wType by rememberSaveable { mutableStateOf("RUNNING") }
     var wTitle by rememberSaveable { mutableStateOf("") }
-    var wDay by remember { mutableStateOf(LocalDate.now(zone)) }
-    var wStart by remember { mutableStateOf(LocalTime.now(zone).minusMinutes(30).withSecond(0).withNano(0)) }
+    val defaultStart = remember { LocalDateTime.now(zone).minusMinutes(30).withSecond(0).withNano(0) }
+    var wDay by rememberSaveable { mutableStateOf(defaultStart.toLocalDate()) }
+    var wStart by rememberSaveable { mutableStateOf(defaultStart.toLocalTime()) }
     var wMinutes by rememberSaveable { mutableStateOf("30") }
     var wKcal by rememberSaveable { mutableStateOf("") }
     var wDistance by rememberSaveable { mutableStateOf("") }
@@ -104,17 +104,18 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
     var info by remember { mutableStateOf<String?>(null) }
     // Route files: online, one at a time; what became of each is listed.
     var mergeRoutes by rememberSaveable { mutableStateOf(true) }
-    var importing by remember { mutableStateOf(false) }
-    var imported by remember { mutableStateOf<List<AppViewModel.RouteImported>>(emptyList()) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val batch = vm.routeImports.collectAsState().value[accountId]
+    val importing = batch?.running == true
+    val paused = vm.accounts.collectAsState().value.firstOrNull { it.id == accountId }?.paused == true
     // Saved: the phone may close the app while the file picker is open.
     var routeStartMs by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(0L) }
     var routeMinutes by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(30) }
     val pickRoutes = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty() || routeStartMs == 0L) return@rememberLauncherForActivityResult
-        val start = Instant.fromEpochMilliseconds(routeStartMs); val minutes = routeMinutes
-        importing = true; imported = emptyList()
-        scope.launch { imported = vm.importRoutes(accountId, uris.take(20), start, minutes, mergeRoutes); importing = false }
+        val startMs = routeStartMs
+        routeStartMs = 0L
+        if (uris.isNotEmpty() && startMs != 0L) {
+            vm.importRoutes(accountId, uris, Instant.fromEpochMilliseconds(startMs), routeMinutes, mergeRoutes)
+        }
     }
     // What's already recorded (another app through Health Connect, or an earlier entry), so nothing is
     // entered twice: the latest weight and body fat, and the sleep for the chosen waking day.
@@ -313,9 +314,12 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
                     androidx.compose.material3.Checkbox(mergeRoutes, null)
                     Text(stringResource(R.string.log_route_merge), Modifier.padding(start = 8.dp))
                 }
+                if (mergeRoutes && paused) Text(stringResource(R.string.log_route_paused), style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(
                     onClick = {
-                        routeStartMs = wAt.atZone(zone).toInstant().toEpochMilli(); routeMinutes = minutes ?: 30
+                        routeStartMs = wAt.atZone(zone).toInstant().toEpochMilli()
+                        // Zero lets the server require a duration only for files without their own times.
+                        routeMinutes = if (wMinutes.isBlank()) 30 else wMinutes.trim().toIntOrNull() ?: 0
                         pickRoutes.launch(arrayOf("*/*"))
                     },
                     enabled = !importing, modifier = Modifier.fillMaxWidth(),
@@ -323,7 +327,7 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
                     if (importing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     else Text(stringResource(R.string.log_route_pick))
                 }
-                for (r in imported) Text(
+                for (r in batch?.results.orEmpty()) Text(
                     when {
                         r.error != null -> stringResource(R.string.log_route_result_failed, r.file, r.error)
                         r.merged -> stringResource(R.string.log_route_result_merged, r.file)

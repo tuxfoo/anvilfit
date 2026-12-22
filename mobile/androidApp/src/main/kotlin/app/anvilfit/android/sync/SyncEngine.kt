@@ -296,6 +296,15 @@ class SyncEngine(
 
     // ---- outbox → portal, portal feed → local store ----
 
+    /**
+     * Route matching happens on the server. Send queued workouts first so a new one can match and
+     * an older queued edit cannot overwrite the imported route on the next sync. Respect paused sync.
+     */
+    suspend fun beforeRouteMerge(id: String) = offMain {
+        val account = accounts.get(id) ?: return@offMain
+        if (!account.paused && db.hasPendingWorkout(id)) sync(account)
+    }
+
     private suspend fun sync(a: Account): Pair<Int, Int> {
         val token = a.token ?: throw ApiException(401, "no token")
         val api = PortalApi(a.serverUrl, token)
