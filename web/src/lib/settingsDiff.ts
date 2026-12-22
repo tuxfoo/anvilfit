@@ -38,10 +38,8 @@ export function settingsDiff(loaded: Partial<UserSettings>, draft: Partial<UserS
 
 export type EmailEdit = { mode: NonNullable<UserSettings['email']>['mode'] } | { kind: string; on: boolean };
 
-/** Only top-level sets support add/remove, so read the latest email exclusions before editing one. */
-export async function emailChange(edit: EmailEdit, readOff: () => Promise<string[]>) {
+export function emailChange(edit: EmailEdit) {
   if ('mode' in edit) return { merge: { email: { mode: edit.mode } } };
-  const off = new Set(await readOff());
-  if (edit.on) off.delete(edit.kind); else off.add(edit.kind);
-  return { merge: { email: { off: [...off] } } };
+  const entry = { 'email.off': [edit.kind] };
+  return edit.on ? { remove: entry } : { add: entry };
 }

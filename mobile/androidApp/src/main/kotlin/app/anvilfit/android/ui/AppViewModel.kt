@@ -323,10 +323,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             preferences = { pushKinds(id).getOrThrow().let { (s, staff) -> s.email to staff } },
             send = { apiFor(id).sendEmailConfirmation() },
             save = { change ->
-                settingsTurn(id) {
-                    val api = apiFor(id)
-                    api.changeSettings(change.body { api.userSettings().email.off })
-                }.also { keep(id, it) }.email
+                settingsTurn(id) { apiFor(id).changeSettings(change.body()) }.also { keep(id, it) }.email
             },
         )
         emailEditors[id] = visit to editor

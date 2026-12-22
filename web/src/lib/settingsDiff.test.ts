@@ -23,15 +23,11 @@ test('explicit and undefined clears survive JSON, already empty values are untou
   assert.deepEqual(settingsDiff({ goalWeightKg: null }, { goalWeightKg: 75 }), { set: { goalWeightKg: 75 }, merge: {} });
 });
 
-test('email mode changes leave exclusions untouched without reading settings', async () => {
-  const change = await emailChange({ mode: 'daily' }, async () => { throw new Error('unexpected read'); });
-  assert.deepEqual(change, { merge: { email: { mode: 'daily' } } });
+test('email mode changes leave exclusions untouched', () => {
+  assert.deepEqual(emailChange({ mode: 'daily' }), { merge: { email: { mode: 'daily' } } });
 });
 
-test('email kind changes preserve other exclusions from the latest settings and omit mode', async () => {
-  const readOff = async () => ['futureKind', 'tasks'];
-  assert.deepEqual(await emailChange({ kind: 'tasks', on: true }, readOff),
-    { merge: { email: { off: ['futureKind'] } } });
-  assert.deepEqual(await emailChange({ kind: 'comments', on: false }, readOff),
-    { merge: { email: { off: ['futureKind', 'tasks', 'comments'] } } });
+test('email kind changes add or remove only the selected exclusion', () => {
+  assert.deepEqual(emailChange({ kind: 'tasks', on: true }), { remove: { 'email.off': ['tasks'] } });
+  assert.deepEqual(emailChange({ kind: 'comments', on: false }), { add: { 'email.off': ['comments'] } });
 });

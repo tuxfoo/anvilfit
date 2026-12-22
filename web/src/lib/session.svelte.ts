@@ -21,7 +21,7 @@ export const session = $state<{
   viewing: PersonRef | null;
 }>({ me: null, settings: null, nutrients: [], ready: false, viewing: null });
 
-export type WordSetting = 'hiddenFromCoaches' | 'mutedMemberKinds' | 'pushOff';
+export type WordSetting = 'hiddenFromCoaches' | 'mutedMemberKinds' | 'pushOff' | 'email.off';
 export interface SettingsChange {
   set?: Partial<Omit<UserSettings, WordSetting>>;
   /** Single fields inside goals, macros, profile and so on. */

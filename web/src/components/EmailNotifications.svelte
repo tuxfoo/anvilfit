@@ -5,10 +5,9 @@
   import Resource from './Resource.svelte';
   import { onceWhileBusy } from '../lib/resilience';
   import { t } from '../lib/i18n.svelte';
-  import { api, auth } from '../lib/api';
+  import { api } from '../lib/api';
   import { emailChange, type EmailEdit } from '../lib/settingsDiff';
   import { saveSettings, session } from '../lib/session.svelte';
-  import type { UserSettings } from '../lib/types';
 
   let { kinds }: { kinds: string[][] } = $props();
   interface EmailStatus { address: string; verified: boolean; serverSends: boolean }
@@ -29,11 +28,8 @@
   const save = onceWhileBusy(async (edit: EmailEdit) => {
     if (!session.settings) return;
     error = '';
-    try {
-      const token = auth.token;
-      const change = await emailChange(edit, async () => (await api.get<UserSettings>('/settings')).email?.off ?? []);
-      if (auth.token === token) await saveSettings(change);
-    } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
+    try { await saveSettings(emailChange(edit)); }
+    catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
   });
 </script>
 
