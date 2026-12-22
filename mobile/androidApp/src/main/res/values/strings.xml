@@ -1753,4 +1753,22 @@
     <string name="coach_checkin_enter_one">Enter at least one measurement.</string>
     <string name="coach_checkin_done">Check-in saved for %1$s.</string>
     <string name="coach_checkin_done_plain">Check-in saved.</string>
+    <string name="announce_title">Announcements</string>
+    <string name="announce_intro">Shown on Home for the members you choose, and they\'re notified. Pictures and editing are on the website.</string>
+    <string name="announce_new">New announcement</string>
+    <string name="announce_text">Announcement</string>
+    <string name="announce_to">To</string>
+    <string name="announce_groups">Groups</string>
+    <string name="announce_members">Members</string>
+    <plurals name="announce_group_members">
+        <item quantity="one">%1$s (%2$d member)</item>
+        <item quantity="other">%1$s (%2$d members)</item>
+    </plurals>
+    <string name="announce_send">Send</string>
+    <string name="announce_choose_who">Choose who it\'s for.</string>
+    <string name="announce_sent">Announcement sent.</string>
+    <string name="announce_sent_list">Sent</string>
+    <string name="announce_none">No announcements yet.</string>
+    <string name="announce_to_line">To %1$s · %2$s</string>
+    <string name="announce_delete_confirm">Delete this announcement? Members won\'t see it any more.</string>
 </resources>

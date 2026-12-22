@@ -55,7 +55,7 @@ private const val BATCH = 50
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (String) -> Unit, onTask: (String) -> Unit, onCheckIn: (String) -> Unit, onMessage: (String) -> Unit) {
+fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (String) -> Unit, onTask: (String) -> Unit, onCheckIn: (String) -> Unit, onAnnouncements: () -> Unit, onMessage: (String) -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var members by remember(id) { mutableStateOf<List<CoachedMemberRow>?>(null) }
@@ -82,6 +82,7 @@ fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (Str
 
     AccountPage(R.string.members_title, onBack) {
         Hint(stringResource(R.string.members_intro))
+        OutlinedButton(onClick = onAnnouncements) { Text(stringResource(R.string.announce_title)) }
         error?.let { e ->
             Text(e, color = MaterialTheme.colorScheme.error)
             TextButton(onClick = { error = null; reload++ }) { Text(stringResource(R.string.common_retry)) }
@@ -177,7 +178,7 @@ private fun memberFacts(s: MemberSummaryRow, days: Int, res: android.content.res
     s.foodDays?.let { out += res.getQuantityString(R.plurals.members_food, days, it, days) }
     s.avgSteps?.let { out += res.getString(R.string.members_steps, res.num(it.toLong())) }
     out += s.lastEntry?.let {
-        val ago = android.text.format.DateUtils.getRelativeTimeSpanString(it.toEpochMilliseconds(), System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)
+        val ago = android.text.format.DateUtils.getRelativeTimeSpanString(minOf(it.toEpochMilliseconds(), System.currentTimeMillis()), System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)
         res.getString(R.string.members_last_entry, ago)
     } ?: res.getQuantityString(R.plurals.members_nothing, days, days)
     return out.joinToString(" · ")

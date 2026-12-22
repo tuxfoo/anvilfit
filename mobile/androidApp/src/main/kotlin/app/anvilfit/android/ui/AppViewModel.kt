@@ -499,6 +499,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // The server says why it refused (no permission from the member, for example).
         if (res.rejected.isNotEmpty()) throw IllegalStateException(res.rejected.joinToString("; ") { it.reason })
     }.exceptionOrNull()?.let { if (it is IllegalStateException) it.message else err(it, R.string.error_save) }
+    suspend fun coachAnnouncements(id: String) = runCatching { apiFor(id).coachAnnouncements() }
+    suspend fun coachGroups(id: String) = runCatching { apiFor(id).coachGroups() }
+    /** Null when it was sent (or deleted), else what went wrong. */
+    suspend fun announce(id: String, body: String, memberIds: List<String>, groupIds: List<String>): String? =
+        runCatching { apiFor(id).announce(body, memberIds, groupIds) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun deleteAnnouncement(id: String, announcement: String): String? =
+        runCatching { apiFor(id).deleteAnnouncement(announcement) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun setMemberNotify(id: String, member: String, notify: Boolean) = runCatching { apiFor(id).setMemberNotify(member, notify) }
 
     /** Who the account signs in as (cached: it doesn't change). */

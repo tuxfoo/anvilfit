@@ -179,6 +179,13 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val foodDays: Int? = null, val avgSteps: Int? = null, val lastEntry: kotlin.time.Instant? = null, val notShared: List<String> = emptyList(),
 )
 @Serializable data class NotifyBody(val notify: Boolean)
+/** An announcement this coach sent, and who to. */
+@Serializable data class CoachAnnouncementRow(
+    val id: String, val body: String, val createdAt: kotlin.time.Instant, val editedAt: kotlin.time.Instant? = null,
+    val members: List<PersonRefRow> = emptyList(), val groups: List<AnnouncementGroupRow> = emptyList(), val photos: List<String> = emptyList(),
+)
+@Serializable data class CoachGroupRow(val id: String, val name: String, val members: List<PersonRefRow> = emptyList())
+@Serializable data class AnnouncementBody(val body: String, val memberIds: List<String>, val groupIds: List<String>)
 /** A member's day as their coach may see it (GET /dashboard/day?member=); kinds they don't share come back empty. */
 @Serializable data class MemberDayRow(
     val date: String, val timeZone: String = "UTC", val intakeKcal: Double = 0.0, val macros: MemberMacros = MemberMacros(),
@@ -286,6 +293,12 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
         }
         call<Unit>("POST", "/coach/tasks", null, body.toString())
     }
+    suspend fun coachAnnouncements(): List<CoachAnnouncementRow> = call("GET", "/coach/announcements", ListSerializer(CoachAnnouncementRow.serializer()))
+    suspend fun coachGroups(): List<CoachGroupRow> = call("GET", "/coach/groups", ListSerializer(CoachGroupRow.serializer()))
+    suspend fun announce(body: String, memberIds: List<String>, groupIds: List<String>) {
+        call<Unit>("POST", "/coach/announcements", null, json.encodeToString(AnnouncementBody.serializer(), AnnouncementBody(body, memberIds, groupIds)))
+    }
+    suspend fun deleteAnnouncement(id: String) { call<Unit>("DELETE", "/coach/announcements/${enc(id)}", null) }
     suspend fun coachOverview(days: Int): List<MemberSummaryRow> = call("GET", "/coach/overview?days=$days", ListSerializer(MemberSummaryRow.serializer()))
     suspend fun setMemberNotify(member: String, notify: Boolean): List<CoachedMemberRow> =
         call("PUT", "/coach/members/${enc(member)}/notify", ListSerializer(CoachedMemberRow.serializer()), json.encodeToString(NotifyBody.serializer(), NotifyBody(notify)))
