@@ -42,6 +42,14 @@ async function addFood(t) {
   await t.click(saveFood)
 }
 
+// The browser toggles immediately. Account re-enables sharing controls only after
+// the save response has been applied (or the previous value restored).
+async function toggleSharing(t, category, checked) {
+  const selector = 'fieldset.share input[value=' + category + ']'
+  await t.click(selector)
+  await t.wait(`$('${selector}:enabled')?.checked === ${checked}`)
+}
+
 async function checkDialog(t, opener) {
   await t.wait(`$('${opener}')`)
   await t.evaluate(`$('${opener}').focus()`)
@@ -66,8 +74,7 @@ export const scenarios = {
     await open(b, 'settings')
     await b.withSecondTab(async a => {
       await open(a, 'account')
-      await a.click('fieldset.share input[value=food]')
-      await a.settle()
+      await toggleSharing(a, 'food', false)
       assert.deepEqual(a.api.savedSettings.hiddenFromCoaches, ['food'])
     })
 
@@ -80,12 +87,10 @@ export const scenarios = {
     assert.deepEqual(b.api.lastSettingsChange, { set: { maxHrOverride: 180 }, merge: {} })
     await open(b, 'account')
     assert.equal(await b.evaluate("$('fieldset.share input[value=food]').checked"), false)
-    await b.click('fieldset.share input[value=sleep]')
-    await b.settle()
+    await toggleSharing(b, 'sleep', false)
     assert.deepEqual(b.api.lastSettingsChange, { add: { hiddenFromCoaches: ['sleep'] } })
     assert.deepEqual(b.api.savedSettings.hiddenFromCoaches, ['food', 'sleep'])
-    await b.click('fieldset.share input[value=sleep]')
-    await b.settle()
+    await toggleSharing(b, 'sleep', true)
     assert.deepEqual(b.api.lastSettingsChange, { remove: { hiddenFromCoaches: ['sleep'] } })
     assert.deepEqual(b.api.savedSettings.hiddenFromCoaches, ['food'])
     assert.equal(b.api.savedSettings.maxHrOverride, 180)
@@ -247,18 +252,21 @@ export const scenarios = {
     await t.wait("$('main [role=alert]')?.innerText.includes('Settings unavailable')")
     assert.equal(await t.evaluate("$('fieldset.share input[value=sleep]').checked"), true, 'Failed opt-out must still show sharing on')
     await t.fill('.privacy select', '500')
-    await t.settle()
+    await t.wait("$('.privacy select:enabled') && $('.privacy ~ [role=alert]')?.innerText.includes('Settings unavailable')")
     assert.equal(await t.evaluate("$('.privacy select').value"), '200', 'Failed change must show the saved radius')
     t.api.rejectSettings = false
-    await t.click('fieldset.share input[value=sleep]')
-    await t.settle()
+    await toggleSharing(t, 'sleep', false)
     assert.deepEqual(t.api.savedSettings.hiddenFromCoaches, ['sleep'])
     await t.reload()
     await t.wait("$('fieldset.share input[value=sleep]')?.checked === false")
+    // The checkbox renders from session settings before Account finishes its
+    // authenticated requests. Let them finish before invalidating the token.
+    await t.settle()
     await t.evaluate("$('nav .who button').click()")
     await t.wait("$('input[type=password]')")
+    // The login form can appear before the fire-and-forget logout reaches the API.
+    await t.wait(() => t.api.loggedOut)
     await t.settle()
-    assert.ok(t.api.loggedOut, 'No logout request')
     await t.reload()
     await t.wait("$('input[type=password]') && !$('nav')")
   },

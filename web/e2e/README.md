@@ -11,7 +11,7 @@ npm run e2e -- pages --screenshots
 ```
 
 Each command builds production assets, then runs at 1366×900 and 390×844.
-Choose `pages`, `diary`, `recovery`, `messages`, `groups`, `members` or `keyboard`.
+Choose `pages`, `diary`, `recovery`, `messages`, `groups`, `members`, `settings` or `keyboard`.
 Failures exit 1 and save the failed page in `e2e/artifacts/`. Screenshot mode
 also saves login and each dashboard page there. Copy the PNGs elsewhere
 before comparing another build, as filenames repeat. To run an existing
@@ -23,7 +23,9 @@ to print API requests.
 Add an async method to `scenarios` in `scenarios.mjs`. Start with
 `await login(t)` and `await open(t, 'log')`, then use `t.click`, `t.fill`
 or `t.key`. Wait for visible results with `t.wait` (a browser expression,
-where `$(selector)` returns the first match). Call `await t.evaluate('audit()')`
+where `$(selector)` returns the first match). For stub state, pass a function
+such as `await t.wait(() => t.api.loggedOut)`. A quiet network (`t.settle()`)
+doesn't guarantee the app has applied a response. Call `await t.evaluate('audit()')`
 after opening new UI to check visible control names and horizontal overflow.
 Add explicit method and path handlers to `api.mjs` for new requests.
 Unexpected routes, browser errors and off-host requests fail the run.
