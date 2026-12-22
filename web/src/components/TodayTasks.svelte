@@ -134,9 +134,10 @@
       if (historyRuns.get(t.id) === run) history[t.id] = results;
     } catch (e) { if (historyRuns.get(t.id) === run) error = e instanceof Error ? e.message : tr('common.somethingWrong'); }
   }
-  /** The best of the listed results per part, today's included (t.best only covers the days before). */
-  function bestsOf(task: Task, h: PastResult[]): Record<string, number> {
-    const out: Record<string, number> = {};
+  /** The best so far per part: t.best (the days before; the list stops at 200) and the listed results, today's included. */
+  function bestsOf(t: TaskDay, h: PastResult[]): Record<string, number> {
+    const task = t.task;
+    const out: Record<string, number> = { ...(t.best ?? {}) };
     for (const r of h) {
       const cur = out[r.part], lower = measureOf(task, r.part)?.better === 'lower';
       if (cur == null || (lower ? r.value < cur : r.value > cur)) out[r.part] = r.value;
@@ -347,7 +348,7 @@
           </div>
           {#if history[t.id]}
             {@const h = history[t.id]!}
-            {@const bests = bestsOf(t.task, h)}
+            {@const bests = bestsOf(t, h)}
             {#if !h.length}<p class="small muted body">{tr('tasks.today.noResults')}</p>
             {:else}
               <div class="table-scroll"><table class="history small body">

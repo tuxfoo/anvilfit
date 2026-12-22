@@ -333,14 +333,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     data class TwoStep(val account: String, val setup: app.anvilfit.android.net.TwoStepSetup? = null, val codes: List<String>? = null)
     val twoStep = MutableStateFlow<Map<String, TwoStep>>(emptyMap())
     fun twoStepDone(id: String) = twoStep.update { it - id }
-    /** Codes on screen only while the account is here and signed in: a late answer, removal or expiry drops them. */
-    private fun keepsTwoStep(id: String) = accounts.value.any { it.id == id && !it.signedOut }
+    // Codes stay on screen only while the account is here and signed in: removal or expiry drops them.
     init {
         viewModelScope.launch { accounts.collect { list -> twoStep.update { m -> m.filterKeys { id -> list.any { it.id == id && !it.signedOut } } } } }
     }
     suspend fun twoStepStatus(id: String) = runCatching { apiFor(id).twoStep() }
-    private suspend fun twoStepDo(id: String, work: suspend () -> TwoStep?): Throwable? =
-        viewModelScope.async { runCatching { work() }.onSuccess { t -> twoStep.update { if (t == null || !keepsTwoStep(id)) it - id else it + (id to t) } }.exceptionOrNull() }.await()
+    /** Accounts with a two-step request on its way: one at a time, whatever the screen does (it can rotate). */
+    val twoStepBusy = MutableStateFlow<Set<String>>(emptySet())
+    private suspend fun twoStepDo(id: String, work: suspend () -> TwoStep?): Throwable? {
+        var mine = false
+        twoStepBusy.update { if (id in it) it else { mine = true; it + id } }
+        if (!mine) return AppError(R.string.two_step_busy)
+        // The answer only counts for the session that asked: not after removal, expiry or signing in again.
+        val session = a.accounts.get(id)?.encryptedToken
+        return viewModelScope.async {
+            try {
+                runCatching { work() }.onSuccess { t ->
+                    val same = session != null && accounts.value.any { it.id == id && !it.signedOut && it.encryptedToken == session }
+                    twoStep.update { if (t == null || !same) it - id else it + (id to t) }
+                }.exceptionOrNull()
+            } finally { twoStepBusy.update { it - id } }
+        }.await()
+    }
     suspend fun twoStepBegin(id: String, password: String) = twoStepDo(id) { TwoStep(id, setup = apiFor(id).twoStepSetup(password)) }
     suspend fun twoStepEnable(id: String, code: String) = twoStepDo(id) { TwoStep(id, codes = apiFor(id).twoStepEnable(code)) }
     suspend fun newRecoveryCodes(id: String, password: String, code: String) = twoStepDo(id) { TwoStep(id, codes = apiFor(id).newRecoveryCodes(password, code)) }
@@ -434,9 +448,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { apiFor(id).messages(c, meId(id)) }
     suspend fun report(id: String, kind: String, target: String, reason: String, details: String?): String? =
         runCatching { apiFor(id).report(app.anvilfit.android.net.ReportRow(kind, target, reason, details)) }.exceptionOrNull()?.let { err(it, R.string.report_failed) }
-    suspend fun block(id: String, person: String): String? = runCatching { apiFor(id).block(person) }.exceptionOrNull()?.let { err(it, R.string.block_failed) }
+    /** Counts blocks and unblocks per account: every comment thread on screen reads itself again. */
+    val blockChanges = MutableStateFlow<Map<String, Int>>(emptyMap())
+    private fun blockChanged(id: String) = blockChanges.update { it + (id to (it[id] ?: 0) + 1) }
+    suspend fun block(id: String, person: String): String? = runCatching { apiFor(id).block(person); blockChanged(id) }.exceptionOrNull()?.let { err(it, R.string.block_failed) }
     suspend fun blocked(id: String) = runCatching { apiFor(id).blocked() }
-    suspend fun unblock(id: String, person: String) = runCatching { apiFor(id).unblock(person) }
+    suspend fun unblock(id: String, person: String) = runCatching { apiFor(id).unblock(person).also { blockChanged(id) } }
     /** [c]: the conversation it's in, or null for a comment in the account's own threads. */
     suspend fun editMessage(id: String, c: app.anvilfit.android.net.ConversationRow?, m: app.anvilfit.android.net.MessageRow, body: String): String? =
         runCatching { apiFor(id).editMessage(c, meId(id), m, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
@@ -871,7 +888,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (pending != null) {
             if (pending.deleted) null
             else app.anvilfit.core.sync.SyncRecord(pending.id, pending.kind, pending.provenance, pending.startTime, pending.endTime, pending.payload, false, 0, 0, Clock.System.now(), "this phone",
-                userEdited = !pending.fromSource && pending.provenance.isExternal)
+                userEdited = pending.userEdited == true || (!pending.fromSource && pending.provenance.isExternal))
         } else a.db.record(id, recordId)?.takeUnless { it.deleted }
     }
     /** Another type, title or route sharing for a workout, whichever app made it. Works offline. */

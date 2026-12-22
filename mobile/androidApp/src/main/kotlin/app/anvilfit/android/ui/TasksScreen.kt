@@ -82,6 +82,7 @@ import app.anvilfit.core.tasks.TaskDay
 import app.anvilfit.core.tasks.TaskResults
 import app.anvilfit.core.exercises.closestWeight
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -99,17 +100,20 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOwn: () -> U
     val today = LocalDate.now(vm.zoneOf(id))
     var dateStr by rememberSaveable { mutableStateOf(today.toString()) }
     val date = LocalDate.parse(dateStr)
-    var tasks by remember { mutableStateOf<List<TaskDay>?>(null) }
+    // Keep cards during a refresh, but never under another day's heading.
+    var tasks by remember(id, date) { mutableStateOf<List<TaskDay>?>(null) }
     var settings by remember { mutableStateOf(app.anvilfit.android.net.TaskSettings()) }
     var howTo by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember(id, date) { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val ctx = LocalResources.current
 
-    LaunchedEffect(dateStr, reload) {
+    LaunchedEffect(id, date, reload) {
         error = null
-        vm.tasks(id, date).fold({ (t, u) -> tasks = t; settings = u }, { error = ctx.errorText(it, R.string.tasks_load_failed); tasks = tasks ?: emptyList() })
+        val result = vm.tasks(id, date)
+        ensureActive()
+        result.fold({ (t, u) -> tasks = t; settings = u }, { error = ctx.errorText(it, R.string.tasks_load_failed); tasks = tasks ?: emptyList() })
     }
     /** Saves, then reloads so streaks, ticks and "best" are the server's. */
     fun save(op: suspend () -> String?) = scope.launch {
@@ -284,9 +288,10 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
                 h.getOrThrow().isEmpty() -> Text(stringResource(R.string.tasks_history_none), style = MaterialTheme.typography.bodySmall)
                 else -> Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     fun measureOf(part: String) = if (part.isEmpty()) t.task.measure else t.task.parts.firstOrNull { it.id == part }?.measure
-                    // Best of everything listed, today's result included (t.best is only the days before).
+                    // The best so far: t.best (the days before; the list stops at 200) and what's listed, today included.
                     val bests = h.getOrThrow().groupBy { it.part }.mapValues { (part, rows) ->
-                        if (measureOf(part)?.better == "lower") rows.minOf { it.value } else rows.maxOf { it.value }
+                        val all = rows.map { it.value } + listOfNotNull(t.best[part])
+                        if (measureOf(part)?.better == "lower") all.min() else all.max()
                     }
                     for (p in h.getOrThrow().asReversed().take(20)) {
                         val part = t.task.parts.firstOrNull { it.id == p.part }
@@ -307,7 +312,7 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
             }
         }
         "comments" -> {
-            val live = rememberLiveThread(account, t.id) { vm.recordThread(account, t.id) }
+            val live = rememberLiveThread(vm, account, t.id, reload) { vm.recordThread(account, t.id) }
             if (live.thread == null && !live.failed) CircularProgressIndicator(Modifier.size(24.dp))
             else LiveThreadCard(vm, account, live, R.string.tasks_comments, R.string.tasks_comments_empty)
         }

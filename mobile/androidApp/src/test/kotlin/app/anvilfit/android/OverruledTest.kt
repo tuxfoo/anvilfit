@@ -42,11 +42,13 @@ class OverruledTest {
         // Stored edit: the first route merges, the second finds a route already there.
         val both = withoutOverruled(listOf(r1, r2), mapOf("a" to stored))
         assertEquals(1, both.size)
+        assertEquals(true, both.single().userEdited)
         assertEquals("1.0", both.single().payload["route"]!!.toString().substringAfter("\"lat\":").substringBefore(","))
         // An edit still in the queue takes the first route the same way, keeping the person's fields.
         val edit = change("a", false).copy(payload = json("""{"type":"WALKING"}"""))
         val queued = withoutOverruled(listOf(edit, r1, r2))
         assertEquals(2, queued.size)
+        assertEquals(true, queued[1].userEdited)
         assertEquals(setOf("type", "route"), queued[1].payload.keys)
         assertEquals("\"WALKING\"", queued[1].payload["type"].toString())
     }

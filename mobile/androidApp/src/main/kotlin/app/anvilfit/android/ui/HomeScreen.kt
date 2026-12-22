@@ -182,7 +182,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 }
                 val report = rememberReport(vm, a.id) { vm.syncNow(quiet = true) }
                 // Today's comments: read once per sync (or after sending); new ones from a coach come up top, where they're seen.
-                val live = rememberLiveThread(a.id, a.lastSyncAt) { vm.dayThread(a.id) }
+                val live = rememberLiveThread(vm, a.id, a.lastSyncAt, quietFirst = true) { vm.dayThread(a.id) }
                 val thread = live.thread
                 // Stays up top until the next sync, so replying there doesn't send it to the end.
                 var threadUpHeld by remember(a.id, a.lastSyncAt) { mutableStateOf(false) }
@@ -257,13 +257,20 @@ private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementR
  */
 internal class LiveThread(val thread: AppViewModel.DayThread?, val failed: Boolean, val changed: () -> Unit)
 
+/**
+ * A block or unblock anywhere on [account] counts as a change here too. [quietFirst]: a first read that fails
+ * shows nothing (home, offline) rather than the retry.
+ */
 @Composable
-internal fun rememberLiveThread(vararg keys: Any?, load: suspend () -> Result<AppViewModel.DayThread>): LiveThread {
+internal fun rememberLiveThread(vm: AppViewModel, account: String, vararg keys: Any?, quietFirst: Boolean = false, load: suspend () -> Result<AppViewModel.DayThread>): LiveThread {
     var tick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var afterChange by remember { mutableStateOf(false) }
-    val state by produceState<Pair<AppViewModel.DayThread?, Boolean>>(null to false, *keys, tick) {
+    val blocks = vm.blockChanges.collectAsState().value[account] ?: 0
+    var seenBlocks by remember { androidx.compose.runtime.mutableIntStateOf(blocks) }
+    if (blocks != seenBlocks) { seenBlocks = blocks; afterChange = true }
+    val state by produceState<Pair<AppViewModel.DayThread?, Boolean>>(null to false, account, *keys, tick, blocks) {
         val got = load()
-        value = got.fold({ afterChange = false; it to false }, { if (afterChange) null to true else value })
+        value = got.fold({ afterChange = false; it to false }, { if (afterChange || (value.first == null && !quietFirst)) null to true else value })
     }
     return LiveThread(state.first, state.second) { afterChange = true; tick++ }
 }

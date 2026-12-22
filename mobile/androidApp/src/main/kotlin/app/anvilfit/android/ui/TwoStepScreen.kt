@@ -71,16 +71,17 @@ fun TwoStepScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf(false) }
+    val busy = asked || id in vm.twoStepBusy.collectAsState().value
     LaunchedEffect(id, reload, going == null) { loadError = null; vm.twoStepStatus(id).fold({ status = it }) { loadError = res.errorText(it, R.string.error_load) } }
 
     fun clear() { password = ""; code = ""; error = null }
     fun run(work: suspend () -> Throwable?) {
         if (busy) return
-        busy = true; error = null
+        asked = true; error = null
         scope.launch {
             val e = work()
-            busy = false
+            asked = false
             if (e == null) { clear(); asking = null; reload++ } else error = res.errorText(e, R.string.error_save)
         }
     }
