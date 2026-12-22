@@ -132,7 +132,8 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back, onHistory = { go("checkins:$id") }) { go("photos:$id") } }
                         screen.startsWith("goals:") -> app.anvilfit.android.ui.GoalsScreen(vm, screen.removePrefix("goals:"), back)
                         screen.startsWith("checkins:") -> app.anvilfit.android.ui.CheckInsScreen(vm, screen.removePrefix("checkins:"), back)
-                        screen.startsWith("food:") -> FoodScreen(vm, screen.removePrefix("food:"), back)
+                        screen.startsWith("food:") -> screen.removePrefix("food:").let { id -> FoodScreen(vm, id, back) { go("plans:$id") } }
+                        screen.startsWith("plans:") -> app.anvilfit.android.ui.MealPlansScreen(vm, screen.removePrefix("plans:"), back)
                         screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back, onWorkout = { w -> go("workout:$id/$w") }) { d -> go("heart:$id/$d") } }
                         // The account id has no "/"; the workout's id may.
                         screen.startsWith("workout:") -> screen.removePrefix("workout:").let { rest ->

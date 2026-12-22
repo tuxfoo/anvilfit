@@ -380,6 +380,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Logs a planned food as eaten in [meal], now; stays on the screen. */
+    suspend fun mealPlans(id: String) = runCatching { apiFor(id).mealPlans() }
+    suspend fun followPlan(id: String, planId: String?, start: java.time.LocalDate?) = runCatching { apiFor(id).followPlan(planId, start?.toString()) }
+    suspend fun deletePlan(id: String, planId: String) = runCatching { apiFor(id).deletePlan(planId) }
     fun logPlanned(id: String, f: app.anvilfit.core.food.PlannedFood, meal: app.anvilfit.core.model.MealType) = addFood(id, app.anvilfit.core.food.MealPlans.entry(f, meal))
 
     suspend fun records(id: String): Result<Pair<app.anvilfit.android.net.RecordsData, app.anvilfit.core.model.UnitSystem>> = runCatching {

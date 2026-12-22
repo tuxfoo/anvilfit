@@ -31,7 +31,7 @@ class NotificationTargetTest {
         assertEquals(NotificationTarget.App("groups:acc"), target(n("group_chat", "group_chat")))
         assertEquals(NotificationTarget.App("schedule:acc"), target(n("booking", "session_moved")))
         assertEquals(NotificationTarget.App("workouts:acc"), target(n("coach_entry", "program")))
-        assertEquals(NotificationTarget.App("food:acc"), target(n("coach_entry", "meal_plan")))
+        assertEquals(NotificationTarget.App("plans:acc"), target(n("coach_entry", "meal_plan")))
         assertEquals(NotificationTarget.App("records:acc"), target(n("record", "exercise_session", actor = me)))
         assertEquals(NotificationTarget.App("tasks:acc"), target(n("task", "task")))
     }

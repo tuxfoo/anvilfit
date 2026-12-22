@@ -97,7 +97,7 @@ private fun num(s: String): Double? = s.trim().replace(',', '.').toDoubleOrNull(
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
+fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onPlans: () -> Unit = {}) {
     val context = LocalContext.current
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -207,7 +207,8 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit) {
     // The same limits the server checks, said here rather than leaving Add food greyed out.
     val tooLarge = (kcalValue ?: 0.0) > Payloads.MAX_ENTRY_KCAL || listOf(protein, carbs, fat).any { (num(it) ?: 0.0) > Payloads.MAX_ENTRY_MACRO_G }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.accounts_add_food)) }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } })
+        TopAppBar(title = { Text(stringResource(R.string.accounts_add_food)) }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
+            actions = { TextButton(onClick = onPlans) { Text(stringResource(R.string.plans_title)) } })
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(
