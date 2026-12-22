@@ -1688,4 +1688,36 @@
     <string name="two_step_file_saved">Codes saved to the file</string>
     <string name="two_step_file_failed">Couldn\'t write the file</string>
     <string name="two_step_saved">I\'ve saved them</string>
+    <!-- Members (coaches and admins) -->
+    <string name="members_title">Members</string>
+    <string name="members_intro">Members assigned to you, and members of groups you coach. When several coaches share a member, turn notifications on for the members you look after. You still hear about threads you\'ve written in.</string>
+    <string name="members_none">No members are assigned to you yet. Ask your server\'s admin.</string>
+    <string name="members_search">Search by name or email</string>
+    <string name="members_no_match">No member matches.</string>
+    <string name="members_show_more">Show more</string>
+    <plurals name="members_last_days">
+        <item quantity="one">Last %d day</item>
+        <item quantity="other">Last %d days</item>
+    </plurals>
+    <string name="members_tasks">Tasks %1$d/%2$d</string>
+    <plurals name="members_workouts">
+        <item quantity="one">%1$d workout (%2$s)</item>
+        <item quantity="other">%1$d workouts (%2$s)</item>
+    </plurals>
+    <string name="members_no_workouts">No workouts</string>
+    <plurals name="members_food">
+        <item quantity="one">Food logged %1$d of %2$d day</item>
+        <item quantity="other">Food logged %1$d of %2$d days</item>
+    </plurals>
+    <string name="members_steps">%1$s steps a day</string>
+    <string name="members_last_entry">Last entry %1$s</string>
+    <plurals name="members_nothing">
+        <item quantity="one">Nothing logged in %d day</item>
+        <item quantity="other">Nothing logged in %d days</item>
+    </plurals>
+    <string name="members_not_shared">Not shared with coaches: %1$s</string>
+    <string name="members_notify">Notifications</string>
+    <string name="members_notify_on">You\'re told about %1$s\'s new entries and comments. Turn off if another coach looks after them.</string>
+    <string name="members_notify_off">You have access but aren\'t told about %1$s\'s entries and comments.</string>
+    <string name="members_message">Message</string>
 </resources>

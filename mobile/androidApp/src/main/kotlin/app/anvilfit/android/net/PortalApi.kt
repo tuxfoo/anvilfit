@@ -171,6 +171,14 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class ThreadCountRow(val total: Int = 0, val unread: Int = 0)
 
 // The bell (the server's /notifications): newest first, grouped like the website's.
+/** A member this coach may view (read-only); [notify]: told about their new entries and comments. */
+@Serializable data class CoachedMemberRow(val id: String, val email: String = "", val displayName: String = "", val notify: Boolean = true)
+/** One member's last days at a glance; a number is null when the member doesn't share that kind ([notShared]). */
+@Serializable data class MemberSummaryRow(
+    val member: PersonRefRow, val tasksDone: Int = 0, val tasksTotal: Int = 0, val workouts: Int? = null, val workoutMinutes: Int? = null,
+    val foodDays: Int? = null, val avgSteps: Int? = null, val lastEntry: kotlin.time.Instant? = null, val notShared: List<String> = emptyList(),
+)
+@Serializable data class NotifyBody(val notify: Boolean)
 @Serializable data class PersonRefRow(val id: String, val email: String = "", val displayName: String = "") {
     val name: String get() = displayName.ifBlank { email }
 }
@@ -254,6 +262,10 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun block(person: String) = call<Unit>("POST", "/blocks", null, json.encodeToString(BlockRow.serializer(), BlockRow(person)))
     suspend fun unblock(person: String): List<PersonRefRow> = call("DELETE", "/blocks/${enc(person)}", ListSerializer(PersonRefRow.serializer()))
     suspend fun coaches(): List<PersonRefRow> = call("GET", "/me/coaches", ListSerializer(PersonRefRow.serializer()))
+    suspend fun coachMembers(): List<CoachedMemberRow> = call("GET", "/coach/members", ListSerializer(CoachedMemberRow.serializer()))
+    suspend fun coachOverview(days: Int): List<MemberSummaryRow> = call("GET", "/coach/overview?days=$days", ListSerializer(MemberSummaryRow.serializer()))
+    suspend fun setMemberNotify(member: String, notify: Boolean): List<CoachedMemberRow> =
+        call("PUT", "/coach/members/${enc(member)}/notify", ListSerializer(CoachedMemberRow.serializer()), json.encodeToString(NotifyBody.serializer(), NotifyBody(notify)))
     suspend fun signIns(): List<SignedInRow> = call("GET", "/account/sessions", ListSerializer(SignedInRow.serializer()))
     suspend fun signOutDevice(id: String) = call<Unit>("DELETE", "/account/sessions/${enc(id)}", null)
     suspend fun signOutOthers(): Int = call("POST", "/account/sessions/sign-out-others", SignedOutCount.serializer()).signedOut
