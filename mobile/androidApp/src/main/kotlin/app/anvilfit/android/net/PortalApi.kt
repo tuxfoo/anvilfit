@@ -516,6 +516,10 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
         if (e.status == 413) throw app.anvilfit.core.sync.PushTooLargeException(e.message ?: "too large") else throw e
     }
 
+    /** A coach's entries into an assigned member's account (check-ins and progress photos only; the server stamps them as the coach's). */
+    suspend fun pushForMember(member: String, changes: List<SyncChange>): PushResponse =
+        call("POST", "/sync/changes?member=${enc(member)}", PushResponse.serializer(), json.encodeToString(PushRequest.serializer(), PushRequest(changes)))
+
     suspend fun pull(since: Long, limit: Int = 500): ChangesResponse = call("GET", "/sync/changes?since=$since&limit=$limit", ChangesResponse.serializer())
 
     /** Uploads a picture to the account's photos (the server turns it upright, shrinks it and strips its metadata). */

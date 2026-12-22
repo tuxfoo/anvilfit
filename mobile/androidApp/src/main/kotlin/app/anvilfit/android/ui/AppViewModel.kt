@@ -489,6 +489,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Null when the task was set, else what went wrong. */
     suspend fun giveTask(id: String, member: String, task: app.anvilfit.core.tasks.OwnTask): String? =
         runCatching { apiFor(id).giveTask(task, listOf(member)) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    /** A check-in a coach takes for a member (weight in kg, lengths in cm); null when saved, else what went wrong. */
+    suspend fun checkInForMember(id: String, member: String, at: kotlin.time.Instant, values: Map<MeasurementType, Double>): String? = runCatching {
+        val changes = values.map { (type, v) ->
+            SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), at,
+                payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(type, v)))
+        }
+        val res = apiFor(id).pushForMember(member, changes)
+        // The server says why it refused (no permission from the member, for example).
+        if (res.rejected.isNotEmpty()) throw IllegalStateException(res.rejected.joinToString("; ") { it.reason })
+    }.exceptionOrNull()?.let { if (it is IllegalStateException) it.message else err(it, R.string.error_save) }
     suspend fun setMemberNotify(id: String, member: String, notify: Boolean) = runCatching { apiFor(id).setMemberNotify(member, notify) }
 
     /** Who the account signs in as (cached: it doesn't change). */
