@@ -15,7 +15,7 @@ const headings = {
   today: 'Today', records: 'Personal records', heart: 'Heart rate', sleep: 'Sleep', mood: 'Mood',
   vitals: 'Vitals', energy: 'Calories & weight', log: 'Log', 'meal-plans': 'Meal plans',
   exercises: 'Exercises', workouts: 'Workouts', checkins: 'Check-ins', messages: 'Messages',
-  groups: 'Groups', schedule: 'Schedule', settings: 'Settings', account: 'Account',
+  groups: 'Social', schedule: 'Schedule', settings: 'Settings', account: 'Account',
   members: 'Members', coaching: 'Coaching', admin: 'Server admin', goals: 'Set up your goal',
 }
 

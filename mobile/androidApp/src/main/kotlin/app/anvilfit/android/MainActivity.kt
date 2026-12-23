@@ -138,12 +138,15 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back, onHistory = { go("checkins:$id") }) { go("photos:$id") } }
                         screen.startsWith("goals:") -> app.anvilfit.android.ui.GoalsScreen(vm, screen.removePrefix("goals:"), back)
                         screen.startsWith("checkins:") -> app.anvilfit.android.ui.CheckInsScreen(vm, screen.removePrefix("checkins:"), back)
-                        screen.startsWith("food:") -> screen.removePrefix("food:").let { id -> FoodScreen(vm, id, back) { go("plans:$id") } }
+                        screen.startsWith("food:") -> screen.removePrefix("food:").let { id -> FoodScreen(vm, id, back, onEntry = { f -> go("foodentry:$id/$f") }) { go("plans:$id") } }
                         screen.startsWith("plans:") -> androidx.compose.runtime.key(planOpen) {
                             app.anvilfit.android.ui.MealPlansScreen(vm, screen.removePrefix("plans:"), back)
                         }
-                        screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back, onWorkout = { w -> go("workout:$id/$w") }) { d -> go("heart:$id/$d") } }
+                        screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back, onWorkout = { w -> go("workout:$id/$w") }, onFood = { f -> go("foodentry:$id/$f") }) { d -> go("heart:$id/$d") } }
                         // The account id has no "/"; the workout's id may.
+                        screen.startsWith("foodentry:") -> screen.removePrefix("foodentry:").let { rest ->
+                            app.anvilfit.android.ui.FoodEntryScreen(vm, rest.substringBefore('/'), rest.substringAfter('/'), back)
+                        }
                         screen.startsWith("workout:") -> screen.removePrefix("workout:").let { rest ->
                             app.anvilfit.android.ui.WorkoutScreen(vm, rest.substringBefore('/'), rest.substringAfter('/'), back)
                         }

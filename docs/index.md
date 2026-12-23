@@ -31,7 +31,7 @@ enter it in AnvilFit itself.
 
 ## What you control
 
-- For each server, you tick the kinds of data your phone sends. GPS routes are off until you turn them on.
+- For each server, you tick the kinds of data your phone sends. GPS routes are on unless you turn them off, and coaches see them only if you share them.
 - On **Account**, choose which categories of health records your coaches can see.
 - You can [export your records and move them](members.md#take-your-data-with-you) to another server.
 - You can [delete your account](delete-account.md) yourself.

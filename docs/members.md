@@ -64,7 +64,7 @@ or workout count.
 
 ## Messages, groups and bookings
 
-- **Messages** are between you and a coach. Group chats under **Groups** are visible to the group and its coaches.
+- **Messages** are between you and a coach. Group chats under **Social** are visible to the group and its coaches.
 - **Report** sends admins the reported text and your identity. Blocking someone stops direct
   messages. To remove a coach’s access, ask your admin to check both assignments and groups.
 - On **Schedule** you book sessions and cancel them. Subscribe to your private calendar address to have

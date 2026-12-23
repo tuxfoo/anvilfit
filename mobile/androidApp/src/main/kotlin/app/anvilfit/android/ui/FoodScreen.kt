@@ -9,6 +9,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -109,7 +110,7 @@ private inline fun <reified T : Any> rememberFoodValue(account: String) =
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onPlans: () -> Unit = {}) {
+fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onEntry: (String) -> Unit = {}, onPlans: () -> Unit = {}) {
     val context = LocalContext.current
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -227,7 +228,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onPlans:
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                eatenToday?.let { EatenToday(it) }
+                eatenToday?.let { EatenToday(it, onEntry) }
                 if (scanning) {
                     CameraScanner(::onCode, Modifier.fillMaxWidth().aspectRatio(4f / 3f))
                     Text(stringResource(R.string.food_point_camera_barcode), style = MaterialTheme.typography.bodySmall)
@@ -379,7 +380,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onPlans:
 
 /** Today's meals so far, each with its foods and calories; says so when nothing's logged yet. */
 @Composable
-private fun EatenToday(day: DayView) {
+private fun EatenToday(day: DayView, onEntry: (String) -> Unit) {
     val res = LocalResources.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -390,9 +391,11 @@ private fun EatenToday(day: DayView) {
             Text(stringResource(R.string.food_today_total, res.num(Math.round(day.intakeKcal))), style = MaterialTheme.typography.titleSmall)
             for (m in day.meals) {
                 Text(stringResource(R.string.food_today_meal, res.mealLabel(m.type), res.num(Math.round(m.kcal))), style = MaterialTheme.typography.labelLarge)
-                Text(
-                    m.items.joinToString(", ") { f -> res.getString(R.string.food_today_item, f.name ?: res.getString(R.string.day_food), res.num(Math.round(f.kcal))) },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Each food opens its entry, to see everything in it or change it.
+                for (f in m.items) Text(
+                    res.getString(R.string.food_today_item, f.name ?: res.getString(R.string.day_food), res.num(Math.round(f.kcal))),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().clickable(onClickLabel = res.getString(R.string.food_entry_open), role = androidx.compose.ui.semantics.Role.Button) { onEntry(f.id) }.padding(vertical = 6.dp),
                 )
             }
         }

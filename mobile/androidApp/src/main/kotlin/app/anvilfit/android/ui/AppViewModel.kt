@@ -1020,6 +1020,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 userEdited = pending.userEdited == true || (!pending.fromSource && pending.provenance.isExternal))
         } else a.db.record(id, recordId)?.takeUnless { it.deleted }
     }
+    /** A food entry from the phone's copy, or still waiting to be sent; null once deleted. Works offline. */
+    suspend fun foodRecord(id: String, recordId: String): app.anvilfit.core.sync.SyncRecord? = workoutRecord(id, recordId)
+
+    /**
+     * Saves the food form over an entry, whichever app made it (another app's is then kept as the
+     * person's own, like on the website). Works offline.
+     */
+    fun editFood(id: String, recordId: String, form: app.anvilfit.core.food.FoodEdit.Form) = entry {
+        val r = current(id, recordId)?.takeUnless { it.deleted } ?: return@entry
+        val zone = zoneOf(id)
+        val change = app.anvilfit.core.food.FoodEdit.change(r, form) { meal ->
+            app.anvilfit.core.food.FoodEdit.MEAL_CLOCK[meal]?.let { (h, m) ->
+                val day = java.time.Instant.ofEpochMilli(r.startTime.toEpochMilliseconds()).atZone(zone).toLocalDate()
+                kotlin.time.Instant.fromEpochMilliseconds(day.atTime(h, m).atZone(zone).toInstant().toEpochMilli())
+            }
+        } ?: return@entry
+        record(id, change)
+        message.value = str(R.string.food_entry_saved)
+        syncNow()
+    }
+
+    /** Deletes a food entry in AnvilFit; another app keeps its own. Works offline. */
+    fun deleteFood(id: String, recordId: String) = entry {
+        val r = current(id, recordId)?.takeUnless { it.deleted } ?: return@entry
+        record(id, app.anvilfit.core.food.FoodEdit.delete(r))
+        message.value = str(R.string.day_deleted)
+        syncNow()
+    }
     /** Another type, title or route sharing for a workout, whichever app made it. Works offline. */
     fun editWorkout(id: String, recordId: String, type: app.anvilfit.core.model.ExerciseType, title: String, shareRoute: Boolean) = entry {
         val change = current(id, recordId)?.takeUnless { it.deleted }?.let { app.anvilfit.core.activity.WorkoutEdit.change(it, type, title, shareRoute) } ?: return@entry

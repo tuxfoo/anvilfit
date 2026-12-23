@@ -216,6 +216,7 @@
 {/snippet}
 
 <h1>{t('groups.groups')}</h1>
+<p class="muted">{t('groups.intro')}</p>
 {#if listError || pageError}
   <p class="error" role="alert">{listError || pageError} <button onclick={() => { loadChats(); loadPage(true); }}>{t('common.retry')}</button></p>
 {/if}
