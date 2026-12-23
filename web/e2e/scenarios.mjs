@@ -69,6 +69,17 @@ async function checkDialog(t, opener) {
 }
 
 export const scenarios = {
+  /** Ultra-wide screens: the page keeps its readable width, centred beside the menu (not hugging the left). */
+  async wide(t) {
+    await login(t)
+    await t.viewport(3440, 1440)
+    await t.settle()
+    const [navRight, left, right] = JSON.parse(await t.evaluate("(() => { const n = $('nav').getBoundingClientRect(), m = $('main').getBoundingClientRect(); return JSON.stringify([n.right, m.left, m.right]) })()"))
+    assert.ok(right - left <= 1400, 'main stays at most 1400 px wide, was ' + (right - left))
+    const gapLeft = left - navRight, gapRight = 3440 - right
+    assert.ok(Math.abs(gapLeft - gapRight) <= 2, `main is centred beside the menu (gaps ${gapLeft} and ${gapRight})`)
+    if (process.argv.includes('--screenshots')) await t.snap('ultrawide')
+  },
   async settings(b) {
     await login(b)
     await open(b, 'settings')
