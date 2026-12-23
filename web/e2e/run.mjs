@@ -85,10 +85,12 @@ async function run(call, fail, check, inflight) {
           if (out.type === 'exception') throw Error(out.exceptionDetails.text + ' in ' + expression)
           return out.result.value
         }
-        async function wait(expression) {
+        async function wait(condition) {
+          const ready = typeof condition === 'function' ? condition : () => evaluate('!!(' + condition + ')')
           const deadline = performance.now() + 5000
-          while (!await evaluate('!!(' + expression + ')')) {
-            if (performance.now() > deadline) throw Error('Timed out waiting for ' + expression)
+          while (!await ready()) {
+            check()
+            if (performance.now() > deadline) throw Error('Timed out waiting for ' + condition)
             await sleep(30)
           }
         }
