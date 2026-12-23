@@ -135,7 +135,11 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
                         Tile(stringResource(R.string.day_eaten), stringResource(R.string.unit_kcal, ctx.num(day.intakeKcal.toLong())), if (day.intakeKcal > 0) stringResource(R.string.day_macros, day.proteinG.toInt(), day.carbsG.toInt(), day.fatG.toInt()) else null)
                         Tile(stringResource(R.string.day_water), stringResource(R.string.unit_ml_text, ctx.num(day.waterMl.toLong())))
                         day.sleep?.let { Tile(stringResource(R.string.day_sleep), ctx.hm(it.asleepMin), "${ctx.clock(zone, it.start)}–${ctx.clock(zone, it.end)}") }
-                        day.restingHr?.let { Tile(stringResource(R.string.day_resting_hr), stringResource(R.string.unit_bpm, it)) }
+                        day.restingHr?.let {
+                            Box(Modifier.clickable(onClickLabel = stringResource(R.string.day_see_heart)) { onHeart(date) }) {
+                                Tile(stringResource(R.string.day_resting_hr), stringResource(R.string.unit_bpm, it))
+                            }
+                        }
                         day.weightKg?.let { kg ->
                             val text = ctx.weight(kg, vm.unitsOf(id))
                             // Deletable here only on the day it was taken (other days show the latest before them).

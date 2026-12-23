@@ -72,7 +72,7 @@ import kotlin.time.Instant
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory: () -> Unit = {}, onPhotos: () -> Unit = {}) {
+fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: (LocalDate, Instant, String) -> Unit, onHistory: () -> Unit = {}, onPhotos: () -> Unit = {}) {
     val zone = vm.zoneOf(accountId)
     val units = vm.unitsOf(accountId)
     val imperial = units == UnitSystem.IMPERIAL
@@ -200,6 +200,8 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHistory
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.log_save_checkin)) }
 
+                HorizontalDivider()
+                HeartLog(vm, accountId, zone, onHeart)
                 HorizontalDivider()
                 Text(stringResource(R.string.log_how_are_feeling), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

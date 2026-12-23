@@ -3,6 +3,12 @@ package app.anvilfit.android.ui
 
 import android.content.res.Resources
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,7 +99,7 @@ private fun Span.from(today: LocalDate): LocalDate = when (this) {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: () -> Unit = {}, onEnergy: () -> Unit = {}, onVitals: () -> Unit = {}, onSleep: () -> Unit = {}) {
+fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: (LocalDate) -> Unit, onEnergy: () -> Unit = {}, onVitals: () -> Unit = {}, onSleep: () -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
@@ -109,6 +115,8 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: () -
         vm.period(id, span.from(today), today).fold({ period = it }, { error = res.errorText(it, R.string.trends_load_failed) })
     }
 
+    val latestHeartDay = period?.daily?.lastOrNull { it.restingHr != null }?.let { LocalDate.parse(it.date) } ?: LocalDate.now(zone)
+    val openHeart = { onHeart(latestHeartDay) }
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(stringResource(R.string.trends_title)) },
@@ -129,7 +137,7 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: () -
                         leadingIcon = { Icon(Icons.Outlined.MonitorWeight, null, Modifier.size(18.dp)) })
                     androidx.compose.material3.AssistChip(onClick = onSleep, label = { Text(stringResource(R.string.sleep_title)) },
                         leadingIcon = { Icon(Icons.Outlined.Bedtime, null, Modifier.size(18.dp)) })
-                    androidx.compose.material3.AssistChip(onClick = onHeart, label = { Text(stringResource(R.string.heart_title)) },
+                    androidx.compose.material3.AssistChip(onClick = openHeart, label = { Text(stringResource(R.string.heart_title)) },
                         leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(18.dp)) })
                     androidx.compose.material3.AssistChip(onClick = onVitals, label = { Text(stringResource(R.string.vitals_title)) },
                         leadingIcon = { Icon(Icons.Outlined.MonitorHeart, null, Modifier.size(18.dp)) })
@@ -163,8 +171,10 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: () -
                             else -> res.hm(p.workoutMin)
                         })
                     Tile(stringResource(R.string.trends_sleep), p.avgAsleepMin?.let { res.hm(Math.round(it)) } ?: dash, pluralStringResource(R.plurals.trends_nights, p.nights, p.nights))
-                    Tile(stringResource(R.string.trends_resting_hr), p.avgRestingHr?.let { stringResource(R.string.unit_bpm, Math.round(it).toInt()) } ?: dash,
-                        p.lowestRestingHr?.let { stringResource(R.string.trends_lowest, it) })
+                    Box(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.heart_open_day, res.dateText(latestHeartDay)), onClick = openHeart)) {
+                        Tile(stringResource(R.string.trends_resting_hr), p.avgRestingHr?.let { stringResource(R.string.unit_bpm, Math.round(it).toInt()) } ?: dash,
+                            p.lowestRestingHr?.let { stringResource(R.string.trends_lowest, it) })
+                    }
                     val start = p.weightStartKg; val end = p.weightEndKg
                     Tile(stringResource(R.string.trends_weight),
                         if (start != null && end != null) weightChange(res, start, end, units) else dash,
@@ -183,14 +193,14 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: () -
                         DailyBars(stringResource(R.string.trends_chart_steps), bars(p.daily, { it.steps.takeIf { s -> s > 0 }?.toDouble() })) { res.num(it.toLong()) }
                         DailyBars(stringResource(R.string.trends_chart_sleep), bars(p.daily, { it.asleepMin?.toDouble() })) { res.hm(Math.round(it)) }
                         androidx.compose.material3.TextButton(onClick = onSleep) { Text(stringResource(R.string.sleep_details)) }
-                        DailyBars(stringResource(R.string.trends_chart_resting_hr), bars(p.daily, { it.restingHr?.toDouble() })) { res.getString(R.string.unit_bpm, Math.round(it).toInt()) }
+                        HeartBars(p.daily, onHeart)
                         DailyBars(stringResource(R.string.trends_chart_workouts), bars(p.daily, { it.workoutMin.takeIf { m -> m > 0 }?.toDouble() })) { res.hm(Math.round(it)) }
                     }
                 }
 
                 MoodCard(vm, id, LocalDate.parse(p.from), LocalDate.parse(p.to))
                 val insights by androidx.compose.runtime.produceState(emptyList<app.anvilfit.core.hr.Insight>(), id) { value = vm.hrInsights(id).getOrDefault(emptyList()) }
-                if (insights.isNotEmpty()) HeartCard(insights)
+                if (insights.isNotEmpty()) HeartCard(insights, latestHeartDay, openHeart)
 
                 if (p.workouts.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -283,8 +293,8 @@ private fun symptomText(res: Resources, s: String): String =
 
 /** The website's heart insights: each with its level in words (never colour alone), the newest weeks only. */
 @Composable
-private fun HeartCard(insights: List<app.anvilfit.core.hr.Insight>) {
-    Card(Modifier.fillMaxWidth()) {
+private fun HeartCard(insights: List<app.anvilfit.core.hr.Insight>, day: LocalDate, onOpen: () -> Unit) {
+    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.trends_heart), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             insights.forEachIndexed { i, ins ->
@@ -299,6 +309,7 @@ private fun HeartCard(insights: List<app.anvilfit.core.hr.Insight>) {
                 Text(ins.title, style = MaterialTheme.typography.bodyLarge)
                 Text(ins.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Text(stringResource(R.string.heart_open_day, LocalResources.current.dateText(day)), color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.trends_heart_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -317,12 +328,52 @@ internal fun weightChange(res: Resources, fromKg: Double, toKg: Double, units: U
     return signedWeight(res, r1(r1(toKg * f) - r1(fromKg * f)) / f, units)
 }
 
+internal fun barIndex(fraction: Float, count: Int): Int = (fraction * count).toInt().coerceIn(0, count - 1)
+
+internal fun heartDays(days: List<PeriodDayRow>, week: LocalDate?): List<PeriodDayRow> = days.filter {
+    val date = LocalDate.parse(it.date)
+    it.restingHr != null && (week == null || (date >= week && date < week.plusDays(7)))
+}.asReversed()
+
+@Composable
+private fun HeartBars(days: List<PeriodDayRow>, onHeart: (LocalDate) -> Unit) {
+    val res = LocalResources.current
+    var choosing by remember { mutableStateOf(false) }
+    var week by remember { mutableStateOf<LocalDate?>(null) }
+    val bars = bars(days, { it.restingHr?.toDouble() })
+    DailyBars(stringResource(R.string.trends_chart_resting_hr), bars, onBar = { bar ->
+        if (bar.weekly) {
+            week = bar.date
+            choosing = true
+        } else onHeart(bar.date)
+    }) { res.getString(R.string.unit_bpm, Math.round(it).toInt()) }
+    // Full-size alternatives for dense charts, keyboard and TalkBack users.
+    if (bars.any { it.value != null }) TextButton(onClick = { week = null; choosing = true }) {
+        Text(stringResource(R.string.heart_choose_day))
+    }
+    if (choosing) AlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text(stringResource(R.string.trends_chart_resting_hr)) },
+        text = {
+            LazyColumn {
+                items(heartDays(days, week)) { row ->
+                    val date = LocalDate.parse(row.date)
+                    TextButton(onClick = { choosing = false; onHeart(date) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("${res.dateText(date)} · ${stringResource(R.string.unit_bpm, row.restingHr!!)}")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.common_close)) } },
+    )
+}
+
 /**
  * One measure as thin bars on a shared baseline (one series: no legend, the title names it), the
  * target as a dash over each bar. Tap a bar for its value; TalkBack reads the average and the highest.
  */
 @Composable
-internal fun DailyBars(title: String, bars: List<Bar>, format: (Double) -> String) {
+internal fun DailyBars(title: String, bars: List<Bar>, onBar: ((Bar) -> Unit)? = null, format: (Double) -> String) {
     val res = LocalResources.current
     var selected by remember(bars) { mutableStateOf<Int?>(null) }
     val values = bars.mapNotNull { it.value }
@@ -350,7 +401,11 @@ internal fun DailyBars(title: String, bars: List<Bar>, format: (Double) -> Strin
             Modifier.fillMaxWidth().height(96.dp)
                 .pointerInput(bars) {
                     detectTapGestures { o ->
-                        val i = (o.x / (size.width.toFloat() / bars.size)).toInt().coerceIn(0, bars.lastIndex)
+                        val i = barIndex(o.x / size.width, bars.size)
+                        if (bars[i].value != null && onBar != null) {
+                            onBar(bars[i])
+                            return@detectTapGestures
+                        }
                         selected = if (selected == i) null else i
                     }
                 }

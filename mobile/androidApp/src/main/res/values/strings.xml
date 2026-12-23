@@ -504,6 +504,17 @@
     <string name="heart_title">Heart rate</string>
     <string name="day_see_heart">See heart rate</string>
     <string name="heart_load_failed">Could not load heart rate</string>
+    <string name="heart_day">Day</string>
+    <string name="heart_log_empty">No readings on this phone for this day.</string>
+    <string name="heart_log_all">All readings for this day</string>
+    <string name="heart_choose_day">Choose a heart-rate day</string>
+    <string name="heart_open_day">See heart rate for %1$s</string>
+    <string name="heart_open_sleep">Open sleep details</string>
+    <string name="heart_sleep_missing">No sleep recorded for %1$s.</string>
+    <string name="heart_prev">Previous heart-rate reading</string>
+    <string name="heart_next">Next heart-rate reading</string>
+    <string name="heart_axis">Beats per minute (bpm)</string>
+    <string name="heart_span_hint">Tap a shaded area for session details. Tap elsewhere or press and hold anywhere for the nearest reading.</string>
     <string name="heart_24h">24 h</string>
     <string name="heart_3d">3 days</string>
     <string name="heart_7d">7 days</string>
@@ -529,7 +540,15 @@
     <string name="heart_sleep">Sleep</string>
     <string name="heart_resting_line">Resting HR (period average)</string>
     <string name="heart_tap_hint">Tap the chart for the heart rate at a time</string>
-    <string name="heart_chart_summary">Heart rate from %1$s to %2$s. Average %3$s bpm, peak %4$s bpm, workouts: %5$d, sleep periods: %6$d.</string>
+    <plurals name="heart_chart_workouts">
+        <item quantity="one">%1$d workout.</item>
+        <item quantity="other">%1$d workouts.</item>
+    </plurals>
+    <plurals name="heart_chart_sleeps">
+        <item quantity="one">%1$d sleep period.</item>
+        <item quantity="other">%1$d sleep periods.</item>
+    </plurals>
+    <string name="heart_chart_summary">Heart rate from %1$s to %2$s. Average %3$s bpm, peak %4$s bpm.</string>
     <string name="home_no_target">No calorie target yet: answer a few questions to get one.</string>
     <string name="home_kcal_left">Calories left today</string>
     <string name="home_kcal_over">Over target by</string>

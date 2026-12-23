@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.imePadding()) { saved.SaveableStateProvider("${stack.size}:$screen") { when {
                         screen == "add" -> AddAccountScreen(vm) { reset(listOf("home")) }
                         screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = { go("routes") }, onGrantWrite = { permissions.launch(setOf(it)) })
-                        screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back, onHistory = { go("checkins:$id") }) { go("photos:$id") } }
+                        screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back, onHeart = { day, time, record -> go("heart:$id/$day/$time/$record") }, onHistory = { go("checkins:$id") }) { go("photos:$id") } }
                         screen.startsWith("goals:") -> app.anvilfit.android.ui.GoalsScreen(vm, screen.removePrefix("goals:"), back)
                         screen.startsWith("checkins:") -> app.anvilfit.android.ui.CheckInsScreen(vm, screen.removePrefix("checkins:"), back)
                         screen.startsWith("food:") -> screen.removePrefix("food:").let { id -> FoodScreen(vm, id, back, onEntry = { f -> go("foodentry:$id/$f") }) { go("plans:$id") } }
@@ -162,13 +162,17 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("schedule:") -> app.anvilfit.android.ui.ScheduleScreen(vm, screen.removePrefix("schedule:"), back)
                         screen.startsWith("records:") -> app.anvilfit.android.ui.RecordsScreen(vm, screen.removePrefix("records:"), back)
                         screen.startsWith("notifications:") -> app.anvilfit.android.ui.NotificationsScreen(vm, screen.removePrefix("notifications:"), back) { go(it) }
-                        screen.startsWith("trends:") -> screen.removePrefix("trends:").let { id -> app.anvilfit.android.ui.TrendsScreen(vm, id, back, onHeart = { go("heart:$id") }, onEnergy = { go("energy:$id") }, onVitals = { go("vitals:$id") }) { go("sleep:$id") } }
-                        screen.startsWith("heart:") -> screen.removePrefix("heart:").split("/").let { p ->
-                            app.anvilfit.android.ui.HeartRateScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }, onWorkout = { w -> go("workout:${p[0]}/$w") })
+                        screen.startsWith("trends:") -> screen.removePrefix("trends:").let { id -> app.anvilfit.android.ui.TrendsScreen(vm, id, back, onHeart = { go("heart:$id/$it") }, onEnergy = { go("energy:$id") }, onVitals = { go("vitals:$id") }) { go("sleep:$id") } }
+                        screen.startsWith("heart:") -> screen.removePrefix("heart:").split("/", limit = 4).let { p ->
+                            app.anvilfit.android.ui.HeartRateScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() },
+                                focusTime = p.getOrNull(2)?.let { kotlin.time.Instant.parse(it) }, recordId = p.getOrNull(3),
+                                onSleep = { go("sleep:${p[0]}/$it") }, onWorkout = { w -> go("workout:${p[0]}/$w") })
                         }
                         screen.startsWith("energy:") -> app.anvilfit.android.ui.EnergyScreen(vm, screen.removePrefix("energy:"), back)
                         screen.startsWith("vitals:") -> app.anvilfit.android.ui.VitalsScreen(vm, screen.removePrefix("vitals:"), back)
-                        screen.startsWith("sleep:") -> screen.removePrefix("sleep:").let { id -> app.anvilfit.android.ui.SleepScreen(vm, id, back) { go("log:$id") } }
+                        screen.startsWith("sleep:") -> screen.removePrefix("sleep:").split("/").let { p ->
+                            app.anvilfit.android.ui.SleepScreen(vm, p[0], back, day = p.getOrNull(1)?.let { java.time.LocalDate.parse(it) }) { go("log:${p[0]}") }
+                        }
                         screen.startsWith("photos:") -> app.anvilfit.android.ui.ProgressPhotosScreen(vm, screen.removePrefix("photos:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), go, back)
                         screen.startsWith("blocked:") -> app.anvilfit.android.ui.BlockedScreen(vm, screen.removePrefix("blocked:"), back)
