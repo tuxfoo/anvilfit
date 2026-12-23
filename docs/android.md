@@ -47,7 +47,8 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
   chart. On the chart, workouts are hatched and sleep is shaded; tap one to open it. In **Trends**, tap a
   resting heart rate bar to open that day.
 - For coaches, **Members** has each member's day, a check-in, progress photos, a task and a message. Being
-  their coach is enough: you can take a new member's measurements and photos on your own phone.
+  their coach is enough: you can add a member's measurements and photos on your own phone at any time, for any
+  day, and the member is told what you added.
 - Lets you add your own tasks under **Tasks → Your own tasks**.
 - Lets you write workouts and programs under **Workouts**, put them on your tasks for today or other days,
   look up how an exercise is done, and list the equipment you have.

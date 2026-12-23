@@ -58,7 +58,7 @@ Choose what to share before a coach is assigned. Open **Account → Who can see 
   around each end by default (200 m), every time you pass through it.
 - Share all progress photos or leave the default so each coach sees only those they took for you.
 
-Coaches can comment, give you tasks and add check-ins. They can’t edit your own logged records.
+Coaches can comment, give you tasks and add check-ins and progress photos for you at any time; you get a notification when they do. They can’t edit your own logged records.
 They can manage your **Meal plans**. Check task progress too. Automatic tasks can show your steps
 or workout count.
 
