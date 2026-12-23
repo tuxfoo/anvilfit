@@ -38,6 +38,16 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
 - Lets you change a workout's type and title, or delete it, with **⋮** on the workout. This works for workouts
   from other apps too: your change stays in AnvilFit, and the other app keeps its own copy.
   **Undo my changes** goes back to the other app's version.
+- Lets you open a food entry (tap it on the day view or under **Eaten today**) to see everything in it and
+  change its name, meal, servings, calories and macros, or delete it. Changing servings changes every
+  nutrient to match. Entries from other apps can be changed too, the same way as workouts.
+- On the home screen, tap a figure to open where it comes from: calories left or eaten opens your food,
+  steps your day, workouts the **Workouts done** list, sleep your nights.
+- Heart rate readings are listed by day under **Weight, mood, sleep, workouts**; tap one to see it on the day's
+  chart. On the chart, workouts are hatched and sleep is shaded; tap one to open it. In **Trends**, tap a
+  resting heart rate bar to open that day.
+- For coaches, **Members** has each member's day, a check-in, progress photos, a task and a message. Being
+  their coach is enough: you can take a new member's measurements and photos on your own phone.
 - Lets you add your own tasks under **Tasks → Your own tasks**.
 - Lets you write workouts and programs under **Workouts**, put them on your tasks for today or other days,
   look up how an exercise is done, and list the equipment you have.
