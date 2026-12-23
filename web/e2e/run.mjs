@@ -142,6 +142,11 @@ async function run(call, fail, check, inflight) {
               }
             },
             reload: () => call('browsingContext.reload', { context, wait: 'complete' }),
+            async viewport(w, h) {
+              await call('browsingContext.setViewport', { context, viewport: { width: w, height: h } })
+              await wait(`innerWidth===${w} && innerHeight===${h}`)
+            },
+            snap: (page) => screenshot(call, context, label + '-' + page),
             async shot(page) {
               if (name === 'pages' && process.argv.includes('--screenshots')) {
                 await screenshot(call, context, label + '-' + page)
