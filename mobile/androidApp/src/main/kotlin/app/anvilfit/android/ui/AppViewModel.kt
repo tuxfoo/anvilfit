@@ -563,17 +563,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val nights: List<app.anvilfit.core.sleep.SleepTrends.Night>, val scores: Map<kotlinx.datetime.LocalDate, app.anvilfit.core.sleep.SleepTrends.Score>,
         val stats: app.anvilfit.core.sleep.SleepTrends.Stats?, val records: Map<String, app.anvilfit.core.sync.SyncRecord>,
     )
-    suspend fun sleep(id: String, count: Int): Result<SleepView> = runCatching {
+    suspend fun sleep(id: String, count: Int, ending: java.time.LocalDate? = null): Result<SleepView> = runCatching {
         val zone = zoneOf(id)
         val tz = kotlinx.datetime.TimeZone.of(zone.id)
-        val today = java.time.LocalDate.now(zone)
+        val last = ending ?: java.time.LocalDate.now(zone)
         fun at(t: java.time.ZonedDateTime) = kotlin.time.Instant.fromEpochMilliseconds(t.toInstant().toEpochMilli())
         // From noon the day before the first night, and 7 more nights for the first nights' usual bedtime.
         val recs = apiFor(id).records(listOf(RecordKinds.SLEEP_SESSION),
-            at(today.minusDays(count + 7L).atTime(12, 0).atZone(zone)), at(today.plusDays(1).atStartOfDay(zone)))
+            at(last.minusDays(count + 7L).atTime(12, 0).atZone(zone)), at(last.plusDays(1).atStartOfDay(zone)))
         val all = app.anvilfit.core.sleep.SleepTrends.nights(recs, tz)
-        val first = today.minusDays(count - 1L).let { kotlinx.datetime.LocalDate(it.year, it.monthValue, it.dayOfMonth) }
-        val shown = all.filter { it.date >= first }
+        val first = last.minusDays(count - 1L).let { kotlinx.datetime.LocalDate(it.year, it.monthValue, it.dayOfMonth) }
+        val finalDate = kotlinx.datetime.LocalDate(last.year, last.monthValue, last.dayOfMonth)
+        val shown = all.filter { it.date in first..finalDate }
         SleepView(shown, app.anvilfit.core.sleep.SleepTrends.scoreNights(all, tz), app.anvilfit.core.sleep.SleepTrends.stats(shown, tz), recs.associateBy { it.id })
     }
     /** Vital-sign readings from [from] to [to] (the account's days), for the Vitals screen. */
@@ -1048,6 +1049,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The account's map tiles, asked once per run; null when its server can't be reached. */
     suspend fun mapSettings(id: String): app.anvilfit.android.net.MapSettingsRow? =
         maps[id] ?: runCatching { apiFor(id).mapSettings() }.getOrNull()?.also { maps[id] = it }
+
+    internal suspend fun heartReading(id: String, recordId: String, time: kotlin.time.Instant) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val record = current(id, recordId)?.takeUnless { it.deleted } ?: return@withContext null
+            record.heartSamples().firstOrNull { it.time == time }
+        }
+
+    internal suspend fun heartReadings(id: String, date: java.time.LocalDate) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val (from, to) = heartDay(date, zoneOf(id))
+        // A series can start the previous evening and contain samples after midnight.
+        val records = localRecords(id, RecordKinds.HEART_RATE_SERIES, from - 1.days, to) +
+            localRecords(id, RecordKinds.RESTING_HEART_RATE, from, to)
+        heartReadings(records, from, minOf(to, Clock.System.now()))
+    }
+
     suspend fun checkIns(id: String): List<app.anvilfit.core.sync.SyncRecord> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val now = Clock.System.now()
         localRecords(id, RecordKinds.BODY_MEASUREMENT, now - kotlin.time.Duration.parse("400d"), now + kotlin.time.Duration.parse("1d"))

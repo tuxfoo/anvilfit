@@ -110,19 +110,19 @@ private fun SleepTrends.Night.local(): LocalDate = LocalDate.of(date.year, date.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SleepScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onAdd: () -> Unit = {}) {
+fun SleepScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: LocalDate? = null, onAdd: () -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
     val zone = vm.zoneOf(id)
-    var count by rememberSaveable { mutableIntStateOf(30) }
+    var count by rememberSaveable { mutableIntStateOf(if (day == null) 30 else 1) }
     var view by remember { mutableStateOf<AppViewModel.SleepView?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var open by rememberSaveable { mutableStateOf(day?.toString()) }
     LaunchedEffect(count, reload) {
         view = null; error = null
-        vm.sleep(id, count).fold({ view = it }, { error = res.errorText(it, R.string.sleep_load_failed) })
+        vm.sleep(id, count, day.takeIf { count == 1 }).fold({ view = it }, { error = res.errorText(it, R.string.sleep_load_failed) })
     }
 
     Scaffold(topBar = {
@@ -146,6 +146,14 @@ fun SleepScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onAdd: () -> U
                 }
                 val v = view
                 if (v == null) { if (error == null) CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp)); return@Column }
+                if (count == 1 && day != null) {
+                    val night = v.nights.firstOrNull { it.local() == day }
+                    if (night == null) Text(stringResource(R.string.heart_sleep_missing, res.dateText(day)))
+                    else Card(Modifier.fillMaxWidth()) {
+                        NightRow(night, v.scores[night.date], v, zone, expanded = open != null) { open = if (open == null) day.toString() else null }
+                    }
+                    return@Column
+                }
                 val s = v.stats
                 if (s == null) {
                     Text(pluralStringResource(R.plurals.sleep_none, count, count), style = MaterialTheme.typography.bodyLarge)
