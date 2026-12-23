@@ -165,13 +165,13 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("trends:") -> screen.removePrefix("trends:").let { id -> app.anvilfit.android.ui.TrendsScreen(vm, id, back, onHeart = { go("heart:$id/$it") }, onEnergy = { go("energy:$id") }, onVitals = { go("vitals:$id") }) { go("sleep:$id") } }
                         screen.startsWith("heart:") -> screen.removePrefix("heart:").split("/", limit = 4).let { p ->
                             app.anvilfit.android.ui.HeartRateScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() },
-                                focusTime = p.getOrNull(2)?.let { kotlin.time.Instant.parse(it) }, recordId = p.getOrNull(3),
+                                focusTime = p.getOrNull(2)?.let { runCatching { kotlin.time.Instant.parse(it) }.getOrNull() }, recordId = p.getOrNull(3),
                                 onSleep = { go("sleep:${p[0]}/$it") }, onWorkout = { w -> go("workout:${p[0]}/$w") })
                         }
                         screen.startsWith("energy:") -> app.anvilfit.android.ui.EnergyScreen(vm, screen.removePrefix("energy:"), back)
                         screen.startsWith("vitals:") -> app.anvilfit.android.ui.VitalsScreen(vm, screen.removePrefix("vitals:"), back)
                         screen.startsWith("sleep:") -> screen.removePrefix("sleep:").split("/").let { p ->
-                            app.anvilfit.android.ui.SleepScreen(vm, p[0], back, day = p.getOrNull(1)?.let { java.time.LocalDate.parse(it) }) { go("log:${p[0]}") }
+                            app.anvilfit.android.ui.SleepScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }) { go("log:${p[0]}") }
                         }
                         screen.startsWith("photos:") -> app.anvilfit.android.ui.ProgressPhotosScreen(vm, screen.removePrefix("photos:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), go, back)
