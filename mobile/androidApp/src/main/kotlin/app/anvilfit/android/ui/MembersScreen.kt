@@ -55,7 +55,7 @@ private const val BATCH = 50
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (String) -> Unit, onTask: (String) -> Unit, onCheckIn: (String) -> Unit, onAnnouncements: () -> Unit, onMessage: (String) -> Unit) {
+fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (String) -> Unit, onTask: (String) -> Unit, onCheckIn: (String) -> Unit, onPhotos: (String) -> Unit, onAnnouncements: () -> Unit, onMessage: (String) -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var members by remember(id) { mutableStateOf<List<CoachedMemberRow>?>(null) }
@@ -105,7 +105,7 @@ fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (Str
                 )
                 val matches = remember(list, query) { memberMatches(list, query) }
                 if (matches.isEmpty()) Text(stringResource(R.string.members_no_match))
-                for (m in matches.take(limit)) MemberCard(m, summaries[m.id], days, busy == m.id, enabled = busy == null, onView = { onView(m.id) }, onTask = { onTask(m.id) }, onCheckIn = { onCheckIn(m.id) }, onMessage = { onMessage(m.id) }) { on ->
+                for (m in matches.take(limit)) MemberCard(m, summaries[m.id], days, busy == m.id, enabled = busy == null, onView = { onView(m.id) }, onTask = { onTask(m.id) }, onCheckIn = { onCheckIn(m.id) }, onPhotos = { onPhotos(m.id) }, onMessage = { onMessage(m.id) }) { on ->
                     busy = m.id
                     scope.launch {
                         // The server answers with the whole list, as it is now.
@@ -128,7 +128,7 @@ internal fun memberMatches(list: List<CoachedMemberRow>, query: String): List<Co
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MemberCard(m: CoachedMemberRow, s: MemberSummaryRow?, days: Int, saving: Boolean, enabled: Boolean, onView: () -> Unit, onTask: () -> Unit, onCheckIn: () -> Unit, onMessage: () -> Unit, onNotify: (Boolean) -> Unit) {
+private fun MemberCard(m: CoachedMemberRow, s: MemberSummaryRow?, days: Int, saving: Boolean, enabled: Boolean, onView: () -> Unit, onTask: () -> Unit, onCheckIn: () -> Unit, onPhotos: () -> Unit, onMessage: () -> Unit, onNotify: (Boolean) -> Unit) {
     val res = LocalResources.current
     val name = m.displayName.ifBlank { m.email }
     Card(Modifier.fillMaxWidth()) {
@@ -161,6 +161,7 @@ private fun MemberCard(m: CoachedMemberRow, s: MemberSummaryRow?, days: Int, sav
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.Button(onClick = onView) { Text(stringResource(R.string.members_view)) }
                 OutlinedButton(onClick = onCheckIn) { Text(stringResource(R.string.members_check_in)) }
+                OutlinedButton(onClick = onPhotos) { Text(stringResource(R.string.photos_title)) }
                 OutlinedButton(onClick = onTask) { Text(stringResource(R.string.members_give_task)) }
                 OutlinedButton(onClick = onMessage) { Text(stringResource(R.string.members_message)) }
             }

@@ -713,35 +713,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** An error to show for a failed send: a picture that's too big says so. */
     private fun sendError(e: Throwable) = if (e is IllegalArgumentException && e.message != null) e.message!! else err(e, R.string.error_save)
 
-    /** The account's progress photos, newest first. */
-    suspend fun progressPhotos(id: String): Result<List<SyncRecord>> = runCatching { apiFor(id).progressPhotos().sortedByDescending { it.startTime } }
-
-    /**
-     * Uploads the picked pictures (pose to its content Uri) and saves them as one set of progress
-     * photos, dated when the first one was taken (from its EXIF date, in the account's time zone), else now.
-     * An error to show, or null.
-     */
-    suspend fun addProgressPhotos(id: String, picked: Map<Payloads.Pose, android.net.Uri>): String? = runCatching {
+    /** Resolve the subject before showing the camera, including after restoring the back stack. */
+    data class PhotoMember(val name: String, val zone: java.time.ZoneId, val coachTag: String)
+    suspend fun photoMember(id: String, member: String): Result<PhotoMember> = runCatching {
         val api = apiFor(id)
-        val zone = zoneOf(id)
-        val stored = picked.map { (pose, uri) ->
-            pose to api.uploadPhoto(readPicture(uri))
-        }
-        val taken = stored.firstNotNullOfOrNull { it.second.takenAt }?.let { t ->
-            runCatching { java.time.LocalDateTime.parse(t).atZone(zone).toInstant() }.getOrNull()?.takeIf { it <= java.time.Instant.now() }
-        }
-        val at = taken?.let { kotlin.time.Instant.fromEpochMilliseconds(it.toEpochMilli()) } ?: Clock.System.now()
-        val changes = stored.map { (pose, img) ->
-            SyncChange(UUID.randomUUID().toString(), RecordKinds.PROGRESS_PHOTO, Provenance.anvilfit(), at,
-                payload = Payloads.encode(Payloads.ProgressPhoto.serializer(), Payloads.ProgressPhoto(pose, listOf(img.id))))
-        }
-        val res = api.push(changes)
-        res.rejected.firstOrNull()?.let { throw IllegalStateException(it.reason) }
-    }.exceptionOrNull()?.let { if (it is IllegalArgumentException) it.message else err(it, R.string.error_save) }
+        val person = api.coachMembers().first { it.id == member }
+        val settings = api.memberSettings(member)
+        PhotoMember(person.displayName.ifBlank { person.email }, java.time.ZoneId.of(settings.timeZone), Payloads.coachTag(meId(id)))
+    }
 
-    /** Deletes one progress photo (the server's copy: they aren't kept on the phone). */
-    suspend fun deleteProgressPhoto(id: String, r: SyncRecord): String? = runCatching {
-        val res = apiFor(id).push(listOf(SyncChange(r.id, r.kind, r.provenance, r.startTime, r.endTime, r.payload, deleted = true, baseVersion = r.version.takeIf { it > 0 })))
+    suspend fun progressPhotos(id: String, member: String? = null): Result<List<SyncRecord>> =
+        runCatching { apiFor(id).progressPhotos(member).sortedByDescending { it.startTime } }
+
+    /** The media and its records must belong to the same account. The server stamps coach entries. */
+    suspend fun addProgressPhotos(
+        id: String, picked: Map<Payloads.Pose, android.net.Uri>, zone: java.time.ZoneId, member: String? = null,
+    ): String? = runCatching {
+        val api = apiFor(id)
+        val stored = picked.mapValues { (_, uri) -> api.uploadPhoto(readPicture(uri), member) }
+        val changes = progressPhotoChanges(stored, zone, Clock.System.now()) { UUID.randomUUID().toString() }
+        val res = if (member == null) api.push(changes) else api.pushForMember(member, changes)
+        res.rejected.firstOrNull()?.let { throw IllegalStateException(it.reason) }
+    }.exceptionOrNull()?.let(::sendError)
+
+    /** Deletes one progress photo (the server checks authorship for a coach). */
+    suspend fun deleteProgressPhoto(id: String, r: SyncRecord, member: String? = null): String? = runCatching {
+        val changes = listOf(SyncChange(r.id, r.kind, r.provenance, r.startTime, r.endTime, r.payload, deleted = true, baseVersion = r.version.takeIf { it > 0 }))
+        val api = apiFor(id)
+        val res = if (member == null) api.push(changes) else api.pushForMember(member, changes)
         res.rejected.firstOrNull()?.let { throw IllegalStateException(it.reason) }
     }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 

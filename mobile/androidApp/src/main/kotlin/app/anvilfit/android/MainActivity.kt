@@ -165,13 +165,13 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("trends:") -> screen.removePrefix("trends:").let { id -> app.anvilfit.android.ui.TrendsScreen(vm, id, back, onHeart = { go("heart:$id/$it") }, onEnergy = { go("energy:$id") }, onVitals = { go("vitals:$id") }) { go("sleep:$id") } }
                         screen.startsWith("heart:") -> screen.removePrefix("heart:").split("/", limit = 4).let { p ->
                             app.anvilfit.android.ui.HeartRateScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() },
-                                focusTime = p.getOrNull(2)?.let { kotlin.time.Instant.parse(it) }, recordId = p.getOrNull(3),
+                                focusTime = p.getOrNull(2)?.let { runCatching { kotlin.time.Instant.parse(it) }.getOrNull() }, recordId = p.getOrNull(3),
                                 onSleep = { go("sleep:${p[0]}/$it") }, onWorkout = { w -> go("workout:${p[0]}/$w") })
                         }
                         screen.startsWith("energy:") -> app.anvilfit.android.ui.EnergyScreen(vm, screen.removePrefix("energy:"), back)
                         screen.startsWith("vitals:") -> app.anvilfit.android.ui.VitalsScreen(vm, screen.removePrefix("vitals:"), back)
                         screen.startsWith("sleep:") -> screen.removePrefix("sleep:").split("/").let { p ->
-                            app.anvilfit.android.ui.SleepScreen(vm, p[0], back, day = p.getOrNull(1)?.let { java.time.LocalDate.parse(it) }) { go("log:${p[0]}") }
+                            app.anvilfit.android.ui.SleepScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }) { go("log:${p[0]}") }
                         }
                         screen.startsWith("photos:") -> app.anvilfit.android.ui.ProgressPhotosScreen(vm, screen.removePrefix("photos:"), back)
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), go, back)
@@ -181,7 +181,11 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("emailnotify:") -> app.anvilfit.android.ui.EmailNotifyScreen(vm, screen.removePrefix("emailnotify:"), back)
                         screen.startsWith("pushkinds:") -> app.anvilfit.android.ui.PushKindsScreen(vm, screen.removePrefix("pushkinds:"), back)
                         screen.startsWith("twostep:") -> app.anvilfit.android.ui.TwoStepScreen(vm, screen.removePrefix("twostep:"), back)
-                        screen.startsWith("members:") -> screen.removePrefix("members:").let { id -> app.anvilfit.android.ui.MembersScreen(vm, id, back, onView = { m -> go("member:$id/$m") }, onTask = { m -> go("givetask:$id/$m") }, onCheckIn = { m -> go("coachcheckin:$id/$m") }, onAnnouncements = { go("announce:$id") }) { m -> go("messages:$id/$m") } }
+                        screen.startsWith("members:") -> screen.removePrefix("members:").let { id -> app.anvilfit.android.ui.MembersScreen(vm, id, back, onView = { m -> go("member:$id/$m") }, onTask = { m -> go("givetask:$id/$m") }, onCheckIn = { m -> go("coachcheckin:$id/$m") }, onPhotos = { m -> go("coachphotos:$id/$m") }, onAnnouncements = { go("announce:$id") }) { m -> go("messages:$id/$m") } }
+                        screen.startsWith("coachphotos:") -> screen.removePrefix("coachphotos:").split("/").let { p ->
+                            if (p.size == 2 && p.all { it.isNotBlank() }) app.anvilfit.android.ui.ProgressPhotosScreen(vm, p[0], back, member = p[1])
+                            else back()
+                        }
                         screen.startsWith("coachcheckin:") -> screen.removePrefix("coachcheckin:").split("/").let { p -> app.anvilfit.android.ui.CoachCheckInScreen(vm, p[0], p[1], back) }
                         screen.startsWith("announce:") -> app.anvilfit.android.ui.CoachAnnouncementsScreen(vm, screen.removePrefix("announce:"), back)
                         screen.startsWith("givetask:") -> screen.removePrefix("givetask:").split("/").let { p -> app.anvilfit.android.ui.GiveTaskScreen(vm, p[0], p[1], back) }
