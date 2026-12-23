@@ -79,23 +79,24 @@ private fun poseName(p: Payloads.Pose): String = stringResource(when (p) {
     Payloads.Pose.BACK -> R.string.photos_back; Payloads.Pose.OTHER -> R.string.photos_other
 })
 
-private fun SyncRecord.pose(): Payloads.Pose? = runCatching { Payloads.decode(Payloads.ProgressPhoto.serializer(), this).pose }.getOrNull()
-private fun SyncRecord.media(): String? = runCatching { Payloads.decode(Payloads.ProgressPhoto.serializer(), this).photos.firstOrNull() }.getOrNull()
+private fun SyncRecord.photoPayload() = runCatching { Payloads.decode(Payloads.ProgressPhoto.serializer(), this) }.getOrNull()
+private fun SyncRecord.pose() = photoPayload()?.pose
+private fun SyncRecord.media(): String? = photoPayload()?.photos?.firstOrNull()
 
 /**
  * Progress photos, like the website's check-ins: take or choose front, side and back (dated from the
  * first photo's own date, else now), and the gallery by date (tap one for full size, or to delete it).
- * Online only; private unless the member shares them with their coaches (on the website's Account page).
+ * Online only. An assigned coach sees their entries and any photos the member shares.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit, member: String? = null) {
     val accounts by vm.accounts.collectAsState()
     val account = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
     val res = LocalResources.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val zone = vm.zoneOf(id)
+    var subject by remember { mutableStateOf<AppViewModel.PhotoMember?>(null) }
     var list by remember { mutableStateOf<List<SyncRecord>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -106,7 +107,17 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var pose by rememberSaveable { mutableStateOf<String?>(null) }
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(reload) {
-        vm.progressPhotos(id).fold({ list = it; error = null }, { error = res.errorText(it, R.string.photos_load_failed); list = list ?: emptyList() })
+        error = null
+        if (member != null && subject == null) {
+            subject = vm.photoMember(id, member).getOrElse {
+                error = res.errorText(it, R.string.photos_load_failed)
+                return@LaunchedEffect
+            }
+        }
+        vm.progressPhotos(id, member).fold({ list = it }, {
+            error = res.errorText(it, R.string.photos_load_failed)
+            list = null
+        })
     }
     val choose = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val p = pose; if (uri != null && p != null) picked = picked + (p to uri.toString())
@@ -132,7 +143,7 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(stringResource(R.string.photos_title)) },
+            title = { Text(subject?.let { stringResource(R.string.photos_for, it.name) } ?: stringResource(R.string.photos_title)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
         )
     }) { pad ->
@@ -141,7 +152,14 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                val target = subject
+                if (member != null && target == null) return@Column NotYet(error) { reload++ }
+                val zone = target?.zone ?: vm.zoneOf(id)
+                if (target != null) Text(stringResource(R.string.photos_coach_hint, target.name), style = MaterialTheme.typography.bodyMedium)
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                    if (list == null) TextButton(onClick = { reload++ }) { Text(stringResource(R.string.common_retry)) }
+                }
                 if (!account.paused) Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.photos_add), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
@@ -170,7 +188,7 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         Button(enabled = picked.isNotEmpty() && !saving, onClick = {
                             saving = true; error = null
                             scope.launch {
-                                val e = vm.addProgressPhotos(id, picked.mapKeys { Payloads.Pose.valueOf(it.key) }.mapValues { it.value.toUri() })
+                                val e = vm.addProgressPhotos(id, picked.mapKeys { Payloads.Pose.valueOf(it.key) }.mapValues { it.value.toUri() }, zone, member)
                                 saving = false
                                 if (e != null) error = e else { picked = emptyMap(); withContext(Dispatchers.IO) { clearCameraFiles() }; reload++ }
                             }
@@ -184,9 +202,9 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 val l = list
                 val byDay = l.orEmpty().groupBy { Instant.ofEpochMilli(it.startTime.toEpochMilliseconds()).atZone(zone).toLocalDate() }
                 fun dayLabel(day: LocalDate) = res.dateText(day, if (day.year == LocalDate.now(zone).year) "EEEdMMM" else "EEEdMMMy")
-                if (byDay.size >= 2) Compare(byDay, ::dayLabel) { m -> vm.photo(id, m, thumb = false) }
+                if (byDay.size >= 2) Compare(byDay, ::dayLabel) { m -> vm.photo(id, m, thumb = false, member = member) }
                 when {
-                    l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
+                    l == null -> if (error == null) CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
                     l.isEmpty() -> Text(stringResource(R.string.photos_none), style = MaterialTheme.typography.bodyMedium)
                     else -> byDay.forEach { (day, recs) ->
                         // Front, side, back, then the rest, as on the website.
@@ -194,17 +212,23 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(dayLabel(day), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-                                Photos(
-                                    shown.mapNotNull { it.media() }, { m, thumb -> vm.photo(id, m, thumb) },
-                                    fullLabel = stringResource(R.string.photos_title),
-                                    captions = shown.map { r -> r.pose()?.let { poseName(it) } ?: "" },
-                                    onDelete = { m -> deleting = shown.firstOrNull { it.media() == m } },
-                                )
+                                for (row in shown.chunked(3)) {
+                                    val ids = row.mapNotNull { it.media() }
+                                    androidx.compose.runtime.key(ids) {
+                                        Photos(
+                                            ids, { m, thumb -> vm.photo(id, m, thumb, member) },
+                                            fullLabel = stringResource(R.string.photos_title),
+                                            captions = row.map { r -> r.pose()?.let { poseName(it) } ?: "" },
+                                            canDelete = { m -> canDeleteProgressPhoto(target?.coachTag, row.first { it.media() == m }.photoPayload()?.enteredBy) },
+                                            onDelete = { m -> deleting = row.firstOrNull { it.media() == m } },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                Text(stringResource(R.string.photos_private), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (member == null) Text(stringResource(R.string.photos_private), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -213,11 +237,11 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.photos_delete_title)) },
-            text = { Text(stringResource(R.string.photos_delete_body)) },
+            text = { Text(subject?.let { stringResource(R.string.photos_delete_member, it.name) } ?: stringResource(R.string.photos_delete_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
-                    scope.launch { vm.deleteProgressPhoto(id, r)?.let { error = it } ?: reload++ }
+                    scope.launch { vm.deleteProgressPhoto(id, r, member)?.let { error = it } ?: reload++ }
                 }) { Text(stringResource(R.string.photos_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } },

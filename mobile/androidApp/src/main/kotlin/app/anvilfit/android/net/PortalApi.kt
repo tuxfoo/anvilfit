@@ -581,9 +581,10 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun records(kinds: List<String>, from: kotlin.time.Instant, to: kotlin.time.Instant): List<SyncRecord> =
         call("GET", "/records?kinds=${kinds.joinToString(",")}&from=${enc(from.toString())}&to=${enc(to.toString())}&routes=0", ListSerializer(SyncRecord.serializer()))
 
-    /** The account's progress photos (all of them: the gallery). */
-    suspend fun progressPhotos(): List<SyncRecord> =
-        call("GET", "/records?kinds=progress_photo&from=2000-01-01T00:00:00Z&to=${enc(kotlin.time.Clock.System.now().plus(kotlin.time.Duration.parse("1d")).toString())}", ListSerializer(SyncRecord.serializer()))
+    /** The server filters a member’s gallery to the photos this coach may see. */
+    suspend fun progressPhotos(member: String? = null): List<SyncRecord> =
+        call("GET", "/records?kinds=progress_photo&from=2000-01-01T00:00:00Z&to=${enc(kotlin.time.Clock.System.now().plus(kotlin.time.Duration.parse("1d")).toString())}" +
+            member?.let { "&member=${enc(it)}" }.orEmpty(), ListSerializer(SyncRecord.serializer()))
 
     /** A picture's bytes (a JPEG); [thumb] for the small version; [member] when it's in a member's account (a coach reading). */
     suspend fun photo(mediaId: String, thumb: Boolean, member: String? = null): ByteArray = withContext(Dispatchers.IO) {

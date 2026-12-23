@@ -339,7 +339,7 @@ internal fun ClosestWeight(ex: String, targetKg: Double?, settings: app.anvilfit
 @Composable
 internal fun Photos(
     ids: List<String>, load: suspend (String, Boolean) -> Bitmap?, fullLabel: String = stringResource(R.string.tasks_picture_from_coach),
-    captions: List<String>? = null, onDelete: ((String) -> Unit)? = null,
+    captions: List<String>? = null, canDelete: (String) -> Boolean = { true }, onDelete: ((String) -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf<String?>(null) }
     val openLabel = stringResource(R.string.tasks_open_picture)
@@ -369,7 +369,7 @@ internal fun Photos(
                     full?.let { Image(it.asImageBitmap(), fullLabel, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
                         ?: CircularProgressIndicator(Modifier.padding(32.dp))
                     Row {
-                        if (onDelete != null) TextButton(onClick = { onDelete(m); open = null }) { Text(stringResource(R.string.photos_delete), color = MaterialTheme.colorScheme.error) }
+                        if (onDelete != null && canDelete(m)) TextButton(onClick = { onDelete(m); open = null }) { Text(stringResource(R.string.photos_delete), color = MaterialTheme.colorScheme.error) }
                         TextButton(onClick = { open = null }) { Text(stringResource(R.string.common_close)) }
                     }
                 }
