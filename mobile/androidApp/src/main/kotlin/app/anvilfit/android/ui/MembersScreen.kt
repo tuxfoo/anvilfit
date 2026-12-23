@@ -157,7 +157,8 @@ private fun MemberCard(m: CoachedMemberRow, s: MemberSummaryRow?, days: Int, sav
                 if (saving) CircularProgressIndicator(Modifier.padding(end = 8.dp))
                 Switch(m.notify, null, enabled = enabled)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Rows of buttons keep apart when large text wraps them.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.Button(onClick = onView) { Text(stringResource(R.string.members_view)) }
                 OutlinedButton(onClick = onCheckIn) { Text(stringResource(R.string.members_check_in)) }
                 OutlinedButton(onClick = onTask) { Text(stringResource(R.string.members_give_task)) }
