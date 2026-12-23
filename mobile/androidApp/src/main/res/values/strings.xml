@@ -754,6 +754,18 @@
     <string name="food_calories_kcal">Calories (kcal)</string>
     <string name="food_calories">Calories</string>
     <string name="food_kcal_suffix">kcal</string>
+    <string name="workout_history_title">Workouts done</string>
+    <string name="workout_history_count">Workouts</string>
+    <string name="workout_history_add">Add a workout</string>
+    <string name="workout_history_plans">My workout plans</string>
+    <plurals name="workout_history_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="workout_history_none">
+        <item quantity="one">No workouts today.</item>
+        <item quantity="other">No workouts in the last %d days.</item>
+    </plurals>
     <string name="food_entry_title">Food entry</string>
     <string name="food_entry_gone">This entry has been deleted.</string>
     <string name="food_entry_amount">%1$s × %2$s</string>

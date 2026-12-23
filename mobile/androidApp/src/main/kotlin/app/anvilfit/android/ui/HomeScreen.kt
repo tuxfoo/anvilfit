@@ -103,7 +103,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { GOALS, SLEEP, TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS, MEMBERS }
+enum class HomeTarget { GOALS, SLEEP, HISTORY, TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS, MEMBERS }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -463,7 +463,7 @@ private fun TodayCard(t: Today, onOpen: (HomeTarget) -> Unit) {
                 Stat(Icons.Default.LocalFireDepartment, stringResource(R.string.unit_kcal, res.num(t.kcal.toLong())), stringResource(R.string.home_eaten), Modifier.weight(1f).opens(R.string.home_open_food) { onOpen(HomeTarget.FOOD) })
             }
             Row(Modifier.fillMaxWidth()) {
-                Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier.weight(1f).opens(R.string.home_open_workouts) { onOpen(HomeTarget.WORKOUTS) })
+                Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier.weight(1f).opens(R.string.home_open_workouts) { onOpen(HomeTarget.HISTORY) })
                 Stat(Icons.Outlined.Bedtime, t.sleptMin?.let { res.hm(it) } ?: "—", stringResource(R.string.home_slept), Modifier.weight(1f).opens(R.string.sleep_open) { onOpen(HomeTarget.SLEEP) })
             }
         }

@@ -144,6 +144,9 @@ class MainActivity : ComponentActivity() {
                         }
                         screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back, onWorkout = { w -> go("workout:$id/$w") }, onFood = { f -> go("foodentry:$id/$f") }) { d -> go("heart:$id/$d") } }
                         // The account id has no "/"; the workout's id may.
+                        screen.startsWith("history:") -> screen.removePrefix("history:").let { id ->
+                            app.anvilfit.android.ui.WorkoutHistoryScreen(vm, id, back, onWorkout = { w -> go("workout:$id/$w") }, onAdd = { go("log:$id") }) { go("workouts:$id") }
+                        }
                         screen.startsWith("foodentry:") -> screen.removePrefix("foodentry:").let { rest ->
                             app.anvilfit.android.ui.FoodEntryScreen(vm, rest.substringBefore('/'), rest.substringAfter('/'), back)
                         }
@@ -182,7 +185,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->
                             go(when (target) {
-                                HomeTarget.GOALS -> "goals:$id"; HomeTarget.SLEEP -> "sleep:$id"; HomeTarget.TRENDS -> "trends:$id"; HomeTarget.DAY -> "day:$id"; HomeTarget.FOOD -> "food:$id"; HomeTarget.LOG -> "log:$id"
+                                HomeTarget.GOALS -> "goals:$id"; HomeTarget.SLEEP -> "sleep:$id"; HomeTarget.HISTORY -> "history:$id"; HomeTarget.TRENDS -> "trends:$id"; HomeTarget.DAY -> "day:$id"; HomeTarget.FOOD -> "food:$id"; HomeTarget.LOG -> "log:$id"
                                 HomeTarget.TASKS -> "tasks:$id"; HomeTarget.WORKOUTS -> "workouts:$id"; HomeTarget.RECORDS -> "records:$id"; HomeTarget.SCHEDULE -> "schedule:$id"; HomeTarget.MESSAGES -> "messages:$id"; HomeTarget.CHAT -> "groups:$id"; HomeTarget.ACCOUNT -> "account:$id"; HomeTarget.NOTIFICATIONS -> "notifications:$id"; HomeTarget.MEMBERS -> "members:$id"
                             })
                         }

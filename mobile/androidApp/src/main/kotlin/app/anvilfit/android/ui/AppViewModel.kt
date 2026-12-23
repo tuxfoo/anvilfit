@@ -1020,6 +1020,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 userEdited = pending.userEdited == true || (!pending.fromSource && pending.provenance.isExternal))
         } else a.db.record(id, recordId)?.takeUnless { it.deleted }
     }
+    /**
+     * Workouts of the last [days] days (today included) from the phone's copy, unsent ones laid over
+     * it, newest first. Works offline.
+     */
+    suspend fun recentWorkouts(id: String, days: Int): List<app.anvilfit.core.model.ExerciseSession> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val zone = zoneOf(id)
+        val today = java.time.LocalDate.now(zone)
+        val from = today.minusDays(days - 1L).atStartOfDay(zone).toInstant().toString()
+        val to = today.plusDays(1).atStartOfDay(zone).toInstant().toString()
+        val byId = LinkedHashMap<String, app.anvilfit.core.sync.SyncRecord>()
+        for (r in a.db.records(id, listOf(RecordKinds.EXERCISE_SESSION), from, to)) byId[r.id] = r
+        val now = Clock.System.now()
+        val start = kotlin.time.Instant.parse(from); val end = kotlin.time.Instant.parse(to)
+        for (c in a.db.pendingChanges(id)) {
+            if (c.kind != RecordKinds.EXERCISE_SESSION || c.startTime < start || c.startTime >= end) continue
+            byId[c.id] = app.anvilfit.core.sync.SyncRecord(c.id, c.kind, c.provenance, c.startTime, c.endTime, c.payload, c.deleted, 0, 0, now, "this phone")
+        }
+        byId.values.filter { !it.deleted }.mapNotNull { runCatching { Payloads.session(it) }.getOrNull() }.sortedByDescending { it.start }
+    }
+
     /** A food entry from the phone's copy, or still waiting to be sent; null once deleted. Works offline. */
     suspend fun foodRecord(id: String, recordId: String): app.anvilfit.core.sync.SyncRecord? = workoutRecord(id, recordId)
 

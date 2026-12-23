@@ -173,7 +173,7 @@ private fun EditCard(r: SyncRecord, external: Boolean, onCancel: () -> Unit, onS
     var meal by rememberSaveable(r.id) { mutableStateOf(start.meal) }
     var servings by rememberSaveable(r.id) { mutableStateOf(shown(start.servings)) }
     // What the servings box last held as a number, so a new one scales from it.
-    var lastServings by rememberSaveable(r.id) { mutableStateOf(start.servings) }
+    var lastServings by rememberSaveable(r.id) { androidx.compose.runtime.mutableDoubleStateOf(start.servings) }
     var kcal by rememberSaveable(r.id) { mutableStateOf(shown(FoodEdit.tidy(start.kcal))) }
     var protein by rememberSaveable(r.id) { mutableStateOf(shown(start.proteinG)) }
     var carbs by rememberSaveable(r.id) { mutableStateOf(shown(start.carbsG)) }
