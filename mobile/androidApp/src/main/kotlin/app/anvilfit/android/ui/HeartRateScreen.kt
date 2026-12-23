@@ -218,10 +218,8 @@ private enum class Key { LINE, REST, RANGE, WORKOUT, SLEEP }
 // Share the exact pattern between legend and plot. Opposite rails remain visible even for narrow spans.
 private fun DrawScope.shade(left: Float, right: Float, color: Color, kind: Key) {
     if (right <= left) return
-    val rail = 3.dp.toPx()
     val activity = kind == Key.WORKOUT
     drawRect(color.copy(alpha = if (activity) .18f else .11f), Offset(left, 0f), Size(right - left, size.height))
-    drawRect(color, Offset(left, if (activity) 0f else size.height - rail), Size(right - left, rail))
     if (activity) clipRect(left, 0f, right, size.height) {
         var x = left
         while (x < right + size.height) {
@@ -229,6 +227,11 @@ private fun DrawScope.shade(left: Float, right: Float, color: Color, kind: Key) 
             x += 7.dp.toPx()
         }
     }
+}
+
+private fun DrawScope.rail(left: Float, right: Float, color: Color, kind: Key) {
+    val height = 3.dp.toPx()
+    drawRect(color, Offset(left, if (kind == Key.WORKOUT) 0f else size.height - height), Size(right - left, height))
 }
 
 @Composable
@@ -239,7 +242,10 @@ private fun Swatch(color: Color, label: String, kind: Key) {
                 Key.LINE, Key.REST -> drawLine(color, Offset(0f, center.y), Offset(size.width, center.y), 2.dp.toPx(),
                     pathEffect = if (kind == Key.REST) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 2.dp.toPx())) else null)
                 Key.RANGE -> drawRect(color)
-                else -> shade(0f, size.width, color, kind)
+                else -> {
+                    shade(0f, size.width, color, kind)
+                    rail(0f, size.width, color, kind)
+                }
             }
         }
         Text(label, style = MaterialTheme.typography.labelMedium)
@@ -252,10 +258,10 @@ private fun HrChart(d: HrTimelineRow, from: Instant, to: Instant, zone: ZoneId, 
                     onWorkout: (String) -> Unit, onSleep: (Instant) -> Unit) {
     val res = LocalResources.current
     val line = MaterialTheme.colorScheme.primary
-    val band = line.copy(alpha = .2f)
     val resting = MaterialTheme.colorScheme.onSurface
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
+    val band = (if (dark) Color(0xFF57E5BD) else Color(0xFF007453)).copy(alpha = .32f)
     val workout = if (dark) Color(0xFFFFBA75) else Color(0xFF994600)
     val sleep = if (dark) Color(0xFFACC9FF) else Color(0xFF295DA4)
     val marks = remember(d, from, to) { d.marks(from, to) }
@@ -264,8 +270,8 @@ private fun HrChart(d: HrTimelineRow, from: Instant, to: Instant, zone: ZoneId, 
         val max = maxOf(marks.maxOf { it.bucket?.max ?: it.bpm }, d.stats.restingAvg ?: Int.MIN_VALUE)
         ((min - 5) / 10 * 10) to ((max + 14) / 10 * 10)
     }
-    val workouts = remember(d) { merged(d.sessions.map { it.start to it.end }) }
-    val sleeps = remember(d) { merged(d.sleeps.map { it.start to it.end }) }
+    val workouts = d.sessions
+    val sleeps = d.sleeps
     val focus = reading?.takeIf { it.time >= from && it.time < to }
     var index by remember(marks) { mutableStateOf<Int?>(null) }
     val selected = index?.let { marks[it] } ?: focus?.let { HeartMark(it.time, it.bpm) }
@@ -299,7 +305,8 @@ private fun HrChart(d: HrTimelineRow, from: Instant, to: Instant, zone: ZoneId, 
                             onLongPress = { index = marks.nearest(time(it.x)) },
                             onTap = {
                                 val t = time(it.x)
-                                when (val hit = d.hit(t)) {
+                                val plot = HeartPlot(from, to, size.width / density)
+                                when (val hit = plot.hit(d, t, it.y / density, size.height / density)) {
                                     is HeartHit.Workout -> onWorkout(hit.id)
                                     is HeartHit.Sleep -> onSleep(hit.wake)
                                     null -> index = marks.nearest(t)
@@ -310,8 +317,11 @@ private fun HrChart(d: HrTimelineRow, from: Instant, to: Instant, zone: ZoneId, 
                 ) {
                     fun x(t: Instant) = ((t - from) / span).toFloat().coerceIn(0f, 1f) * size.width
                     fun y(v: Int) = size.height * (hi - v) / (hi - lo)
-                    sleeps.forEach { (a, b) -> shade(x(a), x(b), sleep, Key.SLEEP) }
-                    workouts.forEach { (a, b) -> shade(x(a), x(b), workout, Key.WORKOUT) }
+                    val plot = HeartPlot(from, to, size.width / density)
+                    val sleepSpans = merged(sleeps.mapNotNull { plot.bounds(it.start, it.end) })
+                    val workoutSpans = merged(workouts.mapNotNull { plot.bounds(it.start, it.end) })
+                    sleepSpans.forEach { (a, b) -> shade(x(a), x(b), sleep, Key.SLEEP) }
+                    workoutSpans.forEach { (a, b) -> shade(x(a), x(b), workout, Key.WORKOUT) }
                     ticks.forEach { drawLine(dim.copy(alpha = .3f), Offset(0f, y(it)), Offset(size.width, y(it)), 1.dp.toPx()) }
                     val step = (d.bucketMinutes ?: 60).minutes
                     val gap = if (d.buckets.isNullOrEmpty()) 10.minutes else step * 2
@@ -335,6 +345,9 @@ private fun HrChart(d: HrTimelineRow, from: Instant, to: Instant, zone: ZoneId, 
                         drawLine(dim, Offset(x(m.time), 0f), Offset(x(m.time), size.height), 1.dp.toPx())
                         if (m.bpm in lo..hi) drawCircle(resting, 4.dp.toPx(), Offset(x(m.time), y(m.bpm)))
                     }
+                    // Keep both rails solid above the grid, buckets and selection cursor.
+                    sleepSpans.forEach { (a, b) -> rail(x(a), x(b), sleep, Key.SLEEP) }
+                    workoutSpans.forEach { (a, b) -> rail(x(a), x(b), workout, Key.WORKOUT) }
                 }
                 Row(Modifier.fillMaxWidth()) {
                     listOf(from, from + span / 2, to).forEachIndexed { i, t ->
@@ -362,7 +375,7 @@ private fun HrChart(d: HrTimelineRow, from: Instant, to: Instant, zone: ZoneId, 
                     "${res.clock(zone, maxOf(b.start, from), true)} – ${res.clock(zone, end)}"
                 }
                 "$time · $value"
-            } ?: stringResource(R.string.heart_axis)
+            } ?: stringResource(R.string.heart_step_hint)
             Text(readout, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             IconButton(onClick = { index = current?.plus(1) ?: 0 }, enabled = current != marks.lastIndex) {
