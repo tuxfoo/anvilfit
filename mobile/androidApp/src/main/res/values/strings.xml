@@ -516,8 +516,8 @@
     <string name="heart_sleep_missing">No sleep recorded for %1$s.</string>
     <string name="heart_prev">Previous heart-rate reading</string>
     <string name="heart_next">Next heart-rate reading</string>
-    <string name="heart_axis">Beats per minute (bpm)</string>
-    <string name="heart_span_hint">Tap a shaded area for session details. Tap elsewhere or press and hold anywhere for the nearest reading.</string>
+    <string name="heart_step_hint">Step through readings</string>
+    <string name="heart_span_hint">Tap a top band for a workout or a bottom band for sleep. Press and hold anywhere for the nearest reading.</string>
     <string name="heart_24h">24 h</string>
     <string name="heart_3d">3 days</string>
     <string name="heart_7d">7 days</string>
