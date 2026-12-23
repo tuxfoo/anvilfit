@@ -103,7 +103,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** Where a home-screen action leads, for the account being shown. */
-enum class HomeTarget { GOALS, SLEEP, TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS, MEMBERS }
+enum class HomeTarget { GOALS, SLEEP, HISTORY, TRENDS, DAY, FOOD, LOG, TASKS, WORKOUTS, RECORDS, SCHEDULE, MESSAGES, CHAT, ACCOUNT, NOTIFICATIONS, MEMBERS }
 
 /**
  * The account being shown: today at a glance and the quick actions. Other accounts keep syncing
@@ -195,8 +195,8 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 CardColumns(wide, first = {
                     if (threadUp) LiveThreadCard(vm, a.id, live)
                     if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }, onReport = report) { onReply(a.id, it) }
-                    target?.let { CaloriesCard(t, it) { onOpen(HomeTarget.GOALS, a.id) } }
-                    TodayCard(t) { onOpen(HomeTarget.SLEEP, a.id) }
+                    target?.let { CaloriesCard(t, it, onFood = { onOpen(HomeTarget.FOOD, a.id) }) { onOpen(HomeTarget.GOALS, a.id) } }
+                    TodayCard(t) { onOpen(it, a.id) }
                     WaterCard(t, !a.paused, vm)
                     if (t.fast != null || t.fasting?.enabled == true) FastingCard(a.id, t, vm)
                 }) {
@@ -364,7 +364,7 @@ private fun MapsCard(waiting: Int, onOpen: () -> Unit) {
     }
 }
 
-/** Workouts have routes, but this account is set not to get them (the default): say so, once a session. */
+/** Workouts have routes, but this account is set not to get them: say so, once a session. */
 @Composable
 private fun MapsOffCard(account: String, onTurnOn: () -> Unit) {
     var hidden by rememberSaveable { mutableStateOf(false) }
@@ -415,7 +415,7 @@ private fun HcHint(onSettings: () -> Unit) {
  * targets. Without a goal set up, a line saying where to set one.
  */
 @Composable
-private fun CaloriesCard(t: Today, target: app.anvilfit.android.net.DayTargetRow, onGoal: (() -> Unit)?) {
+private fun CaloriesCard(t: Today, target: app.anvilfit.android.net.DayTargetRow, onFood: () -> Unit, onGoal: (() -> Unit)?) {
     val res = LocalResources.current
     val energy = target.energy
     if (energy == null) {
@@ -428,8 +428,9 @@ private fun CaloriesCard(t: Today, target: app.anvilfit.android.net.DayTargetRow
     }
     val goal = energy.target.targetKcal
     val left = goal - t.kcal
+    // The whole card opens the food log; "Change goal" stays its own button.
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.home_open_food), role = Role.Button, onClick = onFood).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(if (left >= 0) R.string.home_kcal_left else R.string.home_kcal_over), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(res.num(kotlin.math.abs(left).toLong()), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold,
@@ -450,19 +451,20 @@ private fun CaloriesCard(t: Today, target: app.anvilfit.android.net.DayTargetRow
     }
 }
 
+/** Today at a glance; each figure opens where it comes from. */
 @Composable
-private fun TodayCard(t: Today, onSleep: () -> Unit) {
+private fun TodayCard(t: Today, onOpen: (HomeTarget) -> Unit) {
     val res = LocalResources.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.home_today), style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth()) {
-                Stat(Icons.AutoMirrored.Filled.DirectionsWalk, res.num(t.steps), stringResource(R.string.home_steps), Modifier.weight(1f))
-                Stat(Icons.Default.LocalFireDepartment, stringResource(R.string.unit_kcal, res.num(t.kcal.toLong())), stringResource(R.string.home_eaten), Modifier.weight(1f))
+                Stat(Icons.AutoMirrored.Filled.DirectionsWalk, res.num(t.steps), stringResource(R.string.home_steps), Modifier.weight(1f).opens(R.string.home_open_day) { onOpen(HomeTarget.DAY) })
+                Stat(Icons.Default.LocalFireDepartment, stringResource(R.string.unit_kcal, res.num(t.kcal.toLong())), stringResource(R.string.home_eaten), Modifier.weight(1f).opens(R.string.home_open_food) { onOpen(HomeTarget.FOOD) })
             }
             Row(Modifier.fillMaxWidth()) {
-                Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier.weight(1f))
-                Stat(Icons.Outlined.Bedtime, t.sleptMin?.let { res.hm(it) } ?: "—", stringResource(R.string.home_slept), Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.sleep_open), role = Role.Button, onClick = onSleep))
+                Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier.weight(1f).opens(R.string.home_open_workouts) { onOpen(HomeTarget.HISTORY) })
+                Stat(Icons.Outlined.Bedtime, t.sleptMin?.let { res.hm(it) } ?: "—", stringResource(R.string.home_slept), Modifier.weight(1f).opens(R.string.sleep_open) { onOpen(HomeTarget.SLEEP) })
             }
         }
     }
@@ -615,6 +617,11 @@ private fun FastingCard(id: String, t: Today, vm: AppViewModel) {
         )
     }
 }
+
+/** A figure that opens its screen: the whole cell is the button, named for what it opens. */
+@Composable
+private fun Modifier.opens(@androidx.annotation.StringRes what: Int, onClick: () -> Unit): Modifier =
+    clickable(onClickLabel = stringResource(what), role = Role.Button, onClick = onClick).padding(vertical = 4.dp)
 
 @Composable
 private fun Stat(icon: ImageVector, value: String, label: String, modifier: Modifier) {

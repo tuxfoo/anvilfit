@@ -67,7 +67,7 @@ import kotlin.time.Instant
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (String) -> Unit = {}, onHeart: (LocalDate) -> Unit = {}) {
+fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (String) -> Unit = {}, onFood: (String) -> Unit = {}, onHeart: (LocalDate) -> Unit = {}) {
     val accounts by vm.accounts.collectAsState()
     val syncing by vm.syncing.collectAsState()
     val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
@@ -164,7 +164,8 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
                             Text("${ctx.mealLabel(m.type)} · ${stringResource(R.string.unit_kcal, ctx.num(m.kcal.toLong()))}", style = MaterialTheme.typography.titleSmall)
                             for (f in m.items) {
                                 val name = f.name ?: stringResource(R.string.day_food)
-                                Line(name, "${ctx.clock(zone, f.time)} · ${stringResource(R.string.unit_kcal, ctx.num(f.kcal.toLong()))}", del(f.id, f.origin, name))
+                                Line(name, "${ctx.clock(zone, f.time)} · ${stringResource(R.string.unit_kcal, ctx.num(f.kcal.toLong()))}", del(f.id, f.origin, name),
+                                    onOpen = { onFood(f.id) }, openLabel = stringResource(R.string.food_entry_open))
                             }
                         }
                 }
@@ -238,9 +239,9 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Line(title: String, detail: String, onDelete: (() -> Unit)? = null, onOpen: (() -> Unit)? = null) {
+private fun Line(title: String, detail: String, onDelete: (() -> Unit)? = null, onOpen: (() -> Unit)? = null, openLabel: String = stringResource(R.string.day_open_workout)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).then(if (onOpen != null) Modifier.clickable(onClickLabel = stringResource(R.string.day_open_workout), role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen).padding(vertical = 4.dp) else Modifier)) {
+        Column(Modifier.weight(1f).then(if (onOpen != null) Modifier.clickable(onClickLabel = openLabel, role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen).padding(vertical = 4.dp) else Modifier)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

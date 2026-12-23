@@ -9,13 +9,13 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * What one account receives from a phone. Shared by every mobile client (the Android app today, an
  * iPhone app later) so they send exactly the same things. Categories are the server's coach-sharing
- * ones ([SHARE_CATEGORIES]); GPS routes are separate and off by default for every account, because a
- * gym rarely needs to know where you run.
+ * ones ([SHARE_CATEGORIES]); GPS routes are a separate switch, on by default so workouts arrive with
+ * their maps. Coaches still don't see a route unless the member shares routes with them (a server setting).
  */
 @Serializable
 data class SharePolicy(
     val categories: Set<String> = DEFAULT_CATEGORIES,
-    val routes: Boolean = false,
+    val routes: Boolean = true,
 ) {
     private fun sharesKind(kind: String) = categories.any { kind in SHARE_CATEGORIES[it].orEmpty() }
 

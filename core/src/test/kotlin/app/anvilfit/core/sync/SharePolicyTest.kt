@@ -25,7 +25,8 @@ class SharePolicyTest {
 
     @Test
     fun `routes go only to accounts that share them`() {
-        assertNull(SharePolicy().apply(run)!!.payload["route"], "off by default")
+        assertEquals(10, (SharePolicy().apply(run)!!.payload["route"] as JsonArray).size, "on by default")
+        assertNull(SharePolicy(routes = false).apply(run)!!.payload["route"])
         assertEquals("RUNNING", SharePolicy().apply(run)!!.payload["type"].toString().trim('"'))
         assertEquals(10, (SharePolicy(routes = true).apply(run)!!.payload["route"] as JsonArray).size)
     }
@@ -33,7 +34,7 @@ class SharePolicyTest {
     @Test
     fun `queued deletions and own edits never carry a route the account doesn't get`() {
         val hc = run.copy(provenance = Provenance("com.example.app", hcRecordId = "hc-1"))
-        val off = SharePolicy()
+        val off = SharePolicy(routes = false)
         assertNull(off.applyQueued(hc.copy(deleted = true))!!.payload["route"])
         val edit = off.applyQueued(hc.copy(userEdited = true))!!
         assertNull(edit.payload["route"])
@@ -55,7 +56,7 @@ class SharePolicyTest {
         assertEquals(emptyList(), queue.mapNotNull(disabled::applyQueued))
         assertNull(disabled.applyQueued(edit.copy(deleted = true)))
 
-        val allowed = queue.mapNotNull(SharePolicy()::applyQueued)
+        val allowed = queue.mapNotNull(SharePolicy(routes = false)::applyQueued)
         assertEquals(listOf(
             original.copy(payload = buildJsonObject { put("type", "RUNNING") }),
             edit.copy(payload = buildJsonObject { put("type", "HIKING"); put("routeWithheld", true) }),
@@ -65,11 +66,11 @@ class SharePolicyTest {
 
     @Test
     fun `newly shared kinds are what gets read again`() {
-        val off = SharePolicy(categories = setOf("workouts"))
+        val off = SharePolicy(categories = setOf("workouts"), routes = false)
         assertEquals(setOf(RecordKinds.EXERCISE_SESSION), SharePolicy.newlyShared(off, off.copy(routes = true)))
         assertEquals(emptySet(), SharePolicy.newlyShared(off.copy(routes = true), off))
         assertEquals(setOf("nutrition", "hydration"), SharePolicy.newlyShared(off, off.copy(categories = setOf("workouts", "food"))))
-        assertEquals(emptySet(), SharePolicy.newlyShared(SharePolicy(categories = setOf("food")), SharePolicy(categories = setOf("food"), routes = true)), "no workouts, no routes")
+        assertEquals(emptySet(), SharePolicy.newlyShared(SharePolicy(categories = setOf("food"), routes = false), SharePolicy(categories = setOf("food"), routes = true)), "no workouts, no routes")
     }
 
     @Test

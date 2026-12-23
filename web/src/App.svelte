@@ -205,7 +205,8 @@
   /* Shorter screens: tighter links so staff's longer menu still fits with Sign out showing. */
   @media (min-width: 761px) and (max-height: 1000px) { ul a { padding: 5px 10px; } nav { gap: 10px; } }
   .who { margin-top: auto; display: grid; gap: 6px; padding: 0 8px; word-break: break-all; }
-  .shell main { padding: 24px; min-width: 0; max-width: 1400px; }
+  /* Wide and ultra-wide screens: the page stays a readable width, centred in the space beside the menu. */
+  .shell main { padding: 24px; min-width: 0; width: 100%; max-width: 1400px; margin-inline: auto; box-sizing: border-box; }
 
   /* Phones and narrow windows: brand, bell and sign out on one row, the links on a sideways-scrolling
      row under it that fades at the edge so it reads as "more this way". */

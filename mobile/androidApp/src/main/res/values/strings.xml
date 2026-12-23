@@ -754,6 +754,32 @@
     <string name="food_calories_kcal">Calories (kcal)</string>
     <string name="food_calories">Calories</string>
     <string name="food_kcal_suffix">kcal</string>
+    <string name="workout_history_title">Workouts done</string>
+    <string name="workout_history_count">Workouts</string>
+    <string name="workout_history_add">Add a workout</string>
+    <string name="workout_history_plans">My workout plans</string>
+    <plurals name="workout_history_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="workout_history_none">
+        <item quantity="one">No workouts today.</item>
+        <item quantity="other">No workouts in the last %d days.</item>
+    </plurals>
+    <string name="food_entry_title">Food entry</string>
+    <string name="food_entry_gone">This entry has been deleted.</string>
+    <string name="food_entry_amount">%1$s × %2$s</string>
+    <string name="food_entry_servings_only">Servings: %1$s</string>
+    <string name="food_entry_nutrients">Nutrients</string>
+    <string name="food_entry_note">Note</string>
+    <string name="food_entry_from_app">From %1$s. Changes you make are kept in AnvilFit, and later syncs from %1$s won\'t overwrite them.</string>
+    <string name="food_entry_edit_title">Change this entry</string>
+    <string name="food_entry_servings_scale">Changing servings changes calories and every nutrient to match.</string>
+    <string name="food_entry_saved">Food entry saved</string>
+    <string name="food_entry_open">Open food entry</string>
+    <string name="home_open_food">Open food log</string>
+    <string name="home_open_workouts">Open workouts</string>
+    <string name="home_open_day">Open today</string>
     <string name="food_protein_g">Protein (g)</string>
     <string name="food_carbs_g">Carbs (g)</string>
     <string name="food_fat_g">Fat (g)</string>
@@ -810,7 +836,7 @@
     </plurals>
     <string name="perm_how_anvilfit_uses_health">How AnvilFit uses your health data</string>
     <string name="perm_anvilfit_reads_data_allow">AnvilFit reads the data you allow (workouts, heart rate, steps, sleep, food, water and body measurements) and sends it only to the AnvilFit accounts you add in the app: your own server, or your gym\'s.</string>
-    <string name="perm_each_account_choose_which">For each account you choose which kinds of data it gets. GPS routes are off for every account unless you turn them on.</string>
+    <string name="perm_each_account_choose_which">For each account you choose which kinds of data it gets. GPS routes are on unless you turn them off; coaches only see them if you share routes with them.</string>
     <string name="perm_nothing_goes_anywhere_else">Nothing goes anywhere else. There are no ads, no analytics and no third-party services, and the app works on phones without Google services.</string>
     <string name="perm_can_stop_sharing_account">You can stop sharing with an account, pause it, or remove it at any time, and change Health Connect access in Android\'s settings.</string>
     <string name="perm_what_each_kind_data">What each kind of data is for</string>

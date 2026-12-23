@@ -21,8 +21,8 @@ It isn't in an app store yet. Get the APK from whoever runs your server, or
 In your watch's or fitness app's own settings, check that it saves to Health Connect. AnvilFit only sees
 what those apps put there.
 
-You can add more than one account. Each starts with 30 days of history selected. Vitals, mindfulness
-and GPS routes are off by default. Turning a category on can send past entries too. Turning it off
+You can add more than one account. Each starts with 30 days of history selected. Vitals and mindfulness
+are off by default; GPS routes are on. Turning a category on can send past entries too. Turning it off
 doesn’t erase earlier uploads. What coaches see is a separate choice: open the account in **Settings** and
 tap **What my coaches can see**.
 
@@ -46,8 +46,8 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
 
 ## GPS routes
 
-Routes are off for every account until you turn them on. You can still share workout statistics without a map.
-Turning routes on can also send past routes within your chosen history. Open the app to collect
+Routes are on for every account unless you turn them off; then the account still gets workout statistics without a map.
+Coaches only see routes you share with them. Turning routes back on can also send past routes within your chosen history. Open the app to collect
 routes withheld during background sync. Viewing a map can tell the tile provider which area you’re looking at.
 
 Health Connect may ask you to allow routes from other apps one workout at a time, or all at once.

@@ -56,9 +56,9 @@ class MappingTest {
         assertEquals("RUNNING", run.payload["type"]!!.jsonPrimitive.content)
         assertEquals(10, (run.payload["route"] as JsonArray).size)
 
-        val gym = SharePolicy() // routes off by default
+        val gym = SharePolicy(routes = false) // routes turned off
         assertNull(gym.apply(run)!!.payload["route"])
-        val home = SharePolicy(routes = true)
+        val home = SharePolicy() // routes on by default
         assertEquals(10, (home.apply(run)!!.payload["route"] as JsonArray).size)
         assertNull(SharePolicy(categories = setOf("food")).apply(run), "workouts not shared")
         assertNotNull(SharePolicy(categories = setOf("workouts")).apply(run))
