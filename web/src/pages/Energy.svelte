@@ -65,7 +65,7 @@
 </div>
 <div class="card section">
   <h2>{t('energy.weight')}</h2>
-  <WeightChart {days} units={units()} goalKg={session.settings?.goalWeightKg ?? null} />
+  <WeightChart {days} units={units()} goalKg={session.viewing ? null : session.settings?.goalWeightKg ?? null} />
 </div>
 
 <style>

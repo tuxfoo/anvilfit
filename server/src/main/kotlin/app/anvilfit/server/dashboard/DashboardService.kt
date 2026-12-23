@@ -251,6 +251,8 @@ class DashboardService(
     private val settingsRepo: SettingsRepository,
 ) {
     private val tdeeEngine = AdaptiveTdee()
+    private val heartHidden get() = RecordKinds.HEART_RATE_SERIES in records.hidden
+    private val foodHidden get() = RecordKinds.NUTRITION in records.hidden
 
     fun day(userId: UUID, date: LocalDate): DaySummary {
         val settings = settingsRepo.get(userId)
@@ -324,7 +326,7 @@ class DashboardService(
                 food.sumOf { it.fiberG ?: 0.0 }, food.sumOf { it.sugarG ?: 0.0 },
             ),
             hydrationMl = water.sumOf { it.volumeMl },
-            waterGoalMl = settings.water.targetMl(trendKg ?: history.latestWeight(date)),
+            waterGoalMl = if (foodHidden) null else settings.water.targetMl(trendKg ?: history.latestWeight(date)),
             steps = SessionMetrics.stepsBetween(dayStart, dayEnd, steps),
             distanceOnFootM = dist.onFootM, runM = dist.runM, walkM = dist.walkM, rideM = dist.rideM,
             restingHr = resting.maxByOrNull { it.time }?.bpm,
@@ -491,8 +493,8 @@ class DashboardService(
             },
             stats = timeline.stats,
             elevated = timeline.elevated,
-            zones = zones.zones,
-            maxHr = zones.maxHr,
+            zones = if (heartHidden) emptyList() else zones.zones,
+            maxHr = if (heartHidden) 0 else zones.maxHr,
         )
     }
 
@@ -523,11 +525,15 @@ class DashboardService(
         val zones = zonesFor(settings, resting.average().takeIf { !it.isNaN() }?.toInt())
         fun rates(kind: String) = recs.filter { it.kind == kind }.flatMap { Payloads.decode(Payloads.CadenceSeries.serializer(), it).samples }.map { it.t to it.rate }
         return WorkoutAnalysis.analyze(session, hr, steps, zones, cadence, if (cadKind == RecordKinds.CYCLING_CADENCE_SERIES) "rpm" else "spm",
-            rates(RecordKinds.SPEED_SERIES), rates(RecordKinds.POWER_SERIES)).copy(climbM = climb, distanceM = distance?.let { Math.round(it).toDouble() })
+            rates(RecordKinds.SPEED_SERIES), rates(RecordKinds.POWER_SERIES)).copy(
+                maxHrSetting = if (heartHidden) 0 else zones.maxHr,
+                climbM = climb, distanceM = distance?.let { Math.round(it).toDouble() },
+            )
     }
 
     /** Plain-language feedback on the last weeks of heart rate (see HrInsights). */
     fun hrInsights(userId: UUID): List<app.anvilfit.core.hr.Insight> {
+        if (heartHidden) return emptyList()
         val settings = settingsRepo.get(userId)
         val now = kotlin.time.Clock.System.now()
         val tz = TimeZone.of(settings.timeZone)
@@ -550,7 +556,8 @@ class DashboardService(
         }
         val week = samples.filter { it.time >= weekAgo }
         val timeline = HrTimelineBuilder.build(week, sessions, recs.filter { it.kind == RecordKinds.SLEEP_SESSION }.map(Payloads::sleep), resting, zones)
-        val profile = settings.profile?.toProfile(today(settings))
+        // The resting-band text and translation parameters disclose sex and age group.
+        val profile = settings.profile?.takeUnless { records.coachView }?.toProfile(today(settings))
         return app.anvilfit.core.hr.HrInsights.build(
             app.anvilfit.core.hr.HrInsightInput(
                 ageYears = profile?.ageYears, sex = profile?.sex, restingDaily = restingDaily,
@@ -646,7 +653,7 @@ class DashboardService(
         val trend = WeightTrend().compute(weights)
 
         val partial = History(settings, trend, measurements, emptyMap(), emptyList(), tz)
-        val tdee = if (settings.profile == null) emptyMap() else {
+        val tdee = if (settings.profile == null || foodHidden || RecordKinds.BODY_MEASUREMENT in records.hidden) emptyMap() else {
             tdeeEngine.compute(
                 intake = intakeByDay.map { (d, kcal) -> IntakeDay(d, kcal) },
                 weightTrend = trend,

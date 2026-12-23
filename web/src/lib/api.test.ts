@@ -7,6 +7,12 @@ test('explicit member reads do not inherit another member', () => {
   try {
     assert.equal(withMember('/settings?member=next'), '/settings?member=next');
     assert.equal(withMember('/settings'), '/settings?member=current');
+    assert.equal(withMember('/me'), '/me');
+    assert.equal(withMember('/messages'), '/messages');
+    assert.equal(withMember('/me/coaches'), '/me/coaches');
+    assert.equal(withMember('/media/id?size=thumb'), '/media/id?size=thumb&member=current');
+    assert.equal(withMember('/meal-plans'), '/meal-plans?member=current');
+    assert.equal(withMember('/meal-plans/day?date=2026-11-01'), '/meal-plans/day?date=2026-11-01&member=current');
   } finally { viewAs.memberId = null; }
 });
 

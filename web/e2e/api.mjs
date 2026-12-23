@@ -113,7 +113,7 @@ export function stub() {
         return posts[0].comments.at(-1)
       case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) }]
       case 'GET /comments':
-        if (records.has(query.get('record'))) return []
+        if (query.get('record') === 'day-thread' || records.has(query.get('record'))) return []
         assert.equal(query.get('record'), 'thread')
         assert.equal(query.get('member'), member.id)
         unread = 0
@@ -135,7 +135,13 @@ export function stub() {
         return reactions.sent
       case 'GET /food/recent':
       case 'GET /food/favourites': return []
-      case 'GET /settings': return handle.savedSettings ?? settings
+      case 'GET /settings':
+        if (query.has('member')) return {
+          timeZone: 'Pacific/Auckland', units: 'IMPERIAL', hiddenFromCoaches: ['sleep'],
+          shareProgressPhotos: false, fasting: { enabled: false },
+        }
+        return handle.savedSettings ?? settings
+      case 'GET /days/thread': return { id: 'day-thread' }
       case 'PUT /settings/changes': {
         if (handle.rejectSettings) {
           res.statusCode = 400
@@ -156,12 +162,14 @@ export function stub() {
         return next
       }
       case 'GET /notifications': return { unread: 0, items: [] }
-      case 'GET /dashboard/day': return {
-        date: query.get('date'), timeZone: 'UTC', profileComplete: false, energy: null, intakeKcal: 0,
-        macros: { proteinG: 0, carbsG: 0, fatG: 0, sugarG: 0, fiberG: 0 },
-        hydrationMl: 0, waterGoalMl: 2000, steps: 0, restingHr: null, sleep: null, sessions: [],
-        latestWeightKg: null, weightTrendKg: null, latestBodyFatPct: null,
-      }
+      case 'GET /dashboard/day':
+        handle.dayMember = query.get('member')
+        return {
+          date: query.get('date'), timeZone: 'UTC', profileComplete: false, energy: null, intakeKcal: 0,
+          macros: { proteinG: 0, carbsG: 0, fatG: 0, sugarG: 0, fiberG: 0 },
+          hydrationMl: 0, waterGoalMl: 2000, steps: 0, restingHr: null, sleep: null, sessions: [],
+          latestWeightKg: null, weightTrendKg: null, latestBodyFatPct: null,
+        }
       case 'GET /hr/timeline': return {
         from: query.get('from'), to: query.get('to'), points: [], sessions: [], sleeps: [], elevated: [],
         zones: [], maxHr: 190, buckets: null, bucketMinutes: null,
@@ -186,8 +194,10 @@ export function stub() {
       }
       case 'GET /admin/storage': return {}
       case 'GET /admin/users/search': return { total: 0, users: [] }
-      case 'GET /energy/days':
       case 'GET /meal-plans':
+        handle.planMember = query.get('member')
+        return []
+      case 'GET /energy/days':
       case 'GET /coach/groups':
       case 'GET /coach/coaches':
       case 'GET /workouts':

@@ -7,9 +7,8 @@ export interface StoredImage { id: string; width: number; height: number; takenA
 export interface StoredVoice { id: string; durationMs: number }
 
 export const MAX_PHOTOS = 10;
-const cache = new Map<string, Promise<string>>();
 
-/** A displayable URL for a photo (thumb = small version for lists). Cached for the page's lifetime. */
+/** A displayable URL for a photo (thumb = small version for lists). */
 export function photoUrl(id: string, thumb = false, memberId?: string): Promise<string> {
   return mediaUrl(`/media/${encodeURIComponent(id)}${thumb ? '?size=thumb' : ''}`, memberId, t('photos.notAvailable'));
 }
@@ -22,13 +21,8 @@ export function voiceUrl(id: string, memberId?: string): Promise<string> {
 /** [memberId]: whose account it's in, when that isn't the member being viewed (a coach's messages with a member). */
 function mediaUrl(base: string, memberId: string | undefined, missing: string): Promise<string> {
   const path = memberId ? `${base}${base.includes('?') ? '&' : '?'}member=${encodeURIComponent(memberId)}` : withMember(base);
-  let p = cache.get(path);
-  if (!p) {
-    p = api.blob(path).then((blob) => URL.createObjectURL(blob), () => { throw new Error(missing); });
-    p.catch(() => cache.delete(path));
-    cache.set(path, p);
-  }
-  return p;
+  // Leave caching to the server's access-specific Cache-Control. The component owns the URL.
+  return api.blob(path).then((blob) => URL.createObjectURL(blob), () => { throw new Error(missing); });
 }
 
 /** Uploads a photo. The server turns it upright, shrinks it and strips its metadata (including location). */

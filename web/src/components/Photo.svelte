@@ -15,8 +15,12 @@
   $effect(() => {
     let live = true;
     src = null; failed = false;
-    photoUrl(id, thumb, memberId).then((u) => { if (live) src = u; }, () => { if (live) failed = true; });
-    return () => { live = false; };
+    const url = photoUrl(id, thumb, memberId);
+    url.then((u) => { if (live) src = u; }, () => { if (live) failed = true; });
+    return () => {
+      live = false;
+      url.then((u) => URL.revokeObjectURL(u), () => {});
+    };
   });
 </script>
 

@@ -161,14 +161,14 @@ class Bookings(private val ds: DataSource, private val clock: Clock = Clock.Syst
         c.prepareStatement("$SELECT WHERE s.coach_id = ? AND s.starts_at < ? AND s.ends_at > ? ORDER BY s.starts_at LIMIT 1000").use { st ->
             listOf(coach, coach, to.toSql(), from.toSql()).forEachIndexed { i, v -> st.setObject(i + 1, v) }
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.toView() else null }.toList() }
-        }.withAttendees(c)
+        }.withAttendees(c, coach)
     }
 
     private fun forCoachOne(coach: UUID, id: UUID): SessionView? = ds.connection.use { c ->
         c.prepareStatement("$SELECT WHERE s.coach_id = ? AND s.id = ?").use { st ->
             listOf(coach, coach, id).forEachIndexed { i, v -> st.setObject(i + 1, v) }
             st.executeQuery().use { rs -> if (rs.next()) rs.toView() else null }
-        }?.let { listOf(it).withAttendees(c).single() }
+        }?.let { listOf(it).withAttendees(c, coach).single() }
     }
 
     /**
@@ -309,12 +309,14 @@ class Bookings(private val ds: DataSource, private val clock: Clock = Clock.Syst
         }
     }
 
-    private fun List<SessionView>.withAttendees(c: Connection): List<SessionView> {
+    private fun List<SessionView>.withAttendees(c: Connection, coach: UUID): List<SessionView> {
         if (isEmpty()) return this
         val byId = c.prepareStatement(
-            "SELECT b.session_id, u.id, u.email, u.display_name FROM bookings b JOIN users u ON u.id = b.member_id WHERE b.session_id = ANY (?) ORDER BY b.created_at",
+            "SELECT b.session_id, u.id, u.email, u.display_name FROM bookings b JOIN users u ON u.id = b.member_id " +
+                "JOIN coach_access ca ON ca.member_id = b.member_id AND ca.coach_id = ? WHERE b.session_id = ANY (?) ORDER BY b.created_at",
         ).use { st ->
-            st.setArray(1, c.createArrayOf("uuid", map { UUID.fromString(it.id) }.toTypedArray()))
+            st.setObject(1, coach)
+            st.setArray(2, c.createArrayOf("uuid", map { UUID.fromString(it.id) }.toTypedArray()))
             st.executeQuery().use { rs ->
                 generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java).toString() to PersonRef(rs.getObject(2, UUID::class.java).toString(), rs.getString(3), rs.getString(4)) else null }
                     .groupBy({ it.first }, { it.second })

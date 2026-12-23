@@ -7,6 +7,15 @@ import app.anvilfit.core.food.PlanDay
 import app.anvilfit.core.food.PlannedFood
 import app.anvilfit.core.food.PlannedMeal
 import app.anvilfit.core.model.MealType
+import app.anvilfit.core.energy.Sex
+import app.anvilfit.core.model.ProfileSettings
+import app.anvilfit.core.model.EmailNotify
+import app.anvilfit.core.model.FastingGoal
+import app.anvilfit.core.model.UnitSystem
+import app.anvilfit.server.dashboard.EnergyDay
+import app.anvilfit.server.food.ActivePlanRequest
+import io.ktor.client.statement.bodyAsText
+import kotlinx.datetime.LocalDate
 import app.anvilfit.server.bookings.SessionInput
 import app.anvilfit.server.bookings.SessionView
 import app.anvilfit.server.exercises.ProgramView
@@ -186,6 +195,16 @@ class AuthorizationTest {
             put("photos", JsonArray(listOf(JsonPrimitive(photo.id))))
         }), query)
         assertEquals(progress.id, a.records(progress.kind).single().id)
+        a.save(UserSettings(hiddenFromCoaches = setOf("body")))
+        assertTrue(admin.send("admin/assignments", AssignmentRequest(d.id, a.id), HttpMethod.Put).status.isSuccess())
+        for (record in listOf(weight, progress)) {
+            assertEquals(record.id, c.read("records/${record.id}$query").body<SyncRecord>().id)
+            assertEquals(HttpStatusCode.NotFound, d.read("records/${record.id}$query").status)
+            assertTrue(d.records(record.kind, "&member=${a.id}").isEmpty())
+        }
+        assertEquals(HttpStatusCode.NotFound, d.read("media/${photo.id}$query").status)
+        assertEquals(82.5, c.read("dashboard/day$query&date=$date").body<DaySummary>().latestWeightKg)
+        assertEquals(null, d.read("dashboard/day$query&date=$date").body<DaySummary>().latestWeightKg)
         val meal = a.push(entry(RecordKinds.NUTRITION, buildJsonObject { put("name", "Oats"); put("kcal", 230) }))
         assertEquals(HttpStatusCode.Created, a.send("comments", NewComment(meal.id, "Breakfast")).status)
         for ((reader, scope) in listOf(a to "", c to "&member=${a.id}")) {
@@ -324,5 +343,230 @@ class AuthorizationTest {
         assertEquals(HttpStatusCode.OK, b.read("me").status)
         assertTrue(admin.send("admin/users/${b.id}/disabled", DisableRequest(true), HttpMethod.Put).status.isSuccess())
         assertEquals(HttpStatusCode.Unauthorized, b.read("me").status)
+    }
+
+    private suspend fun User.save(settings: UserSettings) {
+        assertTrue(send("settings", settings, HttpMethod.Put).status.isSuccess())
+    }
+
+    @Test
+    fun `all member reads require live access including for admins and former group coaches`() = scenario {
+        val group = admin.send("coach/groups", GroupInput("Run", listOf(a.id), listOf(d.id))).body<GroupView>()
+        assertEquals(HttpStatusCode.OK, d.read("settings?member=${a.id}").status)
+        assertEquals(HttpStatusCode.OK, d.read("dashboard/day?member=${a.id}").status)
+        assertTrue(admin.send("coach/groups/${group.id}", GroupInput("Run", emptyList(), listOf(d.id)), HttpMethod.Put).status.isSuccess())
+        val id = UUID.randomUUID()
+        val dates = "from=$date&to=$date"
+        val times = "from=${date}T00:00:00Z&to=2026-11-02T00:00:00Z"
+        val paths = listOf(
+            "settings", "dashboard/day", "dashboard/workout?id=$id", "dashboard/period?$dates",
+            "energy/days?$dates", "hr/insights", "hr/timeline?$times", "personal-records",
+            "records?kinds=nutrition&$times", "records/$id", "records/$id/gpx", "media/$id",
+            "comments?record=$id", "comments/counts?records=$id", "reactions?targets=$id", "days/thread?date=$date",
+            "tasks/day", "tasks/$id/history", "announcements", "meal-plans", "meal-plans/$id", "meal-plans/day?date=$date",
+        )
+        for (reader in listOf(b, d, admin)) for (path in paths) {
+            val url = path + (if ('?' in path) "&" else "?") + "member="
+            val missing = reader.read(url + id)
+            val denied = reader.read(url + a.id)
+            assertEquals(HttpStatusCode.Forbidden, denied.status, path)
+            assertEquals(missing.status, denied.status, path)
+            assertEquals(missing.bodyAsText(), denied.bodyAsText(), path)
+        }
+    }
+
+    @Test
+    fun `coach settings are an allowlist and remain decodable by the phone`() = scenario {
+        val settings = UserSettings(
+            timeZone = "Pacific/Auckland", units = UnitSystem.IMPERIAL, shareProgressPhotos = true,
+            profile = ProfileSettings(Sex.FEMALE, LocalDate.parse("1991-03-01"), 167.0),
+            goalWeightKg = 66.0, fasting = FastingGoal(true, 18.0), hiddenFromCoaches = setOf("body", "fasting"),
+            pushOff = setOf("comments"), email = EmailNotify("daily"), shareRoutes = true,
+        )
+        a.save(settings)
+        assertEquals(settings, a.read("settings?member=${a.id}").body<UserSettings>())
+        val obj = c.read("settings?member=${a.id}").body<JsonObject>()
+        assertEquals(setOf("timeZone", "units", "hiddenFromCoaches", "shareProgressPhotos", "fasting"), obj.keys)
+        assertEquals(buildJsonObject { put("enabled", false) }, obj["fasting"])
+        val phone = Json.decodeFromJsonElement<UserSettings>(obj)
+        assertEquals(settings.timeZone, phone.timeZone)
+        assertEquals(settings.hiddenFromCoaches, phone.hiddenFromCoaches)
+        assertEquals(settings.units, phone.units)
+        assertTrue(phone.shareProgressPhotos)
+    }
+
+    @Test
+    fun `shared management and task day do not disclose other recipients and edits preserve them`() = scenario {
+        val group = admin.send("coach/groups", GroupInput("Run", listOf(b.id), listOf(c.id, d.id))).body<GroupView>()
+        val today = Clock.System.now().toString().take(10)
+        val task = NewTask("Run", memberIds = listOf(a.id), groupIds = listOf(group.id), date = today)
+        val other = c.send("coach/groups", GroupInput("Private", listOf(a.id), listOf(c.id))).body<GroupView>()
+        val post = AnnouncementInput("Rest", listOf(a.id), listOf(group.id, other.id))
+        val t = c.send("coach/tasks", task).body<TaskView>()
+        val p = c.send("coach/announcements", post).body<GroupPost>()
+        for (path in listOf("coach/tasks", "coach/tasks/progress", "coach/announcements", "coach/groups/${group.id}/posts", "tasks/day?member=${b.id}")) {
+            val response = d.read(path)
+            assertEquals(HttpStatusCode.OK, response.status, path)
+            val json = response.bodyAsText()
+            assertTrue(t.id in json || p.id in json, path)
+            assertTrue(a.id !in json && "alice@example.com" !in json && other.id !in json, path)
+        }
+        assertTrue(d.read("coach/groups/${other.id}/posts").body<List<GroupPost>>().isEmpty())
+        assertTrue(a.id !in b.read("tasks/day").bodyAsText())
+        assertTrue(d.send("coach/tasks/${t.id}", task.copy(memberIds = emptyList()), HttpMethod.Put).status.isSuccess())
+        assertTrue(d.send("coach/announcements/${p.id}", post.copy(memberIds = emptyList(), groupIds = listOf(group.id)), HttpMethod.Put).status.isSuccess())
+        assertEquals(a.id, c.read("coach/tasks").body<List<TaskView>>().single().members.single().id)
+        assertEquals(a.id, c.read("coach/announcements").body<List<GroupPost>>().single().members.single().id)
+    }
+
+    @Test
+    fun `booking identities disappear when coach access ends even for the session publisher`() = scenario {
+        val start = Clock.System.now() + 24.hours
+        val session = c.send("coach/sessions", SessionInput("Class", startsAt = start, endsAt = start + 1.hours, capacity = 4))
+            .body<List<SessionView>>().single()
+        assertTrue(a.http.post("/api/v1/bookings/sessions/${session.id}/book") { bearerAuth(a.token) }.status.isSuccess())
+        suspend fun attendees() = c.read("coach/sessions").body<List<SessionView>>().single().attendees!!
+        assertEquals(a.id, attendees().single().id)
+        assertTrue(admin.http.delete("/api/v1/admin/assignments?coachId=${c.id}&memberId=${a.id}") {
+            bearerAuth(admin.token)
+        }.status.isSuccess())
+        assertTrue(attendees().isEmpty())
+        for (path in listOf("coach/members", "coach/overview", "coach/tasks/progress")) assertTrue(a.id !in c.read(path).bodyAsText())
+    }
+
+    @Test
+    fun `food privacy covers meal plan lists detail active day and settings derived targets`() = scenario {
+        val meal = PlannedMeal(MealType.BREAKFAST, listOf(PlannedFood("Oats", "60 g", kcal = 230.0, proteinG = 8.0)))
+        val plan = MealPlan("Breakfast", days = listOf(PlanDay(listOf(meal))))
+        val mine = a.send("meal-plans", plan).body<MealPlanView>()
+        val scope = "?member=${a.id}"
+        val coach = c.send("meal-plans$scope", plan.copy(name = "Suggested")).body<MealPlanView>()
+        val follow = ActivePlanRequest(mine.id, LocalDate.parse(date))
+        assertTrue(a.send("meal-plans/active", follow, HttpMethod.Put).status.isSuccess())
+        a.push(entry(RecordKinds.BODY_MEASUREMENT, buildJsonObject { put("type", "WEIGHT"); put("value", 71.0) }))
+        val settings = UserSettings(profile = ProfileSettings(Sex.MALE, LocalDate.parse("1991-05-05"), 175.0))
+        a.save(settings)
+        suspend fun day() = c.read("dashboard/day$scope&date=$date").body<DaySummary>()
+        assertTrue(day().energy != null)
+        assertEquals(HttpStatusCode.OK, c.read("meal-plans/day$scope&date=$date").status)
+        a.save(settings.copy(hiddenFromCoaches = setOf("food")))
+        assertEquals(listOf(coach.id), c.read("meal-plans$scope").body<List<MealPlanView>>().map { it.id })
+        assertEquals(HttpStatusCode.NotFound, c.read("meal-plans/${mine.id}$scope").status)
+        assertEquals(HttpStatusCode.NoContent, c.read("meal-plans/day$scope&date=$date").status)
+        assertEquals(HttpStatusCode.NotFound, c.send("meal-plans/active$scope", follow, HttpMethod.Put).status)
+        assertEquals(2, a.read("meal-plans").body<List<MealPlanView>>().size)
+        assertEquals(null, day().waterGoalMl)
+        assertEquals(null, day().energy)
+        assertEquals(71.0, day().latestWeightKg)
+        assertEquals(null, c.read("dashboard/period$scope&from=$date&to=$date").body<PeriodSummary>().avgTargetKcal)
+        val energy = c.read("energy/days$scope&from=$date&to=$date").body<List<EnergyDay>>().single()
+        assertEquals(null, energy.targetKcal)
+        assertEquals(null, energy.tdeeKcal)
+    }
+
+    @Test
+    fun `hidden food cannot claim coach authorship or displace visible rows at the query limit`() = scenario {
+        val jpeg = ByteArrayOutputStream().also {
+            ImageIO.write(BufferedImage(30, 60, BufferedImage.TYPE_INT_RGB), "jpeg", it)
+        }.toByteArray()
+        val photo = a.http.post("/api/v1/media") { bearerAuth(a.token); setBody(jpeg) }.body<StoredImage>()
+        val food = a.push(entry(RecordKinds.NUTRITION, buildJsonObject {
+            put("name", "Private"); put("kcal", 470); put("enteredBy", "coach:${c.id}")
+            put("photos", JsonArray(listOf(JsonPrimitive(photo.id))))
+        }))
+        val weight = a.push(entry(RecordKinds.BODY_MEASUREMENT, buildJsonObject {
+            put("type", "WEIGHT"); put("value", 75)
+        }).copy(startTime = food.startTime + 1.hours))
+        assertTrue(a.send("comments", NewComment(food.id, "Dinner")).status.isSuccess())
+        val scope = "?member=${a.id}"
+        val media = c.read("media/${photo.id}$scope")
+        assertEquals(HttpStatusCode.OK, media.status)
+        assertTrue(media.headers[HttpHeaders.CacheControl].orEmpty().contains("no-store"))
+        a.save(UserSettings(hiddenFromCoaches = setOf("food")))
+        val view = app.anvilfit.server.dashboard.RecordQueries(pg.postgresDatabase).hiding(setOf(food.kind), "coach:${c.id}")
+        val rows = view.inRange(UUID.fromString(a.id), listOf(food.kind, weight.kind), food.startTime, weight.startTime + 1.hours, limit = 1)
+        assertEquals(weight.id, rows.single().id)
+        assertTrue(c.records(food.kind, "&member=${a.id}").isEmpty())
+        assertEquals(HttpStatusCode.NotFound, c.read("records/${food.id}$scope").status)
+        assertEquals(HttpStatusCode.NotFound, c.read("media/${photo.id}$scope").status)
+        assertEquals(HttpStatusCode.NotFound, c.read("comments$scope&record=${food.id}").status)
+        assertEquals(emptySet(), c.read("comments/counts$scope&records=${food.id}").body<JsonObject>().keys)
+        assertEquals(0.0, c.read("dashboard/day$scope&date=$date").body<DaySummary>().intakeKcal)
+    }
+
+    @Test
+    fun `heart insights never identify a member's demographic band and hidden HR removes settings and samples`() = scenario {
+        val settings = UserSettings(profile = ProfileSettings(Sex.FEMALE, LocalDate.parse("1990-05-05"), 170.0), maxHrOverride = 197)
+        a.save(settings)
+        val now = Clock.System.now()
+        for (i in 1..3) a.push(entry(RecordKinds.RESTING_HEART_RATE, buildJsonObject { put("bpm", 63) })
+            .copy(startTime = now - (24 * i).hours))
+        val scope = "?member=${a.id}"
+        assertTrue("FEMALE" in a.read("hr/insights").bodyAsText())
+        val insights = c.read("hr/insights$scope").body<JsonArray>()
+        assertTrue(insights.none { "FEMALE" in it.toString() || "resting-band" in it.toString() })
+        val timeline = "hr/timeline$scope&from=${now - 96.hours}&to=$now"
+        assertEquals(JsonPrimitive(197), c.read(timeline).body<JsonObject>()["maxHr"])
+        a.save(settings.copy(hiddenFromCoaches = setOf("heart")))
+        assertTrue(c.read("hr/insights$scope").body<JsonArray>().isEmpty())
+        val hidden = c.read(timeline).body<JsonObject>()
+        assertTrue(hidden.getValue("zones").jsonArray.isEmpty())
+        assertTrue("197" != hidden.getValue("maxHr").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `route zones are server generated and GPX respects route heart and workout sharing`() = scenario {
+        val start = Instant.parse("${date}T09:00:00Z")
+        val points = listOf(48.81, 48.83, 48.85).mapIndexed { i, lat ->
+            buildJsonObject { put("t", (start + i.hours).toString()); put("lat", lat); put("lon", 2.35) }
+        }
+        val run = a.push(entry(RecordKinds.EXERCISE_SESSION, buildJsonObject {
+            put("type", "RUNNING"); put("route", JsonArray(points)); put("routeZones", JsonArray(points))
+        }).copy(endTime = start + 2.hours))
+        a.push(entry(RecordKinds.HEART_RATE_SERIES, buildJsonObject {
+            put("samples", buildJsonArray { add(buildJsonObject { put("t", (start + 1.hours).toString()); put("bpm", 171) }) })
+        }).copy(endTime = start + 2.hours))
+        val scope = "?member=${a.id}"
+        val record = "records/${run.id}"
+        val detail = "dashboard/workout$scope&id=${run.id}"
+        val gpx = "$record/gpx$scope"
+        val unshared = c.read(record + scope).body<SyncRecord>().payload
+        assertTrue("route" !in unshared && "routeZones" !in unshared)
+        assertEquals(HttpStatusCode.NotFound, c.read(gpx).status)
+        assertTrue("48.81" in a.read("$record/gpx").bodyAsText())
+        val settings = UserSettings(shareRoutes = true, routePrivacyM = 500, maxHrOverride = 197)
+        a.save(settings)
+        val listed = c.records(run.kind, "&member=${a.id}").single().payload
+        assertEquals(JsonArray(listOf(points[1])), listed["route"])
+        assertEquals(listed, c.read(record + scope).body<SyncRecord>().payload)
+        val shared = c.read(gpx).bodyAsText()
+        assertTrue("48.83" in shared && "48.81" !in shared && "48.85" !in shared && "gpxtpx:hr" in shared)
+        a.save(settings.copy(hiddenFromCoaches = setOf("heart")))
+        val workout = c.read(detail).body<JsonObject>()
+        assertTrue(workout.getValue("heartRate").jsonArray.isEmpty())
+        assertTrue(workout["maxHrSetting"] != JsonPrimitive(197))
+        assertTrue("gpxtpx:hr" !in c.read(gpx).bodyAsText())
+        a.save(settings.copy(hiddenFromCoaches = setOf("workouts")))
+        for (path in listOf(gpx, detail, record + scope)) assertEquals(HttpStatusCode.NotFound, c.read(path).status)
+        assertTrue(c.read("dashboard/day$scope&date=$date").body<DaySummary>().sessions.isEmpty())
+        assertTrue(c.read("personal-records$scope").body<JsonObject>().getValue("records").jsonArray.isEmpty())
+    }
+
+    @Test
+    fun `personal records are ranked again without private distance samples`() = scenario {
+        val start = Instant.parse("${date}T09:00:00Z")
+        val run = entry(RecordKinds.EXERCISE_SESSION, buildJsonObject { put("type", "RUNNING") })
+        a.push(run.copy(endTime = start + 1.hours))
+        a.push(entry(RecordKinds.DISTANCE, buildJsonObject { put("meters", 10000.0) }).copy(endTime = start + 1.hours))
+        val visible = a.push(run.copy(
+            id = UUID.randomUUID().toString(), startTime = start + 2.hours, endTime = start + 3.hours,
+            payload = buildJsonObject { put("type", "RUNNING"); put("distanceM", 5000.0) },
+        ))
+        suspend fun best(reader: User) = reader.read("personal-records?member=${a.id}")
+            .body<app.anvilfit.server.records.RecordsView>().records.single { it.distanceM == 5000 }.best.id
+        assertEquals(run.id, best(c))
+        a.save(UserSettings(hiddenFromCoaches = setOf("activity")))
+        assertEquals(visible.id, best(c))
+        assertEquals(run.id, best(a))
     }
 }

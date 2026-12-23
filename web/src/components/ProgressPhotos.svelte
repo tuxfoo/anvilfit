@@ -122,7 +122,7 @@
   <p class="small muted">
     {#if viewing}
       <Trans key="progressPhotos.forMember" values={{ name: viewing.displayName || viewing.email }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans>
-      {#if !session.settings?.shareProgressPhotos}{t('progressPhotos.onlyYours')}{/if}
+      {#if !session.memberSettings?.shareProgressPhotos}{t('progressPhotos.onlyYours')}{/if}
     {:else}
       {session.settings?.shareProgressPhotos ? t('progressPhotos.introShared') : t('progressPhotos.introPrivate')}
       {t('progressPhotos.stripped')}

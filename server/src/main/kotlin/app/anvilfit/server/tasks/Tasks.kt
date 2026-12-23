@@ -432,8 +432,15 @@ class Tasks(private val ds: DataSource) {
         return Resolved(members, groups, recipients)
     }
 
-    private fun Connection.setAudience(table: String, key: String, id: UUID, r: Resolved) {
-        prepareStatement("DELETE FROM $table WHERE $key = ?").use { st -> st.setObject(1, id); st.executeUpdate() }
+    // Shared tasks and posts can also address people outside a co-coach's roster.
+    // An editor should neither see those recipients nor remove them by saving the visible list.
+    private val managedRecipient = """(member_id IN (SELECT member_id FROM coach_access WHERE coach_id = ?)
+        OR group_id IN (SELECT group_id FROM group_coaches WHERE coach_id = ?))"""
+
+    private fun Connection.setAudience(table: String, key: String, id: UUID, r: Resolved, editor: UUID? = null) {
+        if (editor != null) prepareStatement("DELETE FROM $table WHERE $key = ? AND $managedRecipient").use { st ->
+            st.setObject(1, id); st.setObject(2, editor); st.setObject(3, editor); st.executeUpdate()
+        }
         prepareStatement("INSERT INTO $table ($key, member_id, group_id) VALUES (?, ?, ?)").use { st ->
             for (m in r.members) { st.setObject(1, id); st.setObject(2, m); st.setObject(3, null); st.addBatch() }
             for (g in r.groups) { st.setObject(1, id); st.setObject(2, null); st.setObject(3, g); st.addBatch() }
@@ -442,7 +449,7 @@ class Tasks(private val ds: DataSource) {
     }
 
     /** Members and groups named in an audience table, per post or task id. */
-    private fun Connection.audiences(table: String, key: String, ids: Collection<UUID>): Map<UUID, Pair<List<PersonRef>, List<GroupRef>>> {
+    private fun Connection.audiences(table: String, key: String, ids: Collection<UUID>, viewer: UUID?): Map<UUID, Pair<List<PersonRef>, List<GroupRef>>> {
         if (ids.isEmpty()) return emptyMap()
         val members = HashMap<UUID, MutableList<PersonRef>>()
         val groups = HashMap<UUID, MutableList<GroupRef>>()
@@ -450,10 +457,11 @@ class Tasks(private val ds: DataSource) {
             """
             SELECT a.$key, u.id, u.email, u.display_name, g.id, g.name FROM $table a
             LEFT JOIN users u ON u.id = a.member_id LEFT JOIN member_groups g ON g.id = a.group_id
-            WHERE a.$key = ANY (?) ORDER BY lower(coalesce(g.name, u.display_name, u.email))
+            WHERE a.$key = ANY (?) ${if (viewer == null) "" else "AND $managedRecipient"} ORDER BY lower(coalesce(g.name, u.display_name, u.email))
             """.trimIndent(),
         ).use { st ->
             st.setArray(1, createArrayOf("uuid", ids.toTypedArray()))
+            if (viewer != null) { st.setObject(2, viewer); st.setObject(3, viewer) }
             st.executeQuery().use { rs ->
                 while (rs.next()) {
                     val owner = rs.getObject(1, UUID::class.java)
@@ -488,7 +496,7 @@ class Tasks(private val ds: DataSource) {
                 c.commit()
             } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
         }
-        return posts("WHERE p.id = ?", listOf(id)).single() to r.recipients
+        return posts("WHERE p.id = ?", listOf(id), viewer = coach).single() to r.recipients
     }
 
     /** Changes an announcement's text and audience; returns it and members it reaches now but didn't before. */
@@ -502,12 +510,12 @@ class Tasks(private val ds: DataSource) {
                 val n = c.prepareStatement("UPDATE group_posts SET body = ?, photos = ?::jsonb, edited_at = now() WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_MANAGED)").use { st ->
                     st.setString(1, body); st.setString(2, photosJson(input.photos)); st.setObject(3, id); st.setObject(4, coach); st.setObject(5, coach); st.executeUpdate()
                 }
-                if (n > 0) c.setAudience("post_audience", "post_id", id, r)
+                if (n > 0) c.setAudience("post_audience", "post_id", id, r, coach)
                 c.commit(); n
             } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
         }
         if (n == 0) return null
-        return posts("WHERE p.id = ?", listOf(id)).single() to r.recipients.filter { it !in before }
+        return posts("WHERE p.id = ?", listOf(id), viewer = coach).single() to r.recipients.filter { it !in before }
     }
 
     private fun recipientsOf(post: UUID): Set<UUID> = ds.connection.use { c ->
@@ -529,13 +537,16 @@ class Tasks(private val ds: DataSource) {
     }
 
     fun postsOf(coach: UUID, groupId: UUID): List<GroupPost> = posts(
-        "WHERE $POST_MANAGED AND NOT p.deleted AND EXISTS (SELECT 1 FROM post_audience a WHERE a.post_id = p.id AND a.group_id = ?) ORDER BY p.created_at DESC LIMIT 50",
-        listOf(coach, coach, groupId),
+        """WHERE NOT p.deleted AND EXISTS (
+            SELECT 1 FROM post_audience a JOIN group_coaches gc ON gc.group_id = a.group_id
+            WHERE a.post_id = p.id AND a.group_id = ? AND gc.coach_id = ?)
+            ORDER BY p.created_at DESC LIMIT 50""",
+        listOf(groupId, coach), viewer = coach,
     )
 
     /** Announcements a coach manages: theirs and those to a group they coach, newest first. */
     fun announcementsBy(coach: UUID, limit: Int = 100): List<GroupPost> =
-        posts("WHERE $POST_MANAGED AND NOT p.deleted ORDER BY p.created_at DESC LIMIT ?", listOf(coach, coach, limit))
+        posts("WHERE $POST_MANAGED AND NOT p.deleted ORDER BY p.created_at DESC LIMIT ?", listOf(coach, coach, limit), viewer = coach)
 
     /** Deletes an announcement the coach manages (theirs, or one to a group they coach). */
     fun deletePost(coach: UUID, id: UUID): Boolean = ds.connection.use { c ->
@@ -569,7 +580,7 @@ class Tasks(private val ds: DataSource) {
         }
     }
 
-    private fun posts(where: String, args: List<Any>): List<GroupPost> = ds.connection.use { c ->
+    private fun posts(where: String, args: List<Any>, viewer: UUID? = null): List<GroupPost> = ds.connection.use { c ->
         val rows = c.prepareStatement(
             """
             SELECT p.id, u.id, u.email, u.display_name, p.body, p.created_at, p.edited_at, p.photos
@@ -589,7 +600,7 @@ class Tasks(private val ds: DataSource) {
                 }.toList()
             }
         }
-        val aud = c.audiences("post_audience", "post_id", rows.map { UUID.fromString(it.id) })
+        val aud = c.audiences("post_audience", "post_id", rows.map { UUID.fromString(it.id) }, viewer)
         rows.map { p -> aud.getValue(UUID.fromString(p.id)).let { (m, g) -> p.copy(members = m, groups = g, group = g.singleOrNull()?.takeIf { m.isEmpty() }) } }
     }
 
@@ -702,12 +713,12 @@ class Tasks(private val ds: DataSource) {
                     st.executeUpdate()
                 }
                 if (n > 0) c.setPhotos(id, t.photos)
-                if (n > 0 && r != null) c.setAudience("task_audience", "task_id", id, r)
+                if (n > 0 && r != null) c.setAudience("task_audience", "task_id", id, r, coach)
                 c.commit(); n
             } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
         }
         if (n == 0) return null
-        return byId(id)!! to (r?.recipients?.filter { it !in before } ?: emptyList())
+        return byId(id, if (own) null else coach)!! to (r?.recipients?.filter { it !in before } ?: emptyList())
     }
 
     private fun recipientsOfTask(task: UUID): Set<UUID> = ds.connection.use { c ->
@@ -732,7 +743,7 @@ class Tasks(private val ds: DataSource) {
     }
 
     /** Tasks a coach manages: those they set and those for a group they coach (live ones, newest first). */
-    fun createdBy(coach: UUID): List<TaskView> = query("WHERE $TASK_MANAGED AND NOT t.personal AND NOT t.deleted ORDER BY t.created_at DESC", coach, coach)
+    fun createdBy(coach: UUID): List<TaskView> = query("WHERE $TASK_MANAGED AND NOT t.personal AND NOT t.deleted ORDER BY t.created_at DESC", coach, coach, viewer = coach)
 
     /** Coaches of the groups through which [task] reaches [member]. */
     fun groupCoachesFor(task: UUID, member: UUID): Set<UUID> = ds.connection.use { c ->
@@ -750,7 +761,7 @@ class Tasks(private val ds: DataSource) {
     /** A member's own tasks (live ones, newest first). */
     fun ownTasks(member: UUID): List<TaskView> = query("WHERE t.created_by = ? AND t.personal AND NOT t.deleted ORDER BY t.created_at DESC", member)
 
-    fun byId(id: UUID): TaskView? = query("WHERE t.id = ?", id).firstOrNull()
+    fun byId(id: UUID, viewer: UUID? = null): TaskView? = query("WHERE t.id = ?", id, viewer = viewer).firstOrNull()
 
     /**
      * A member's tasks for [day], creating their day rows. Auto checks use [data]. A weekly task shows
@@ -781,7 +792,7 @@ class Tasks(private val ds: DataSource) {
                 val results = if (t.measure != null || t.parts.isNotEmpty()) c.results(id) else emptyList()
                 val past = if (t.measures) c.history(UUID.fromString(t.id), member, before = on) else emptyList()
                 TaskDay(
-                    id.toString(), t, on.toString(), done, auto = autoDone && doneAt == null, doneAt = doneAt, progress = progress?.takeUnless { hidden && it == 0 }, streak = streak,
+                    id.toString(), t.copy(member = null, members = emptyList(), groups = emptyList()), on.toString(), done, auto = autoDone && doneAt == null, doneAt = doneAt, progress = progress?.takeUnless { hidden && it == 0 }, streak = streak,
                     notShared = hidden && !done,
                     results = results,
                     previous = past.groupBy { it.part }.mapValues { (_, xs) -> xs.maxBy { it.day }.value },
@@ -983,7 +994,7 @@ class Tasks(private val ds: DataSource) {
         }
     }
 
-    private fun query(where: String, vararg args: Any): List<TaskView> = ds.connection.use { c ->
+    private fun query(where: String, vararg args: Any, viewer: UUID? = null): List<TaskView> = ds.connection.use { c ->
         c.prepareStatement(
             """
             SELECT t.id, t.title, t.details, t.start_date, t.repeat, t.until_date, t.auto, t.weekdays, t.measure, t.parts, t.personal, t.photos,
@@ -995,7 +1006,7 @@ class Tasks(private val ds: DataSource) {
             args.forEachIndexed { i, a -> st.setObject(i + 1, a) }
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.toView() else null }.toList() }
         }.let { list ->
-            val aud = c.audiences("task_audience", "task_id", list.map { UUID.fromString(it.id) })
+            val aud = c.audiences("task_audience", "task_id", list.map { UUID.fromString(it.id) }, viewer)
             list.map { t ->
                 val (m, g) = aud.getValue(UUID.fromString(t.id))
                 t.copy(members = m, groups = g, member = m.singleOrNull()?.takeIf { g.isEmpty() }, group = g.singleOrNull()?.takeIf { m.isEmpty() })

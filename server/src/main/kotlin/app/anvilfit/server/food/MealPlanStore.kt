@@ -53,16 +53,16 @@ class MealPlanException(message: String) : Exception(message)
 class MealPlanStore(private val ds: DataSource) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
-    fun list(owner: UUID): List<MealPlanView> = ds.connection.use { c ->
-        c.prepareStatement("$SELECT WHERE p.owner_id = ? ORDER BY lower(p.plan ->> 'name'), p.created_at").use { st ->
-            st.setObject(1, owner)
+    fun list(owner: UUID, author: UUID? = null): List<MealPlanView> = ds.connection.use { c ->
+        c.prepareStatement("$SELECT WHERE p.owner_id = ? AND (?::uuid IS NULL OR p.created_by = ?) ORDER BY lower(p.plan ->> 'name'), p.created_at").use { st ->
+            st.setObject(1, owner); st.setObject(2, author); st.setObject(3, author)
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.toView(owner) else null }.toList() }
         }
     }
 
-    fun get(owner: UUID, id: UUID): MealPlanView? = ds.connection.use { c ->
-        c.prepareStatement("$SELECT WHERE p.owner_id = ? AND p.id = ?").use { st ->
-            st.setObject(1, owner); st.setObject(2, id)
+    fun get(owner: UUID, id: UUID, author: UUID? = null): MealPlanView? = ds.connection.use { c ->
+        c.prepareStatement("$SELECT WHERE p.owner_id = ? AND p.id = ? AND (?::uuid IS NULL OR p.created_by = ?)").use { st ->
+            st.setObject(1, owner); st.setObject(2, id); st.setObject(3, author); st.setObject(4, author)
             st.executeQuery().use { rs -> if (rs.next()) rs.toView(owner) else null }
         }
     }
@@ -129,8 +129,8 @@ class MealPlanStore(private val ds: DataSource) {
     }
 
     /** What the followed plan has for [date], or null (no plan, or before its start). */
-    fun dayOf(owner: UUID, date: LocalDate): PlanDayView? {
-        val active = list(owner).firstOrNull { it.active } ?: return null
+    fun dayOf(owner: UUID, date: LocalDate, author: UUID? = null): PlanDayView? {
+        val active = list(owner, author).firstOrNull { it.active } ?: return null
         val index = MealPlans.dayIndex(active.plan, active.startDate ?: return null, date) ?: return null
         val day = active.plan.days[index]
         return PlanDayView(active.id, active.plan.name, index, active.plan.days.size, active.plan.weekdays, day, MealPlans.totals(day))

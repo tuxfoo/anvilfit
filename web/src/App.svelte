@@ -49,10 +49,10 @@
     'workouts': () => import('./pages/Workouts.svelte'),
   };
   // Coach-only pages aren't shown while viewing a member's data.
-  const ownOnly: Page[] = ['exercises', 'workouts', 'admin', 'members', 'coaching', 'account', 'messages', 'groups', 'schedule'];
+  const ownOnly: Page[] = ['settings', 'goals', 'exercises', 'workouts', 'admin', 'members', 'coaching', 'account', 'messages', 'groups', 'schedule'];
   // Staff pages for a member (an old link, a bookmark): their Today instead of a server error.
   const staffOnly: Page[] = ['members', 'coaching'];
-  const shown = $derived(session.viewing && ownOnly.includes(route.page) ? null
+  const shown = $derived(session.viewing && ownOnly.includes(route.page) ? 'today'
     : staffOnly.includes(route.page) && session.me && !session.me.isStaff ? 'today' : route.page);
   /** Pages that show one kind of data only: when the member keeps it from coaches, say so instead of an empty page. */
   const ONE_KIND: Partial<Record<Page, (typeof SHARE_CATEGORIES)[number]>> = { sleep: 'sleep', heart: 'heart', vitals: 'vitals', mood: 'mood' };
@@ -84,7 +84,7 @@
   // Scheduling only where the server has it on.
   const own = $derived(baseNav.filter((n) => n.page !== 'schedule' || session.me?.bookings !== false));
   const nav = $derived(session.viewing
-    ? own.filter((n) => n.page !== 'account' && n.page !== 'messages' && n.page !== 'groups' && n.page !== 'schedule' && n.page !== 'exercises' && n.page !== 'workouts')
+    ? own.filter((n) => !ownOnly.includes(n.page))
     : session.me?.isStaff
       ? [...own, { page: 'members' as Page, label: 'nav.members' as MessageKey }, { page: 'coaching' as Page, label: 'nav.coaching' as MessageKey },
          { page: 'admin' as Page, label: (session.me.isAdmin ? 'nav.serverAdmin' : 'nav.portal') as MessageKey }]
@@ -151,7 +151,7 @@
       {#if session.viewing}
         <div class="viewing" role="status">
           <span><Trans key="viewing.banner" values={{ name: session.viewing.displayName || session.viewing.email }}>{#snippet strong(text: string)}<strong>{text}</strong>{/snippet}</Trans></span>
-          {#if session.settings?.hiddenFromCoaches?.length}<span class="small">{t('viewing.notShared', { list: SHARE_CATEGORIES.filter((c) => session.settings?.hiddenFromCoaches?.includes(c)).map((c) => shareLabel(c).toLocaleLowerCase(intlLocale())).join(', ') })}</span>{/if}
+          {#if session.memberSettings?.hiddenFromCoaches?.length}<span class="small">{t('viewing.notShared', { list: SHARE_CATEGORIES.filter((c) => session.memberSettings?.hiddenFromCoaches?.includes(c)).map((c) => shareLabel(c).toLocaleLowerCase(intlLocale())).join(', ') })}</span>{/if}
           <span class="row">
             <button onclick={backToMine}>{t('viewing.back')}</button>
             <button onclick={() => coachFor('tasks')}>{t('viewing.giveTask')}</button>
