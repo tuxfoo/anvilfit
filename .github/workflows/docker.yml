@@ -2,7 +2,8 @@
 # is pushed as tuxfoo/anvilfit:dev and tuxfoo/anvilfit:dev-<commit>. Nothing is tagged latest or as a
 # release yet.
 # Needs two repository secrets (Settings → Secrets and variables → Actions): DOCKERHUB_USERNAME and
-# DOCKERHUB_TOKEN (a Docker Hub access token with Read & Write). Without them the job is skipped.
+# DOCKERHUB_TOKEN (a Docker Hub access token). Without them the job is skipped. Read & Write is
+# enough for the images; the repository's overview (docker/DOCKERHUB.md) also needs Delete.
 name: Docker image (dev)
 on:
   workflow_run:
@@ -57,3 +58,14 @@ jobs:
             org.opencontainers.image.licenses=AGPL-3.0-or-later
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # The overview page on Docker Hub, from docker/DOCKERHUB.md. Needs a token with Read, Write
+      # and Delete; with a narrower one this step fails without affecting the pushed images.
+      - if: env.HAS_LOGIN == 'true'
+        continue-on-error: true
+        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: tuxfoo/anvilfit
+          short-description: A privacy-first, self-hostable fitness and health platform (test builds).
+          readme-filepath: ./docker/DOCKERHUB.md

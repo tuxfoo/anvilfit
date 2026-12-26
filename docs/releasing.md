@@ -38,9 +38,15 @@ The workflow needs two repository secrets (Settings → Secrets and variables �
 | Secret | Value |
 |---|---|
 | `DOCKERHUB_USERNAME` | The Docker Hub account that owns `tuxfoo/anvilfit` |
-| `DOCKERHUB_TOKEN` | A Docker Hub access token with Read & Write access |
+| `DOCKERHUB_TOKEN` | A Docker Hub access token with Read, Write & Delete access |
 
-Without them, the workflow skips the push and says why.
+Without them, the workflow skips the push and says why. After pushing, it also updates the
+repository's overview on Docker Hub from `docker/DOCKERHUB.md`. That needs the Delete permission on
+the token; with a Read & Write token the images are still pushed, and only the overview step fails.
+
+To push without waiting for a commit, open **Actions → Docker image (dev) → Run workflow** on GitHub.
+
+To use the image, see [Install a server](install.md).
 
 ## Releasing the Android app
 
