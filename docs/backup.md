@@ -87,6 +87,9 @@ Review changes since the backup before reopening access.
 The server updates its database when it starts. There's no way back to an older version except restoring the
 backup, so don't skip the first step. Watch `docker compose logs -f server` if it doesn't come back up.
 
+With the prebuilt image (`ANVILFIT_IMAGE` in `.env`), step 4 is `docker compose pull` and then
+`docker compose up -d` instead.
+
 To check which version is running, open Settings → About on the website ([versions](releasing.md)).
 
 Moving to a new major version of PostgreSQL (such as 17 to 18) needs a backup and a restore: the new version

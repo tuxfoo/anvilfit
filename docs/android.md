@@ -7,8 +7,14 @@ description: Connect Health Connect to your AnvilFit server.
 The app reads Health Connect and sends what you choose to your AnvilFit servers. It needs Android 14 or
 newer and no Google services.
 
-It isn't in an app store yet. Get the APK from whoever runs your server, or
-[build it yourself](#build-it-yourself).
+It isn't in an app store yet. Download the APK from the
+[releases page](https://github.com/tuxfoo/anvilfit/releases) (releases marked pre-release are test
+builds), get it from whoever runs your server, or [build it yourself](#build-it-yourself). Each
+release lists the APK's SHA-256, to check the download.
+
+Releases are signed with AnvilFit's own key. A build from elsewhere (your server's admin, or one you
+built yourself) has a different signature, so Android won't install a release over it: uninstall it
+first, then add your accounts again.
 
 ## Connect your phone
 

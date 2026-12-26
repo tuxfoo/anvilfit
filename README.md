@@ -42,6 +42,11 @@ Keep it off public networks. Run Vite in a separate terminal.
 
 ## Self-hosting (early)
 
+A test image is on Docker Hub as [`tuxfoo/anvilfit:dev`](https://hub.docker.com/r/tuxfoo/anvilfit)
+(set `ANVILFIT_IMAGE=tuxfoo/anvilfit:dev` in `.env` to use it instead of building). The Android app's
+APKs are on the [releases page](https://github.com/tuxfoo/anvilfit/releases). See
+[docs/releasing.md](docs/releasing.md) for versions and releases.
+
 ```sh
 cp .env.example .env   # set ANVILFIT_DB_PASSWORD and ANVILFIT_BIND=127.0.0.1
 docker compose up -d   # web dashboard and API on http://localhost:8080

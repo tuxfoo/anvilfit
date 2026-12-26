@@ -7,6 +7,12 @@ description: Run AnvilFit with Docker Compose.
 You need a Linux machine with Docker and the Compose plugin, and the AnvilFit source code. The image is
 built on your machine the first time, which takes a few minutes.
 
+To try it without building, you can use the prebuilt test image instead: add
+`ANVILFIT_IMAGE=tuxfoo/anvilfit:dev` to `.env` in step 1, run `docker compose pull`, and start with
+`docker compose up -d` (without `--build`). It's built from the newest commit on `main` that passed the
+tests and changes often, so it's for testing, not for a server people rely on. The
+[Docker Hub page](https://hub.docker.com/r/tuxfoo/anvilfit) lists its tags.
+
 ## 1. Start it
 
 In the folder with the source code:
