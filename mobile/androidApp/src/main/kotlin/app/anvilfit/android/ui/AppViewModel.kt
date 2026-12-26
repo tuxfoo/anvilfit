@@ -41,6 +41,8 @@ import app.anvilfit.core.day.Water
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaInstant
 
 data class HcState(
     val available: Boolean = false, val granted: Int = 0, val wanted: Int = 0, val history: Boolean = false, val background: Boolean = false,
@@ -56,6 +58,15 @@ data class HcState(
 
 /** The server takes pictures up to 15 MB. */
 private const val MAX_PHOTO_BYTES = 15 * 1024 * 1024
+
+/** Keep earlier nights for scoring, but only the tapped main sleep (no separate naps) on the wake day. */
+data class MemberNight(val member: String, val zone: java.time.ZoneId, val start: kotlin.time.Instant, val end: kotlin.time.Instant) {
+    val wakeDay: java.time.LocalDate = end.toJavaInstant().atZone(zone).toLocalDate()
+    fun includes(record: SyncRecord): Boolean {
+        val until = record.endTime ?: return false
+        return until.toJavaInstant().atZone(zone).toLocalDate() < wakeDay || (record.startTime >= start && until <= end)
+    }
+}
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val a = app as AnvilFitApp
@@ -487,6 +498,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun coachMembers(id: String) = runCatching { apiFor(id).coachMembers() }
     suspend fun coachOverview(id: String, days: Int) = runCatching { apiFor(id).coachOverview(days) }
     suspend fun memberDay(id: String, member: String, date: java.time.LocalDate) = runCatching { apiFor(id).memberDay(member, date.toString()) }
+    suspend fun memberWorkout(id: String, member: String, recordId: String) = runCatching {
+        val api = apiFor(id)
+        val record = api.memberRecord(member, recordId)
+        require(record.kind == RecordKinds.EXERCISE_SESSION && record.id == recordId)
+        record to api.workoutDetail(recordId, member)
+    }
+
+    suspend fun memberMeasurements(id: String, member: String, date: java.time.LocalDate, zone: java.time.ZoneId) = runCatching {
+        fun start(day: java.time.LocalDate) = kotlin.time.Instant.fromEpochMilliseconds(day.atStartOfDay(zone).toInstant().toEpochMilli())
+        // Match the dashboard's 90-day lookback for the latest weight, including a previous day's check-in.
+        apiFor(id).records(listOf(RecordKinds.BODY_MEASUREMENT), start(date.minusDays(90)), start(date.plusDays(1)), member)
+            .filter { it.startTime <= Clock.System.now() }
+    }
+
+    suspend fun memberCheckIn(id: String, member: String, at: kotlin.time.Instant) = runCatching {
+        apiFor(id).records(listOf(RecordKinds.BODY_MEASUREMENT), at, at + 1.seconds, member)
+            .filter { it.startTime == at }
+    }
+
     suspend fun memberSettings(id: String, member: String) = runCatching { apiFor(id).memberSettings(member) }
     /** Null when the task was set, else what went wrong. */
     suspend fun giveTask(id: String, member: String, task: app.anvilfit.core.tasks.OwnTask): String? =
@@ -565,14 +595,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val nights: List<app.anvilfit.core.sleep.SleepTrends.Night>, val scores: Map<kotlinx.datetime.LocalDate, app.anvilfit.core.sleep.SleepTrends.Score>,
         val stats: app.anvilfit.core.sleep.SleepTrends.Stats?, val records: Map<String, app.anvilfit.core.sync.SyncRecord>,
     )
-    suspend fun sleep(id: String, count: Int, ending: java.time.LocalDate? = null): Result<SleepView> = runCatching {
-        val zone = zoneOf(id)
+    suspend fun sleep(
+        id: String, count: Int, ending: java.time.LocalDate? = null, night: MemberNight? = null,
+    ): Result<SleepView> = runCatching {
+        val zone = night?.zone ?: zoneOf(id)
         val tz = kotlinx.datetime.TimeZone.of(zone.id)
-        val last = ending ?: java.time.LocalDate.now(zone)
+        val last = night?.wakeDay ?: ending ?: java.time.LocalDate.now(zone)
         fun at(t: java.time.ZonedDateTime) = kotlin.time.Instant.fromEpochMilliseconds(t.toInstant().toEpochMilli())
         // From noon the day before the first night, and 7 more nights for the first nights' usual bedtime.
-        val recs = apiFor(id).records(listOf(RecordKinds.SLEEP_SESSION),
-            at(last.minusDays(count + 7L).atTime(12, 0).atZone(zone)), at(last.plusDays(1).atStartOfDay(zone)))
+        val records = apiFor(id).records(listOf(RecordKinds.SLEEP_SESSION),
+            at(last.minusDays(count + 7L).atTime(12, 0).atZone(zone)), at(last.plusDays(1).atStartOfDay(zone)), night?.member)
+        val recs = if (night == null) records else records.filter(night::includes)
         val all = app.anvilfit.core.sleep.SleepTrends.nights(recs, tz)
         val first = last.minusDays(count - 1L).let { kotlinx.datetime.LocalDate(it.year, it.monthValue, it.dayOfMonth) }
         val finalDate = kotlinx.datetime.LocalDate(last.year, last.monthValue, last.dayOfMonth)

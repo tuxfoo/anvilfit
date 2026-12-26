@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,10 +37,16 @@ import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
 import app.anvilfit.android.errorText
 import app.anvilfit.android.net.MemberDayRow
+import app.anvilfit.core.model.BodyMeasurement
+import app.anvilfit.core.model.MeasurementType
+import app.anvilfit.core.model.UnitSystem
 import app.anvilfit.core.model.UserSettings
+import app.anvilfit.core.sync.SyncRecord
 import kotlinx.coroutines.ensureActive
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 
 /**
  * One member's day as their coach sees it: food, water, activity, sleep, weight and workouts, read-only,
@@ -47,7 +54,7 @@ import java.time.ZoneId
  * coaches say so instead of looking empty. Online only.
  */
 @Composable
-fun MemberDayScreen(vm: AppViewModel, id: String, member: String, onBack: () -> Unit) {
+fun MemberDayScreen(vm: AppViewModel, id: String, member: String, onBack: () -> Unit, onDetail: (String, String, ZoneId) -> Unit) {
     val res = LocalResources.current
     var settings by remember(id, member) { mutableStateOf<UserSettings?>(null) }
     var name by remember(id, member) { mutableStateOf<String?>(null) }
@@ -94,13 +101,25 @@ fun MemberDayScreen(vm: AppViewModel, id: String, member: String, onBack: () -> 
                 }
             }
             val d = day ?: run { if (error == null) CircularProgressIndicator(); return@AccountPageTitled }
-            MemberDayBody(d, s, vm.unitsOf(id), zone)
+            if (d.date != date.toString()) return@AccountPageTitled
+            val units = vm.unitsOf(id)
+            MemberDayBody(d, s, units, zone, onDetail) {
+                key(id, member, date, zone) {
+                    MemberRead({ vm.memberMeasurements(id, member, date, zone) }) { records ->
+                        val groups = remember(records) { memberCheckIns(records, date, zone) }
+                        CheckInRows(groups, zone, units, d.latestWeightKg != null) { onDetail("body", it.toString(), zone) }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun MemberDayBody(d: MemberDayRow, s: UserSettings, units: app.anvilfit.core.model.UnitSystem, zone: ZoneId) {
+private fun MemberDayBody(
+    d: MemberDayRow, s: UserSettings, units: UnitSystem, zone: ZoneId,
+    onDetail: (String, String, ZoneId) -> Unit, checkIns: @Composable () -> Unit,
+) {
     val res = LocalResources.current
     val hidden = s.hiddenFromCoaches.toSet()
     @Composable
@@ -127,13 +146,16 @@ private fun MemberDayBody(d: MemberDayRow, s: UserSettings, units: app.anvilfit.
             else pluralStringResource(R.plurals.member_day_steps_only, d.steps.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), res.num(d.steps)),
         )
         if ("heart" !in hidden) d.restingHr?.let { Text(stringResource(R.string.member_day_resting_hr, it)) }
-        if ("body" !in hidden) d.latestWeightKg?.let { Text(stringResource(R.string.member_day_weight, res.weight(it, units))) }
         if ("mindfulness" !in hidden && d.mindfulMinutes > 0) Text(stringResource(R.string.member_day_mindful, res.hm(d.mindfulMinutes)))
     }
+    section(R.string.checkins_title, "body", checkIns)
     section(R.string.member_day_sleep, "sleep") {
         val sl = d.sleep
         if (sl == null) nothing()
-        else Text(stringResource(R.string.member_day_slept, res.hm(sl.minutes), res.clock(zone, sl.start), res.clock(zone, sl.end)))
+        else Text(stringResource(R.string.member_day_slept, res.hm(sl.minutes), res.clock(zone, sl.start), res.clock(zone, sl.end)),
+            Modifier.fillMaxWidth().opens(R.string.heart_open_sleep) {
+                onDetail("sleep", "${sl.start},${sl.end}", zone)
+            }.padding(vertical = 8.dp))
     }
     section(R.string.member_day_workouts, "workouts") {
         if (d.sessions.isEmpty()) nothing()
@@ -145,8 +167,32 @@ private fun MemberDayBody(d: MemberDayRow, s: UserSettings, units: app.anvilfit.
                 w.activeKcal?.takeIf { it > 0 }?.let { "${res.num(Math.round(it))} kcal" },
                 w.avgHr?.let { "♥ $it" },
             )
-            Text(w.title?.takeIf { it.isNotBlank() } ?: res.exerciseName(w.type), style = MaterialTheme.typography.bodyLarge)
-            Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().opens(R.string.member_day_open_workout) { onDetail("workouts", w.id, zone) }.padding(vertical = 8.dp)) {
+                Text(w.title?.takeIf { it.isNotBlank() } ?: res.exerciseName(w.type), style = MaterialTheme.typography.bodyLarge)
+                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
+}
+
+@Composable
+private fun CheckInRows(
+    groups: Map<Instant, List<BodyMeasurement>>, zone: ZoneId, units: UnitSystem, hasWeight: Boolean, onOpen: (Instant) -> Unit,
+) {
+    val res = LocalResources.current
+    if (groups.isEmpty()) Text(stringResource(if (hasWeight) R.string.member_day_not_shared else R.string.member_day_nothing))
+    for ((at, values) in groups) {
+        Column(Modifier.fillMaxWidth().opens(R.string.checkins_open) { onOpen(at) }.padding(vertical = 8.dp)) {
+            Text(res.clock(zone, at, withDay = true), style = MaterialTheme.typography.bodySmall)
+            values.forEach { m -> Text(stringResource(R.string.member_day_reading, res.measureName(m), res.valueText(m, units))) }
+        }
+    }
+}
+
+/** All check-ins on this day, plus the check-in behind a weight carried over from an earlier day. */
+internal fun memberCheckIns(records: List<SyncRecord>, date: LocalDate, zone: ZoneId): Map<Instant, List<BodyMeasurement>> {
+    val items = records.measurements().sortedByDescending { it.first.startTime }
+    val latest = items.firstOrNull { it.second.type == MeasurementType.WEIGHT }?.first?.startTime
+    return items.filter { (r, _) -> r.startTime == latest || r.startTime.toJavaInstant().atZone(zone).toLocalDate() == date }
+        .groupBy({ it.first.startTime }, { it.second })
 }

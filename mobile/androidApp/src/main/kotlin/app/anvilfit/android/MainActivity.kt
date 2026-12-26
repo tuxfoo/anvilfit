@@ -202,7 +202,15 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("coachcheckin:") -> screen.removePrefix("coachcheckin:").split("/").let { p -> app.anvilfit.android.ui.CoachCheckInScreen(vm, p[0], p[1], back) }
                         screen.startsWith("announce:") -> app.anvilfit.android.ui.CoachAnnouncementsScreen(vm, screen.removePrefix("announce:"), back)
                         screen.startsWith("givetask:") -> screen.removePrefix("givetask:").split("/").let { p -> app.anvilfit.android.ui.GiveTaskScreen(vm, p[0], p[1], back) }
-                        screen.startsWith("member:") -> screen.removePrefix("member:").split("/").let { p -> app.anvilfit.android.ui.MemberDayScreen(vm, p[0], p[1], back) }
+                        screen.startsWith("member:") -> screen.removePrefix("member:").split("/").let { p ->
+                            app.anvilfit.android.ui.MemberDayScreen(vm, p[0], p[1], back) { kind, key, zone ->
+                                go("memberdetail:${p[0]}/${p[1]}/$kind/$key/$zone")
+                            }
+                        }
+                        // The last part is a zone ID and can itself contain slashes.
+                        screen.startsWith("memberdetail:") -> screen.removePrefix("memberdetail:").split("/", limit = 5).let { p ->
+                            app.anvilfit.android.ui.MemberDetailScreen(vm, p[0], p[1], p[2], p[3], java.time.ZoneId.of(p[4]), back)
+                        }
                         screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->
                             go(when (target) {
