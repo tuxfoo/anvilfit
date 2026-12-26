@@ -73,6 +73,7 @@ fun MealPlansScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         result.fold({ plans = it; error = null }, { error = res.errorText(it, R.string.error_load) })
         busy = false
     }
+    fun toggleDays(plan: String) { opened = if (plan in opened) opened - plan else opened + plan }
     fun act(work: suspend () -> Result<List<MealPlanRow>>) {
         if (busy) return
         busy = true
@@ -96,7 +97,9 @@ fun MealPlansScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             list == null -> if (error == null) CircularProgressIndicator()
             list.isEmpty() -> Text(stringResource(R.string.plans_none))
             else -> for (v in list) Card(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().opens(if (v.id in opened) R.string.plans_hide_days else R.string.plans_show_days) {
+                    toggleDays(v.id)
+                },
                 // The followed plan: marked by a border, the card's colours (and their contrast) stay as they are.
                 border = if (v.active) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
             ) {
@@ -121,7 +124,7 @@ fun MealPlansScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                         contentDescription = res.getString(R.string.plans_action, res.getString(label), v.plan.name)
                     }
                     val toggle = if (open) R.string.plans_hide_days else R.string.plans_show_days
-                    TextButton(modifier = action(toggle), onClick = { opened = if (open) opened - v.id else opened + v.id }) {
+                    TextButton(modifier = action(toggle), onClick = { toggleDays(v.id) }) {
                         Text(stringResource(toggle))
                     }
                     if (open) PlanDays(v.plan)

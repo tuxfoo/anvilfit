@@ -94,11 +94,12 @@ import java.time.format.DateTimeFormatter
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOwn: () -> Unit) {
+fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, taskId: String?,
+    onTask: (String, String) -> Unit, onOwn: () -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
     val today = LocalDate.now(vm.zoneOf(id))
-    var dateStr by rememberSaveable { mutableStateOf(today.toString()) }
+    var dateStr by rememberSaveable { mutableStateOf(day ?: today.toString()) }
     val date = LocalDate.parse(dateStr)
     // Keep cards during a refresh, but never under another day's heading.
     var tasks by remember(id, date) { mutableStateOf<List<TaskDay>?>(null) }
@@ -133,7 +134,8 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOwn: () -> U
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (taskId != null) Text(ctx.dayTitle(date, today), style = MaterialTheme.typography.titleLarge)
+                else Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { dateStr = date.minusDays(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.day_previous_day)) }
                     Text(
                         ctx.dayTitle(date, today),
@@ -143,16 +145,16 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOwn: () -> U
                     IconButton(onClick = { dateStr = date.plusDays(1).toString() }, enabled = date < today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.day_next_day)) }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                val list = tasks
+                val list = if (taskId == null) tasks else tasks?.filter { it.task.id == taskId }
                 when {
                     list == null -> CircularProgressIndicator(Modifier.size(32.dp))
-                    list.isEmpty() && error == null -> Text(stringResource(R.string.tasks_no_tasks_day), style = MaterialTheme.typography.bodyMedium)
+                    list.isEmpty() && error == null -> Text(stringResource(if (taskId == null) R.string.tasks_no_tasks_day else R.string.tasks_missing), style = MaterialTheme.typography.bodyMedium)
                     else -> for (t in list) key(t.id) {
-                        TaskCard(t, settings, photo = { m, thumb -> vm.photo(id, m, thumb) },
+                        TaskCard(t, settings, onOpen = if (taskId == null) ({ onTask(t.day, t.task.id) }) else null, photo = { m, thumb -> vm.photo(id, m, thumb) },
                             exercise = { vm.exercise(id, it).getOrNull() }, onHowTo = { howTo = it },
                             onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
                             onResult = { req -> save { vm.recordTask(id, t.id, req) } })
-                        TaskExtras(vm, id, t, settings, reload)
+                        TaskExtras(vm, id, t, settings, reload) { onTask(it, t.task.id) }
                     }
                 }
                 OutlinedButton(onClick = onOwn) { Text(stringResource(R.string.own_title)) }
@@ -161,6 +163,10 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOwn: () -> U
     }
     howTo?.let { ex -> ExerciseSheet(vm, id, ex) { howTo = null } }
 }
+
+@Composable
+internal fun Modifier.exerciseLink(id: String?, onHowTo: (String) -> Unit): Modifier =
+    if (id == null) this else opens(R.string.workout_how_to) { onHowTo(id) }.padding(vertical = 8.dp)
 
 /** How an exercise is done: muscles, equipment, instructions, video and where it's from. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -205,14 +211,15 @@ internal fun ExerciseSheet(vm: AppViewModel, account: String, exerciseId: String
 
 @Composable
 private fun TaskCard(
-    t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, photo: suspend (String, Boolean) -> Bitmap?,
+    t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, onOpen: (() -> Unit)?, photo: suspend (String, Boolean) -> Bitmap?,
     exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?, onHowTo: (String) -> Unit,
     onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit,
 ) {
     val units = settings.units
     val task = t.task
     val ctx = LocalResources.current
-    Card(Modifier.fillMaxWidth()) {
+    val card = if (onOpen != null) Modifier.opens(R.string.tasks_open, onClick = onOpen) else Modifier
+    Card(card.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(task.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -242,7 +249,8 @@ private fun TaskCard(
                 else -> for (p in task.parts) {
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(p.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text(p.title, style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f).exerciseLink(p.exerciseId, onHowTo))
                         p.exerciseId?.let { ex -> TextButton(onClick = { onHowTo(ex) }) { Text(stringResource(R.string.workout_how_to)) } }
                     }
                     ctx.targetText(p.target, units).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
@@ -264,7 +272,7 @@ private fun TaskCard(
  * member's own tasks), as on the website. Online only, read when opened.
  */
 @Composable
-private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, reload: Int) {
+private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, reload: Int, onDay: (String) -> Unit) {
     val res = LocalResources.current
     val measured = t.task.measure != null || t.task.parts.any { it.measure != null }
     if (!measured && t.task.personal) return
@@ -297,14 +305,16 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
                         val part = t.task.parts.firstOrNull { it.id == p.part }
                         val m = measureOf(p.part)
                         val best = bests[p.part] == p.value
+                        val date = runCatching { LocalDate.parse(p.day) }.getOrNull()
                         Text(
                             listOfNotNull(
-                                runCatching { LocalDate.parse(p.day).let { d -> res.dateText(d, if (d.year == LocalDate.now().year) "EEEdMMM" else "EEEdMMMy") } }.getOrDefault(p.day),
+                                date?.let { res.dateText(it, if (it.year == LocalDate.now().year) "EEEdMMM" else "EEEdMMMy") } ?: p.day,
                                 part?.title,
                                 m?.let { res.resultText(it, p.value, settings.units) } ?: p.value.toString(),
                                 if (best) stringResource(R.string.tasks_history_best) else null,
                             ).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
+                            modifier = if (date != null && p.day != t.day) Modifier.fillMaxWidth().opens(R.string.tasks_open) { onDay(p.day) }.padding(vertical = 8.dp) else Modifier,
                             fontWeight = if (best) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                         )
                     }
@@ -399,7 +409,10 @@ private fun Tick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 /** Type a result (with last time and best), clear it, and use the timer if there is one. */
 @Composable
 private fun ResultEntry(m: Measure, current: Double?, previous: Double?, best: Double?, units: UnitSystem, part: String, hint: String? = null, onSave: (ResultRequest) -> Unit) {
-    var text by remember(current) { mutableStateOf(current?.let { TaskResults.input(m, it, units) } ?: "") }
+    // Keep a draft on Back unless the result changed while the task was open.
+    var text by key(current, units) {
+        rememberSaveable { mutableStateOf(current?.let { TaskResults.input(m, it, units) } ?: "") }
+    }
     val parsed = TaskResults.parse(m, text, units)
     val ctx = LocalResources.current
     val unit = ctx.inputUnit(m, units)

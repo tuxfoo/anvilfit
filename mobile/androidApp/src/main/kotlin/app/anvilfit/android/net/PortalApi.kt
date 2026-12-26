@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.net
 
+import app.anvilfit.core.activity.EffortSource
 import app.anvilfit.core.food.BarcodeResult
 import app.anvilfit.core.sync.ChangesResponse
 import app.anvilfit.core.sync.PushRequest
@@ -110,7 +111,10 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 /** GET /meal-plans/day: what the followed meal plan has for a day. */
 @Serializable data class PlanDayOnly(val name: String, val day: app.anvilfit.core.food.PlanDay, val totals: app.anvilfit.core.food.PlanTotals)
 /** GET /personal-records, what the app shows. */
-@Serializable data class EffortRow(val id: String, val seconds: Double, val achievedAt: kotlin.time.Instant, val source: app.anvilfit.core.activity.EffortSource)
+@Serializable data class EffortRow(val id: String, val seconds: Double, val achievedAt: kotlin.time.Instant, val source: EffortSource) {
+    /** The server uses [id] for deletion too. A manual effort has its own id, unrelated to any workout. */
+    val workoutId: String? get() = id.takeIf { source != EffortSource.MANUAL && it.isNotBlank() }
+}
 @Serializable data class RecordRow(val sport: app.anvilfit.core.activity.RecordSport, val distanceM: Int, val best: EffortRow, val history: List<EffortRow> = emptyList())
 /** A workout left out of records (a drive saved as a run), which can be counted again. */
 @Serializable data class LeftOutRow(val workoutId: String, val start: kotlin.time.Instant, val title: String? = null)

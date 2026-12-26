@@ -135,14 +135,23 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.imePadding()) { saved.SaveableStateProvider("${stack.size}:$screen") { when {
                         screen == "add" -> AddAccountScreen(vm) { reset(listOf("home")) }
                         screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = { go("routes") }, onGrantWrite = { permissions.launch(setOf(it)) })
-                        screen.startsWith("log:") -> screen.removePrefix("log:").let { id -> LogScreen(vm, id, back, onHeart = { day, time, record -> go("heart:$id/$day/$time/$record") }, onHistory = { go("checkins:$id") }) { go("photos:$id") } }
+                        screen.startsWith("log:") -> screen.removePrefix("log:").let { id ->
+                            LogScreen(vm, id, back, onHeart = { day, time, record -> go("heart:$id/$day/$time/$record") },
+                                onSleep = { go("sleep:$id/$it") }, onCheckIn = { go("checkins:$id/$it") },
+                                onHistory = { go("checkins:$id") }, onPhotos = { go("photos:$id") })
+                        }
                         screen.startsWith("goals:") -> app.anvilfit.android.ui.GoalsScreen(vm, screen.removePrefix("goals:"), back)
-                        screen.startsWith("checkins:") -> app.anvilfit.android.ui.CheckInsScreen(vm, screen.removePrefix("checkins:"), back)
+                        screen.startsWith("checkins:") -> screen.removePrefix("checkins:").split("/").let { p ->
+                            app.anvilfit.android.ui.CheckInsScreen(vm, p[0], back, at = p.getOrNull(1)?.let { kotlin.time.Instant.parse(it) }) { go("checkins:${p[0]}/$it") }
+                        }
                         screen.startsWith("food:") -> screen.removePrefix("food:").let { id -> FoodScreen(vm, id, back, onEntry = { f -> go("foodentry:$id/$f") }) { go("plans:$id") } }
                         screen.startsWith("plans:") -> androidx.compose.runtime.key(planOpen) {
                             app.anvilfit.android.ui.MealPlansScreen(vm, screen.removePrefix("plans:"), back)
                         }
-                        screen.startsWith("day:") -> screen.removePrefix("day:").let { id -> DayScreen(vm, id, back, onWorkout = { w -> go("workout:$id/$w") }, onFood = { f -> go("foodentry:$id/$f") }) { d -> go("heart:$id/$d") } }
+                        screen.startsWith("day:") -> screen.removePrefix("day:").let { id ->
+                            DayScreen(vm, id, back, onWorkout = { go("workout:$id/$it") }, onFood = { go("foodentry:$id/$it") },
+                                onSleep = { go("sleep:$id/$it") }, onCheckIn = { go("checkins:$id/$it") }, onHeart = { go("heart:$id/$it") })
+                        }
                         // The account id has no "/"; the workout's id may.
                         screen.startsWith("history:") -> screen.removePrefix("history:").let { id ->
                             app.anvilfit.android.ui.WorkoutHistoryScreen(vm, id, back, onWorkout = { w -> go("workout:$id/$w") }, onAdd = { go("log:$id") }) { go("workouts:$id") }
@@ -153,14 +162,18 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("workout:") -> screen.removePrefix("workout:").let { rest ->
                             app.anvilfit.android.ui.WorkoutScreen(vm, rest.substringBefore('/'), rest.substringAfter('/'), back)
                         }
-                        screen == "routes" -> app.anvilfit.android.ui.RoutesScreen(vm, back, askOne, askEach, allowAll)
-                        screen.startsWith("tasks:") -> screen.removePrefix("tasks:").let { id -> TasksScreen(vm, id, back) { go("mytasks:$id") } }
+                        screen == "routes" -> app.anvilfit.android.ui.RoutesScreen(vm, back, askOne, askEach, allowAll) { id, w -> go("workout:$id/$w") }
+                        screen.startsWith("tasks:") -> screen.removePrefix("tasks:").split("/").let { p ->
+                            val id = p[0]
+                            TasksScreen(vm, id, back, day = p.getOrNull(1), taskId = p.getOrNull(2),
+                                onTask = { day, task -> go("tasks:$id/$day/$task") }, onOwn = { go("mytasks:$id") })
+                        }
                         screen.startsWith("mytasks:") -> app.anvilfit.android.ui.OwnTasksScreen(vm, screen.removePrefix("mytasks:"), back)
                         screen.startsWith("workouts:") -> screen.removePrefix("workouts:").let { id -> app.anvilfit.android.ui.WorkoutsScreen(vm, id, back) { reset(stack.dropLast(1) + "tasks:$id") } }
                         screen.startsWith("groups:") -> app.anvilfit.android.ui.GroupChatScreen(vm, screen.removePrefix("groups:"), back)
                         screen.startsWith("messages:") -> screen.removePrefix("messages:").split("/").let { p -> app.anvilfit.android.ui.MessagesScreen(vm, p[0], back, with = p.getOrNull(1)) }
                         screen.startsWith("schedule:") -> app.anvilfit.android.ui.ScheduleScreen(vm, screen.removePrefix("schedule:"), back)
-                        screen.startsWith("records:") -> app.anvilfit.android.ui.RecordsScreen(vm, screen.removePrefix("records:"), back)
+                        screen.startsWith("records:") -> screen.removePrefix("records:").let { id -> app.anvilfit.android.ui.RecordsScreen(vm, id, back) { go("workout:$id/$it") } }
                         screen.startsWith("notifications:") -> app.anvilfit.android.ui.NotificationsScreen(vm, screen.removePrefix("notifications:"), back) { go(it) }
                         screen.startsWith("trends:") -> screen.removePrefix("trends:").let { id -> app.anvilfit.android.ui.TrendsScreen(vm, id, back, onHeart = { go("heart:$id/$it") }, onEnergy = { go("energy:$id") }, onVitals = { go("vitals:$id") }) { go("sleep:$id") } }
                         screen.startsWith("heart:") -> screen.removePrefix("heart:").split("/", limit = 4).let { p ->

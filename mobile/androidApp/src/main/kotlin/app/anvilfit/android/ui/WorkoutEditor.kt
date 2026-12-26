@@ -132,6 +132,8 @@ internal fun WorkoutEditor(vm: AppViewModel, id: String, rowId: String?, row: Wo
     var added by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var howTo by remember { mutableStateOf<String?>(null) }
+    howTo?.let { ExerciseSheet(vm, id, it) { howTo = null } }
     val full = d.items.size >= Workout.MAX_ITEMS
 
     if (picking) {
@@ -153,7 +155,7 @@ internal fun WorkoutEditor(vm: AppViewModel, id: String, rowId: String?, row: Wo
         if (d.items.isEmpty()) Hint(stringResource(R.string.we_no_exercises))
         d.items.forEachIndexed { i, item ->
             ItemCard(
-                i, item, d.units, settings, last = i == d.items.lastIndex, exercise = { vm.exercise(id, it).getOrNull() },
+                i, item, d.units, settings, last = i == d.items.lastIndex, onHowTo = { howTo = it }, exercise = { vm.exercise(id, it).getOrNull() },
                 onChange = { draft.set(d.with(i, it)) }, onMove = { draft.set(d.moved(i, it)) }, onRemove = { draft.set(d.without(i)) },
             )
         }
@@ -173,7 +175,7 @@ internal fun WorkoutEditor(vm: AppViewModel, id: String, rowId: String?, row: Wo
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ItemCard(
-    i: Int, item: ItemDraft, units: UnitSystem, settings: TaskSettings, last: Boolean, exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?,
+    i: Int, item: ItemDraft, units: UnitSystem, settings: TaskSettings, last: Boolean, onHowTo: (String) -> Unit, exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?,
     onChange: (ItemDraft) -> Unit, onMove: (Int) -> Unit, onRemove: () -> Unit,
 ) {
     val res = LocalResources.current
@@ -189,7 +191,7 @@ private fun ItemCard(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp, 8.dp, 8.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${i + 1}. $name", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text("${i + 1}. $name", Modifier.weight(1f).exerciseLink(item.exerciseId, onHowTo), style = MaterialTheme.typography.titleSmall)
                 IconButton(enabled = i > 0, onClick = { onMove(-1) }) { Icon(Icons.Default.KeyboardArrowUp, stringResource(R.string.we_up, name)) }
                 IconButton(enabled = !last, onClick = { onMove(1) }) { Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.we_down, name)) }
                 IconButton(onClick = onRemove) { Icon(Icons.Default.Close, stringResource(R.string.we_remove, name)) }

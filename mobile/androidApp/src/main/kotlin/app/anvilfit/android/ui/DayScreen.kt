@@ -49,7 +49,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import app.anvilfit.core.model.Provenance
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +59,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 
 /**
  * One day for an account, from the phone's own copy, so it works without a connection: totals, last
@@ -67,7 +67,8 @@ import kotlin.time.Instant
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (String) -> Unit = {}, onFood: (String) -> Unit = {}, onHeart: (LocalDate) -> Unit = {}) {
+fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (String) -> Unit, onFood: (String) -> Unit,
+    onSleep: (LocalDate) -> Unit, onCheckIn: (Instant) -> Unit, onHeart: (LocalDate) -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val syncing by vm.syncing.collectAsState()
     val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
@@ -134,18 +135,27 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
                         if (day.distanceOnFootM > 0) Tile(stringResource(R.string.day_walked_ran), ctx.distance(day.distanceOnFootM, vm.unitsOf(id), 2))
                         Tile(stringResource(R.string.day_eaten), stringResource(R.string.unit_kcal, ctx.num(day.intakeKcal.toLong())), if (day.intakeKcal > 0) stringResource(R.string.day_macros, day.proteinG.toInt(), day.carbsG.toInt(), day.fatG.toInt()) else null)
                         Tile(stringResource(R.string.day_water), stringResource(R.string.unit_ml_text, ctx.num(day.waterMl.toLong())))
-                        day.sleep?.let { Tile(stringResource(R.string.day_sleep), ctx.hm(it.asleepMin), "${ctx.clock(zone, it.start)}–${ctx.clock(zone, it.end)}") }
+                        day.sleep?.let { night ->
+                            val wakeDay = night.end.toJavaInstant().atZone(zone).toLocalDate()
+                            Box(Modifier.opens(R.string.heart_open_sleep) { onSleep(wakeDay) }) {
+                                Tile(stringResource(R.string.day_sleep), ctx.hm(night.asleepMin), "${ctx.clock(zone, night.start)}–${ctx.clock(zone, night.end)}")
+                            }
+                        }
                         day.restingHr?.let {
-                            Box(Modifier.clickable(onClickLabel = stringResource(R.string.day_see_heart)) { onHeart(date) }) {
+                            Box(Modifier.opens(R.string.day_see_heart) { onHeart(date) }) {
                                 Tile(stringResource(R.string.day_resting_hr), stringResource(R.string.unit_bpm, it))
                             }
                         }
                         day.weightKg?.let { kg ->
                             val text = ctx.weight(kg, vm.unitsOf(id))
                             // Deletable here only on the day it was taken (other days show the latest before them).
-                            val sameDay = day.weightAt?.let { java.time.Instant.ofEpochMilli(it.toEpochMilliseconds()).atZone(zone).toLocalDate() } == date
-                            Tile(stringResource(R.string.day_weight), text, day.weightAt?.let { t -> stringResource(R.string.day_weighed, ctx.clock(zone, t, withDay = true)) },
-                                onDelete = if (sameDay) day.weightId?.let { wid -> del(wid, day.weightOrigin.orEmpty(), stringResource(R.string.day_weight) + " " + text) } else null)
+                            val at = day.weightAt
+                            val sameDay = at?.toJavaInstant()?.atZone(zone)?.toLocalDate() == date
+                            val link = if (at != null) Modifier.opens(R.string.checkins_open) { onCheckIn(at) } else Modifier
+                            Box(link) {
+                                Tile(stringResource(R.string.day_weight), text, at?.let { stringResource(R.string.day_weighed, ctx.clock(zone, it, withDay = true)) },
+                                    onDelete = if (sameDay) day.weightId?.let { wid -> del(wid, day.weightOrigin.orEmpty(), stringResource(R.string.day_weight) + " " + text) } else null)
+                            }
                         }
                     }
                     androidx.compose.material3.TextButton(onClick = { onHeart(date) }) { Text(stringResource(R.string.day_see_heart)) }
@@ -215,20 +225,16 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
 
 @Composable
 internal fun Tile(label: String, value: String, note: String? = null, onDelete: (() -> Unit)? = null) {
-    // A deletable tile is a button as a whole (a big target); the bin icon only shows that it is.
-    val what = stringResource(R.string.day_delete_what, "$label $value")
-    val m = Modifier.widthIn(min = 150.dp)
-    val body: @Composable () -> Unit = {
+    Card(Modifier.widthIn(min = 150.dp)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
-                if (onDelete != null) Icon(Icons.Outlined.Delete, null, Modifier.padding(start = 6.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (onDelete != null) DeleteIcon("$label $value", onDelete)
             }
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
-    if (onDelete != null) Card(onClick = onDelete, modifier = m.semantics { onClick(label = what) { onDelete(); true } }) { body() } else Card(m) { body() }
 }
 
 @Composable

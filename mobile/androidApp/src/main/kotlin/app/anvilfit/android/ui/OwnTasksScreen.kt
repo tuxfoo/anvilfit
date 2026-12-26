@@ -120,7 +120,7 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error); OutlinedButton(onClick = { reload++ }) { Text(stringResource(R.string.trends_retry)) } }
                 val list = tasks
                 if (list == null && error == null) CircularProgressIndicator(Modifier.size(32.dp))
-                for (t in list.orEmpty()) Card(Modifier.fillMaxWidth()) {
+                for (t in list.orEmpty()) Card(Modifier.fillMaxWidth().opens(R.string.own_change, enabled = !busy) { open(t.id, OwnTask.from(t)) }) {
                     Column(Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp)) {
                         Text(t.title, style = MaterialTheme.typography.titleMedium)
                         Text(

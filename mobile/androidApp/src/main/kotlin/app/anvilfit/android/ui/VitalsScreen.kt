@@ -162,7 +162,7 @@ private fun VitalCard(t: VitalType, list: List<Vitals.Reading>, units: UnitSyste
     val num = { x: Double, d: Int -> res.dec(x, d) }
     var open by rememberSaveable(t) { mutableStateOf(false) }
     val last = list.last()
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().opens(if (open) R.string.vitals_hide_readings else R.string.vitals_show_readings) { open = !open }) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(res.vitalName(t), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
