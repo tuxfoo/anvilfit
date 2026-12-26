@@ -687,7 +687,13 @@ fun Application.anvilfit(
                 val key = req.email.trim().lowercase().take(254)
                 guard(forgotByAddress.retryAfter(addr), forgotByEmail.retryAfter(key))
                 forgotByAddress.hit(addr); forgotByEmail.hit(key)
-                withContext(Dispatchers.IO) { mailer.forgot(req.email) { id -> accounts.issueReset(id, id, app.anvilfit.server.email.Mailer.RESET_LIFETIME).token } }
+                // Sent after answering: waiting for the mail server only when the account exists would
+                // tell anyone timing the answer which addresses have accounts.
+                val host = call.application
+                host.launch(Dispatchers.IO) {
+                    runCatching { mailer.forgot(req.email) { id -> accounts.issueReset(id, id, app.anvilfit.server.email.Mailer.RESET_LIFETIME).token } }
+                        .onFailure { host.log.warn("password reset email failed", it) }
+                }
                 call.respond(HttpStatusCode.NoContent)
             }
             // The link from a confirmation email (no sign-in needed: the token is the proof).
