@@ -55,6 +55,11 @@ export function stub() {
     }
     assert.ok(signedIn && req.headers.authorization === 'Bearer test-token', 'Unauthenticated ' + route)
     if (req.method === 'GET' && path.startsWith('/records/') && records.has(path.slice(9))) return records.get(path.slice(9))
+    // A workout left out of the personal records (a drive saved as a run).
+    if (route === 'GET /records/left-drive') return {
+      id: 'left-drive', kind: 'exercise_session', provenance: { origin: 'com.example.fake' }, version: 1, deleted: false,
+      startTime: '2026-12-20T08:00:00Z', endTime: '2026-12-20T08:30:00Z', payload: { type: 'RUNNING', title: 'Fake drive' },
+    }
     switch (route) {
       case 'POST /auth/logout':
         signedIn = false
@@ -114,7 +119,7 @@ export function stub() {
         return posts[0].comments.at(-1)
       case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) }]
       case 'GET /comments':
-        if (query.get('record') === 'day-thread' || records.has(query.get('record'))) return []
+        if (query.get('record') === 'day-thread' || query.get('record') === 'left-drive' || records.has(query.get('record'))) return []
         assert.equal(query.get('record'), 'thread')
         assert.equal(query.get('member'), member.id)
         unread = 0
@@ -177,7 +182,9 @@ export function stub() {
         stats: { restingAvg: null, peak: null, average: null, workoutsWithHr: 0 },
       }
       case 'GET /meal-plans/day': res.statusCode = 204; return
-      case 'GET /personal-records': return { records: [], excluded: [] }
+      // No heart rate or route recorded during the left-out workout: the dialog says so.
+      case 'GET /dashboard/workout': res.statusCode = 404; return { error: 'no such workout' }
+      case 'GET /personal-records': return { records: [], excluded: [{ workoutId: 'left-drive', title: 'Fake drive', start: '2026-12-20T08:00:00Z' }] }
       case 'GET /exercises': return { total: 0, items: [] }
       case 'GET /bookings/feed': return { active: false }
       case 'GET /me/storage': return { usedBytes: 0, quotaBytes: null }

@@ -55,8 +55,9 @@
 
   // Opened here, so closing it comes back to the records.
   let workoutDialog: WorkoutDialog;
-  function openWorkout(e: EffortView) {
-    workoutDialog.openById(e.id).catch((err) => (error = err instanceof Error ? err.message : t('records.couldNotOpen')));
+  function openWorkout(e: EffortView) { openWorkoutId(e.id); }
+  function openWorkoutId(id: string) {
+    workoutDialog.openById(id).catch((err) => (error = err instanceof Error ? err.message : t('records.couldNotOpen')));
   }
   const SOURCES = ['route', 'distance', 'average', 'manual'] as const;
 
@@ -191,7 +192,10 @@
       {#each data.excluded as x (x.workoutId)}
         <li>
           <span>{x.title || t('records.workout')} <span class="muted">· {day(x.start)}</span></span>
-          <button class="link" onclick={() => restore(x.workoutId)}>{t('records.countAgain')}</button>
+          <span class="actions">
+            <button class="link" onclick={() => openWorkoutId(x.workoutId)}>{t('records.openWorkout')}</button>
+            {#if !session.viewing}<button class="link" onclick={() => restore(x.workoutId)}>{t('records.countAgain')}</button>{/if}
+          </span>
         </li>
       {/each}
     </ul>
@@ -236,6 +240,7 @@
   .add .error { flex-basis: 100%; margin: 0; }
   .excluded { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
   .excluded li { display: flex; gap: 12px; justify-content: space-between; }
+  .excluded .actions { display: flex; gap: 12px; flex-wrap: wrap; }
   @media (max-width: 560px) {
     th:nth-child(4), td:nth-child(4) { display: none; }
     /* Phones: numbers and the history link on one line each; only "From" may wrap. */
