@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -42,8 +44,17 @@ import app.anvilfit.android.R
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RoutesScreen(vm: AppViewModel, onBack: () -> Unit, onAsk: (String) -> Unit, onAskEach: () -> Unit, onAllowAll: () -> Unit) {
+fun RoutesScreen(vm: AppViewModel, onBack: () -> Unit, onAsk: (String) -> Unit, onAskEach: () -> Unit, onAllowAll: () -> Unit, onWorkout: (String, String) -> Unit) {
     val hc by vm.hcState.collectAsState()
+    val account by vm.active.collectAsState()
+    val changes by vm.localChanges.collectAsState()
+    val id = account?.id
+    val links by key(id) {
+        produceState<Map<String, String>>(emptyMap(), account?.lastSyncAt, hc.heldRoutes, changes) {
+            value = if (id == null || hc.heldRoutes.isEmpty()) emptyMap()
+                else vm.routeWorkouts(id, hc.heldRoutes.map { it.id })
+        }
+    }
     val res = LocalResources.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     LaunchedEffect(Unit) { vm.refreshHc() }
@@ -74,7 +85,9 @@ fun RoutesScreen(vm: AppViewModel, onBack: () -> Unit, onAsk: (String) -> Unit, 
                     }
                 }
                 items(hc.heldRoutes, key = { it.id }) { w ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val workout = links[w.id]
+                    val row = if (id != null && workout != null) Modifier.opens(R.string.day_open_workout) { onWorkout(id, workout) } else Modifier
+                    Row(row.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(res.exerciseName(w.type.name), style = MaterialTheme.typography.bodyLarge)
                             val day = w.start.takeIf { it.toEpochMilli() > 86_400_000L }?.atZone(java.time.ZoneId.systemDefault())

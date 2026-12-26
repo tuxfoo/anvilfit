@@ -64,6 +64,8 @@ import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.SyncRecord
 import java.time.ZoneId
 import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 import kotlin.time.Duration.Companion.days
 
 private val TREND_DAYS = listOf(30, 90, 365)
@@ -93,6 +95,12 @@ private fun unitOf(m: BodyMeasurement, units: UnitSystem): String = when {
 private fun Resources.valueText(m: BodyMeasurement, units: UnitSystem): String =
     "${dec(convert(m, units))}${unitOf(m, units).let { if (it.isEmpty()) "" else if (it == "%") " %" else " $it" }}"
 
+private fun Resources.measureSource(r: SyncRecord, m: BodyMeasurement): String = when {
+    m.enteredBy != null -> getString(R.string.checkins_by_coach)
+    r.provenance.isExternal -> getString(R.string.checkins_automatic, originLabel(r.provenance.origin))
+    else -> originLabel(r.provenance.origin)
+}
+
 /** What a series is keyed by: the type, or a custom measurement's name. */
 private fun seriesKey(m: BodyMeasurement) = if (m.type == MeasurementType.CUSTOM) "custom:${m.customName.orEmpty().trim().lowercase()}" else m.type.name
 
@@ -103,14 +111,14 @@ private fun seriesKey(m: BodyMeasurement) = if (m.type == MeasurementType.CUSTOM
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun CheckInsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun CheckInsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, at: Instant?, onCheckIn: (Instant) -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
     val res = LocalResources.current
     val zone = vm.zoneOf(id)
     val units = vm.unitsOf(id)
     val changes by vm.localChanges.collectAsState()
-    val records by produceState<List<SyncRecord>?>(null, id, a.lastSyncAt, changes) { value = vm.checkIns(id) }
+    val records by produceState<List<SyncRecord>?>(null, id, a.lastSyncAt, changes, at) { value = vm.checkIns(id, at) }
     val items = remember(records) { records.orEmpty().mapNotNull { r -> runCatching { r to Payloads.measurement(r) }.getOrNull() } }
     var trendDays by rememberSaveable { mutableIntStateOf(90) }
     var trendKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -119,7 +127,7 @@ fun CheckInsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(stringResource(R.string.checkins_title)) },
+            title = { Text(stringResource(if (at == null) R.string.checkins_title else R.string.log_checkin)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
         )
     }) { pad ->
@@ -129,6 +137,31 @@ fun CheckInsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (records == null) return@Column
+                if (at != null) {
+                    Text(res.dateTimeText(at.toJavaInstant().atZone(zone).toLocalDateTime()), style = MaterialTheme.typography.titleMedium)
+                    val readings = items.filter { it.first.startTime == at }
+                    if (readings.isEmpty()) Text(stringResource(R.string.checkins_gone))
+                    for ((r, m) in readings) Card(Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(res.measureName(m), style = MaterialTheme.typography.titleSmall)
+                                Text(res.valueText(m, units), style = MaterialTheme.typography.titleLarge)
+                                Text(res.measureSource(r, m), style = MaterialTheme.typography.bodySmall)
+                                val previous = items.firstOrNull { (record, value) -> record.startTime < at && seriesKey(value) == seriesKey(m) }
+                                previous?.let { (record, value) ->
+                                    Text(stringResource(R.string.checkins_previous, res.valueText(value, units),
+                                        res.dateTimeText(record.startTime.toJavaInstant().atZone(zone).toLocalDateTime())),
+                                        modifier = Modifier.fillMaxWidth().opens(R.string.checkins_open) { onCheckIn(record.startTime) }.padding(vertical = 8.dp),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            if (!r.provenance.isExternal && !a.paused) IconButton(onClick = { deleting = r.id to res.measureName(m) }) {
+                                Icon(Icons.Outlined.Delete, stringResource(R.string.checkins_delete, res.measureName(m)))
+                            }
+                        }
+                    }
+                    return@Column
+                }
                 // Measurements with readings, most often first; the trend shows the chosen one (weight first if there is one).
                 val series = items.groupBy { seriesKey(it.second) }.entries.sortedWith(compareByDescending<Map.Entry<String, List<Pair<SyncRecord, BodyMeasurement>>>> { it.key == "WEIGHT" }.thenByDescending { it.value.size })
                 if (series.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
@@ -156,13 +189,10 @@ fun CheckInsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     Column {
                         groups.take(shown).forEachIndexed { i, (time, list) ->
                             if (i > 0) HorizontalDivider()
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(Modifier.fillMaxWidth().opens(R.string.checkins_open) { onCheckIn(time) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 val first = list.first()
-                                val from = when {
-                                    first.second.enteredBy != null -> stringResource(R.string.checkins_by_coach)
-                                    first.first.provenance.isExternal -> stringResource(R.string.checkins_automatic, res.originLabel(first.first.provenance.origin))
-                                    else -> res.originLabel(first.first.provenance.origin)
-                                }
+                                val from = res.measureSource(first.first, first.second)
                                 Text("${res.clock(zone, time, withDay = true)} · $from", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 list.forEach { (r, m) ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -618,14 +618,14 @@ private fun FastingCard(id: String, t: Today, vm: AppViewModel) {
     }
 }
 
-/** A figure that opens its screen: the whole cell is the button, named for what it opens. */
+/** Name the destination for TalkBack and keep the whole row or card tappable. */
 @Composable
-private fun Modifier.opens(@androidx.annotation.StringRes what: Int, onClick: () -> Unit): Modifier =
-    clickable(onClickLabel = stringResource(what), role = Role.Button, onClick = onClick).padding(vertical = 4.dp)
+internal fun Modifier.opens(@androidx.annotation.StringRes what: Int, enabled: Boolean = true, onClick: () -> Unit): Modifier =
+    clickable(enabled = enabled, onClickLabel = stringResource(what), role = Role.Button, onClick = onClick)
 
 @Composable
 private fun Stat(icon: ImageVector, value: String, label: String, modifier: Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
         Column {
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

@@ -131,7 +131,7 @@ internal fun memberMatches(list: List<CoachedMemberRow>, query: String): List<Co
 private fun MemberCard(m: CoachedMemberRow, s: MemberSummaryRow?, days: Int, saving: Boolean, enabled: Boolean, onView: () -> Unit, onTask: () -> Unit, onCheckIn: () -> Unit, onPhotos: () -> Unit, onMessage: () -> Unit, onNotify: (Boolean) -> Unit) {
     val res = LocalResources.current
     val name = m.displayName.ifBlank { m.email }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().opens(R.string.members_view, onClick = onView)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             if (m.displayName.isNotBlank() && m.displayName != m.email) Text(m.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

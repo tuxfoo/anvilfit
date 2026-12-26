@@ -1010,7 +1010,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         dates to app.anvilfit.core.food.NutritionTrends.daily(byId.values.toList(), kdates, tz)
     }
 
-    /** Check-ins of the last 400 days from the phone's copy, unsent ones included, newest first (works offline). */
+    /** Held routes use Health Connect ids. Only link to workouts present in this account. */
+    suspend fun routeWorkouts(id: String, hcIds: List<String>): Map<String, String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val pending = a.db.pendingChanges(id).associateBy { it.id }
+        buildMap {
+            for (hcId in hcIds) {
+                val workout = a.db.lookup(hcId)?.takeIf { it.kind == RecordKinds.EXERCISE_SESSION }?.id ?: continue
+                val deleted = pending[workout]?.deleted ?: a.db.record(id, workout)?.deleted
+                if (deleted == false) put(hcId, workout)
+            }
+        }
+    }
+
     /** A workout from the phone's copy, or still waiting to be sent; null once deleted. Works offline. */
     suspend fun workoutRecord(id: String, recordId: String): app.anvilfit.core.sync.SyncRecord? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val pending = a.db.pendingChanges(id).lastOrNull { it.id == recordId }
@@ -1111,9 +1122,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         heartReadings(records, from, minOf(to, Clock.System.now()))
     }
 
-    suspend fun checkIns(id: String): List<app.anvilfit.core.sync.SyncRecord> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val now = Clock.System.now()
-        localRecords(id, RecordKinds.BODY_MEASUREMENT, now - kotlin.time.Duration.parse("400d"), now + kotlin.time.Duration.parse("1d"))
+    /** Include earlier readings for comparison even when Day opens a check-in older than the history window. */
+    suspend fun checkIns(id: String, at: kotlin.time.Instant? = null): List<app.anvilfit.core.sync.SyncRecord> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val end = at ?: Clock.System.now()
+        localRecords(id, RecordKinds.BODY_MEASUREMENT, end - 400.days, end + 1.days)
             .sortedByDescending { it.startTime }
     }
 

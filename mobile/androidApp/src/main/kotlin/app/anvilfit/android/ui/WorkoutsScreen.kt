@@ -75,6 +75,7 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
     var planning by remember { mutableStateOf<Pair<WorkoutRow?, ProgramRow?>?>(null) }
     var deleting by remember { mutableStateOf<Pair<WorkoutRow?, ProgramRow?>?>(null) }
     // What's being written: "workout:" or "program:" and its id (nothing for a new one), or "equipment".
+    var howTo by remember { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(reload) {
         error = null
@@ -133,8 +134,9 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
                             Button(onClick = { editing = "workout:" }) { Text(stringResource(R.string.we_new_workout)) }
                             if (d.first.isEmpty() && error == null) Hint(stringResource(R.string.workouts_none))
                             for (w in d.first) WorkoutCard(
-                                w, d.third, busy, done == w.id, onDo = { plan(w.id, null, AssignRow(today.toString())) }, onTasks = onTasks,
-                                menu = listOf(R.string.we_other_day to { planning = w to null }, R.string.common_edit to { editing = "workout:${w.id}" }, R.string.chat_delete to { deleting = w to null }),
+                                w, d.third, busy, done == w.id, onHowTo = { howTo = it }, onDo = { plan(w.id, null, AssignRow(today.toString())) }, onTasks = onTasks,
+                                onEdit = { editing = "workout:${w.id}" },
+                                onPlan = { planning = w to null }, onDelete = { deleting = w to null },
                             )
                         }
                         else -> {
@@ -142,7 +144,8 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
                             if (d.first.isNotEmpty()) Button(onClick = { editing = "program:" }) { Text(stringResource(R.string.we_new_program)) }
                             for (p in d.second) ProgramCard(
                                 p, d.first, d.third, busy, done == p.id, onStart = { starting = p }, onTasks = onTasks,
-                                menu = listOf(R.string.we_other_day to { planning = null to p }, R.string.common_edit to { editing = "program:${p.id}" }, R.string.chat_delete to { deleting = null to p }),
+                                onEdit = { editing = "program:${p.id}" },
+                                onPlan = { planning = null to p }, onDelete = { deleting = null to p },
                             )
                         }
                     }
@@ -151,6 +154,7 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
         }
     }
 
+    howTo?.let { ExerciseSheet(vm, id, it) { howTo = null } }
     starting?.let { p ->
         AlertDialog(
             onDismissRequest = { starting = null },
@@ -171,14 +175,15 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
 }
 
 @Composable
-private fun WorkoutCard(w: WorkoutRow, settings: TaskSettings, busy: Boolean, done: Boolean, onDo: () -> Unit, onTasks: () -> Unit, menu: List<Pair<Int, () -> Unit>>) {
+private fun WorkoutCard(w: WorkoutRow, settings: TaskSettings, busy: Boolean, done: Boolean, onHowTo: (String) -> Unit, onDo: () -> Unit, onTasks: () -> Unit,
+    onEdit: () -> Unit, onPlan: () -> Unit, onDelete: () -> Unit) {
     val res = LocalResources.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().opens(R.string.we_edit_workout, onClick = onEdit)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(w.workout.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                MoreMenu(R.string.we_options, menu)
+                MoreMenu(R.string.we_options, listOf(R.string.we_other_day to onPlan, R.string.common_edit to onEdit, R.string.chat_delete to onDelete))
             }
             Text(
                 listOf(
@@ -190,7 +195,8 @@ private fun WorkoutCard(w: WorkoutRow, settings: TaskSettings, busy: Boolean, do
             if (w.workout.description.isNotBlank()) Text(w.workout.description, style = MaterialTheme.typography.bodyMedium)
             for ((i, item) in w.workout.items.withIndex()) {
                 val target = res.targetText(item.target, settings.units)
-                Text("${i + 1}. ${item.name}" + (if (target.isNotEmpty()) " · $target" else "") + (item.note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                Text("${i + 1}. ${item.name}" + (if (target.isNotEmpty()) " · $target" else "") + (item.note?.let { " · $it" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().exerciseLink(item.exerciseId, onHowTo))
             }
             DoRow(done, busy, stringResource(R.string.workouts_do_today), onDo, onTasks)
         }
@@ -198,16 +204,17 @@ private fun WorkoutCard(w: WorkoutRow, settings: TaskSettings, busy: Boolean, do
 }
 
 @Composable
-private fun ProgramCard(p: ProgramRow, workouts: List<WorkoutRow>, settings: TaskSettings, busy: Boolean, done: Boolean, onStart: () -> Unit, onTasks: () -> Unit, menu: List<Pair<Int, () -> Unit>>) {
+private fun ProgramCard(p: ProgramRow, workouts: List<WorkoutRow>, settings: TaskSettings, busy: Boolean, done: Boolean, onStart: () -> Unit, onTasks: () -> Unit,
+    onEdit: () -> Unit, onPlan: () -> Unit, onDelete: () -> Unit) {
     val res = LocalResources.current
     val prog = p.program
     val sessions = prog.weeks.sumOf { it.days.size }
     val names = workouts.associate { it.id to it.workout.name }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().opens(R.string.we_edit_program, onClick = onEdit)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(prog.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                MoreMenu(R.string.we_options, menu)
+                MoreMenu(R.string.we_options, listOf(R.string.we_other_day to onPlan, R.string.common_edit to onEdit, R.string.chat_delete to onDelete))
             }
             Text(
                 listOfNotNull(

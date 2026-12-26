@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -161,7 +160,7 @@ fun NotificationsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOpen
                                     ).joinToString(" · "))
                                 },
                                 trailingContent = { if (!n.read) Badge(Modifier.semantics { contentDescription = unreadLabel }) },
-                                modifier = Modifier.clickable { open(n, box.me) },
+                                modifier = Modifier.opens(R.string.notifications_open) { open(n, box.me) },
                             )
                             HorizontalDivider()
                         }

@@ -72,7 +72,8 @@ import kotlin.time.Instant
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: (LocalDate, Instant, String) -> Unit, onHistory: () -> Unit = {}, onPhotos: () -> Unit = {}) {
+fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: (LocalDate, Instant, String) -> Unit, onSleep: (LocalDate) -> Unit,
+    onCheckIn: (Instant) -> Unit, onHistory: () -> Unit, onPhotos: () -> Unit) {
     val zone = vm.zoneOf(accountId)
     val units = vm.unitsOf(accountId)
     val imperial = units == UnitSystem.IMPERIAL
@@ -81,16 +82,16 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: 
     var tape by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     var tapeOpen by rememberSaveable { mutableStateOf(false) }
     // When the check-in was taken: null is now.
-    var takenAt by remember { mutableStateOf<LocalDateTime?>(null) }
+    var takenAt by rememberSaveable { mutableStateOf<LocalDateTime?>(null) }
     var mood by rememberSaveable { mutableStateOf<Int?>(null) }
     var energy by rememberSaveable { mutableStateOf<Int?>(null) }
     var stress by rememberSaveable { mutableStateOf<Int?>(null) }
     var symptoms by rememberSaveable { mutableStateOf(listOf<String>()) }
     var moodNote by rememberSaveable { mutableStateOf("") }
     // Last night by default: to bed at 23:00 yesterday, up at 07:00 today.
-    var bed by remember { mutableStateOf(LocalTime.of(23, 0)) }
-    var wake by remember { mutableStateOf(LocalTime.of(7, 0)) }
-    var wakeDay by remember { mutableStateOf(LocalDate.now(zone)) }
+    var bed by rememberSaveable { mutableStateOf(LocalTime.of(23, 0)) }
+    var wake by rememberSaveable { mutableStateOf(LocalTime.of(7, 0)) }
+    var wakeDay by rememberSaveable { mutableStateOf(LocalDate.now(zone)) }
     // A workout typed in: started half an hour ago by default.
     var wType by rememberSaveable { mutableStateOf("RUNNING") }
     var wTitle by rememberSaveable { mutableStateOf("") }
@@ -164,10 +165,12 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: 
                 Text(stringResource(R.string.log_checkin), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.log_checkin_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 lastMeasures[MeasurementType.WEIGHT]?.let { (r, kg) ->
-                    Already(stringResource(R.string.log_last_weight, ctx.weight(kg, units), ctx.clock(zone, r.startTime, withDay = true), ctx.originLabel(r.provenance.origin)))
+                    Already(stringResource(R.string.log_last_weight, ctx.weight(kg, units), ctx.clock(zone, r.startTime, withDay = true), ctx.originLabel(r.provenance.origin)),
+                        Modifier.fillMaxWidth().opens(R.string.checkins_open) { onCheckIn(r.startTime) }.padding(vertical = 8.dp))
                 }
                 lastMeasures[MeasurementType.BODY_FAT_PCT]?.let { (r, pct) ->
-                    Already(stringResource(R.string.log_last_body_fat, ctx.dec(pct), ctx.clock(zone, r.startTime, withDay = true), ctx.originLabel(r.provenance.origin)))
+                    Already(stringResource(R.string.log_last_body_fat, ctx.dec(pct), ctx.clock(zone, r.startTime, withDay = true), ctx.originLabel(r.provenance.origin)),
+                        Modifier.fillMaxWidth().opens(R.string.checkins_open) { onCheckIn(r.startTime) }.padding(vertical = 8.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.log_checkin_when, takenAt?.let { ctx.dateTimeText(it) } ?: stringResource(R.string.log_now)), Modifier.weight(1f))
@@ -243,7 +246,8 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: 
                     TextButton(onClick = { wakeDay = wakeDay.plusDays(1) }, enabled = wakeDay.isBefore(LocalDate.now(zone))) { Text(stringResource(R.string.log_day_after)) }
                 }
                 if (sleptAlready.isEmpty()) Already(stringResource(R.string.log_sleep_none_yet))
-                else {
+                else Column(Modifier.fillMaxWidth().opens(R.string.heart_open_sleep) { onSleep(wakeDay) },
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Already(stringResource(R.string.log_sleep_already, ctx.hm(sleptAlready.sumOf { it.asleepMin })))
                     for (piece in sleptAlready.flatMap { it.pieces }.sortedBy { it.start }) Already(
                         stringResource(R.string.log_sleep_session, ctx.clock(zone, piece.start, withDay = true), ctx.clock(zone, piece.end),
@@ -408,8 +412,8 @@ private class Field(val type: MeasurementType, val label: String, val text: Stri
 
 /** A line about what's already recorded, quieter than the form around it. */
 @Composable
-private fun Already(text: String) =
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Already(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 private fun NumberField(f: Field, onChange: (String) -> Unit, modifier: Modifier) {

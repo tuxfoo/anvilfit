@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
@@ -80,7 +82,7 @@ import kotlin.time.toJavaInstant
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (String) -> Unit) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
@@ -125,7 +127,9 @@ fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                                 Text(res.sportName(sport), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                                 rows.forEachIndexed { i, r ->
                                     if (i > 0) HorizontalDivider()
-                                    RecordLine(r, units, zone) { removing = it }
+                                    androidx.compose.runtime.key(r.sport, r.distanceM) {
+                                        RecordLine(r, units, zone, onWorkout) { removing = it }
+                                    }
                                 }
                             }
                         }
@@ -136,7 +140,10 @@ fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(stringResource(R.string.records_left_out), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                         Text(stringResource(R.string.records_left_out_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        for (w in leftOut) Row(verticalAlignment = Alignment.CenterVertically) {
+                        for (w in leftOut) Row(
+                            Modifier.workoutLink(w.workoutId, onWorkout),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             val day = res.dateText(w.start.toJavaInstant().atZone(zone).toLocalDate(), "EEEdMMMy")
                             Text(listOfNotNull(w.title?.takeIf { it.isNotBlank() }, day).joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             TextButton(onClick = { scope.launch { vm.countAgain(id, w.workoutId)?.let { error = it } ?: reload++ } }) {
@@ -199,22 +206,25 @@ private fun HowWorkedOut() {
 }
 
 @Composable
-private fun RecordLine(r: RecordRow, units: UnitSystem, zone: java.time.ZoneId, onRemove: (EffortRow) -> Unit) {
+private fun RecordLine(r: RecordRow, units: UnitSystem, zone: java.time.ZoneId, onWorkout: (String) -> Unit, onRemove: (EffortRow) -> Unit) {
     val res = LocalResources.current
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.records_history)) { open = !open }.padding(vertical = 6.dp),
+    Row(Modifier.workoutLink(r.best.workoutId, onWorkout),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
             Text(res.distanceName(r.distanceM), style = MaterialTheme.typography.bodyMedium)
             Text(effortLine(res, r, r.best, units, zone), style = MaterialTheme.typography.bodySmall, color = muted)
         }
         Text(duration(r.best.seconds), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+        val state = stringResource(if (open) R.string.common_expanded else R.string.common_collapsed)
+        IconButton(onClick = { open = !open }, modifier = Modifier.semantics { stateDescription = state }) {
+            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, stringResource(R.string.records_history))
+        }
     }
     if (open) Column(Modifier.padding(start = 8.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (e in r.history.ifEmpty { listOf(r.best) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.workoutLink(e.workoutId, onWorkout), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(duration(e.seconds), style = MaterialTheme.typography.bodyMedium)
                     Text(effortLine(res, r, e, units, zone), style = MaterialTheme.typography.bodySmall, color = muted)
@@ -224,6 +234,11 @@ private fun RecordLine(r: RecordRow, units: UnitSystem, zone: java.time.ZoneId, 
         }
     }
 }
+
+@Composable
+private fun Modifier.workoutLink(id: String?, onWorkout: (String) -> Unit): Modifier =
+    if (id.isNullOrBlank()) fillMaxWidth()
+    else fillMaxWidth().opens(R.string.day_open_workout) { onWorkout(id) }
 
 /** "4:52 /km · Mon, Dec 7 · from the workout's average pace". */
 private fun effortLine(res: Resources, r: RecordRow, e: EffortRow, units: UnitSystem, zone: java.time.ZoneId): String = listOfNotNull(

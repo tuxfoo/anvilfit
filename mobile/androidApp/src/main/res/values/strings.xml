@@ -563,6 +563,9 @@
     <string name="home_macro_goal">%1$s %2$d/%3$d g</string>
     <string name="log_history">History</string>
     <string name="log_photos">Photos</string>
+    <string name="checkins_open">Open check-in</string>
+    <string name="checkins_previous">Previous reading: %1$s · %2$s</string>
+    <string name="checkins_gone">This check-in is no longer available.</string>
     <string name="checkins_title">Check-ins</string>
     <string name="checkins_trends">Trends</string>
     <plurals name="checkins_trend_none">
@@ -805,6 +808,8 @@
     <string name="food_protein_g">Protein (g)</string>
     <string name="food_carbs_g">Carbs (g)</string>
     <string name="food_fat_g">Fat (g)</string>
+    <string name="tasks_open">Open task</string>
+    <string name="tasks_missing">This task is no longer available on this day.</string>
     <string name="tasks_no_tasks_day">No tasks on this day.</string>
     <string name="tasks_done">✓ Done</string>
     <string name="tasks_clear">Clear</string>
@@ -1315,6 +1320,7 @@
     <string name="wd_comments">Comments</string>
     <string name="wd_comments_empty">No comments yet. Your coaches can comment on this workout, and you can too.</string>
     <string name="home_day_thread_write">Write a comment…</string>
+    <string name="notifications_open">Open notification</string>
     <string name="notifications_title">Notifications</string>
     <string name="notifications_mark_all">Mark all read</string>
     <string name="notifications_none">Nothing yet. Comments, and entries your coach adds for you, show up here.</string>
