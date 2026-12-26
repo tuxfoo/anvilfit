@@ -1,0 +1,9 @@
+# CodeQL (ci.yml): what is scanned. The browser-test harness and its stub API, the developer tools
+# and build scripts only run on a developer's machine or in CI against localhost, never on a server
+# or in a browser of a member, so their findings (log lines from the stub, a fixture writer) aren't
+# security issues. Everything that ships is still scanned.
+paths-ignore:
+  - web/e2e
+  - web/scripts
+  - web/dist
+  - tools

@@ -8,6 +8,10 @@
 const TEXT = '/__anvilfit/push-text';
 
 self.addEventListener('message', (event) => {
+  // Only this site's own pages may change the stored wording (browsers already limit messages to
+  // same-origin clients; checking costs nothing).
+  const from = event.source && 'url' in event.source ? event.source.url : '';
+  if (!from || new URL(from).origin !== self.location.origin) return;
   const text = event.data?.pushText;
   if (text && typeof text === 'object') {
     event.waitUntil(caches.open('anvilfit-push').then((c) => c.put(TEXT, new Response(JSON.stringify(text)))));
