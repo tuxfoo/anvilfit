@@ -15,7 +15,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - run: ./gradlew build --console=plain
       - uses: actions/setup-node@v6
         with:
@@ -47,7 +47,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       # The release build too (R8 shrinking), unsigned, so a release tag doesn't find it broken first.
       - run: cd mobile && ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:lintDebug :androidApp:testDebugUnitTest -PversionCode=${{ github.run_number }} --console=plain
       - uses: actions/upload-artifact@v6
@@ -74,7 +74,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -93,10 +93,26 @@ jobs:
         include:
           - language: java-kotlin
             build-mode: manual
+            category: /language:java-kotlin
+            dir: .
+            tasks: ':core:compileKotlin :server:compileKotlin'
+          # The Android app, as its own analysis (so its findings don't replace the server's).
+          - language: java-kotlin
+            build-mode: manual
+            category: /language:java-kotlin/android
+            dir: mobile
+            tasks: ':androidApp:compileDebugKotlin'
           - language: javascript-typescript
             build-mode: none
+            category: /language:javascript-typescript
+          # The workflows themselves (untrusted input in scripts, unpinned actions, permissions).
+          - language: actions
+            build-mode: none
+            category: /language:actions
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         if: matrix.language == 'java-kotlin'
         with:
@@ -107,8 +123,13 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
+          config-file: ./.github/codeql/codeql-config.yml
+      # Compiled without caches and with the Kotlin compiler in the build process, so CodeQL sees every file.
       - if: matrix.language == 'java-kotlin'
-        run: ./gradlew :core:compileKotlin :server:compileKotlin --no-build-cache --no-daemon --rerun-tasks --console=plain
+        working-directory: ${{ matrix.dir }}
+        env:
+          TASKS: ${{ matrix.tasks }}
+        run: ./gradlew $TASKS --no-build-cache --no-daemon --rerun-tasks --console=plain -Pkotlin.compiler.execution.strategy=in-process
       - uses: github/codeql-action/analyze@v4
         with:
-          category: /language:${{ matrix.language }}
+          category: ${{ matrix.category }}
