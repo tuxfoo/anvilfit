@@ -62,7 +62,10 @@ internal fun MemberDetailScreen(
             WorkoutPage(Result.success(record), Result.success(detail), map, units, zone, onBack)
         }
         "sleep" -> AccountPageTitled(stringResource(R.string.sleep_title), onBack) {
-            val selected = MemberNight(member, zone, Instant.parse(key.substringBefore(',')), Instant.parse(key.substringAfter(',')))
+            val selected = runCatching {
+                require(',' in key)
+                MemberNight(member, zone, Instant.parse(key.substringBefore(',')), Instant.parse(key.substringAfter(',')))
+            }.getOrNull() ?: return@AccountPageTitled Text(stringResource(R.string.member_day_not_shared))
             MemberRead({ vm.sleep(id, 1, night = selected) }) { view ->
                 val night = view.nights.firstOrNull()
                 if (night == null) Text(stringResource(R.string.member_day_not_shared))
@@ -73,7 +76,8 @@ internal fun MemberDetailScreen(
             }
         }
         "body" -> AccountPageTitled(stringResource(R.string.log_checkin), onBack) {
-            val at = Instant.parse(key)
+            val at = runCatching { Instant.parse(key) }.getOrNull()
+                ?: return@AccountPageTitled Text(stringResource(R.string.member_day_not_shared))
             MemberRead({ vm.memberCheckIn(id, member, at) }) { records ->
                 CheckInDetail(remember(records) { records.measurements() }, at, zone, units, R.string.member_day_not_shared)
             }

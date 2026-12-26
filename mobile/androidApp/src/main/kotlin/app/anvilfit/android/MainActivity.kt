@@ -142,7 +142,8 @@ class MainActivity : ComponentActivity() {
                         }
                         screen.startsWith("goals:") -> app.anvilfit.android.ui.GoalsScreen(vm, screen.removePrefix("goals:"), back)
                         screen.startsWith("checkins:") -> screen.removePrefix("checkins:").split("/").let { p ->
-                            app.anvilfit.android.ui.CheckInsScreen(vm, p[0], back, at = p.getOrNull(1)?.let { kotlin.time.Instant.parse(it) }) { go("checkins:${p[0]}/$it") }
+                            val at = p.getOrNull(1)?.let { runCatching { kotlin.time.Instant.parse(it) }.getOrNull() }
+                            app.anvilfit.android.ui.CheckInsScreen(vm, p[0], back, at = at) { go("checkins:${p[0]}/$it") }
                         }
                         screen.startsWith("food:") -> screen.removePrefix("food:").let { id -> FoodScreen(vm, id, back, onEntry = { f -> go("foodentry:$id/$f") }) { go("plans:$id") } }
                         screen.startsWith("plans:") -> androidx.compose.runtime.key(planOpen) {
@@ -163,11 +164,11 @@ class MainActivity : ComponentActivity() {
                             app.anvilfit.android.ui.WorkoutScreen(vm, rest.substringBefore('/'), rest.substringAfter('/'), back)
                         }
                         screen == "routes" -> app.anvilfit.android.ui.RoutesScreen(vm, back, askOne, askEach, allowAll) { id, w -> go("workout:$id/$w") }
-                        screen.startsWith("tasks:") -> screen.removePrefix("tasks:").split("/").let { p ->
+                        screen.startsWith("tasks:") -> taskRouteParts(screen)?.let { p ->
                             val id = p[0]
                             TasksScreen(vm, id, back, day = p.getOrNull(1), taskId = p.getOrNull(2),
-                                onTask = { day, task -> go("tasks:$id/$day/$task") }, onOwn = { go("mytasks:$id") })
-                        }
+                                onTask = { day, task -> go("tasks:" + routeParts(id, day, task)) }, onOwn = { go("mytasks:$id") })
+                        } ?: LaunchedEffect(screen) { back() }
                         screen.startsWith("mytasks:") -> app.anvilfit.android.ui.OwnTasksScreen(vm, screen.removePrefix("mytasks:"), back)
                         screen.startsWith("workouts:") -> screen.removePrefix("workouts:").let { id -> app.anvilfit.android.ui.WorkoutsScreen(vm, id, back) { reset(stack.dropLast(1) + "tasks:$id") } }
                         screen.startsWith("groups:") -> app.anvilfit.android.ui.GroupChatScreen(vm, screen.removePrefix("groups:"), back)
@@ -204,13 +205,12 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("givetask:") -> screen.removePrefix("givetask:").split("/").let { p -> app.anvilfit.android.ui.GiveTaskScreen(vm, p[0], p[1], back) }
                         screen.startsWith("member:") -> screen.removePrefix("member:").split("/").let { p ->
                             app.anvilfit.android.ui.MemberDayScreen(vm, p[0], p[1], back) { kind, key, zone ->
-                                go("memberdetail:${p[0]}/${p[1]}/$kind/$key/$zone")
+                                go(MemberDetailRoute(p[0], p[1], kind, key, zone).screen())
                             }
                         }
-                        // The last part is a zone ID and can itself contain slashes.
-                        screen.startsWith("memberdetail:") -> screen.removePrefix("memberdetail:").split("/", limit = 5).let { p ->
-                            app.anvilfit.android.ui.MemberDetailScreen(vm, p[0], p[1], p[2], p[3], java.time.ZoneId.of(p[4]), back)
-                        }
+                        screen.startsWith("memberdetail:") -> MemberDetailRoute.parse(screen)?.let { route ->
+                            app.anvilfit.android.ui.MemberDetailScreen(vm, route.account, route.member, route.kind, route.key, route.zone, back)
+                        } ?: LaunchedEffect(screen) { back() }
                         screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->
                             go(when (target) {
