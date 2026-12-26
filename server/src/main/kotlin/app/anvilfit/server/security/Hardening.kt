@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server.security
 
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.request.ApplicationReceivePipeline
 import io.ktor.server.request.contentLength
+import io.ktor.server.request.contentType
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.toByteArray
 import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writer
 import kotlinx.coroutines.CoroutineScope
@@ -147,8 +150,41 @@ val BodyLimit = createApplicationPlugin("BodyLimit", ::BodyLimitConfig) {
     }
     application.receivePipeline.intercept(ApplicationReceivePipeline.Before) { body ->
         val max = limitFor(call) ?: return@intercept
-        if (body is ByteReadChannel && call.request.contentLength() == null) proceedWith(limited(body, max))
+        if (body !is ByteReadChannel) return@intercept
+        val capped = if (call.request.contentLength() == null) limited(body, max) else body
+        // JSON is read whole by the parser anyway (within the cap); first refuse nesting no client
+        // sends, which would otherwise overflow the parser's stack (a 500 and an error in the log).
+        if (call.request.contentType().match(ContentType.Application.Json)) {
+            val bytes = capped.toByteArray()
+            if (jsonDepth(bytes) > MAX_JSON_DEPTH) throw IllegalArgumentException("the request is nested too deeply")
+            proceedWith(ByteReadChannel(bytes))
+        } else if (capped !== body) proceedWith(capped)
     }
+}
+
+/** Deeper than anything the website or the app sends (a workout's sets are about 8 levels down). */
+const val MAX_JSON_DEPTH = 64
+
+/** The deepest nesting of objects and arrays in [json], ignoring brackets inside strings. */
+fun jsonDepth(json: ByteArray): Int {
+    var depth = 0
+    var deepest = 0
+    var inString = false
+    var escaped = false
+    for (b in json) {
+        val c = b.toInt().toChar()
+        when {
+            inString -> when {
+                escaped -> escaped = false
+                c == '\\' -> escaped = true
+                c == '"' -> inString = false
+            }
+            c == '"' -> inString = true
+            c == '{' || c == '[' -> { depth++; if (depth > deepest) deepest = depth }
+            c == '}' || c == ']' -> depth--
+        }
+    }
+    return deepest
 }
 
 private fun CoroutineScope.limited(src: ByteReadChannel, max: Long): ByteReadChannel = writer {

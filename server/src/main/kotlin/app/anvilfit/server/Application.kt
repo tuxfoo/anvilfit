@@ -597,6 +597,12 @@ fun Application.anvilfit(
             }
         }
 
+        // An API path that doesn't exist answers 404 in JSON, not the web app's page (which the static
+        // files would serve for any unknown path).
+        route("/api/{...}") {
+            handle { call.respond(HttpStatusCode.NotFound, ErrorResponse("no such API path", "not_found")) }
+        }
+
         route("/api/v1") {
             post("/auth/register") {
                 val req = call.receive<RegisterRequest>()
