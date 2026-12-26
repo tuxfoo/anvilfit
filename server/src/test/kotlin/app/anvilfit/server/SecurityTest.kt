@@ -211,6 +211,9 @@ class SecurityTest {
 
         assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/account/sessions/$phoneId") { bearerAuth(someone) }.status, "not someone else's")
         assertEquals(HttpStatusCode.OK, client.get("/api/v1/me") { bearerAuth(phone) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/version").status, "the version is for signed-in people only")
+        val version = client.get("/api/v1/version") { bearerAuth(phone) }.body<VersionResponse>()
+        assertEquals(java.io.File("../gradle.properties").readLines().single { it.startsWith("anvilfitVersion=") }.substringAfter('='), version.version)
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/account/sessions/$phoneId") { bearerAuth(laptop) }.status)
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(phone) }.status, "the lost phone is signed out")
 

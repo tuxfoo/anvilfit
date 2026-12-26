@@ -83,6 +83,9 @@ export const scenarios = {
   async settings(b) {
     await login(b)
     await open(b, 'settings')
+    // About: the server's version and commit (the stub's), and this build's version.
+    await b.wait(`$('.about dd:nth-of-type(2)')?.textContent === '9.9.9 (fedcba9)'`)
+    assert.match(await b.evaluate("$('.about dd').textContent"), /^\d+\.\d+\.\d+/)
     await b.withSecondTab(async a => {
       await open(a, 'account')
       await toggleSharing(a, 'food', false)

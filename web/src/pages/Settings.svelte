@@ -7,6 +7,7 @@
   import { nutrientUnit, groupLabel, nutrientName } from '../lib/nutrition';
   import type { UserSettings } from '../lib/types';
   import LanguagePicker from '../components/LanguagePicker.svelte';
+  import { api } from '../lib/api';
 
   const current = session.settings!;
   let s = $state<UserSettings>({ fasting: { enabled: false, goalHours: 16 }, ...structuredClone($state.snapshot(current)) });
@@ -36,6 +37,12 @@
   const pctSum = $derived((s.macros.proteinPct ?? 0) + (s.macros.carbsPct ?? 0) + (s.macros.fatPct ?? 0));
   let goalWeight = $state(s.goalWeightKg != null ? Number(fromKg(s.goalWeightKg, s.units).toFixed(1)) : null);
   let message = $state('');
+  // About: this website's build and the server's (a stale website, kept by the browser, shows a different commit).
+  const site = { version: __ANVILFIT_VERSION__, commit: __ANVILFIT_COMMIT__ };
+  let server = $state<{ version: string; commit?: string | null } | null>(null);
+  let serverFailed = $state(false);
+  api.get<{ version: string; commit?: string | null }>('/version').then((v) => (server = v), () => (serverFailed = true));
+  const versionText = (v: { version: string; commit?: string | null }) => v.commit ? `${v.version} (${v.commit.slice(0, 7)})` : v.version;
   let error = $state('');
   // Any edit since the last save: the Save button then stays in view at the bottom of the window.
   let dirty = $state(false);
@@ -256,7 +263,23 @@
   </div>
 </form>
 
+<section class="card about" aria-labelledby="about-title">
+  <h2 id="about-title">{t('settings.about.title')}</h2>
+  <dl>
+    <dt>{t('settings.about.website')}</dt><dd>{versionText(site)}</dd>
+    <dt>{t('settings.about.server')}</dt>
+    <dd>{#if server}{versionText(server)}{:else if serverFailed}{t('settings.about.unknown')}{:else}…{/if}</dd>
+  </dl>
+  {#if server?.commit && site.commit && server.commit !== site.commit}
+    <p class="small">{t('settings.about.stale')} <button type="button" class="small-btn" onclick={() => location.reload()}>{t('settings.about.reload')}</button></p>
+  {/if}
+</section>
+
 <style>
+  .about { margin-top: 16px; }
+  .about dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 0.9rem; }
+  .about dt { color: var(--text-secondary); }
+  .about dd { margin: 0; font-variant-numeric: tabular-nums; }
   form { margin-top: 16px; }
   .check { display: flex; gap: 8px; align-items: center; color: var(--text-primary); margin-bottom: 10px; }
   h2 { font-size: 0.95rem; margin: 16px 0 8px; }

@@ -211,6 +211,15 @@ data class MeResponse(
 @Serializable
 data class RoleRequest(val role: Role)
 
+/** Which AnvilFit this server is: the release and the commit it was built from (null outside an image). */
+@Serializable
+data class VersionResponse(val version: String, val commit: String? = null)
+
+object ServerVersion {
+    val version: String = ServerVersion::class.java.getResource("/anvilfit-version.txt")?.readText()?.trim()?.takeIf { it.isNotEmpty() } ?: "dev"
+    val commit: String? = System.getenv("ANVILFIT_COMMIT")?.trim()?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{7,40}")) }?.take(12)
+}
+
 @Serializable
 data class PasswordChange(val current: String, val new: String)
 
@@ -1946,6 +1955,8 @@ fun Application.anvilfit(
                     accounts.delete(p.userId)
                     call.respond(HttpStatusCode.NoContent)
                 }
+                // Signed in only: an outsider doesn't learn which release (and so which known bugs) it runs.
+                get("/version") { call.respond(VersionResponse(ServerVersion.version, ServerVersion.commit)) }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
                     call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff, !rulesCurrent(p.userId), instance.get().bookings, accounts.displayName(p.userId)))

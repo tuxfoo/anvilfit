@@ -17,6 +17,17 @@ application {
     mainClass.set("app.anvilfit.server.MainKt")
 }
 
+// The version (gradle.properties) as a resource, for GET /api/v1/version. The commit comes from the
+// image's ANVILFIT_COMMIT at run time, so a new commit doesn't rebuild anything.
+val versionResource = tasks.register("versionResource") {
+    val version = providers.gradleProperty("anvilfitVersion")
+    val out = layout.buildDirectory.dir("generated/version")
+    inputs.property("version", version)
+    outputs.dir(out)
+    doLast { out.get().file("anvilfit-version.txt").asFile.writeText(version.get()) }
+}
+sourceSets.main { resources.srcDir(versionResource) }
+
 dependencies {
     implementation(project(":core"))
     implementation(libs.ktor.server.core)

@@ -26,7 +26,7 @@ export const auth = {
  * server would write to the coach's own account). Set via session.svelte.ts.
  */
 export const viewAs: { memberId: string | null } = { memberId: null };
-const OWN_ONLY = ['/comments/inbox', '/me', '/messages', '/meta', '/branding', '/coach', '/admin', '/auth', '/sync', '/account', '/push', '/exercises', '/workouts', '/programs'];
+const OWN_ONLY = ['/comments/inbox', '/version', '/me', '/messages', '/meta', '/branding', '/coach', '/admin', '/auth', '/sync', '/account', '/push', '/exercises', '/workouts', '/programs'];
 
 /** fetch, but a request that never reached the server (offline, server down) says so in words. */
 async function reach(url: string, init: RequestInit): Promise<Response> {

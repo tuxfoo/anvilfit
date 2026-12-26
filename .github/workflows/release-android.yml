@@ -1,0 +1,96 @@
+# A release of the Android app: push a tag v<version> (gradle.properties' anvilfitVersion), or
+# v<version>-dev.<n> for a test build (marked pre-release). The server's and the app's tests run
+# first; then a signed release APK goes on the GitHub release with its SHA-256.
+# Needs repository secrets (docs/releasing.md): ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS and, if the key has its own password, ANDROID_KEY_PASSWORD.
+name: Android release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      code: ${{ steps.version.outputs.code }}
+      pre: ${{ steps.version.outputs.pre }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # v1.2.3 → versionCode 1020399; v1.2.3-dev.4 → 1020304 (below the release it leads to).
+      - id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          base=$(sed -n 's/^anvilfitVersion=//p' gradle.properties | tr -d '[:space:]')
+          if ! [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-dev\.([0-9]+))?$ ]]; then
+            echo "::error::tag $TAG isn't v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-dev.<n>"; exit 1
+          fi
+          if [ "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}" != "$base" ]; then
+            echo "::error::tag $TAG doesn't match anvilfitVersion=$base in gradle.properties"; exit 1
+          fi
+          dev=${BASH_REMATCH[5]:-99}
+          if [ "$dev" -gt 98 ] || [ "${BASH_REMATCH[2]}" -gt 99 ] || [ "${BASH_REMATCH[3]}" -gt 99 ]; then
+            echo "::error::minor and patch go up to 99, dev builds up to 98"; exit 1
+          fi
+          echo "name=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "code=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 10000 + BASH_REMATCH[3] * 100 + dev ))" >> "$GITHUB_OUTPUT"
+          echo "pre=$([ -n "${BASH_REMATCH[4]}" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - run: ./gradlew build --console=plain
+      - run: cd mobile && ./gradlew :androidApp:lintDebug :androidApp:testDebugUnitTest --console=plain
+  apk:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "::error::the ANDROID_KEYSTORE_BASE64 secret isn't set (docs/releasing.md)"; exit 1; fi
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+      - name: Release APK
+        env:
+          ANVILFIT_KEYSTORE: ${{ runner.temp }}/release.jks
+          ANVILFIT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANVILFIT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANVILFIT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          NAME: ${{ needs.test.outputs.name }}
+          CODE: ${{ needs.test.outputs.code }}
+        run: |
+          cd mobile
+          ./gradlew :androidApp:assembleRelease -PversionName="$NAME" -PversionCode="$CODE" --console=plain
+          out="$RUNNER_TEMP/AnvilFit-$NAME.apk"
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk "$out"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$out" | head -3
+          (cd "$RUNNER_TEMP" && sha256sum "AnvilFit-$NAME.apk" > "AnvilFit-$NAME.apk.sha256")
+          rm -f "$ANVILFIT_KEYSTORE"
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          name: AnvilFit ${{ needs.test.outputs.name }}
+          prerelease: ${{ needs.test.outputs.pre == 'true' }}
+          generate_release_notes: true
+          files: |
+            ${{ runner.temp }}/AnvilFit-${{ needs.test.outputs.name }}.apk
+            ${{ runner.temp }}/AnvilFit-${{ needs.test.outputs.name }}.apk.sha256

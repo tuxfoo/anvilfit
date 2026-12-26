@@ -60,6 +60,7 @@ export function stub() {
         signedIn = false
         handle.loggedOut = true
         return {}
+      case 'GET /version': return { version: '9.9.9', commit: 'fedcba9876543' }
       case 'GET /me': return { userId: 'kit', email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }
       case 'POST /sync/changes': {
         if (handle.expire) {
