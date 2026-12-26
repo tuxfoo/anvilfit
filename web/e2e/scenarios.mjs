@@ -80,6 +80,14 @@ export const scenarios = {
     assert.ok(Math.abs(gapLeft - gapRight) <= 2, `main is centred beside the menu (gaps ${gapLeft} and ${gapRight})`)
     if (process.argv.includes('--screenshots')) await t.snap('ultrawide')
   },
+  async records(t) {
+    await login(t)
+    await open(t, 'records')
+    // A left-out workout opens, so it can be checked before counting it again.
+    await t.click('.excluded button.link')
+    await t.wait("$('dialog[open]')?.innerText.includes('Fake drive')")
+  },
+
   async settings(b) {
     await login(b)
     await open(b, 'settings')
