@@ -6,7 +6,9 @@ title: AnvilFit
 AnvilFit is a fitness platform that you, your gym or your coach can host. It brings together what your
 phone already records (workouts, heart rate, sleep, steps, food, weight) and lets you decide who sees it.
 
-**It's in early development.** You can run it and try it, but keep your own backups and expect changes.
+**It isn't production ready.** AnvilFit is in early development: try it with made-up data, for example
+on a [demo server](demo-server.md), but don't rely on it for real health data yet. If you do run it for
+real, keep your own backups and expect changes.
 
 ## Where to start
 

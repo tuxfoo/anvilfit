@@ -7,7 +7,8 @@ which kinds of records their coaches can see.
 
 This image is the server: the API and the website, in one container. It needs PostgreSQL.
 
-**Status: early development.** Images here are test builds. Keep backups and expect changes.
+**Not production ready.** AnvilFit is in early development and these images are test builds. Try it
+with made-up data (the demo below is the easiest way); don't rely on it for real health data yet.
 
 - Source and issues: https://github.com/tuxfoo/anvilfit
 - Documentation: https://tuxfoo.github.io/anvilfit/
@@ -21,6 +22,29 @@ This image is the server: the API and the website, in one container. It needs Po
 | `dev-<commit>` | One exact commit, for going back or pinning a test setup. |
 
 There are no release tags (and no `latest`) yet.
+
+## Try the demo
+
+A demo server with a made-up gym: an admin, a coach and four members with 90 days of fake data, all with
+the password `anvilfit demo` (the sign-in page lists them). **Demo mode wipes the database** when it's
+filled, so use it only on its own.
+
+```sh
+mkdir anvilfit-demo && cd anvilfit-demo
+curl -fsSLO https://raw.githubusercontent.com/tuxfoo/anvilfit/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/tuxfoo/anvilfit/main/.env.example
+# In .env: set ANVILFIT_DB_PASSWORD, and add:
+#   ANVILFIT_IMAGE=tuxfoo/anvilfit:dev
+#   ANVILFIT_DEMO=true
+#   ANVILFIT_BIND=127.0.0.1
+docker compose -p anvilfit-demo pull
+docker compose -p anvilfit-demo up -d
+docker compose -p anvilfit-demo run --rm server seed-demo
+```
+
+Open http://localhost:8080. Run `seed-demo` again for a fresh start;
+`docker compose -p anvilfit-demo down -v` removes it. More, including a public demo that resets
+nightly: [demo server guide](https://tuxfoo.github.io/anvilfit/demo-server.html).
 
 ## Quick start with Docker Compose
 
