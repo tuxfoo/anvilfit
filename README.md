@@ -10,6 +10,37 @@ with your coaches.
 > stable releases, data formats and features still change, and it hasn't had an outside security
 > review. If you run it with real data anyway, keep backups and the photo key.
 
+## Features
+
+**For members** ([guide](docs/members.md))
+- Your phone's Health Connect data in one place: workouts, heart rate, steps, sleep, weight and body
+  measurements, food and water, from whichever apps and watches you already use.
+- A daily overview with a calorie target that adapts to your activity, macros and nutrients, water,
+  fasting and mood; trends over weeks, months and years.
+- Log food (barcode scanning with Open Food Facts), workouts (or import GPX, TCX, FIT and more files),
+  sleep, check-ins and progress photos.
+- Heart-rate zones and plain-language feedback, sleep scores, GPS route maps and personal records.
+- Workouts and programs with an exercise library, and tasks from your coach or your own.
+
+**For coaches** ([guide](docs/coaches.md))
+- Members' days, trends and records, limited to what each member shares.
+- Check-ins and progress photos for a member, any day; the member is told.
+- Tasks, programs, meal plans, groups with chat, announcements, messages and comments.
+- Classes and one-to-one sessions that members book themselves.
+
+**Privacy and control**
+- Self-hosted: each server is independent, with no central AnvilFit service.
+- Members choose which kinds of records each coach sees ([who sees your data](docs/members.md#who-sees-your-data)).
+- Photos and voice notes are encrypted at rest; passkeys and two-step sign-in.
+- Export your data and move it to another server, or delete your account yourself.
+
+**Running a server** ([install](docs/install.md), [admin](docs/admin.md))
+- Docker Compose with PostgreSQL; invite links or open sign-ups, branding, community rules and reports.
+- Notifications by email and push (UnifiedPush on Android, web push in the browser).
+
+**Android app** ([guide](docs/android.md)): reads Health Connect and syncs with one or more servers;
+works without Google services. Most of the website is in the app too.
+
 See [docs/plan.md](docs/plan.md) for what's built and what's next.
 
 **Documentation:** [docs/](docs/index.md) has guides for members, coaches and people who run a server. It's also
