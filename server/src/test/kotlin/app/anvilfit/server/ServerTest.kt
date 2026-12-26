@@ -2220,7 +2220,14 @@ class ServerTest {
         val p1 = seen.posts.single()
         assertEquals("Fake User", p1.author.name)
         assertFalse("ann@example.com" in kotlinx.serialization.json.Json.encodeToString(ChatPage.serializer(), seen))
-        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/$pic") { bearerAuth(bob) }.status)
+        for (suffix in listOf("", "?size=thumb")) {
+            val own = client.get("/api/v1/media/$pic$suffix") { bearerAuth(ann) }
+            assertEquals(HttpStatusCode.OK, own.status)
+            assertEquals("private, max-age=31536000, immutable", own.headers["Cache-Control"])
+            val shared = client.get("/api/v1/media/$pic$suffix") { bearerAuth(bob) }
+            assertEquals(HttpStatusCode.OK, shared.status)
+            assertEquals("private, no-store", shared.headers["Cache-Control"])
+        }
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/$pic") { bearerAuth(carl) }.status)
         assertEquals(HttpStatusCode.NotFound, page(carl).status)
         assertEquals(HttpStatusCode.BadRequest, post(bob, "/posts", ChatInput("mine?", listOf(pic))).status)
@@ -2325,7 +2332,7 @@ class ServerTest {
 
         // Not an image: refused.
         assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/branding/logo") {
-            bearerAuth(admin); setBody("<svg onload=alert(1)></svg>".toByteArray())
+            bearerAuth(admin); contentType(ContentType.Image.PNG); setBody("<svg onload=alert(1)></svg>".toByteArray())
         }.status)
         // A large PNG is accepted, scaled down and re-encoded.
         val png = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(1200, 600, BufferedImage.TYPE_INT_ARGB), "png", it) }.toByteArray()
@@ -2360,6 +2367,7 @@ class ServerTest {
             bearerAuth(token); setBody(text.toByteArray())
         }.status
 
+        assertEquals(HttpStatusCode.BadRequest, upload("<!DOCTYPE gpx>$gpx"))
         for (year in listOf("1899", "2999")) assertEquals(HttpStatusCode.BadRequest, upload(gpx.replace("2026", year)))
         // The GPS fix is unusable, but the associated heart-rate sample is still read.
         val oldHr = """<trkpt lat="0" lon="0"><time>1899-01-01T00:00:00Z</time><extensions><hr>128</hr></extensions></trkpt>"""
@@ -2373,6 +2381,9 @@ class ServerTest {
         // An indoor session has nothing to attach to the other workout's route.
         val indoor = """<TrainingCenterDatabase><Activity><Lap StartTime="2026-11-01T07:00:00Z">
             <TotalTimeSeconds>360</TotalTimeSeconds></Lap></Activity></TrainingCenterDatabase>"""
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/import/route?filename=indoor.tcx&merge=true") {
+            bearerAuth(token); setBody("<!DOCTYPE TrainingCenterDatabase>$indoor".toByteArray())
+        }.status)
         val added = client.post("/api/v1/import/route?filename=indoor.tcx&merge=true") {
             bearerAuth(token); setBody(indoor.toByteArray())
         }.body<app.anvilfit.server.routes.RouteImportResult>()

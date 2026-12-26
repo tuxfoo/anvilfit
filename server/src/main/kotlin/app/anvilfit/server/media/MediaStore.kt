@@ -42,7 +42,7 @@ enum class ImageKind(val maxSide: Int, val format: String, val contentType: Stri
  * Stores uploaded images in the database. Every upload is decoded and re-encoded, so only real
  * images get in, metadata (EXIF, GPS location, camera details) is dropped, and the size is capped.
  * Phone photos are turned upright first (EXIF orientation), since the tag is dropped with the rest.
- * Accepted input: PNG, JPEG, GIF, BMP (what the JDK decodes). SVG is refused (it can carry scripts).
+ * Accepted input: PNG, JPEG, GIF, BMP. SVG is refused (it can carry scripts).
  */
 class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = null) {
     private val log = org.slf4j.LoggerFactory.getLogger(MediaStore::class.java)
@@ -351,9 +351,12 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
     private fun decode(raw: ByteArray): BufferedImage {
         val stream = MemoryCacheImageInputStream(ByteArrayInputStream(raw))
         val reader = ImageIO.getImageReaders(stream).asSequence().firstOrNull()
-            ?: throw MediaException("not a supported image (use PNG, JPEG or GIF)")
+            ?: throw MediaException("not a supported image (use PNG, JPEG, GIF or BMP)")
         try {
-            reader.input = stream
+            if (reader.formatName.lowercase() !in setOf("png", "jpeg", "gif", "bmp")) {
+                throw MediaException("not a supported image (use PNG, JPEG, GIF or BMP)")
+            }
+            reader.setInput(stream, true, true)
             val w = reader.getWidth(0)
             val h = reader.getHeight(0)
             if (w <= 0 || h <= 0 || w.toLong() * h > MAX_PIXELS) throw MediaException("image dimensions are too large")

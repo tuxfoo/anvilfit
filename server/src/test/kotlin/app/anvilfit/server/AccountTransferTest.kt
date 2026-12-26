@@ -155,11 +155,25 @@ class AccountTransferTest {
         val owner = newUser("photos@example.com")
         val other = newUser("other-photos@example.com")
 
+        val tiff = ByteArrayOutputStream().also {
+            assertTrue(ImageIO.write(BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "TIFF", it))
+        }.toByteArray()
+        for (body in listOf(tiff, "<svg/>".toByteArray(), "<html></html>".toByteArray())) {
+            assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/media") {
+                bearerAuth(owner); contentType(ContentType.Image.JPEG); setBody(body)
+            }.status)
+        }
         val photo = client.post("/api/v1/media") { bearerAuth(owner); setBody(sidewaysJpeg()) }.body<StoredImage>()
         assertEquals(20 to 40, photo.width to photo.height, "turned upright")
-        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${photo.id}") { bearerAuth(other) }.status)
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/media/${photo.id}").status)
-        assertEquals(HttpStatusCode.OK, client.get("/api/v1/media/${photo.id}?size=thumb") { bearerAuth(owner) }.status)
+        for (suffix in listOf("", "?size=thumb")) {
+            val url = "/api/v1/media/${photo.id}$suffix"
+            assertEquals(HttpStatusCode.NotFound, client.get(url) { bearerAuth(other) }.status)
+            val response = client.get(url) { bearerAuth(owner) }
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals(ContentType.Image.JPEG, response.contentType())
+            assertTrue("Exif" !in response.bodyAsBytes().toString(Charsets.ISO_8859_1))
+        }
         val unused = client.post("/api/v1/media") { bearerAuth(owner); setBody(sidewaysJpeg()) }.body<StoredImage>()
         val usage = client.get("/api/v1/me/storage") { bearerAuth(owner) }.body<StorageUsage>()
         assertTrue(usage.usedBytes > 0 && usage.quotaBytes == 1024L * 1_048_576L)
@@ -249,10 +263,38 @@ class AccountTransferTest {
         assertFailsWith<ImportException> { read(entries = 1) }
         assertFailsWith<ImportException> { read(expanded = 3) }
         assertFailsWith<ImportException> { read(photo = 1) }
-        for (name in listOf("../notes.txt", "/notes.txt", "photos\\notes.txt")) {
+        for (name in listOf("notes//text", "notes\n.txt", "../notes.txt", "/notes.txt", "photos\\notes.txt")) {
             val invalid = archive(name to byteArrayOf(1))
             assertFailsWith<ImportException> { transfer.readZip(invalid.inputStream()) { _, _ -> } }
         }
+    }
+
+    @Test
+    fun `ZIP expansion allowance is shared across ignored entries and enforced during reads`() {
+        val ds = pg.postgresDatabase
+        val transfer = AccountTransfer(ds, SyncRepository(ds), SettingsRepository(ds), MediaStore(ds))
+        val block = ByteArray(64 * 1024)
+        val one = archive("notes" to block)
+        transfer.readZip(one.inputStream(), expansionAllowance = block.size.toLong()) { _, _ -> }
+        val two = archive("notes" to block, "more" to block)
+        assertFailsWith<ImportException> {
+            transfer.readZip(two.inputStream(), expansionAllowance = block.size.toLong()) { _, _ -> }
+        }
+        assertFailsWith<ImportException> {
+            transfer.readZip(one.inputStream(), expansionAllowance = 0) { _, stream ->
+                stream.readNBytes(block.size / 2)
+                error("the reader should have stopped before the end of the entry")
+            }
+        }
+    }
+
+    @Test
+    fun `two spellings of the same photo id count as duplicate entries`() {
+        val ds = pg.postgresDatabase
+        val transfer = AccountTransfer(ds, SyncRepository(ds), SettingsRepository(ds), MediaStore(ds))
+        val id = "abcdef01-2345-4321-9876-0123456789ab"
+        val zip = archive("photos/$id.jpg" to byteArrayOf(), "photos/${id.uppercase()}.jpg" to byteArrayOf())
+        assertFailsWith<ImportException> { transfer.readZip(zip.inputStream()) { _, _ -> } }
     }
 
     @Test
@@ -291,7 +333,15 @@ class AccountTransferTest {
             "/api/v1/account/import" + if (preview) "/preview" else "?kinds=nutrition&settings=true"
         ) { bearerAuth(token); setBody(zip) }
         val before = settings()
+        val nested = "[".repeat(65) + "0" + "]".repeat(65)
         val invalid = listOf(
+            export(1, record = food.copy(payload = buildJsonObject {
+                put("nested", Json.parseToJsonElement(nested))
+            })),
+            archive(
+                "records.jsonl" to byteArrayOf(),
+                "manifest.json" to """{"format":"anvilfit-export","version":1,"exportedAt":"$now","recordCount":0,"extra":$nested}""".toByteArray(),
+            ),
             export(null), export(2), export(1, "Unknown/Zone"), export(1, photoFirst = true),
             export(1, record = food.copy(deleted = true)), export(1, record = food.copy(kind = "unknown")),
         )

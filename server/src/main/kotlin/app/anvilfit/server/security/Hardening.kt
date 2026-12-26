@@ -166,13 +166,17 @@ val BodyLimit = createApplicationPlugin("BodyLimit", ::BodyLimitConfig) {
 const val MAX_JSON_DEPTH = 64
 
 /** The deepest nesting of objects and arrays in [json], ignoring brackets inside strings. */
-fun jsonDepth(json: ByteArray): Int {
+fun jsonDepth(json: ByteArray): Int = jsonDepth(json.size) { json[it].toInt().toChar() }
+
+internal fun jsonDepth(json: String): Int = jsonDepth(json.length) { json[it] }
+
+private inline fun jsonDepth(length: Int, charAt: (Int) -> Char): Int {
     var depth = 0
     var deepest = 0
     var inString = false
     var escaped = false
-    for (b in json) {
-        val c = b.toInt().toChar()
+    for (i in 0 until length) {
+        val c = charAt(i)
         when {
             inString -> when {
                 escaped -> escaped = false
