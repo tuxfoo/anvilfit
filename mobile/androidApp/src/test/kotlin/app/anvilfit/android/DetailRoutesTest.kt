@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android
+
+import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class DetailRoutesTest {
+    @Test fun memberWorkoutRoundTrip() {
+        val route = MemberDetailRoute("account", "member", "workouts", "watch/a+b %2F", ZoneId.of("America/Argentina/Buenos_Aires"))
+        assertEquals(route, MemberDetailRoute.parse(route.screen()))
+    }
+
+    @Test fun malformedMemberRoutes() {
+        assertNull(MemberDetailRoute.parse("memberdetail:a/m/workouts"))
+        assertNull(MemberDetailRoute.parse("memberdetail:a/m/workouts/watch/1/UTC"))
+        assertNull(MemberDetailRoute.parse("memberdetail:a/m/workouts/%xx/UTC"))
+        assertNull(MemberDetailRoute.parse("memberdetail:a/m/workouts/key/Invalid"))
+    }
+
+    @Test fun taskRoundTrip() {
+        val screen = "tasks:" + routeParts("account", "2026-12-26", "task/a+b")
+        assertEquals(listOf("account", "2026-12-26", "task/a+b"), taskRouteParts(screen))
+        assertEquals(listOf("account"), taskRouteParts("tasks:account"))
+        assertNull(taskRouteParts("tasks:account/bad-date/id"))
+    }
+}

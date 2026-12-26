@@ -96,10 +96,8 @@ private fun clockOf(seconds: Double): String {
  * offline), the route on the instance's map tiles, and, from the server, heart-rate zones, charts over
  * the workout and splits. Its type and title can be changed, whichever app made it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> Unit) {
-    val res = LocalResources.current
     val zone = vm.zoneOf(id)
     val units = vm.unitsOf(id)
     val changes by vm.localChanges.collectAsState()
@@ -111,6 +109,24 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
     // Asked again after each sync: a workout still waiting to be sent has none until then.
     val detail by produceState<Result<WorkoutDetail>?>(null, id, recordId, lastSync) { value = vm.workoutDetail(id, recordId) }
     val map by produceState<MapSettingsRow?>(null, id) { value = vm.mapSettings(id) }
+    WorkoutPage(lookup, detail, map, units, zone, onBack,
+        menu = { r, s -> WorkoutMenu(vm, id, r, s, onBack) },
+        comments = {
+            val live = rememberLiveThread(vm, id, recordId, lastSync) { vm.recordThread(id, recordId) }
+            LiveThreadCard(vm, id, live, R.string.wd_comments, R.string.wd_comments_empty)
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WorkoutPage(
+    lookup: Result<SyncRecord?>?, detail: Result<WorkoutDetail>?, map: MapSettingsRow?,
+    units: UnitSystem, zone: java.time.ZoneId, onBack: () -> Unit,
+    menu: @Composable (SyncRecord, Payloads.Session) -> Unit = { _, _ -> },
+    comments: @Composable () -> Unit = {},
+) {
+    val res = LocalResources.current
     val r = lookup?.getOrNull()
     val s = remember(r) { r?.let { runCatching { Payloads.decode(Payloads.Session.serializer(), it) }.getOrNull() } }
     val typeName = s?.let { res.exerciseName(it.type.name) } ?: stringResource(R.string.wd_title)
@@ -119,7 +135,7 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
         TopAppBar(
             title = { Text(typeName) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
-            actions = { if (r != null && s != null) WorkoutMenu(vm, id, r, s, onBack) },
+            actions = { if (r != null && s != null) menu(r, s) },
         )
     }) { pad ->
         val d = detail?.getOrNull()
@@ -160,10 +176,7 @@ fun WorkoutScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -> 
                         }
                     }
                     // Once the server has the workout: before that there's nothing to comment on.
-                    if (d != null) {
-                        val live = rememberLiveThread(vm, id, recordId, lastSync) { vm.recordThread(id, recordId) }
-                        LiveThreadCard(vm, id, live, R.string.wd_comments, R.string.wd_comments_empty)
-                    }
+                    if (d != null) comments()
                 }
             }
         }

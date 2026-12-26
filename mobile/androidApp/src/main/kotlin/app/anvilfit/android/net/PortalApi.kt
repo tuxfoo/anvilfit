@@ -449,8 +449,8 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
         call("GET", "/days/thread?date=$date", IdRow.serializer()).id
     /** Plain-language comments on the heart rate of the last weeks (English, like the website's). */
     /** A workout's charts, zones and splits, worked out by the server from what was recorded during it. */
-    suspend fun workoutDetail(id: String): app.anvilfit.core.hr.WorkoutDetail =
-        call("GET", "/dashboard/workout?id=${enc(id)}", app.anvilfit.core.hr.WorkoutDetail.serializer())
+    suspend fun workoutDetail(id: String, member: String? = null): app.anvilfit.core.hr.WorkoutDetail =
+        call("GET", "/dashboard/workout?id=${enc(id)}" + memberQuery(member), app.anvilfit.core.hr.WorkoutDetail.serializer())
     /** Puts back the source app's version of an entry the member changed. */
     suspend fun revert(id: String) = call<Unit>("POST", "/records/${enc(id)}/revert", null, "{}")
     /** The instance's map tiles (set by its admin), for route maps. */
@@ -584,9 +584,15 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
         }
     }
 
+    private fun memberQuery(member: String?) = member?.let { "&member=${enc(it)}" }.orEmpty()
+
+    /** Includes only the route the server allows this coach to see. */
+    suspend fun memberRecord(member: String, id: String): SyncRecord =
+        call("GET", "/records/${enc(id)}?member=${enc(member)}", SyncRecord.serializer())
+
     /** The account's records of [kinds] between two times (without workout routes). */
-    suspend fun records(kinds: List<String>, from: kotlin.time.Instant, to: kotlin.time.Instant): List<SyncRecord> =
-        call("GET", "/records?kinds=${kinds.joinToString(",")}&from=${enc(from.toString())}&to=${enc(to.toString())}&routes=0", ListSerializer(SyncRecord.serializer()))
+    suspend fun records(kinds: List<String>, from: kotlin.time.Instant, to: kotlin.time.Instant, member: String? = null): List<SyncRecord> =
+        call("GET", "/records?kinds=${kinds.joinToString(",")}&from=${enc(from.toString())}&to=${enc(to.toString())}&routes=0" + memberQuery(member), ListSerializer(SyncRecord.serializer()))
 
     /** The server filters a member’s gallery to the photos this coach may see. */
     suspend fun progressPhotos(member: String? = null): List<SyncRecord> =

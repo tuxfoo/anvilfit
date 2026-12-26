@@ -1790,7 +1790,8 @@
     <string name="member_day_resting_hr">Resting heart rate %1$d bpm</string>
     <string name="member_day_sleep">Sleep</string>
     <string name="member_day_slept">%1$s asleep, %2$s to %3$s</string>
-    <string name="member_day_weight">Weight: %1$s</string>
+    <string name="member_day_reading">%1$s: %2$s</string>
+    <string name="member_day_open_workout">Open workout details</string>
     <string name="member_day_mindful">Mindfulness: %1$s</string>
     <string name="member_day_workouts">Workouts</string>
     <string name="member_day_nothing">Nothing recorded.</string>

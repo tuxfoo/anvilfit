@@ -217,7 +217,7 @@ fun SleepScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: LocalDate
 }
 
 @Composable
-private fun NightRow(n: SleepTrends.Night, score: SleepTrends.Score?, v: AppViewModel.SleepView, zone: ZoneId, expanded: Boolean, onToggle: () -> Unit) {
+internal fun NightRow(n: SleepTrends.Night, score: SleepTrends.Score?, v: AppViewModel.SleepView, zone: ZoneId, expanded: Boolean, onToggle: () -> Unit) {
     val res = LocalResources.current
     Column(
         Modifier.fillMaxWidth()
