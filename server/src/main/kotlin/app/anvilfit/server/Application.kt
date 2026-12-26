@@ -972,15 +972,17 @@ fun Application.anvilfit(
                             }
                         })
                     val thumb = call.request.queryParameters["size"] == "thumb"
-                    // Or a picture on a task, announcement or group chat message that reached the reader.
-                    val img = if (id == null) null
-                        else (if (visible) media.getOwned(id, subject, thumb = thumb) else null)
+                    val subjectImage = if (id != null && visible) media.getOwned(id, subject, thumb = thumb) else null
+                    val img = if (id == null) null else subjectImage
                             // A coach's own picture on a task, while viewing a member.
                             ?: (if (subject != p.userId) media.getOwned(id, p.userId, thumb = thumb) else null)
+                            // A task, announcement or group chat attachment that reached the reader.
                             ?: (if (media.sharedWith(p.userId, id)) media.getAny(id, thumb) else null)
                     if (img == null) { call.respond(HttpStatusCode.NotFound, ErrorResponse("no such photo")); return@get }
                     // Chat and task attachments can lose their audience even without a member query.
-                    call.response.header(HttpHeaders.CacheControl, "private, no-store")
+                    val cacheControl = if (subject == p.userId && subjectImage != null)
+                        "private, max-age=31536000, immutable" else "private, no-store"
+                    call.response.header(HttpHeaders.CacheControl, cacheControl)
                     call.response.header("X-Content-Type-Options", "nosniff")
                     call.respondBytes(img.bytes, ContentType.parse(img.contentType))
                 }

@@ -2221,9 +2221,12 @@ class ServerTest {
         assertEquals("Fake User", p1.author.name)
         assertFalse("ann@example.com" in kotlinx.serialization.json.Json.encodeToString(ChatPage.serializer(), seen))
         for (suffix in listOf("", "?size=thumb")) {
+            val own = client.get("/api/v1/media/$pic$suffix") { bearerAuth(ann) }
+            assertEquals(HttpStatusCode.OK, own.status)
+            assertEquals("private, max-age=31536000, immutable", own.headers["Cache-Control"])
             val shared = client.get("/api/v1/media/$pic$suffix") { bearerAuth(bob) }
             assertEquals(HttpStatusCode.OK, shared.status)
-            assertTrue("no-store" in shared.headers["Cache-Control"].orEmpty())
+            assertEquals("private, no-store", shared.headers["Cache-Control"])
         }
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/$pic") { bearerAuth(carl) }.status)
         assertEquals(HttpStatusCode.NotFound, page(carl).status)
