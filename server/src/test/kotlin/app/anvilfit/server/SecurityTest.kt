@@ -122,6 +122,24 @@ class SecurityTest {
     }
 
     @Test
+    fun `unknown API paths are a JSON 404, not the web app's page`() = testApplication {
+        val dir = kotlin.io.path.createTempDirectory("web").toFile()
+        try {
+            dir.resolve("index.html").writeText("<!doctype html><title>fake</title>")
+            application { anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true, webDir = dir.path), pg.postgresDatabase) }
+            val client = createClient { install(ContentNegotiation) { json() } }
+            for (path in listOf("/api/v1/nope", "/api/v1/records/", "/api/v2/me", "/api/v1/progress-photos")) {
+                val r = client.get(path)
+                assertEquals(HttpStatusCode.NotFound, r.status, path)
+                assertTrue(r.contentType()?.match(ContentType.Application.Json) == true, "$path: ${r.contentType()}")
+            }
+            assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me").status, "real routes still win")
+            assertEquals(HttpStatusCode.OK, client.get("/api/v1/branding").status)
+            assertTrue("fake" in client.get("/some/page").body<String>(), "other paths still get the web app")
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
     fun `the web app's WebAssembly is served with its type, so the barcode reader can compile`() = testApplication {
         val dir = kotlin.io.path.createTempDirectory("web").toFile()
         try {
