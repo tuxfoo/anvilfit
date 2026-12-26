@@ -5,7 +5,11 @@ Health Connect (heart rate, workouts, steps, sleep, body composition, nutrition)
 check-ins, progress photos and calorie goals, and lets you choose which health records to share
 with your coaches.
 
-**Status:** early development. You can run it and try it, but expect changes and keep backups.
+> **Not production ready.** AnvilFit is in early development. Try it with made-up data, for example
+> on a [demo server](docs/demo-server.md), but don't rely on it for real health data yet: there are no
+> stable releases, data formats and features still change, and it hasn't had an outside security
+> review. If you run it with real data anyway, keep backups and the photo key.
+
 See [docs/plan.md](docs/plan.md) for what's built and what's next.
 
 **Documentation:** [docs/](docs/index.md) has guides for members, coaches and people who run a server. It's also
@@ -41,6 +45,9 @@ Keep it off public networks. Run Vite in a separate terminal.
 ```
 
 ## Self-hosting (early)
+
+To look around first, run a [demo server](docs/demo-server.md) with a made-up gym: it takes two
+commands and no source code.
 
 A test image is on Docker Hub as [`tuxfoo/anvilfit:dev`](https://hub.docker.com/r/tuxfoo/anvilfit)
 (set `ANVILFIT_IMAGE=tuxfoo/anvilfit:dev` in `.env` to use it instead of building). The Android app's

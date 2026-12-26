@@ -25,9 +25,42 @@ or add a second step or passkey, so one visitor can't lock the others out. Every
 including writing comments and reporting them. Sign-ups are open, so testers can make their own account
 (and try deleting it); addresses at `demo.example` are kept for the shared accounts.
 
-## Setting it up
+## Try it on your own computer
 
-On its own machine or next to a real server, in a separate directory (its own database):
+You need Docker with the Compose plugin; no source code. In an empty folder:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/tuxfoo/anvilfit/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/tuxfoo/anvilfit/main/.env.example
+```
+
+In `.env`, set `ANVILFIT_DB_PASSWORD` (any password, for example from `openssl rand -base64 24`) and
+add these lines:
+
+```sh
+ANVILFIT_IMAGE=tuxfoo/anvilfit:dev
+ANVILFIT_DEMO=true
+ANVILFIT_BIND=127.0.0.1
+```
+
+Then start it and fill it with the demo gym:
+
+```sh
+docker compose -p anvilfit-demo pull
+docker compose -p anvilfit-demo up -d
+docker compose -p anvilfit-demo run --rm server seed-demo
+```
+
+Open http://localhost:8080 and sign in with one of the accounts above. To use the Android app with it,
+the phone must reach the computer: an emulator reaches it at `http://10.0.2.2:8080`. Run `seed-demo`
+again whenever you want a fresh start, and `docker compose -p anvilfit-demo down -v` to remove it with
+all its data.
+
+## Setting it up for others
+
+On its own machine or next to a real server, in a separate directory (its own database). With the
+source code, build the image; without it, use the prebuilt image as above (`ANVILFIT_IMAGE`, and
+`pull` instead of `--build`):
 
 ```sh
 cp .env.example .env    # set ANVILFIT_DB_PASSWORD, and:
@@ -43,6 +76,9 @@ Reset it every night with cron on the host (03:00 here):
 ```
 0 3 * * * cd /srv/anvilfit-demo && docker compose -p anvilfit-demo run --rm server seed-demo >/dev/null
 ```
+
+With the prebuilt image, update it now and then with `docker compose -p anvilfit-demo pull` and
+`docker compose -p anvilfit-demo up -d`; the next `seed-demo` fills the new version.
 
 Put it behind HTTPS like any server. Leave push notifications unconfigured, and consider turning off
 map tiles (Server admin → Maps) if the demo gets busy, out of fairness to OpenStreetMap.
