@@ -13,6 +13,8 @@ import app.anvilfit.server.media.MediaStore
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import app.anvilfit.server.security.MAX_JSON_DEPTH
+import app.anvilfit.server.security.jsonDepth
 import app.anvilfit.server.settings.SettingsRepository
 import app.anvilfit.server.sync.SyncRepository
 import kotlinx.datetime.LocalDate
@@ -384,7 +386,11 @@ class AccountTransfer(
     private fun smallText(stream: InputStream): String {
         val bytes = stream.readNBytes(MAX_SMALL_ENTRY + 1)
         if (bytes.size > MAX_SMALL_ENTRY) throw ImportException("a settings or manifest file in the export is too large")
-        return bytes.decodeToString()
+        return bytes.decodeToString().also(::checkDepth)
+    }
+
+    private fun checkDepth(text: String) {
+        if (jsonDepth(text) > MAX_JSON_DEPTH) throw ImportException("export JSON is nested too deeply")
     }
 
     /** One line of records.jsonl, or null at the end. A line longer than [MAX_LINE] chars is refused. */
@@ -406,6 +412,7 @@ class AccountTransfer(
             val text = reader.boundedLine(line + 1)?.removeSuffix("\r") ?: break
             line++
             if (text.isBlank()) continue
+            checkDepth(text)
             val r = runCatching { json.decodeFromString(SyncRecord.serializer(), text) }
                 .getOrElse { throw ImportException("records.jsonl line $line is not valid") }
             block(r, text.length)
@@ -418,6 +425,7 @@ class AccountTransfer(
         maxEntries: Int = MAX_ENTRIES,
         maxExpanded: Long = MAX_ENTRY_BYTES,
         maxPhoto: Long = MediaStore.MAX_UPLOAD_BYTES.toLong(),
+        expansionAllowance: Long = 32L shl 20,
         onEntry: (String, InputStream) -> Unit,
     ) {
         val upload = LimitedInputStream(input, MAX_UPLOAD_BYTES)
@@ -425,21 +433,35 @@ class AccountTransfer(
         var remaining = maxExpanded
         val buf = ByteArray(64 * 1024)
         try {
-            ZipInputStream(upload).use { zip ->
+            // Use actual DEFLATE consumption, independent of headers, read-ahead and trailing data.
+            var allowance = expansionAllowance
+            val archive = object : ZipInputStream(upload) {
+                fun excess(): Long = (inf.bytesWritten - MAX_RATIO * inf.bytesRead).coerceAtLeast(0)
+            }
+            archive.use { zip ->
                 while (true) {
                     val entry = try { zip.nextEntry } catch (_: IllegalArgumentException) { throw ImportException("invalid ZIP entry name") }
                         ?: break
                     val name = entry.name
                     if (names.size >= maxEntries) throw ImportException("too many files in the export")
-                    if (name.length > 256 || name.startsWith('/') || '\\' in name || ':' in name ||
-                        name.split('/').any { it == ".." || it == "." } || !names.add(name)) {
+                    if (name.length > 256) throw ImportException("ZIP entry name is too long")
+                    val photo = photoId(name)
+                    val key = if (photo == null) name else "photos/$photo.jpg"
+                    if (name.isEmpty() || name.any { it.isISOControl() } || "//" in name ||
+                        name.startsWith('/') || '\\' in name || ':' in name ||
+                        name.split('/').any { it == ".." || it == "." } || !names.add(key)) {
                         throw ImportException("invalid or repeated ZIP entry name")
                     }
-                    val limit = if (photoId(name) != null) minOf(remaining, maxPhoto) else remaining
-                    val stream = LimitedInputStream(NonClosing(zip), limit)
+                    val limit = if (photo != null) minOf(remaining, maxPhoto) else remaining
+                    val deflated = entry.method == ZipEntry.DEFLATED
+                    val stream = LimitedInputStream(NonClosing(zip), limit) {
+                        if (deflated && archive.excess() > allowance) throw ImportException("ZIP compression ratio is too high")
+                    }
                     onEntry(name, stream)
                     while (stream.read(buf) != -1) { /* check size and CRC, even for ignored files */ }
                     remaining -= stream.total
+                    // Share the allowance across entries, including ignored files.
+                    if (deflated) allowance -= archive.excess()
                 }
                 // ZipInputStream stops before the directory. Count the rest of a preview upload too.
                 upload.copyTo(OutputStream.nullOutputStream())
@@ -456,13 +478,18 @@ class AccountTransfer(
         override fun close() {}
     }
 
-    private class LimitedInputStream(input: InputStream, private val max: Long) : FilterInputStream(input) {
+    private class LimitedInputStream(
+        input: InputStream,
+        private val max: Long,
+        private val check: (() -> Unit)? = null,
+    ) : FilterInputStream(input) {
         var total = 0L
             private set
         private fun count(n: Int): Int {
             if (n > 0) {
                 total += n
                 if (total > max) throw ImportException("file is too large")
+                check?.invoke()
             }
             return n
         }
@@ -473,6 +500,7 @@ class AccountTransfer(
     companion object {
         const val MAX_UPLOAD_BYTES = 1L shl 30        // 1 GiB compressed
         const val MAX_ENTRY_BYTES = 8L shl 30         // 8 GiB uncompressed across all entries
+        private const val MAX_RATIO = 200L
         const val MAX_ENTRIES = 100_000
         private const val MAX_BATCH_CHARS = 4 shl 20
         const val MAX_SMALL_ENTRY = 1 shl 20            // settings.json, manifest.json

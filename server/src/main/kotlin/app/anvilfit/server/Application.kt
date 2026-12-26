@@ -979,8 +979,8 @@ fun Application.anvilfit(
                             ?: (if (subject != p.userId) media.getOwned(id, p.userId, thumb = thumb) else null)
                             ?: (if (media.sharedWith(p.userId, id)) media.getAny(id, thumb) else null)
                     if (img == null) { call.respond(HttpStatusCode.NotFound, ErrorResponse("no such photo")); return@get }
-                    // A member can withdraw sharing or change coaches between two reads of the same URL.
-                    call.response.header(HttpHeaders.CacheControl, if (subject == p.userId) "private, max-age=31536000, immutable" else "private, no-store")
+                    // Chat and task attachments can lose their audience even without a member query.
+                    call.response.header(HttpHeaders.CacheControl, "private, no-store")
                     call.response.header("X-Content-Type-Options", "nosniff")
                     call.respondBytes(img.bytes, ContentType.parse(img.contentType))
                 }
