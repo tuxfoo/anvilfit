@@ -114,6 +114,8 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class RecordRow(val sport: app.anvilfit.core.activity.RecordSport, val distanceM: Int, val best: EffortRow, val history: List<EffortRow> = emptyList())
 /** A workout left out of records (a drive saved as a run), which can be counted again. */
 @Serializable data class LeftOutRow(val workoutId: String, val start: kotlin.time.Instant, val title: String? = null)
+/** Which AnvilFit the server runs (GET /version; older servers don't have it). */
+@Serializable data class ServerVersion(val version: String, val commit: String? = null)
 @Serializable data class RecordsData(val records: List<RecordRow> = emptyList(), val excluded: List<LeftOutRow> = emptyList())
 /** POST /personal-records: a time typed in (a race result). */
 @Serializable data class ManualRecord(val sport: app.anvilfit.core.activity.RecordSport, val distanceM: Int, val seconds: Double, val achievedAt: kotlin.time.Instant)
@@ -337,6 +339,7 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun removeFavourite(id: String) = call<Unit>("DELETE", "/food/favourites/${java.net.URLEncoder.encode(id, "UTF-8")}", null)
 
     suspend fun me(): Me = call("GET", "/me", Me.serializer())
+    suspend fun version(): ServerVersion = call("GET", "/version", ServerVersion.serializer())
 
     /** The member's tasks on [date] (yyyy-mm-dd). */
     suspend fun tasksDay(date: String): List<app.anvilfit.core.tasks.TaskDay> =

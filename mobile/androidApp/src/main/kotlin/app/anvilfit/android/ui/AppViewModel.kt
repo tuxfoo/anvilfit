@@ -425,6 +425,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Logs a planned food as eaten in [meal], now; stays on the screen. */
     fun logPlanned(id: String, f: app.anvilfit.core.food.PlannedFood, meal: app.anvilfit.core.model.MealType) = addFood(id, app.anvilfit.core.food.MealPlans.entry(f, meal))
 
+    suspend fun serverVersion(id: String): Result<app.anvilfit.android.net.ServerVersion> = runCatching { apiFor(id).version() }
+
     suspend fun records(id: String): Result<Pair<app.anvilfit.android.net.RecordsData, app.anvilfit.core.model.UnitSystem>> = runCatching {
         val api = apiFor(id)
         api.personalRecords() to api.units()

@@ -23,6 +23,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.plugin
+import io.ktor.server.routing.getAllRoutes
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.ktor.utils.io.ByteWriteChannel
@@ -73,6 +75,30 @@ class SecurityTest {
 
     private suspend fun HttpClient.login(email: String, password: String): HttpResponse = post("/api/v1/auth/login") {
         contentType(ContentType.Application.Json); setBody(LoginRequest(email, password, "test"))
+    }
+
+    @Test
+    fun `every API route needs a sign-in except the few that can't`() = testApplication {
+        var root: io.ktor.server.routing.RoutingNode? = null
+        application {
+            anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true), pg.postgresDatabase)
+            root = plugin(io.ktor.server.routing.RoutingRoot)
+        }
+        startApplication()
+        val routes = root!!.getAllRoutes().filter { r -> r.selector is io.ktor.server.routing.HttpMethodRouteSelector }
+        fun signedIn(r: io.ktor.server.routing.RoutingNode) =
+            generateSequence(r) { it.parent }.any { it.selector is io.ktor.server.auth.AuthenticationRouteSelector }
+        val public = routes.filter { "/api/" in it.toString() && !signedIn(it) }
+            .map { it.toString().removePrefix("/api/v1/").replace(Regex("/\\(method:(\\w+)\\)$"), " $1") }.toSet()
+        assertTrue(routes.size > 100, "found the routes: ${routes.size}")
+        // Signing in, signing up and resetting a password; the sign-in page's look and rules; the
+        // nutrient list; calendar feeds (a secret file name, misses limited). A new route that isn't
+        // inside authenticate("api") fails here: add it only if it really has to work signed out.
+        assertEquals(setOf(
+            "auth/forgot POST", "auth/invite GET", "auth/login POST", "auth/passkey POST", "auth/passkey/options POST",
+            "auth/register POST", "auth/registration GET", "auth/reset POST", "auth/verify-email POST",
+            "branding GET", "branding/logo GET", "calendar/{file} GET", "community-rules GET", "meta/nutrients GET",
+        ), public)
     }
 
     @Test
@@ -211,6 +237,9 @@ class SecurityTest {
 
         assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/account/sessions/$phoneId") { bearerAuth(someone) }.status, "not someone else's")
         assertEquals(HttpStatusCode.OK, client.get("/api/v1/me") { bearerAuth(phone) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/version").status, "the version is for signed-in people only")
+        val version = client.get("/api/v1/version") { bearerAuth(phone) }.body<VersionResponse>()
+        assertEquals(java.io.File("../gradle.properties").readLines().single { it.startsWith("anvilfitVersion=") }.substringAfter('='), version.version)
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/account/sessions/$phoneId") { bearerAuth(laptop) }.status)
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(phone) }.status, "the lost phone is signed out")
 

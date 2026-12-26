@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +52,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.anvilfit.android.BuildConfig
 import app.anvilfit.android.R
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -109,10 +113,35 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onAdd: () -> Unit, onAc
                         modifier = Modifier.clickable(onClick = onAdd),
                     )
                 }
+                AboutCard(vm, accounts.distinctBy { it.serverUrl }.map { it.id to it.serverUrl })
             }
         }
     }
 }
+
+/** This app's version and each server's (one line per server the accounts are on). */
+@Composable
+private fun AboutCard(vm: AppViewModel, servers: List<Pair<String, String>>) {
+    val unknown = stringResource(R.string.settings_about_unknown)
+    var versions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(servers) {
+        versions = servers.associate { (id, url) ->
+            url to vm.serverVersion(id).fold({ versionText(it.version, it.commit) }, { unknown })
+        }
+    }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.settings_about_app, versionText(BuildConfig.VERSION_NAME, BuildConfig.COMMIT)), style = MaterialTheme.typography.bodyMedium)
+            for ((_, url) in servers) Text(
+                stringResource(R.string.settings_about_server, url.removePrefix("https://").removePrefix("http://"), versions[url] ?: "…"),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+private fun versionText(version: String, commit: String?) = if (commit.isNullOrEmpty()) version else "$version (${commit.take(7)})"
 
 @Composable
 private fun HealthConnectCard(hc: HcState, onGrant: () -> Unit, onAskRoute: () -> Unit, canReadAgain: Boolean, onReadAgain: (Instant) -> Unit) {

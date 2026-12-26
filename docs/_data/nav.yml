@@ -20,5 +20,6 @@
     - { url: /hr-insights.html, name: Heart-rate feedback }
     - { url: /hc-mapping.html, name: Health Connect mapping }
     - { url: /export-format.html, name: Export format }
+    - { url: /releasing.html, name: Versions and releases }
     - { url: /translating.html, name: Translating }
     - { url: /clean-room.html, name: Clean-room policy }

@@ -6,6 +6,17 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// One version for the server, the website and the app (the repo's gradle.properties). CI passes
+// -PversionCode (rising with every build), the commit and, for a release, -PversionName (the tag);
+// a local build is versionCode 1 and has no commit.
+val anvilfitVersion = providers.fileContents(rootProject.layout.projectDirectory.file("../gradle.properties")).asText
+    .map { t -> t.lineSequence().first { it.startsWith("anvilfitVersion=") }.substringAfter('=').trim() }
+val buildCommit = (providers.gradleProperty("commit").orElse(providers.environmentVariable("GITHUB_SHA"))).orElse("")
+    .map { c -> c.trim().lowercase().takeIf { it.matches(Regex("[0-9a-f]{7,40}")) }?.take(12).orEmpty() }
+
+// Release signing, only when a keystore is given (the release workflow decodes it from secrets).
+val releaseKeystore = providers.environmentVariable("ANVILFIT_KEYSTORE")
+
 android {
     namespace = "app.anvilfit.android"
     compileSdk = 37
@@ -15,8 +26,18 @@ android {
         // Health Connect is part of Android from 14 (API 34), including on GrapheneOS.
         minSdk = 34
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("versionCode").map(String::toInt).getOrElse(1)
+        versionName = providers.gradleProperty("versionName").orElse(anvilfitVersion).get()
+        buildConfigField("String", "COMMIT", "\"${buildCommit.get()}\"")
+    }
+
+    signingConfigs {
+        if (releaseKeystore.isPresent) create("release") {
+            storeFile = file(releaseKeystore.get())
+            storePassword = providers.environmentVariable("ANVILFIT_KEYSTORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("ANVILFIT_KEY_ALIAS").get()
+            keyPassword = providers.environmentVariable("ANVILFIT_KEY_PASSWORD").orElse(providers.environmentVariable("ANVILFIT_KEYSTORE_PASSWORD")).get()
+        }
     }
 
     buildTypes {
@@ -30,13 +51,14 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     // Lists the app's languages for Android's per-app language setting (from the values-* folders).
     androidResources { generateLocaleConfig = true }
     packaging {

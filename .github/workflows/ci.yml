@@ -4,6 +4,8 @@ on:
   pull_request:
   schedule:
     - cron: '17 6 * * 1'
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -46,7 +48,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
-      - run: cd mobile && ./gradlew :androidApp:assembleDebug :androidApp:lintDebug :androidApp:testDebugUnitTest --console=plain
+      # The release build too (R8 shrinking), unsigned, so a release tag doesn't find it broken first.
+      - run: cd mobile && ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:lintDebug :androidApp:testDebugUnitTest -PversionCode=${{ github.run_number }} --console=plain
       - uses: actions/upload-artifact@v6
         with:
           name: anvilfit-debug-apk

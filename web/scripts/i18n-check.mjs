@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Checks the translation files in src/i18n against English (en.json), before every build:
 //   errors (fail):  a key English doesn't have, different {placeholders} or <tags>, a plural without "other",
-//                   or a file that isn't valid JSON;
+//                   a key given twice in one object (JSON keeps the last silently), or a file that isn't valid JSON;
 //   warnings:       keys not translated yet (English shows instead), English keys nothing uses.
 // Keys used in the code are checked by TypeScript (svelte-check): see src/lib/i18n.svelte.ts.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -30,8 +30,33 @@ let errors = 0;
 const err = (msg) => { errors++; console.error(`i18n error: ${msg}`); };
 const warn = (msg) => console.warn(`i18n: ${msg}`);
 
+/** Keys repeated within one object: JSON.parse keeps the last one and says nothing. */
+function duplicateKeys(text) {
+  const found = [], stack = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '{') stack.push(new Set());
+    else if (c === '}') stack.pop();
+    else if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      const str = text.slice(i + 1, j);
+      i = j;
+      let k = j + 1;
+      while (/\s/.test(text[k] ?? '')) k++;
+      const keys = stack.at(-1);
+      if (text[k] === ':' && keys) { if (keys.has(str)) found.push(str); keys.add(str); }
+    }
+  }
+  return found;
+}
+
 function load(file) {
-  try { return flatten(JSON.parse(readFileSync(join(dir, file), 'utf8'))); }
+  try {
+    const text = readFileSync(join(dir, file), 'utf8');
+    for (const k of duplicateKeys(text)) err(`${file}: "${k}" is given twice in the same object`);
+    return flatten(JSON.parse(text));
+  }
   catch (e) { err(`${file}: ${e.message}`); return new Map(); }
 }
 

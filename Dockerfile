@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# The commit this image is built from (CI passes it): Settings → About on the website and the app shows it.
+ARG COMMIT=""
+
 FROM node:24-alpine AS web
+ARG COMMIT
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
+COPY gradle.properties /gradle.properties
 COPY web/ ./
-RUN npm run build
+RUN ANVILFIT_COMMIT="$COMMIT" npm run build
 
 FROM eclipse-temurin:17-jdk AS build
 WORKDIR /src
@@ -12,6 +17,8 @@ COPY . .
 RUN ./gradlew --no-daemon :server:installDist -x test
 
 FROM eclipse-temurin:17-jre
+ARG COMMIT
+ENV ANVILFIT_COMMIT=$COMMIT
 RUN useradd --system --uid 10001 anvilfit \
     && mkdir -p /var/lib/anvilfit && chown anvilfit /var/lib/anvilfit && chmod 700 /var/lib/anvilfit
 COPY --from=build /src/server/build/install/server /opt/anvilfit

@@ -1819,4 +1819,8 @@
     <string name="announce_none">No announcements yet.</string>
     <string name="announce_to_line">To %1$s · %2$s</string>
     <string name="announce_delete_confirm">Delete this announcement? Members won\'t see it any more.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_app">App version: %1$s</string>
+    <string name="settings_about_server">Server %1$s: %2$s</string>
+    <string name="settings_about_unknown">couldn\'t ask</string>
 </resources>

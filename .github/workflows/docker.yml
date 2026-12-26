@@ -1,0 +1,59 @@
+# The server image on Docker Hub, for development and testing: every commit on main that passed CI
+# is pushed as tuxfoo/anvilfit:dev and tuxfoo/anvilfit:dev-<commit>. Nothing is tagged latest or as a
+# release yet.
+# Needs two repository secrets (Settings → Secrets and variables → Actions): DOCKERHUB_USERNAME and
+# DOCKERHUB_TOKEN (a Docker Hub access token with Read & Write). Without them the job is skipped.
+name: Docker image (dev)
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: docker-dev
+  cancel-in-progress: true
+jobs:
+  push:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      HAS_LOGIN: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+    steps:
+      - if: env.HAS_LOGIN != 'true'
+        run: echo "::notice::DOCKERHUB_USERNAME / DOCKERHUB_TOKEN aren't set, so no image is pushed."
+      - if: env.HAS_LOGIN == 'true'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - if: env.HAS_LOGIN == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: env.HAS_LOGIN == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - if: env.HAS_LOGIN == 'true'
+        id: tag
+        run: echo "short=${SHA::12}" >> "$GITHUB_OUTPUT"
+      - if: env.HAS_LOGIN == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          build-args: COMMIT=${{ env.SHA }}
+          tags: |
+            tuxfoo/anvilfit:dev
+            tuxfoo/anvilfit:dev-${{ steps.tag.outputs.short }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.SHA }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -343,6 +343,14 @@
       "metric": "Metric (kg, km)",
       "imperial": "Imperial (lb, mi)",
       "browserZone": "Use this browser's time zone"
+    },
+    "about": {
+      "title": "About",
+      "website": "Website version",
+      "server": "Server version",
+      "unknown": "Couldn't ask the server",
+      "stale": "This page and the server are from different builds.",
+      "reload": "Reload"
     }
   },
   "meal": {
@@ -1257,7 +1265,7 @@
     "bookingsOff": "Scheduling is off for this server."
   },
   "food": {
-    "noTime": "no time",
+    "noTime": "No time: logged for the day under {meal}.",
     "barcodeExample": "e.g. 4006381333931",
     "macroSummary": "P {protein} · C {carbs} · F {fat} g",
     "recentFoods": "Recent foods",
@@ -1372,7 +1380,6 @@
     "allergens": "Allergens: {list}",
     "perServing": "Per serving: {values}",
     "perServingSize": "Per serving ({size}): {values}",
-    "noTime": "No time: logged for the day under {meal}.",
     "fileFailed": "{file}: {error}",
     "uploadFailed": "upload failed",
     "favourites": "Favourites",
