@@ -214,6 +214,20 @@ class SecurityTest {
     }
 
     @Test
+    fun `absurdly nested JSON is refused before it reaches the parser`() = testApplication {
+        val client = setup()
+        client.register("fake.nesting@example.com")
+        val token = client.login("fake.nesting@example.com", "correct horse battery").body<IssuedToken>().token
+        val deep = "{\"changes\":[{\"x\":" + "[".repeat(5000) + "]".repeat(5000) + "}]}"
+        val r = client.post("/api/v1/sync/changes") { bearerAuth(token); contentType(ContentType.Application.Json); setBody(deep) }
+        assertEquals(HttpStatusCode.BadRequest, r.status)
+        val normal = client.post("/api/v1/sync/changes") { bearerAuth(token); contentType(ContentType.Application.Json); setBody("{\"changes\":[]}") }
+        assertEquals(HttpStatusCode.OK, normal.status, "ordinary bodies still go through")
+        assertEquals(3, app.anvilfit.server.security.jsonDepth("""{"a":[{"b":"[[[[{{"}]}""".toByteArray()), "brackets in strings don't count")
+        assertEquals(2, app.anvilfit.server.security.jsonDepth("""{"a\"":["x\\"]}""".toByteArray()), "escaped quotes and backslashes")
+    }
+
+    @Test
     fun `an import with an enormous line is refused instead of filling memory`() = testApplication {
         val client = setup()
         client.register("fake.import@example.com")
