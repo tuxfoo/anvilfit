@@ -220,10 +220,22 @@ fun bodyLimitFor(call: ApplicationCall): Long? {
 }
 
 /** True if a URL's host is a name or address that isn't public (for anything the server fetches). */
+private val NAT64_PREFIX = byteArrayOf(0, 0x64, 0xff.toByte(), 0x9b.toByte(), 0, 0, 0, 0, 0, 0, 0, 0)
+
 fun isPrivateAddress(a: java.net.InetAddress): Boolean {
     if (a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress) return true
     val b = a.address
-    if (a is java.net.Inet6Address) return (b[0].toInt() and 0xfe) == 0xfc
+    if (a is java.net.Inet6Address) {
+        if ((b[0].toInt() and 0xfe) == 0xfc) return true // unique local
+        // Addresses that carry an IPv4 address inside, which a NAT64 or 6to4 gateway would reach: judge that one.
+        val embedded = when {
+            b.copyOfRange(0, 12).all { it == 0.toByte() } -> b.copyOfRange(12, 16)                          // ::a.b.c.d
+            b.copyOfRange(0, 12).contentEquals(NAT64_PREFIX) -> b.copyOfRange(12, 16)                     // 64:ff9b::/96
+            b[0] == 0x20.toByte() && b[1] == 0x02.toByte() -> b.copyOfRange(2, 6)                         // 2002::/16
+            else -> null
+        }
+        return embedded != null && isPrivateAddress(java.net.InetAddress.getByAddress(embedded))
+    }
     val o0 = b[0].toInt() and 0xff
     val o1 = b[1].toInt() and 0xff
     return o0 == 0 || // "this network"

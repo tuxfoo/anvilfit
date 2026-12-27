@@ -340,10 +340,12 @@ class SecurityTest {
 
     @Test
     fun `addresses the server must never fetch from`() {
-        for (a in listOf("127.0.0.1", "10.1.2.3", "192.168.1.5", "172.16.0.1", "169.254.169.254", "100.100.1.1", "0.1.2.3", "::1", "fd00::1", "fe80::1")) {
+        for (a in listOf("127.0.0.1", "10.1.2.3", "192.168.1.5", "172.16.0.1", "169.254.169.254", "100.100.1.1", "0.1.2.3", "::1", "fd00::1", "fe80::1",
+            // IPv4 inside IPv6: NAT64, 6to4 and the old IPv4-compatible form.
+            "64:ff9b::a00:1", "64:ff9b::7f00:1", "2002:c0a8:105::1", "::a9fe:a9fe")) {
             assertTrue(isPrivateAddress(InetAddress.getByName(a)), a)
         }
-        for (a in listOf("1.1.1.1", "93.184.216.34", "2606:4700::1111")) assertFalse(isPrivateAddress(InetAddress.getByName(a)), a)
+        for (a in listOf("1.1.1.1", "93.184.216.34", "2606:4700::1111", "64:ff9b::101:101", "2002:101:101::1")) assertFalse(isPrivateAddress(InetAddress.getByName(a)), a)
     }
 
     @Test
