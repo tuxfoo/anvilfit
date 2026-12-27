@@ -30,8 +30,8 @@
   async function edit(g: Group | null) {
     const run = editGate.start();
     if (isAdmin && !everyone.length) {
-      const people = (await api.get<{ id: string; email: string; displayName: string; role: string; disabled?: boolean }[]>('/admin/users').catch((e) => { if (!editGate.stale(run)) error = e.message; return []; }))
-        .filter((u) => u.role === 'MEMBER' && !u.disabled).map((u) => ({ id: u.id, email: u.email, displayName: u.displayName }));
+      const people = (await api.get<(PersonRef & { role: string; disabled?: boolean })[]>('/admin/users').catch((e) => { if (!editGate.stale(run)) error = e.message; return []; }))
+        .filter((u) => u.role === 'MEMBER' && !u.disabled).map((u) => ({ id: u.id, email: u.email, displayName: u.displayName, picture: u.picture }));
       if (editGate.stale(run)) return;
       everyone = people;
     }
@@ -110,7 +110,7 @@
           {#if session.me?.isAdmin}<p><button type="button" class="small-btn" onclick={() => go('admin')}>{t('coachGroups.assignInAdmin')}</button></p>{/if}
         {/if}
         {#each pickable as m (m.id)}
-          <label class="row small"><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> <Avatar id={m.id} name={who(m)} />{m.displayName || m.email}</label>
+          <label class="row small"><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> <Avatar id={m.id} picture={m.picture} name={who(m)} />{m.displayName || m.email}</label>
         {/each}
         {#each editing.others as m (m.id)}
           <label class="row small" title={t('coachGroups.addedAnotherCoachGroup')}><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> {who(m)} <span class="muted">{t('coachGroups.anotherCoachsMember')}</span></label>
@@ -121,7 +121,7 @@
         <p class="small muted">{t('coachGroups.everyCoachGroupSees')}</p>
         {#each staff as s (s.id)}
           <!-- A coach can't make a group they don't coach: their own box stays ticked until it exists. -->
-          <label class="row small"><input type="checkbox" checked={editing.coachIds.includes(s.id)} disabled={!isAdmin && !editing.id && s.id === me()} onchange={() => toggleCoach(s.id)} /> <Avatar id={s.id} name={who(s)} />{s.displayName || s.email}{s.id === me() ? ` (${t('common.you')})` : ''}</label>
+          <label class="row small"><input type="checkbox" checked={editing.coachIds.includes(s.id)} disabled={!isAdmin && !editing.id && s.id === me()} onchange={() => toggleCoach(s.id)} /> <Avatar id={s.id} picture={s.picture} name={who(s)} />{s.displayName || s.email}{s.id === me() ? ` (${t('common.you')})` : ''}</label>
         {/each}
       </fieldset>
       <div class="row"><button type="button" onclick={() => (editing = null)}>{t('common.cancel')}</button><button class="primary" disabled={busy}>{t('coachGroups.saveGroup')}</button></div>

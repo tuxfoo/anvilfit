@@ -234,7 +234,7 @@
   {#if session.me}
     <h2>{t('picture.title')}</h2>
     {#key profileRevision}
-      <ProfilePicture id={session.me.userId} name={session.me.displayName || session.me.email} />
+      <ProfilePicture bind:picture={session.me.picture} id={session.me.userId} name={session.me.displayName || session.me.email} />
     {/key}
     <p class="small muted">{t('picture.hint')}</p>
   {/if}

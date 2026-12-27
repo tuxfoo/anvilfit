@@ -119,6 +119,7 @@ export const scenarios = {
     })()`)
     await b.click('.row:has(.avatar) button.primary')
     await b.wait("$('.row:has(.avatar) button.danger') && $('.avatar img')?.naturalWidth === 1")
+    assert.equal(b.api.lastPicture, 'kit-2')
     await b.evaluate('window.confirm = () => true')
     await b.click('.row:has(.avatar) button.danger')
     await b.wait("$('.avatar')?.innerText === 'K' && !$('.row:has(.avatar) button.danger')")

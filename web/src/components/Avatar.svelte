@@ -7,8 +7,8 @@
 </script>
 
 <script lang="ts">
-  let { id, name, size = 30, preview, revision = 0, onload }: {
-    id: string; name: string; size?: number; preview?: File; revision?: number; onload?: (hasPicture: boolean) => void;
+  let { id, name, size = 30, preview, picture }: {
+    id: string; name: string; size?: number; preview?: File; picture?: string | null;
   } = $props();
   let url = $state('');
   const initials = $derived(name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || '?');
@@ -20,9 +20,9 @@
       url = local;
       return () => URL.revokeObjectURL(local);
     }
-    if (!id) return;
-    const key = JSON.stringify([auth.token, id, revision]);
-    const entry = active.get(key) ?? { blob: api.blob('/profile-pictures/' + encodeURIComponent(id)), users: 0 };
+    if (!id || !picture) return;
+    const key = JSON.stringify([auth.token, id, picture]);
+    const entry = active.get(key) ?? { blob: api.blob('/profile-pictures/' + encodeURIComponent(id) + '?v=' + encodeURIComponent(picture)), users: 0 };
     active.set(key, entry);
     entry.users++;
     let disposed = false;
@@ -31,8 +31,7 @@
       if (disposed) return;
       src = URL.createObjectURL(blob);
       url = src;
-      onload?.(true);
-    }, () => { if (!disposed) onload?.(false); });
+    }, () => { /* Keep initials on failure. */ });
     return () => {
       disposed = true;
       if (src) URL.revokeObjectURL(src);

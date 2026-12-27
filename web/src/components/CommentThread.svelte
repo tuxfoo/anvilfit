@@ -173,7 +173,7 @@
     {#each visible as c (c.id)}
       <article class="comment" class:mine={c.mine}>
         <div class="meta small">
-          {#if c.author}<Avatar id={c.author.id} name={c.author.displayName || c.author.email} />{/if}
+          {#if c.author}<Avatar id={c.author.id} picture={c.author.picture} name={c.author.displayName || c.author.email} />{/if}
           <strong>{who(c)}</strong>
           <span class="muted">{dateTime(c.createdAt, tz())}{c.editedAt ? t('comments.edited') : ''}</span>
           <span class="acts">

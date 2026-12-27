@@ -14,8 +14,8 @@ export function stub() {
   const pictures = new Map([['river', pixel], ['kit', pixel]])
   let signedIn = false
   const records = new Map()
-  const member = { id: 'river', displayName: 'River Pike', email: 'river@example.test' }
-  const author = { id: 'kit', displayName: 'Kit', email: 'kit@example.test' }
+  const member = { id: 'river', picture: 'river-1', displayName: 'River Pike', email: 'river@example.test' }
+  const author = { id: 'kit', picture: 'kit-1', displayName: 'Kit', email: 'kit@example.test' }
   const messages = Array.from({ length: 51 }, (_, i) => ({
     id: 'note-' + i, recordId: 'thread', author: member, mine: false, photos: [],
     body: i ? 'Walk number ' + i : 'First walk',
@@ -32,7 +32,7 @@ export function stub() {
   const olderPosts = []
   function post(id, body) {
     return {
-      id, body, author: { id: 'kit', name: 'Kit', coach: true }, mine: true, photos: [],
+      id, body, author: { id: 'kit', picture: author.picture, name: 'Kit', coach: true }, mine: true, photos: [],
       createdAt: '2026-12-16T12:00:00Z', reactions: [], comments: [],
     }
   }
@@ -57,11 +57,13 @@ export function stub() {
       return { token: 'test-token' }
     }
     assert.ok(signedIn && req.headers.authorization === 'Bearer test-token', 'Unauthenticated ' + route)
-    if (route === 'PUT /me/picture') { pictures.set('kit', raw); res.statusCode = 204; return }
-    if (route === 'DELETE /me/picture') { pictures.delete('kit'); res.statusCode = 204; return }
+    if (route === 'PUT /me/picture') { pictures.set('kit', raw); author.picture = 'kit-2'; return { id: author.picture } }
+    if (route === 'DELETE /me/picture') { pictures.delete('kit'); author.picture = null; res.statusCode = 204; return }
     if (route.startsWith('GET /profile-pictures/')) {
       const picture = pictures.get(path.split('/').at(-1))
-      if (!picture) { res.statusCode = 404; return {} }
+      assert.ok(picture, 'Unexpected picture request for ' + path)
+      assert.equal(query.get('v'), path.endsWith('/kit') ? author.picture : member.picture)
+      handle.lastPicture = query.get('v')
       res.setHeader('Content-Type', 'image/png')
       return picture
     }
@@ -77,7 +79,7 @@ export function stub() {
         handle.loggedOut = true
         return {}
       case 'GET /version': return { version: '9.9.9', commit: 'fedcba9876543' }
-      case 'GET /me': return { userId: 'kit', email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }
+      case 'GET /me': return { userId: 'kit', picture: author.picture, email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }
       case 'POST /sync/changes': {
         if (handle.expire) {
           handle.expire = signedIn = false

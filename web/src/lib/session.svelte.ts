@@ -7,13 +7,13 @@ import { api, auth, viewAs } from './api';
 import type { Nutrient, UserSettings } from './types';
 
 export type Role = 'MEMBER' | 'COACH' | 'ADMIN';
-export interface Me { userId: string; email: string; role: Role; isAdmin: boolean; isStaff: boolean; mustAcceptRules?: boolean; bookings?: boolean; displayName?: string }
+export interface Me { picture?: string | null; userId: string; email: string; role: Role; isAdmin: boolean; isStaff: boolean; mustAcceptRules?: boolean; bookings?: boolean; displayName?: string }
 
 /** Whether the community-rules dialog is showing (see RulesDialog). */
 export const rulesPrompt = $state({ open: false });
 
 /** App-wide state: who is signed in and their settings. */
-export interface PersonRef { id: string; email: string; displayName: string }
+export interface PersonRef { picture?: string | null; id: string; email: string; displayName: string }
 
 type MemberSettings = Pick<UserSettings, 'timeZone' | 'units' | 'hiddenFromCoaches' | 'shareProgressPhotos'>
   & { fasting: { enabled: boolean } };
