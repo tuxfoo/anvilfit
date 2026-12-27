@@ -225,6 +225,13 @@ class AccountTransferTest {
         assertEquals(1, full.rejected)
         assertEquals(0, full.photosImported)
         assertEquals(1048575L, client.get("/api/v1/me/storage") { bearerAuth(other) }.body<StorageUsage>().usedBytes)
+        // Direct uploads that would cross the quota are refused as they're stored, not only once it's already full.
+        val over = client.post("/api/v1/media") { bearerAuth(other); setBody(sidewaysJpeg()) }
+        assertEquals(HttpStatusCode.PayloadTooLarge, over.status)
+        assertTrue("storage_full" in over.body<String>())
+        val tone = javaClass.getResourceAsStream("/voice/tone.webm")!!.readBytes()
+        assertEquals(HttpStatusCode.PayloadTooLarge, client.post("/api/v1/media/voice") { bearerAuth(other); setBody(tone) }.status)
+        assertEquals(1048575L, client.get("/api/v1/me/storage") { bearerAuth(other) }.body<StorageUsage>().usedBytes)
         quota(1024)
         val result = client.post("/api/v1/account/import?kinds=${RecordKinds.NUTRITION}") { bearerAuth(other); setBody(zip) }.body<ImportResult>()
         assertEquals(1, result.unchanged)

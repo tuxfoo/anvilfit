@@ -18,7 +18,10 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 
-class MediaException(message: String) : Exception(message)
+open class MediaException(message: String) : Exception(message)
+
+/** The account's photo and voice-note storage is full (answered as 413). */
+class StorageFullException(message: String) : MediaException(message)
 
 @Serializable
 data class StoredImage(
@@ -61,16 +64,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         val fullBytes = crypto?.encrypt(id, "full", bytes) ?: bytes
         val thumbBytes = thumb?.let { crypto?.encrypt(id, "thumb", it) ?: it }
         fun store(c: Connection) {
-            if (owner != null && quotaBytes > 0) {
-                // Serialize imports for this account. Count both stored sizes, including encryption.
-                c.prepareStatement("SELECT id FROM users WHERE id = ? FOR UPDATE").use { st ->
-                    st.setObject(1, owner)
-                    st.executeQuery().use { it.next() }
-                }
-                if (c.usage(owner) + fullBytes.size + (thumbBytes?.size ?: 0) > quotaBytes) {
-                    throw MediaException("photo storage is full")
-                }
-            }
+            if (owner != null) c.checkQuota(owner, quotaBytes, fullBytes.size.toLong() + (thumbBytes?.size ?: 0))
             c.prepareStatement(
                 """
                 INSERT INTO media (id, owner_id, content_type, width, height, bytes, purpose, thumb, encrypted)
@@ -97,14 +91,16 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
      * Stores a voice note (see [VoiceNotes]): checked, rebuilt as a clean WebM file, at most
      * [VoiceNotes.MAX_MS] long. With [id], does nothing if that id already exists.
      */
-    fun putVoice(owner: UUID, input: InputStream, id: UUID = UUID.randomUUID()): StoredVoice {
+    fun putVoice(owner: UUID, input: InputStream, id: UUID = UUID.randomUUID(), quotaBytes: Long = 0): StoredVoice {
         val raw = readLimited(input, VoiceNotes.MAX_BYTES, "recording")
         val clip = VoiceNotes.read(raw)
         val ms = clip.durationMs
         if (ms > VoiceNotes.MAX_MS) throw MediaException("a voice note can be ${VoiceNotes.MAX_MS / 60_000} minutes at most")
         if (ms < VoiceNotes.MIN_MS) throw MediaException("the recording is too short")
         val bytes = VoiceNotes.toWebm(clip)
-        ds.connection.use { c ->
+        val stored = crypto?.encrypt(id, "full", bytes) ?: bytes
+        ds.transaction { c ->
+            c.checkQuota(owner, quotaBytes, stored.size.toLong())
             c.prepareStatement(
                 """
                 INSERT INTO media (id, owner_id, content_type, width, height, bytes, purpose, duration_ms, encrypted)
@@ -114,7 +110,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                 st.setObject(1, id)
                 st.setObject(2, owner)
                 st.setString(3, VoiceNotes.CONTENT_TYPE)
-                st.setBytes(4, crypto?.encrypt(id, "full", bytes) ?: bytes)
+                st.setBytes(4, stored)
                 st.setInt(5, ms.toInt())
                 st.setBoolean(6, crypto != null)
                 st.executeUpdate()
@@ -205,6 +201,22 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
 
     /** Bytes of photos (both sizes) and voice notes [owner] has stored. */
     fun usage(owner: UUID): Long = ds.connection.use { it.usage(owner) }
+
+    /**
+     * Refuses [adding] more bytes when they'd take [owner] past [quotaBytes] (0 = no limit). Locks the
+     * account's row first, so uploads at the same moment are counted one after another and can't all
+     * slip under the limit together. Call inside the transaction that stores the file.
+     */
+    private fun Connection.checkQuota(owner: UUID, quotaBytes: Long, adding: Long) {
+        if (quotaBytes <= 0) return
+        prepareStatement("SELECT id FROM users WHERE id = ? FOR UPDATE").use { st ->
+            st.setObject(1, owner)
+            st.executeQuery().use { it.next() }
+        }
+        if (usage(owner) + adding > quotaBytes) {
+            throw StorageFullException("storage is full (${quotaBytes / 1_048_576} MB). Delete some photos or voice notes, or ask your server's admin for more space.")
+        }
+    }
 
     private fun Connection.usage(owner: UUID): Long =
         prepareStatement("SELECT coalesce(sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)), 0) FROM media WHERE owner_id = ? AND purpose IN ('photo', 'voice')").use { st ->
