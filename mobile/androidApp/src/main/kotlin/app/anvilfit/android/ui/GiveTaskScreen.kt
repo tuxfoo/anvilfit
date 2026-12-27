@@ -60,7 +60,7 @@ private fun CoachTaskForm(vm: AppViewModel, id: String, member: String?, origina
 }
 
 @Composable
-fun CoachTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: (String?) -> Unit) {
+fun CoachTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onMember: (String) -> Unit, onEdit: (String?) -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var deleting by remember { mutableStateOf<TaskInfo?>(null) }
@@ -78,7 +78,7 @@ fun CoachTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: (
         key(reload) {
             MemberRead({ vm.taskProgress(id) }) { progress ->
                 if (progress.isNotEmpty()) Text(stringResource(R.string.day_today), style = MaterialTheme.typography.titleLarge)
-                for (p in progress) ProgressCard(p, vm.unitsOf(id))
+                for (p in progress) ProgressCard(p, vm.unitsOf(id), onMember)
             }
             Text(stringResource(R.string.coach_assigned), style = MaterialTheme.typography.titleLarge)
             MemberRead({ vm.coachTasks(id) }) { list ->
@@ -118,7 +118,7 @@ fun CoachTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: (
 }
 
 @Composable
-private fun ProgressCard(p: TaskProgress, units: app.anvilfit.core.model.UnitSystem) {
+private fun ProgressCard(p: TaskProgress, units: app.anvilfit.core.model.UnitSystem, onMember: (String) -> Unit) {
     val res = LocalResources.current
     val total = p.done.size + p.notDone.size
     Card(Modifier.fillMaxWidth()) {
@@ -134,7 +134,8 @@ private fun ProgressCard(p: TaskProgress, units: app.anvilfit.core.model.UnitSys
                 for (m in people) Text(listOfNotNull(m.name,
                     p.results[m.id]?.let { v -> p.task.measure?.let { res.resultText(it, v, units) } },
                     p.streaks[m.id]?.takeIf { it > 1 }?.let { res.streakLabel(p.task, it) },
-                ).joinToString(" · "))
+                ).joinToString(" · "), color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().opens(R.string.members_view) { onMember(m.id) }.padding(vertical = 8.dp))
             }
         }
     }

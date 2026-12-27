@@ -203,7 +203,8 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("coachcheckin:") -> screen.removePrefix("coachcheckin:").split("/").let { p -> app.anvilfit.android.ui.CoachCheckInScreen(vm, p[0], p[1], back) }
                         screen.startsWith("announce:") -> app.anvilfit.android.ui.CoachAnnouncementsScreen(vm, screen.removePrefix("announce:"), back)
                         screen.startsWith("coachtasks:") -> screen.removePrefix("coachtasks:").let { id ->
-                            app.anvilfit.android.ui.CoachTasksScreen(vm, id, back) { go(CoachTaskRoute(id, task = it).screen()) }
+                            app.anvilfit.android.ui.CoachTasksScreen(vm, id, back,
+                                onMember = { go("member:$id/$it") }, onEdit = { go(CoachTaskRoute(id, task = it).screen()) })
                         }
                         screen.startsWith("givetask:") -> CoachTaskRoute.parse(screen)?.let {
                             app.anvilfit.android.ui.GiveTaskScreen(vm, it.account, it.member, it.task, back)

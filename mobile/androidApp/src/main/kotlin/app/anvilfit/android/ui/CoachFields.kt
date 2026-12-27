@@ -2,6 +2,8 @@
 package app.anvilfit.android.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,22 +37,30 @@ internal fun AudiencePicker(vm: AppViewModel, id: String, initial: Audience, ena
             Text(pluralStringResource(R.plurals.coach_reach, count, count))
         }
         TextButton(enabled = enabled, onClick = { expanded = !expanded }) {
-            Text(stringResource(if (expanded) R.string.common_close else R.string.coach_choose))
+            Text(stringResource(if (expanded) R.string.coach_hide_picker else R.string.coach_choose))
         }
         if (expanded) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.coach_search)) })
-            if (groups.isNotEmpty()) Text(stringResource(R.string.announce_groups), style = MaterialTheme.typography.labelLarge)
-            for (g in groups) if (g.name.contains(query.trim(), true)) {
-                Tick(pluralStringResource(R.plurals.announce_group_members, g.members.size, g.name, g.members.size), g.id in groupIds, enabled) {
-                    groupIds = if (it) groupIds + g.id else groupIds - g.id
+            val shownGroups = groups.filter { it.name.contains(query.trim(), true) }
+            val shownMembers = members.filter { "${it.displayName} ${it.email}".contains(query.trim(), true) }
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+                if (shownGroups.isNotEmpty()) item {
+                    Text(stringResource(R.string.announce_groups), style = MaterialTheme.typography.labelLarge)
                 }
-            }
-            if (members.isNotEmpty()) Tick(stringResource(R.string.coach_all), members.all { it.id in memberIds }, enabled) { all ->
-                memberIds = if (all) members.map { it.id } else emptyList()
-            }
-            for (m in members) if ("${m.displayName} ${m.email}".contains(query.trim(), true)) {
-                Tick(m.displayName.ifBlank { m.email }, m.id in memberIds, enabled) {
-                    memberIds = if (it) memberIds + m.id else memberIds - m.id
+                items(shownGroups, key = { "group:${it.id}" }) { g ->
+                    Tick(pluralStringResource(R.plurals.announce_group_members, g.members.size, g.name, g.members.size), g.id in groupIds, enabled) {
+                        groupIds = if (it) groupIds + g.id else groupIds - g.id
+                    }
+                }
+                if (members.isNotEmpty() && query.isBlank()) item {
+                    Tick(stringResource(R.string.coach_all), members.all { it.id in memberIds }, enabled) { all ->
+                        memberIds = if (all) members.map { it.id } else emptyList()
+                    }
+                }
+                items(shownMembers, key = { "member:${it.id}" }) { m ->
+                    Tick(m.displayName.ifBlank { m.email }, m.id in memberIds, enabled) {
+                        memberIds = if (it) memberIds + m.id else memberIds - m.id
+                    }
                 }
             }
         }

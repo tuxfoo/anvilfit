@@ -1873,4 +1873,5 @@
     <string name="coach_numbered">Numbered list</string>
     <string name="coach_link">Link</string>
     <string name="coach_video_hint">Select text to format it. Paste a video URL on its own line to add a video link.</string>
+    <string name="coach_hide_picker">Hide recipient list</string>
 </resources>
