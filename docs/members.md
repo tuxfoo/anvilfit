@@ -64,6 +64,10 @@ or workout count.
 
 ## Messages, groups and bookings
 
+Under **Account → Profile picture**, choose a PNG or JPEG, check the preview and select **Save**.
+Use **Remove picture** to go back to initials. You, people in your groups, assigned coaches and members,
+people with whom you have a direct message conversation and admins can see your picture.
+
 - **Messages** are between you and a coach. Group chats under **Social** are visible to the group and its coaches.
 - **Report** sends admins the reported text and your identity. Blocking someone stops direct
   messages. To remove a coach’s access, ask your admin to check both assignments and groups.
@@ -89,7 +93,8 @@ ask your admin for a reset link.
 inside are unencrypted. The [export](export-format.md) omits sign-in details and bookings.
 
 On the other server, use **Account → Import** (up to 1 GB). Choose record types and dates.
-Preview sends the whole ZIP to that server. Only photos linked to imported records are restored, up to your storage limit.
+Preview sends the whole ZIP to that server. Importing settings also restores the profile picture if present.
+Only record photos linked to imported records are restored, up to your storage limit.
 If space runs out, free some and import the same ZIP again to restore the missing photos. Importing settings replaces
 your preferences, including coach sharing. Repeat imports use the same record IDs. Comments,
 voice notes, meal plans, workout templates and programs are for reading only.
