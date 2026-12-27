@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import androidx.core.net.toUri
+import app.anvilfit.core.tasks.Audience
+import app.anvilfit.core.tasks.AnnouncementInput
 import android.app.Activity
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -475,10 +478,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Puts a workout on the member's tasks, or starts a program ([on]'s date); an error message, or null. */
-    suspend fun planWorkout(id: String, workout: String, on: app.anvilfit.android.net.AssignRow): String? =
-        runCatching { apiFor(id).planWorkout(workout, on) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
-    suspend fun startProgram(id: String, program: String, date: String): String? =
-        runCatching { apiFor(id).startProgram(program, date) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun planWorkout(id: String, workout: String, on: app.anvilfit.android.net.AssignRow, audience: Audience = Audience()): String? =
+        runCatching { apiFor(id).planWorkout(workout, on, audience) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun startProgram(id: String, program: String, date: String, audience: Audience = Audience()): String? =
+        runCatching { apiFor(id).startProgram(program, date, audience) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
     suspend fun exercises(id: String, text: String, muscle: String?, doable: Boolean, offset: Int) = runCatching { apiFor(id).exercises(text, muscle, doable, offset) }
     suspend fun saveWorkout(id: String, workout: String?, w: app.anvilfit.core.exercises.Workout): String? =
@@ -504,6 +507,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val staffCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     suspend fun coachMembers(id: String) = runCatching { apiFor(id).coachMembers() }
     suspend fun coachOverview(id: String, days: Int) = runCatching { apiFor(id).coachOverview(days) }
+    suspend fun memberTasks(id: String, member: String, date: java.time.LocalDate) =
+        runCatching { apiFor(id).tasksDay(date.toString(), member) }
     suspend fun memberDay(id: String, member: String, date: java.time.LocalDate) = runCatching { apiFor(id).memberDay(member, date.toString()) }
     suspend fun memberWorkout(id: String, member: String, recordId: String) = runCatching {
         val api = apiFor(id)
@@ -525,9 +530,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun memberSettings(id: String, member: String) = runCatching { apiFor(id).memberSettings(member) }
-    /** Null when the task was set, else what went wrong. */
-    suspend fun giveTask(id: String, member: String, task: app.anvilfit.core.tasks.OwnTask): String? =
-        runCatching { apiFor(id).giveTask(task, listOf(member)) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun coachTasks(id: String) = runCatching { apiFor(id).coachTasks() }
+    suspend fun taskProgress(id: String) = runCatching { apiFor(id).taskProgress() }
+    suspend fun deleteCoachTask(id: String, task: String) =
+        runCatching { apiFor(id).deleteCoachTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun saveCoachTask(id: String, editing: String?, task: app.anvilfit.core.tasks.OwnTask, audience: Audience, picked: List<String>): String? =
+        runCatching {
+            val photos = attachmentIds(id, task.photos, picked)
+            apiFor(id).saveCoachTask(editing, task.copy(photos = photos), audience)
+        }.exceptionOrNull()?.let(::sendError)
+
     /** A check-in a coach takes for a member (weight in kg, lengths in cm); null when saved, else what went wrong. */
     suspend fun checkInForMember(id: String, member: String, at: kotlin.time.Instant, values: Map<MeasurementType, Double>): String? = runCatching {
         val changes = values.map { (type, v) ->
@@ -541,8 +553,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun coachAnnouncements(id: String) = runCatching { apiFor(id).coachAnnouncements() }
     suspend fun coachGroups(id: String) = runCatching { apiFor(id).coachGroups() }
     /** Null when it was sent (or deleted), else what went wrong. */
-    suspend fun announce(id: String, body: String, memberIds: List<String>, groupIds: List<String>): String? =
-        runCatching { apiFor(id).announce(body, memberIds, groupIds) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun announce(id: String, editing: String?, body: String, audience: Audience, photos: List<String>, picked: List<String>): String? =
+        runCatching {
+            val input = AnnouncementInput(body, attachmentIds(id, photos, picked))
+            apiFor(id).announce(editing, input, audience)
+        }.exceptionOrNull()?.let(::sendError)
     suspend fun deleteAnnouncement(id: String, announcement: String): String? =
         runCatching { apiFor(id).deleteAnnouncement(announcement) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun setMemberNotify(id: String, member: String, notify: Boolean) = runCatching { apiFor(id).setMemberNotify(member, notify) }
@@ -568,10 +583,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun blocked(id: String) = runCatching { apiFor(id).blocked() }
     suspend fun unblock(id: String, person: String) = runCatching { apiFor(id).unblock(person).also { blockChanged(id) } }
     /** [c]: the conversation it's in, or null for a comment in the account's own threads. */
-    suspend fun editMessage(id: String, c: app.anvilfit.android.net.ConversationRow?, m: app.anvilfit.android.net.MessageRow, body: String): String? =
-        runCatching { apiFor(id).editMessage(c, meId(id), m, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
-    suspend fun deleteMessage(id: String, c: app.anvilfit.android.net.ConversationRow?, message: String): String? =
-        runCatching { apiFor(id).deleteMessage(c, meId(id), message) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun editMessage(id: String, member: String?, m: app.anvilfit.android.net.MessageRow, body: String): String? =
+        runCatching { apiFor(id).editMessage(member?.takeUnless { it == meId(id) }, m, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun deleteMessage(id: String, member: String?, message: String): String? =
+        runCatching { apiFor(id).deleteMessage(member?.takeUnless { it == meId(id) }, message) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? = runCatching {
         val me = meId(id)
         val member = c.memberId.takeIf { it != me }
@@ -695,9 +710,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             buf.toByteArray()
         } ?: throw java.io.FileNotFoundException(uri.toString())
     }
+    /** Existing media IDs stay on the record. Only the new picker URIs need to be uploaded. */
+    private suspend fun attachmentIds(id: String, retained: List<String>, picked: List<String>): List<String> {
+        require(retained.size + picked.size <= MAX_PICTURES) { str(R.string.error_save) }
+        return retained + uploadPictures(id, picked.map { it.toUri() })
+    }
+
     /** Uploads picked pictures for a message or post; [member]: whose account they go in, when it isn't the writer's. */
     private suspend fun uploadPictures(id: String, pictures: List<android.net.Uri>, member: String? = null): List<String> =
-        pictures.take(4).map { apiFor(id).uploadPhoto(readPicture(it, 2048), member).id }
+        pictures.take(MAX_PICTURES).map { apiFor(id).uploadPhoto(readPicture(it, 2048), member).id }
     /** Uploads a recorded voice note (then deletes the phone's file); its id, or null when there's none. */
     private suspend fun uploadVoice(id: String, voice: java.io.File?, member: String? = null): String? {
         if (voice == null) return null
@@ -807,7 +828,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Today's comment thread on the account (the website's "Comments on today"); [coached]: someone coaches the member there. */
     /** [unread]: comments the member hadn't seen before this read (reading the comments marks them seen). */
-    data class DayThread(val id: String, val comments: List<app.anvilfit.android.net.MessageRow>, val coached: Boolean, val unread: Int = 0)
+    data class DayThread(val id: String, val comments: List<app.anvilfit.android.net.MessageRow>, val coached: Boolean, val unread: Int = 0, val member: String? = null)
     suspend fun dayThread(id: String): Result<DayThread> = runCatching {
         val api = apiFor(id)
         val thread = api.dayThread(java.time.LocalDate.now(zoneOf(id)))
@@ -818,13 +839,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     /** The comments on one of the account's records (a workout), shown whether or not anyone coaches the member. */
-    suspend fun recordThread(id: String, record: String): Result<DayThread> = runCatching {
+    suspend fun recordThread(id: String, record: String, member: String? = null): Result<DayThread> = runCatching {
         val api = apiFor(id)
-        val count = api.commentCount(record)
-        DayThread(record, if (count.total > 0) api.comments(record) else emptyList(), coached = true, count.unread)
+        val count = api.commentCount(record, member)
+        DayThread(record, if (count.total > 0) api.comments(record, member) else emptyList(), coached = true, count.unread, member)
     }
-    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? =
-        runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures), uploadVoice(id, voice)) }.exceptionOrNull()?.let(::sendError)
+    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null, member: String? = null): String? =
+        runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures, member), uploadVoice(id, voice, member), member) }.exceptionOrNull()?.let(::sendError)
 
     suspend fun chats(id: String): Result<List<app.anvilfit.android.net.ChatRow>> = runCatching { apiFor(id).chats() }
     suspend fun chat(id: String, chat: String, before: kotlin.time.Instant? = null): Result<app.anvilfit.android.net.ChatPageRow> = runCatching { apiFor(id).chat(chat, before) }
@@ -861,12 +882,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         photo(id, mediaId, thumb, member = c.memberId.takeIf { runCatching { meId(id) }.getOrNull() != it })
 
     suspend fun ownTasks(id: String) = runCatching { apiFor(id).ownTasks() }
-    suspend fun saveOwnTask(id: String, task: String?, t: app.anvilfit.core.tasks.OwnTask): String? =
-        runCatching { apiFor(id).saveOwnTask(task, t) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun saveOwnTask(id: String, task: String?, t: app.anvilfit.core.tasks.OwnTask, picked: List<String>): String? =
+        runCatching {
+            apiFor(id).saveOwnTask(task, t.copy(photos = attachmentIds(id, t.photos, picked)))
+        }.exceptionOrNull()?.let(::sendError)
     suspend fun deleteOwnTask(id: String, task: String): String? =
         runCatching { apiFor(id).deleteOwnTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
-    suspend fun taskHistory(id: String, dayId: String) = runCatching { apiFor(id).taskHistory(dayId) }
+    suspend fun taskHistory(id: String, dayId: String, member: String? = null) = runCatching { apiFor(id).taskHistory(dayId, member) }
     suspend fun setTaskDone(id: String, dayId: String, done: Boolean): String? =
         runCatching { apiFor(id).taskDone(dayId, done) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 

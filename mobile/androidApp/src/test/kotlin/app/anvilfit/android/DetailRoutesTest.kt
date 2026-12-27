@@ -25,4 +25,21 @@ class DetailRoutesTest {
         assertEquals(listOf("account"), taskRouteParts("tasks:account"))
         assertNull(taskRouteParts("tasks:account/bad-date/id"))
     }
+
+    @Test fun coachTaskRoutes() {
+        for (route in listOf(CoachTaskRoute("a"), CoachTaskRoute("a", "m/+"), CoachTaskRoute("a", task = "id/a+b %2F"))) {
+            assertEquals(route, CoachTaskRoute.parse(route.screen()))
+        }
+        assertNull(CoachTaskRoute.parse("givetask:a/edit/"))
+        assertNull(CoachTaskRoute.parse("givetask:a/no/t"))
+        assertNull(CoachTaskRoute.parse("givetask:a/%zz"))
+        assertNull(CoachTaskRoute.parse("tasks:a"))
+    }
+
+    @Test fun memberTaskKeepsDateZoneAndSubject() {
+        val route = MemberDetailRoute("a", "m", "tasks", "2026-12-28/id/a+b", ZoneId.of("Pacific/Auckland"))
+        assertEquals(route, MemberDetailRoute.parse(route.screen()))
+        assertNull(MemberDetailRoute.parse(route.copy(key = "bad-date/id").screen()))
+        assertNull(MemberDetailRoute.parse(route.copy(key = "2026-12-28/").screen()))
+    }
 }

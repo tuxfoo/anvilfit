@@ -195,21 +195,32 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("emailnotify:") -> app.anvilfit.android.ui.EmailNotifyScreen(vm, screen.removePrefix("emailnotify:"), back)
                         screen.startsWith("pushkinds:") -> app.anvilfit.android.ui.PushKindsScreen(vm, screen.removePrefix("pushkinds:"), back)
                         screen.startsWith("twostep:") -> app.anvilfit.android.ui.TwoStepScreen(vm, screen.removePrefix("twostep:"), back)
-                        screen.startsWith("members:") -> screen.removePrefix("members:").let { id -> app.anvilfit.android.ui.MembersScreen(vm, id, back, onView = { m -> go("member:$id/$m") }, onTask = { m -> go("givetask:$id/$m") }, onCheckIn = { m -> go("coachcheckin:$id/$m") }, onPhotos = { m -> go("coachphotos:$id/$m") }, onAnnouncements = { go("announce:$id") }) { m -> go("messages:$id/$m") } }
+                        screen.startsWith("members:") -> screen.removePrefix("members:").let { id -> app.anvilfit.android.ui.MembersScreen(vm, id, back, onView = { m -> go("member:$id/$m") }, onTask = { m -> go(CoachTaskRoute(id, member = m).screen()) }, onCheckIn = { m -> go("coachcheckin:$id/$m") }, onPhotos = { m -> go("coachphotos:$id/$m") }, onCoachTasks = { go("coachtasks:$id") }, onAnnouncements = { go("announce:$id") }) { m -> go("messages:$id/$m") } }
                         screen.startsWith("coachphotos:") -> screen.removePrefix("coachphotos:").split("/").let { p ->
                             if (p.size == 2 && p.all { it.isNotBlank() }) app.anvilfit.android.ui.ProgressPhotosScreen(vm, p[0], back, member = p[1])
                             else back()
                         }
                         screen.startsWith("coachcheckin:") -> screen.removePrefix("coachcheckin:").split("/").let { p -> app.anvilfit.android.ui.CoachCheckInScreen(vm, p[0], p[1], back) }
                         screen.startsWith("announce:") -> app.anvilfit.android.ui.CoachAnnouncementsScreen(vm, screen.removePrefix("announce:"), back)
-                        screen.startsWith("givetask:") -> screen.removePrefix("givetask:").split("/").let { p -> app.anvilfit.android.ui.GiveTaskScreen(vm, p[0], p[1], back) }
+                        screen.startsWith("coachtasks:") -> screen.removePrefix("coachtasks:").let { id ->
+                            app.anvilfit.android.ui.CoachTasksScreen(vm, id, back,
+                                onMember = { go("member:$id/$it") }, onEdit = { go(CoachTaskRoute(id, task = it).screen()) })
+                        }
+                        screen.startsWith("givetask:") -> CoachTaskRoute.parse(screen)?.let {
+                            app.anvilfit.android.ui.GiveTaskScreen(vm, it.account, it.member, it.task, back)
+                        } ?: LaunchedEffect(screen) { back() }
                         screen.startsWith("member:") -> screen.removePrefix("member:").split("/").let { p ->
                             app.anvilfit.android.ui.MemberDayScreen(vm, p[0], p[1], back) { kind, key, zone ->
                                 go(MemberDetailRoute(p[0], p[1], kind, key, zone).screen())
                             }
                         }
                         screen.startsWith("memberdetail:") -> MemberDetailRoute.parse(screen)?.let { route ->
-                            app.anvilfit.android.ui.MemberDetailScreen(vm, route.account, route.member, route.kind, route.key, route.zone, back)
+                            if (route.kind == "tasks") app.anvilfit.android.ui.TasksScreen(
+                                vm, route.account, back, route.key.substringBefore('/'), route.key.substringAfter('/'),
+                                onTask = { date, task -> go(route.copy(key = "$date/$task").screen()) },
+                                onOwn = {}, member = route.member, zone = route.zone,
+                            )
+                            else app.anvilfit.android.ui.MemberDetailScreen(vm, route.account, route.member, route.kind, route.key, route.zone, back)
                         } ?: LaunchedEffect(screen) { back() }
                         screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->

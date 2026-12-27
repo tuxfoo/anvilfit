@@ -304,7 +304,7 @@ internal fun ProgramEditor(vm: AppViewModel, id: String, rowId: String?, row: ap
 /** When a workout goes on the member's tasks (once, or on days of the week), or a program starts. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlanDialog(name: String, program: Boolean, today: LocalDate, onCancel: () -> Unit, onPlan: (AssignRow) -> Unit) {
+internal fun PlanDialog(name: String, program: Boolean, today: LocalDate, onCancel: () -> Unit, coach: Boolean = false, onPlan: (AssignRow) -> Unit) {
     val res = LocalResources.current
     var date by rememberSaveable { mutableStateOf(today.toString()) }
     var until by rememberSaveable { mutableStateOf<String?>(null) }
@@ -337,7 +337,7 @@ internal fun PlanDialog(name: String, program: Boolean, today: LocalDate, onCanc
         confirmButton = {
             TextButton(enabled = days?.isEmpty() != true, onClick = {
                 onPlan(AssignRow(date, if (days == null) null else "DAYS", days.orEmpty(), until.takeIf { days != null }))
-            }) { Text(stringResource(R.string.we_put_on_tasks)) }
+            }) { Text(stringResource(if (coach) R.string.coach_assign else R.string.we_put_on_tasks)) }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } },
     )

@@ -57,6 +57,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
 import app.anvilfit.android.errorText
+import app.anvilfit.core.tasks.AutoCheck
+import app.anvilfit.core.tasks.TaskPart
 import app.anvilfit.core.tasks.Measure
 import app.anvilfit.core.tasks.OwnTask
 import app.anvilfit.core.tasks.TaskInfo
@@ -103,10 +105,14 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             ) {
                 val task = editing
                 if (task != null) {
-                    TaskForm(Json.decodeFromString(OwnTask.serializer(), draftJson), busy, error, { draftJson = Json.encodeToString(OwnTask.serializer(), it) }) { done ->
+                    val draft = remember(draftJson) { Json.decodeFromString(OwnTask.serializer(), draftJson) }
+                    var picked by rememberSaveable(task) { mutableStateOf(emptyList<String>()) }
+                    fun change(t: OwnTask) { if (!busy) draftJson = Json.encodeToString(OwnTask.serializer(), t) }
+                    PictureAttachments(vm, id, draft.photos, picked, busy, { change(draft.copy(photos = it)) }, { picked = it })
+                    TaskForm(draft, busy, error, ::change) { done ->
                         busy = true; error = null
                         scope.launch {
-                            error = vm.saveOwnTask(id, task.ifEmpty { null }, done)
+                            error = vm.saveOwnTask(id, task.ifEmpty { null }, done, picked)
                             busy = false
                             if (error == null) { editing = null; reload++ }
                         }
@@ -153,11 +159,12 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TaskForm(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnTask) -> Unit, onSave: (OwnTask) -> Unit) {
+internal fun TaskForm(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnTask) -> Unit, coach: Boolean = false, hasAudience: Boolean = true, onSave: (OwnTask) -> Unit) {
     val res = LocalResources.current
     @Composable fun label(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
     OutlinedTextField(t.title, { onChange(t.copy(title = it.take(120))) }, label = { Text(stringResource(R.string.own_task)) }, placeholder = { Text(stringResource(R.string.own_task_example)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(t.details.orEmpty(), { onChange(t.copy(details = it.take(2000).ifEmpty { null })) }, label = { Text(stringResource(R.string.own_notes)) }, maxLines = 5, modifier = Modifier.fillMaxWidth())
+    if (coach) CoachTextField(t.details.orEmpty(), R.string.own_notes, !busy) { onChange(t.copy(details = it.ifEmpty { null })) }
+    else OutlinedTextField(t.details.orEmpty(), { onChange(t.copy(details = it.take(2000).ifEmpty { null })) }, label = { Text(stringResource(R.string.own_notes)) }, maxLines = 5, modifier = Modifier.fillMaxWidth())
 
     label(stringResource(R.string.own_repeat))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -181,33 +188,67 @@ internal fun TaskForm(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnT
         }
     }
 
-    // A task from a workout has exercises with their own results: they stay as they are.
-    if (t.parts.isNotEmpty()) Text(pluralStringResource(R.plurals.own_parts, t.parts.size, t.parts.size), style = MaterialTheme.typography.bodyMedium)
-    else {
-        label(stringResource(R.string.own_record))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Shorter times are better (a 1 km run), and more of the rest, until someone says otherwise.
-            for ((kind, name) in MEASURES) FilterChip(t.measure?.kind == kind, {
-                if (t.measure?.kind != kind) onChange(t.copy(measure = kind?.let { Measure(it, better = if (it == "time") "lower" else "higher") }))
-            }, { Text(stringResource(name)) })
-        }
-        t.measure?.let { m ->
-            if (m.kind == "number") OutlinedTextField(m.unit.orEmpty(), { onChange(t.copy(measure = m.copy(unit = it.take(20)))) }, label = { Text(stringResource(R.string.own_unit)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            label(stringResource(R.string.own_better))
+    if (t.parts.isEmpty()) MeasureFields(t.measure) { onChange(t.copy(measure = it)) }
+    else if (!coach) Text(pluralStringResource(R.plurals.own_parts, t.parts.size, t.parts.size))
+    if (coach) {
+        if (t.canAuto) {
+            label(stringResource(R.string.coach_completion))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(m.better == "higher", { onChange(t.copy(measure = m.copy(better = "higher"))) }, { Text(stringResource(R.string.own_higher)) })
-                FilterChip(m.better == "lower", { onChange(t.copy(measure = m.copy(better = "lower"))) }, { Text(stringResource(R.string.own_lower)) })
+                FilterChip(t.auto == null, { onChange(t.copy(auto = null)) }, { Text(stringResource(R.string.coach_manual)) })
+                FilterChip(t.auto?.kind == "steps", { onChange(t.copy(auto = AutoCheck("steps", 10000))) }, { Text(stringResource(R.string.coach_steps)) })
+                FilterChip(t.auto?.kind == "workout", { onChange(t.copy(auto = AutoCheck("workout"))) }, { Text(stringResource(R.string.coach_workout)) })
             }
-            OutlinedTextField(
-                m.timerSeconds?.toString().orEmpty(), { s -> if (s.length <= 4 && s.all { it in '0'..'9' }) onChange(t.copy(measure = m.copy(timerSeconds = s.toIntOrNull()))) },
-                label = { Text(stringResource(R.string.own_timer)) }, supportingText = { Text(stringResource(R.string.own_timer_hint)) },
-                isError = m.timerSeconds?.let { it !in OwnTask.TIMER } == true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
+            if (t.auto?.kind == "steps") OutlinedTextField(t.auto?.target?.toString().orEmpty(), { text ->
+                if (text.length <= 6 && text.all { it in '0'..'9' }) onChange(t.copy(auto = AutoCheck("steps", text.toIntOrNull())))
+            }, label = { Text(stringResource(R.string.coach_target)) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        }
+        for ((index, part) in t.parts.withIndex()) {
+            fun replace(value: TaskPart) = onChange(t.copy(parts = t.parts.toMutableList().apply { set(index, value) }))
+            fun move(by: Int) = onChange(t.copy(parts = t.parts.toMutableList().apply { add(index + by, removeAt(index)) }))
+            OutlinedTextField(part.title, { replace(part.copy(title = it.take(120))) }, Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.coach_part, index + 1)) }, singleLine = true)
+            MeasureFields(part.measure) { replace(part.copy(measure = it)) }
+            FlowRow {
+                if (index > 0) TextButton(onClick = { move(-1) }) { Text(stringResource(R.string.coach_up)) }
+                if (index < t.parts.lastIndex) TextButton(onClick = { move(1) }) { Text(stringResource(R.string.coach_down)) }
+                TextButton(onClick = { onChange(t.copy(parts = t.parts.toMutableList().apply { removeAt(index) })) }) {
+                    Text(stringResource(R.string.common_remove))
+                }
+            }
+        }
+        if (t.parts.size < OwnTask.MAX_PARTS) OutlinedButton(onClick = { onChange(t.copy(parts = t.parts + TaskPart(title = ""))) }) {
+            Text(stringResource(R.string.coach_add_part))
         }
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Button(enabled = !busy && t.complete, onClick = { onSave(t.tidy()) }) { Text(stringResource(R.string.common_save)) }
+    Button(enabled = !busy && hasAudience && t.complete, onClick = { onSave(t.tidy()) }) { Text(stringResource(R.string.common_save)) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MeasureFields(measure: Measure?, onChange: (Measure?) -> Unit) {
+    Text(stringResource(R.string.own_record), style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Shorter times are better (a 1 km run), and more of the rest, until someone says otherwise.
+        for ((kind, name) in MEASURES) FilterChip(measure?.kind == kind, {
+            if (measure?.kind != kind) onChange(kind?.let { Measure(it, better = if (it == "time") "lower" else "higher") })
+        }, { Text(stringResource(name)) })
+    }
+    measure?.let { m ->
+        if (m.kind == "number") OutlinedTextField(m.unit.orEmpty(), { onChange(m.copy(unit = it.take(20))) }, label = { Text(stringResource(R.string.own_unit)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(R.string.own_better), style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(m.better == "higher", { onChange(m.copy(better = "higher")) }, { Text(stringResource(R.string.own_higher)) })
+            FilterChip(m.better == "lower", { onChange(m.copy(better = "lower")) }, { Text(stringResource(R.string.own_lower)) })
+        }
+        OutlinedTextField(
+            m.timerSeconds?.toString().orEmpty(), { s -> if (s.length <= 4 && s.all { it in '0'..'9' }) onChange(m.copy(timerSeconds = s.toIntOrNull())) },
+            label = { Text(stringResource(R.string.own_timer)) }, supportingText = { Text(stringResource(R.string.own_timer_hint)) },
+            isError = m.timerSeconds?.let { it !in OwnTask.TIMER } == true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** A date as a button that opens the calendar; [label] has room for the date when there is one. */

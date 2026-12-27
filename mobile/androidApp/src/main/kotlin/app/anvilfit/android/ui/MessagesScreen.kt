@@ -194,7 +194,7 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
     LaunchedEffect(latest) { if (latest != null) onRead() }
     LaunchedEffect(messages?.size) { messages?.size?.takeIf { it > 0 }?.let { state.scrollToItem(it - 1) } }
 
-    val menus = rememberMessageMenus(vm, account, c, messages, onBlocked) { tick++ }
+    val menus = rememberMessageMenus(vm, account, c.memberId, messages, onBlocked) { tick++ }
     Column(Modifier.fillMaxSize()) {
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
         val list = messages

@@ -56,7 +56,16 @@ data class TaskInfo(
     val until: String? = null,
     /** Pictures the coach attached (media ids, readable by everyone the task reaches). */
     val photos: List<String> = emptyList(),
-)
+    val members: List<TaskPerson> = emptyList(),
+    val groups: List<TaskGroup> = emptyList(),
+    // Older servers returned only the single recipient.
+    val member: TaskPerson? = null,
+    val group: TaskGroup? = null,
+) {
+    val recipients get() = members.ifEmpty { listOfNotNull(member) }
+    val recipientGroups get() = groups.ifEmpty { listOfNotNull(group) }
+    val audience get() = Audience(recipients.map { it.id }, recipientGroups.map { it.id })
+}
 
 /** One task on one day. [id] identifies this day's instance (results and ticks go to it). */
 @Serializable
@@ -71,6 +80,7 @@ data class TaskDay(
     val results: List<TaskResult> = emptyList(),
     val previous: Map<String, Double> = emptyMap(),
     val best: Map<String, Double> = emptyMap(),
+    val notShared: Boolean = false,
 ) {
     /** The recorded value for [part] ("" for the task), or null. */
     fun result(part: String = ""): Double? = results.firstOrNull { it.part == part }?.value
@@ -94,19 +104,30 @@ data class OwnTask(
     val parts: List<TaskPart> = emptyList(),
     val photos: List<String> = emptyList(),
 ) {
+    val canAuto get() = repeat != "WEEKLY" && measure == null && parts.isEmpty()
+
+    private fun Measure?.valid() = this == null ||
+        ((kind != "number" || !unit.isNullOrBlank()) && (timerSeconds == null || timerSeconds in TIMER))
+
     /** Enough filled in to send (the server checks again). */
     val complete: Boolean get() = title.isNotBlank() && (repeat != "DAYS" || weekdays.isNotEmpty()) &&
         (repeat == "ONCE" || until == null || until >= date) &&
-        (measure == null || ((measure.kind != "number" || !measure.unit.isNullOrBlank()) && (measure.timerSeconds == null || measure.timerSeconds in TIMER)))
+        (if (parts.isEmpty()) measure.valid() else parts.size <= MAX_PARTS && parts.all { it.title.isNotBlank() && it.measure.valid() }) &&
+        (!canAuto || auto?.kind != "steps" || auto.target in 100..100_000)
 
     /** Without answers to questions that no longer apply (an end date on a task that comes once). */
+    private fun Measure.trimUnit() = copy(unit = unit?.trim().takeIf { kind == "number" })
+
     fun tidy() = copy(
+        auto = auto.takeIf { canAuto },
+        parts = parts.map { it.copy(title = it.title.trim(), measure = it.measure?.trimUnit()) },
         title = title.trim(), details = details?.trim()?.ifEmpty { null }, until = until.takeIf { repeat != "ONCE" },
         weekdays = if (repeat == "DAYS") weekdays else emptyList(),
-        measure = measure?.let { m -> m.copy(unit = m.unit?.trim().takeIf { m.kind == "number" }) }.takeIf { parts.isEmpty() },
+        measure = measure?.trimUnit().takeIf { parts.isEmpty() },
     )
 
     companion object {
+        const val MAX_PARTS = 20
         /** Seconds a task's timer may run. */
         val TIMER = 5..3600
         fun from(t: TaskInfo) = OwnTask(t.title, t.details, t.date, t.repeat, t.until, t.auto, t.weekdays, t.measure, t.parts, t.photos)

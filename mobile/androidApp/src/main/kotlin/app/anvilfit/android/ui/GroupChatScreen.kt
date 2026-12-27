@@ -74,6 +74,8 @@ import kotlinx.coroutines.launch
 /** The reactions the server takes (as on the website). */
 private val REACTIONS = listOf("👍", "💪", "🔥", "👏", "❤️")
 
+private const val MAX_CHAT_BODY = 5_000
+
 /**
  * Group chats the account is in (from the server): the chats, then one as a feed, newest post
  * first, with comments and reactions under each post. Pictures show (tap for full size) and voice notes
@@ -252,12 +254,12 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column {
-                PickedPictures(pictures) { pictures = it }
+                PickedPictures(pictures) { if (!busy) pictures = it }
                 VoiceRecorderBar(voice)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AddPicturesButton(pictures, !busy) { pictures = it }
                     RecordVoiceButton(voice, !busy)
-                    OutlinedTextField(text, { text = it.take(4000) }, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_write, c.name)) }, maxLines = 6)
+                    OutlinedTextField(text, { text = it.take(MAX_CHAT_BODY) }, enabled = !busy, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_write, c.name)) }, maxLines = 6)
                     IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || voice.ready != null) && !busy && !voice.recording, onClick = { write(null, text) { text = ""; pictures = emptyList(); voice.sent() } }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_post)) }
                 }
             }
@@ -290,7 +292,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     }
 
     editing?.let { e -> shown?.firstNotNullOfOrNull { p -> if (p.id == e) p else p.comments.firstOrNull { it.id == e } } }?.let { m ->
-        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, max = 5000, save = { newBody ->
+        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, max = MAX_CHAT_BODY, save = { newBody ->
             vm.editChatMessage(account, c.groupId, m, newBody).also { failed ->
                 if (failed == null) {
                     // Keep a confirmed edit even if the first page cannot be fetched again.
@@ -347,7 +349,7 @@ private fun Post(
                 }
             }
             if (replying) Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(reply, { reply = it.take(4000) }, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) }, maxLines = 4)
+                OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) }, maxLines = 4)
                 IconButton(enabled = reply.isNotBlank() && !busy, onClick = { onComment(reply) { reply = ""; replying = false } }) {
                     Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_comment))
                 }
@@ -366,7 +368,7 @@ private fun MessageBody(avatars: Avatars, m: ChatMessageRow, zone: java.time.Zon
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (plain(m.body).isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium)
+    if (m.body.isNotBlank()) RichText(m.body)
     if (m.photos.isNotEmpty()) Photos(m.photos, photo, fullLabel = stringResource(R.string.messages_picture))
     m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
 }

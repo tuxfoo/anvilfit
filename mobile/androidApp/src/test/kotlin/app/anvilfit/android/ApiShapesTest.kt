@@ -85,4 +85,19 @@ class ApiShapesTest {
         val s = read("settings", PhoneSettings.serializer())
         assertTrue(s.timeZone != null && s.units != null && s.water != null && s.fasting != null)
     }
+
+    @Test fun coachAssignmentsAndPictures() {
+        val to = app.anvilfit.core.tasks.Audience(listOf("member"), listOf("group"))
+        val workout = app.anvilfit.android.net.AssignRow("2026-12-28", "DAYS", listOf(1, 5), "2027-01-31")
+        val program = app.anvilfit.android.net.StartProgram(workout.date)
+        assertEquals(workout, json.decodeFromString<app.anvilfit.android.net.AssignRow>(to.body(json, workout)))
+        assertEquals(to, json.decodeFromString<app.anvilfit.core.tasks.Audience>(to.body(json, program)))
+        assertEquals(program, json.decodeFromString<app.anvilfit.android.net.StartProgram>(to.body(json, program)))
+        val post = json.decodeFromString<app.anvilfit.android.net.CoachAnnouncementRow>(
+            """{"id":"post","body":"Hi","createdAt":"2026-12-28T00:00:00Z","author":{"id":"a","displayName":"Sam"},
+                "group":{"id":"g","name":"Team"},"photos":["pic"]}""")
+        assertEquals("Sam", post.author?.name)
+        assertEquals("Team", post.group?.name)
+        assertEquals(listOf("pic"), post.photos)
+    }
 }
