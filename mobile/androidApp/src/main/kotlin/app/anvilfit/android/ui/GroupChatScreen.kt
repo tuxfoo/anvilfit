@@ -366,7 +366,7 @@ private fun MessageBody(avatars: Avatars, m: ChatMessageRow, zone: java.time.Zon
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (plain(m.body).isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium)
+    if (plain(m.body).isNotEmpty()) RichText(m.body)
     if (m.photos.isNotEmpty()) Photos(m.photos, photo, fullLabel = stringResource(R.string.messages_picture))
     m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
 }

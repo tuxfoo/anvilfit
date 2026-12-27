@@ -84,8 +84,7 @@ private fun AnnouncementForm(vm: AppViewModel, id: String, original: CoachAnnoun
     val initial = Audience(original?.members.orEmpty().map { it.id },
         original?.groups.orEmpty().ifEmpty { listOfNotNull(original?.group) }.map { it.id })
     AudiencePicker(vm, id, initial, !busy) { audience ->
-        OutlinedTextField(text, { text = it.take(10_000) }, Modifier.fillMaxWidth(), enabled = !busy,
-            label = { Text(stringResource(R.string.announce_text)) }, minLines = 3, maxLines = 10)
+        CoachTextField(text, R.string.announce_text, !busy) { text = it }
         CoachPictures(vm, id, photos, picked, busy, { photos = it }, { picked = it })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(enabled = !busy && text.isNotBlank() && audience.selected, onClick = {

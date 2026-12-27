@@ -76,6 +76,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.anvilfit.core.model.UnitSystem
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import app.anvilfit.core.text.CoachText
 import app.anvilfit.core.tasks.Measure
 import app.anvilfit.core.tasks.ResultRequest
 import app.anvilfit.core.tasks.TaskDay
@@ -405,10 +414,25 @@ internal fun Photos(
 @Composable
 internal fun RichText(md: String) {
     val uri = LocalUriHandler.current
-    for (line in md.replace("**", "").lines().filter { it.isNotBlank() }) {
-        val url = Regex("^\\s*(https?://\\S+)\\s*$").find(line)?.groupValues?.get(1)
-        if (url != null) TextButton(onClick = { runCatching { uri.openUri(url) } }) { Text(stringResource(if (Regex("youtu|vimeo|/videos/watch/|/w/").containsMatchIn(url)) R.string.tasks_watch_video else R.string.tasks_open_link)) }
-        else Text(line.replaceFirst(Regex("^\\s*[-*]\\s+"), "• "), style = MaterialTheme.typography.bodyMedium)
+    val lines = remember(md) { CoachText.lines(md) }
+    for (line in lines) {
+        val url = line.spans.singleOrNull()?.takeIf { it.text == it.url }?.url
+        if (url != null) TextButton(onClick = { runCatching { uri.openUri(url) } }) {
+            Text(stringResource(if (Regex("youtu|vimeo|/videos/watch/|/w/").containsMatchIn(url)) R.string.tasks_watch_video else R.string.tasks_open_link))
+        } else {
+            val linkColor = MaterialTheme.colorScheme.primary
+            Text(buildAnnotatedString {
+                for (span in line.spans) when (span.style) {
+                    CoachText.Style.BOLD -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(span.text) }
+                    CoachText.Style.ITALIC -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(span.text) }
+                    CoachText.Style.CODE -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(span.text) }
+                    CoachText.Style.LINK -> withLink(LinkAnnotation.Url(span.url!!)) {
+                        withStyle(SpanStyle(color = linkColor)) { append(span.text) }
+                    }
+                    CoachText.Style.PLAIN -> append(span.text)
+                }
+            }, style = if (line.heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 

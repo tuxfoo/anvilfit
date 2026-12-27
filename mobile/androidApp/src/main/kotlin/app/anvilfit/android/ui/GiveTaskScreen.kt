@@ -92,7 +92,7 @@ fun CoachTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: (
                                 t.createdBy?.let { stringResource(R.string.tasks_from, it.name) },
                                 t.auto?.let { a -> a.target?.let { pluralStringResource(R.plurals.tasks_auto_steps, it, res.num(it.toLong())) }
                                     ?: stringResource(R.string.tasks_auto_workout) },
-                                if (t.parts.isNotEmpty()) pluralStringResource(R.plurals.own_parts, t.parts.size, t.parts.size) else null,
+                                if (t.parts.isNotEmpty()) pluralStringResource(R.plurals.coach_parts, t.parts.size, t.parts.size) else null,
                             ).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                             if (t.photos.isNotEmpty()) Photos(t.photos, { m, thumb -> vm.photo(id, m, thumb) })
                             Row {

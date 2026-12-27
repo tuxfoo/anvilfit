@@ -159,7 +159,8 @@ internal fun TaskForm(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnT
     val res = LocalResources.current
     @Composable fun label(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
     OutlinedTextField(t.title, { onChange(t.copy(title = it.take(120))) }, label = { Text(stringResource(R.string.own_task)) }, placeholder = { Text(stringResource(R.string.own_task_example)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(t.details.orEmpty(), { onChange(t.copy(details = it.take(if (coach) 10_000 else 2000).ifEmpty { null })) }, label = { Text(stringResource(R.string.own_notes)) }, maxLines = 5, modifier = Modifier.fillMaxWidth())
+    if (coach) CoachTextField(t.details.orEmpty(), R.string.own_notes, true) { onChange(t.copy(details = it.ifEmpty { null })) }
+    else OutlinedTextField(t.details.orEmpty(), { onChange(t.copy(details = it.take(2000).ifEmpty { null })) }, label = { Text(stringResource(R.string.own_notes)) }, maxLines = 5, modifier = Modifier.fillMaxWidth())
 
     label(stringResource(R.string.own_repeat))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

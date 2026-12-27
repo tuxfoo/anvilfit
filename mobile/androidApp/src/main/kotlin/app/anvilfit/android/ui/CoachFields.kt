@@ -14,6 +14,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
 import app.anvilfit.core.tasks.Audience
+import app.anvilfit.core.text.CoachText
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 
 /** Keep the selected IDs independently of the filter and of directory reloads. */
 @Composable
@@ -84,5 +87,42 @@ private fun Tick(label: String, on: Boolean, enabled: Boolean, onChange: (Boolea
     ) {
         Checkbox(on, null, enabled = enabled)
         Text(label, Modifier.padding(start = 12.dp))
+    }
+}
+
+/** Edit the same Markdown that members read, keeping the selection when a formatting button is pressed. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CoachTextField(text: String, label: Int, enabled: Boolean, onChange: (String) -> Unit) {
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(text))
+    }
+    var formatting by rememberSaveable { mutableStateOf(false) }
+    fun change(next: TextFieldValue) {
+        if (next.text.length <= 10_000) {
+            field = next
+            if (next.text != text) onChange(next.text)
+        }
+    }
+    OutlinedTextField(field, ::change, Modifier.fillMaxWidth(), enabled = enabled,
+        label = { Text(stringResource(label)) }, minLines = 3, maxLines = 10)
+    TextButton(onClick = { formatting = !formatting }) { Text(stringResource(R.string.coach_format)) }
+    if (formatting) {
+        FlowRow {
+            @Composable fun option(name: Int, prefix: String, suffix: String = "") {
+                TextButton(enabled = enabled, onClick = {
+                    val edit = CoachText.format(field.text, field.selection.min, field.selection.max, prefix, suffix)
+                    change(TextFieldValue(edit.text, TextRange(edit.start, edit.end)))
+                }) { Text(stringResource(name)) }
+            }
+            option(R.string.coach_bold, "**", "**")
+            option(R.string.coach_italic, "*", "*")
+            option(R.string.coach_heading, "## ")
+            option(R.string.coach_bullet, "- ")
+            option(R.string.coach_numbered, "1. ")
+            option(R.string.coach_link, "[", "](https://)")
+        }
+        Hint(stringResource(R.string.coach_video_hint))
+        if (text.isNotBlank()) RichText(text)
     }
 }
