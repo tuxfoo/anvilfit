@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.net
 
+import app.anvilfit.core.tasks.Audience
+import app.anvilfit.core.tasks.AnnouncementInput
 import app.anvilfit.core.activity.EffortSource
 import app.anvilfit.core.food.BarcodeResult
 import app.anvilfit.core.sync.ChangesResponse
@@ -187,11 +189,12 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class NotifyBody(val notify: Boolean)
 /** An announcement this coach sent, and who to. */
 @Serializable data class CoachAnnouncementRow(
+    val author: PersonRefRow? = null, val group: AnnouncementGroupRow? = null,
     val id: String, val body: String, val createdAt: kotlin.time.Instant, val editedAt: kotlin.time.Instant? = null,
     val members: List<PersonRefRow> = emptyList(), val groups: List<AnnouncementGroupRow> = emptyList(), val photos: List<String> = emptyList(),
 )
 @Serializable data class CoachGroupRow(val id: String, val name: String, val members: List<PersonRefRow> = emptyList())
-@Serializable data class AnnouncementBody(val body: String, val memberIds: List<String>, val groupIds: List<String>)
+
 /** A member's day as their coach may see it (GET /dashboard/day?member=); kinds they don't share come back empty. */
 @Serializable data class MemberDayRow(
     val date: String, val timeZone: String = "UTC", val intakeKcal: Double = 0.0, val macros: MemberMacros = MemberMacros(),
@@ -301,9 +304,9 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     }
     suspend fun coachAnnouncements(): List<CoachAnnouncementRow> = call("GET", "/coach/announcements", ListSerializer(CoachAnnouncementRow.serializer()))
     suspend fun coachGroups(): List<CoachGroupRow> = call("GET", "/coach/groups", ListSerializer(CoachGroupRow.serializer()))
-    suspend fun announce(body: String, memberIds: List<String>, groupIds: List<String>) {
-        call<Unit>("POST", "/coach/announcements", null, json.encodeToString(AnnouncementBody.serializer(), AnnouncementBody(body, memberIds, groupIds)))
-    }
+    suspend fun announce(id: String?, input: AnnouncementInput, audience: Audience) =
+        call<Unit>(if (id == null) "POST" else "PUT", if (id == null) "/coach/announcements" else "/coach/announcements/${enc(id)}",
+            null, audience.body(json, input))
     suspend fun deleteAnnouncement(id: String) { call<Unit>("DELETE", "/coach/announcements/${enc(id)}", null) }
     suspend fun coachOverview(days: Int): List<MemberSummaryRow> = call("GET", "/coach/overview?days=$days", ListSerializer(MemberSummaryRow.serializer()))
     suspend fun setMemberNotify(member: String, notify: Boolean): List<CoachedMemberRow> =

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import app.anvilfit.core.tasks.Audience
+import app.anvilfit.core.tasks.AnnouncementInput
 import android.app.Activity
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -541,8 +543,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun coachAnnouncements(id: String) = runCatching { apiFor(id).coachAnnouncements() }
     suspend fun coachGroups(id: String) = runCatching { apiFor(id).coachGroups() }
     /** Null when it was sent (or deleted), else what went wrong. */
-    suspend fun announce(id: String, body: String, memberIds: List<String>, groupIds: List<String>): String? =
-        runCatching { apiFor(id).announce(body, memberIds, groupIds) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun announce(id: String, editing: String?, body: String, audience: Audience, photos: List<String>, picked: List<String>): String? =
+        runCatching {
+            val input = AnnouncementInput(body, photos + uploadPictures(id, picked.map { android.net.Uri.parse(it) }))
+            apiFor(id).announce(editing, input, audience)
+        }.exceptionOrNull()?.let(::sendError)
     suspend fun deleteAnnouncement(id: String, announcement: String): String? =
         runCatching { apiFor(id).deleteAnnouncement(announcement) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun setMemberNotify(id: String, member: String, notify: Boolean) = runCatching { apiFor(id).setMemberNotify(member, notify) }

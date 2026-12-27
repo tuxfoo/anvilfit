@@ -1817,7 +1817,7 @@
     <string name="coach_checkin_done">Check-in saved for %1$s.</string>
     <string name="coach_checkin_done_plain">Check-in saved.</string>
     <string name="announce_title">Announcements</string>
-    <string name="announce_intro">Shown on Home for the members you choose, and they\'re notified. Pictures and editing are on the website.</string>
+    <string name="announce_intro">Shown on Home for the members you choose, and they\'re notified.</string>
     <string name="announce_new">New announcement</string>
     <string name="announce_text">Announcement</string>
     <string name="announce_to">To</string>
@@ -1838,4 +1838,15 @@
     <string name="settings_about_app">App version: %1$s</string>
     <string name="settings_about_server">Server %1$s: %2$s</string>
     <string name="settings_about_unknown">couldn\'t ask</string>
+    <string name="coach_choose">Choose members and groups</string>
+    <string name="coach_search">Search groups, names or emails</string>
+    <string name="coach_all">All members</string>
+    <string name="coach_unavailable">Some recipients are no longer available. Remove them to continue.</string>
+    <plurals name="coach_reach">
+        <item quantity="one">Reaches %d member</item>
+        <item quantity="other">Reaches %d members</item>
+    </plurals>
+    <string name="coach_pictures">Pictures (%1$d/%2$d) · Tap a saved picture to view or remove it.</string>
+    <string name="announce_edit">Edit announcement</string>
+    <string name="coach_updated">Changes saved.</string>
 </resources>
