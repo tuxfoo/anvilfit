@@ -168,6 +168,32 @@ data class RegisterRequest(
 @Serializable
 data class TimeZoneUpdate(val timeZone: String)
 
+/** The web app manifest (see `GET /manifest.webmanifest`). */
+@Serializable
+data class WebManifest(
+    val name: String,
+    @kotlinx.serialization.SerialName("short_name") val shortName: String,
+    @kotlinx.serialization.SerialName("theme_color") val themeColor: String,
+    @kotlinx.serialization.SerialName("background_color") val backgroundColor: String,
+    val icons: List<WebManifestIcon>,
+    @kotlinx.serialization.SerialName("start_url") val startUrl: String = "/",
+    val scope: String = "/",
+    val display: String = "standalone",
+)
+
+@Serializable
+data class WebManifestIcon(val src: String, val sizes: String, val type: String, val purpose: String)
+
+private val manifestJson = kotlinx.serialization.json.Json { encodeDefaults = true }
+
+/** An image's width and height from its header, or null if it can't be read. */
+internal fun imageSize(bytes: ByteArray): Pair<Int, Int>? = runCatching {
+    javax.imageio.ImageIO.createImageInputStream(java.io.ByteArrayInputStream(bytes)).use { stream ->
+        val reader = javax.imageio.ImageIO.getImageReaders(stream).asSequence().firstOrNull() ?: return null
+        try { reader.input = stream; reader.getWidth(0) to reader.getHeight(0) } finally { reader.dispose() }
+    }
+}.getOrNull()
+
 /** An IANA zone name the server knows, or null. */
 internal fun knownZone(name: String?): String? = name?.trim()?.takeIf { it.length in 1..64 && runCatching { TimeZone.of(it) }.isSuccess }
 
@@ -597,6 +623,27 @@ fun Application.anvilfit(
 
     routing {
         get("/health") { call.respond(mapOf("status" to "ok")) }
+
+        // What a phone uses when the site is added to its home screen: the server's own name, colour and
+        // logo (a square logo becomes the icon; otherwise AnvilFit's icons stay).
+        get("/manifest.webmanifest") {
+            val b = instance.get().branding
+            val logo = b.logoId?.let { id -> runCatching { UUID.fromString(id) }.getOrNull()?.let(media::get)?.let { id to it } }
+            val logoIcon = logo?.let { (id, img) -> imageSize(img.bytes)?.takeIf { (w, h) -> w == h && w >= 192 }?.let { (w, _) ->
+                WebManifestIcon("/api/v1/branding/logo?v=$id", "${w}x$w", img.contentType, "any")
+            } }
+            val name = b.name?.takeIf { it.isNotBlank() } ?: "AnvilFit"
+            val colour = b.accentColor ?: "#1f6fc9"
+            val icons = listOfNotNull(logoIcon) + listOf(
+                WebManifestIcon("/icons/icon-192.png", "192x192", "image/png", "any maskable"),
+                WebManifestIcon("/icons/icon-512.png", "512x512", "image/png", "any maskable"),
+            )
+            call.response.header(HttpHeaders.CacheControl, "no-cache")
+            call.respondText(
+                manifestJson.encodeToString(WebManifest.serializer(), WebManifest(name, name, colour, colour, icons)),
+                ContentType("application", "manifest+json"),
+            )
+        }
 
         // The web app: a single-page app with hash routing, so only index.html and its assets are needed.
         config.webDir?.let(::File)?.takeIf { it.isDirectory }?.let { dir ->

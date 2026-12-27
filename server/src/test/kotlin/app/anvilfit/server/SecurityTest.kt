@@ -146,14 +146,10 @@ class SecurityTest {
             java.io.File(dir, "index.html").writeText("<!doctype html>")
             java.io.File(dir, "assets").mkdir()
             java.io.File(dir, "assets/reader.wasm").writeBytes(byteArrayOf(0, 0x61, 0x73, 0x6d, 1, 0, 0, 0))
-            java.io.File(dir, "manifest.webmanifest").writeText("{}")
             application { anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true, webDir = dir.path), pg.postgresDatabase) }
             val r = client.get("/assets/reader.wasm")
             assertEquals(HttpStatusCode.OK, r.status)
             assertEquals("application/wasm", r.headers["Content-Type"]?.substringBefore(';'))
-            val m = client.get("/manifest.webmanifest")
-            assertEquals(HttpStatusCode.OK, m.status)
-            assertEquals("application/manifest+json", m.headers["Content-Type"]?.substringBefore(';'), "so phones can add the site to the home screen")
         } finally { dir.deleteRecursively() }
     }
 
@@ -215,6 +211,29 @@ class SecurityTest {
         assertEquals(HttpStatusCode.PayloadTooLarge, streamed.status)
         // Normal requests are unaffected.
         assertEquals(HttpStatusCode.OK, client.get("/api/v1/settings") { bearerAuth(token) }.status)
+    }
+
+    @Test
+    fun `the web app manifest carries the server's name and colour, for home screens`() = testApplication {
+        val client = setup()
+        suspend fun manifest(): kotlinx.serialization.json.JsonObject {
+            val r = client.get("/manifest.webmanifest")
+            assertEquals(HttpStatusCode.OK, r.status)
+            assertEquals("application/manifest+json", r.headers["Content-Type"]?.substringBefore(';'))
+            return kotlinx.serialization.json.Json.parseToJsonElement(r.body<String>()) as kotlinx.serialization.json.JsonObject
+        }
+        val plain = manifest()
+        assertEquals("\"AnvilFit\"", plain["name"].toString())
+        assertEquals("\"/\"", plain["start_url"].toString())
+        assertEquals("\"standalone\"", plain["display"].toString())
+        client.register("fake.admin@example.com")
+        val admin = client.login("fake.admin@example.com", "correct horse battery").body<IssuedToken>().token
+        assertEquals(HttpStatusCode.OK, client.put("/api/v1/branding") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(BrandingUpdate(name = "Fake \"Gym\" </script>", accentColor = "#aa3300"))
+        }.status)
+        val branded = manifest()
+        assertEquals("Fake \"Gym\" </script>", (branded["name"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("\"#aa3300\"", branded["theme_color"].toString())
     }
 
     @Test
