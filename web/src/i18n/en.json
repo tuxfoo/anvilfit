@@ -1018,6 +1018,7 @@
     "n1Km": "1 km",
     "notificationsDevices": "Notifications on your devices",
     "browserDoesntSupportPush": "This browser doesn't support push notifications.",
+    "pushNeedsHomeScreen": "On an iPhone or iPad, notifications work once you add this site to your home screen: tap Share, then Add to Home Screen, and open it from there.",
     "pushNotificationsNeedSecure": "Push notifications need a secure (HTTPS) connection to this server.",
     "turnOff": "Turn off",
     "sendTest": "Send a test",

@@ -303,6 +303,7 @@
   <h2>{t('account.notificationsDevices')}</h2>
   <p class="small muted">{session.me?.isStaff ? t('account.pushIntroStaff') : t('account.pushIntro')}</p>
   {#if pushNow === 'unsupported'}<p class="small">{t('account.browserDoesntSupportPush')}</p>
+  {:else if pushNow === 'homeScreen'}<p class="small">{t('account.pushNeedsHomeScreen')}</p>
   {:else if pushNow === 'insecure'}<p class="small">{t('account.pushNotificationsNeedSecure')}</p>
   {:else if pushNow}
     <div class="row">

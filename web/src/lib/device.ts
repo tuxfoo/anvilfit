@@ -21,6 +21,15 @@ export function browserName(ua: string): string {
   return os ? t('device.on', { browser, os }) : browser;
 }
 
+/**
+ * An iPhone or iPad browser outside a home-screen web app: there, web push only works once the site is
+ * added to the home screen and opened from it. (iPadOS reports itself as a Mac with a touch screen.)
+ */
+export function needsHomeScreen(ua: string, touchPoints: number, standalone: boolean): boolean {
+  const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1);
+  return apple && !standalone;
+}
+
 /** The label to show for a session. Older web sign-ins stored "Web (<start of user agent>)". */
 export function deviceLabel(label: string): string {
   const m = /^Web \((.*)\)?$/.exec(label);

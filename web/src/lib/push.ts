@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Push notifications on this device (Web Push): a service worker plus a subscription the server sends to.
 import { api } from './api';
-import { browserName } from './device';
+import { browserName, needsHomeScreen } from './device';
 import { pushText } from './notifications.svelte';
 
-export type PushState = 'unsupported' | 'insecure' | 'denied' | 'off' | 'on';
+export type PushState = 'unsupported' | 'homeScreen' | 'insecure' | 'denied' | 'off' | 'on';
 
 const b64ToBytes = (s: string) => {
   const raw = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
@@ -19,7 +19,10 @@ async function registration() {
 }
 
 export async function pushState(): Promise<PushState> {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+    return needsHomeScreen(navigator.userAgent, navigator.maxTouchPoints, standalone) ? 'homeScreen' : 'unsupported';
+  }
   if (!window.isSecureContext) return 'insecure';
   if (Notification.permission === 'denied') return 'denied';
   const reg = await navigator.serviceWorker.getRegistration('/');
