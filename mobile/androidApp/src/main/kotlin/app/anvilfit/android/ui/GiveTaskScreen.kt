@@ -65,8 +65,15 @@ fun CoachTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: (
     var deleting by remember { mutableStateOf<TaskInfo?>(null) }
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
+    var assigning by rememberSaveable { mutableStateOf(false) }
+    if (assigning) {
+        androidx.activity.compose.BackHandler { assigning = false }
+        AssignPlan(vm, id) { assigning = false }
+        return
+    }
     AccountPage(R.string.coach_tasks, onBack) {
         Button(enabled = !busy, onClick = { onEdit(null) }) { Text(stringResource(R.string.own_new)) }
+        OutlinedButton(enabled = !busy, onClick = { assigning = true }) { Text(stringResource(R.string.coach_plans)) }
         key(reload) {
             MemberRead({ vm.taskProgress(id) }) { progress ->
                 if (progress.isNotEmpty()) Text(stringResource(R.string.day_today), style = MaterialTheme.typography.titleLarge)
@@ -127,6 +134,42 @@ private fun ProgressCard(p: TaskProgress, units: app.anvilfit.core.model.UnitSys
                     p.results[m.id]?.let { v -> p.task.measure?.let { res.resultText(it, v, units) } },
                     p.streaks[m.id]?.takeIf { it > 1 }?.let { res.streakLabel(p.task, it) },
                 ).joinToString(" · "))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssignPlan(vm: AppViewModel, id: String, close: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val res = LocalResources.current
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var workout by rememberSaveable { mutableStateOf<String?>(null) }
+    var program by rememberSaveable { mutableStateOf<String?>(null) }
+    fun dismiss() { workout = null; program = null }
+
+    AccountPage(R.string.coach_plans, close) {
+        AudiencePicker(vm, id, Audience(), !busy) { audience ->
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (!audience.selected) Hint(stringResource(R.string.announce_choose_who))
+            MemberRead({ vm.workoutsAndPrograms(id) }) { (workouts, programs, _) ->
+                Text(stringResource(R.string.workouts_title), style = MaterialTheme.typography.titleMedium)
+                if (workouts.isEmpty()) Hint(stringResource(R.string.workouts_none))
+                for (w in workouts) OutlinedButton(enabled = audience.selected && !busy, onClick = { workout = w.id }) { Text(w.workout.name) }
+                Text(stringResource(R.string.workouts_tab_programs), style = MaterialTheme.typography.titleMedium)
+                for (p in programs) OutlinedButton(enabled = audience.selected && !busy, onClick = { program = p.id }) { Text(p.program.name) }
+                val w = workouts.firstOrNull { it.id == workout }
+                val p = programs.firstOrNull { it.id == program }
+                val name = w?.workout?.name ?: p?.program?.name
+                if (name != null && audience.selected) PlanDialog(name, p != null, LocalDate.now(vm.zoneOf(id)), ::dismiss, coach = true) { on ->
+                    dismiss(); busy = true; error = null
+                    scope.launch {
+                        error = if (w != null) vm.planWorkout(id, w.id, on, audience) else vm.startProgram(id, p!!.id, on.date, audience)
+                        busy = false
+                        if (error == null) { vm.message.value = res.getString(R.string.give_task_done_plain); close() }
+                    }
+                }
             }
         }
     }

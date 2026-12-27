@@ -415,11 +415,11 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun deleteWorkout(id: String) = call<Unit>("DELETE", "/workouts/${enc(id)}", null)
     suspend fun deleteProgram(id: String) = call<Unit>("DELETE", "/programs/${enc(id)}", null)
 
-    /** Puts one of the member's own workouts on their own tasks. */
-    suspend fun planWorkout(id: String, on: AssignRow): AssignedCount = call("POST", "/workouts/${enc(id)}/assign", AssignedCount.serializer(), json.encodeToString(AssignRow.serializer(), on))
+    /** An empty audience schedules the workout or program for the signed-in user. */
+    suspend fun planWorkout(id: String, on: AssignRow, audience: Audience): AssignedCount = call("POST", "/workouts/${enc(id)}/assign", AssignedCount.serializer(), audience.body(json, on))
 
-    suspend fun startProgram(id: String, date: String): AssignedCount =
-        call("POST", "/programs/${java.net.URLEncoder.encode(id, "UTF-8")}/assign", AssignedCount.serializer(), json.encodeToString(StartProgram.serializer(), StartProgram(date)))
+    suspend fun startProgram(id: String, date: String, audience: Audience): AssignedCount =
+        call("POST", "/programs/${java.net.URLEncoder.encode(id, "UTF-8")}/assign", AssignedCount.serializer(), audience.body(json, StartProgram(date)))
 
     suspend fun chats(): List<ChatRow> = call("GET", "/chats", ListSerializer(ChatRow.serializer()))
     /** Newest posts first (each with its comments, oldest first); [before]: the page before that time. Reading the first page marks the chat read. */

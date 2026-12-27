@@ -477,10 +477,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Puts a workout on the member's tasks, or starts a program ([on]'s date); an error message, or null. */
-    suspend fun planWorkout(id: String, workout: String, on: app.anvilfit.android.net.AssignRow): String? =
-        runCatching { apiFor(id).planWorkout(workout, on) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
-    suspend fun startProgram(id: String, program: String, date: String): String? =
-        runCatching { apiFor(id).startProgram(program, date) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun planWorkout(id: String, workout: String, on: app.anvilfit.android.net.AssignRow, audience: Audience = Audience()): String? =
+        runCatching { apiFor(id).planWorkout(workout, on, audience) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun startProgram(id: String, program: String, date: String, audience: Audience = Audience()): String? =
+        runCatching { apiFor(id).startProgram(program, date, audience) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
     suspend fun exercises(id: String, text: String, muscle: String?, doable: Boolean, offset: Int) = runCatching { apiFor(id).exercises(text, muscle, doable, offset) }
     suspend fun saveWorkout(id: String, workout: String?, w: app.anvilfit.core.exercises.Workout): String? =

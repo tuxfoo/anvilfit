@@ -1863,4 +1863,6 @@
     <string name="coach_pending">Not yet</string>
     <string name="coach_assigned">Assigned tasks</string>
     <string name="coach_no_tasks">No tasks assigned yet.</string>
+    <string name="coach_plans">Assign a workout or program</string>
+    <string name="coach_assign">Assign to members</string>
 </resources>
