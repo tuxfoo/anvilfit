@@ -9,6 +9,8 @@ All of this is on the **Server admin** page unless it says otherwise.
 ## First things to set
 
 1. **Look of the portal:** your gym's name, logo, colour and a line for the sign-in page. Coaches can change these too, under **Portal**.
+   The name and colour are also used when someone adds the site to a phone's home screen, and a square logo
+   (at least 192 pixels) becomes its icon.
 2. **Email:** an SMTP server and the public site address for links. With it, members can reset a forgotten password themselves,
    confirm their address and get notifications by email. Send a test before relying on it.
 3. **Community rules:** read the default text and make it suit your gym. Everyone agrees to it before they
