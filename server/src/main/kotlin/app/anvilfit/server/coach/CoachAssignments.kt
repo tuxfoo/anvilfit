@@ -10,14 +10,14 @@ import javax.sql.DataSource
 import kotlin.time.Instant
 
 @Serializable
-data class PersonRef(val id: String, val email: String, val displayName: String)
+data class PersonRef(val id: String, val email: String, val displayName: String, val picture: String? = null)
 
 @Serializable
 data class Assignment(val coach: PersonRef, val member: PersonRef, val createdAt: Instant, val notify: Boolean = true)
 
 /** A member as their coach sees them in the list: [notify] is whether this coach hears about their entries. */
 @Serializable
-data class CoachedMember(val id: String, val email: String, val displayName: String, val notify: Boolean)
+data class CoachedMember(val id: String, val email: String, val displayName: String, val notify: Boolean, val picture: String? = null)
 
 /**
  * Coach ↔ member assignments. A coach (or admin acting as one) can read a member's data only while

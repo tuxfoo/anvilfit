@@ -17,7 +17,7 @@ import kotlin.time.Instant
  * in the same group doesn't mean they've shared contact details.
  */
 @Serializable
-data class ChatPerson(val id: String, val name: String, val coach: Boolean = false)
+data class ChatPerson(val id: String, val name: String, val coach: Boolean = false, val picture: String? = null)
 
 @Serializable
 data class ChatReaction(val emoji: String, val count: Int, val mine: Boolean, val names: List<String> = emptyList())

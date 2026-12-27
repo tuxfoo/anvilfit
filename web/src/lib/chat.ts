@@ -2,7 +2,7 @@
 // Group chats: one of a group's coaches turns its chat on; its coaches and members post, comment and react.
 
 /** People in a group chat: names only (no email addresses). */
-export interface ChatPerson { id: string; name: string; coach: boolean }
+export interface ChatPerson { picture?: string | null; id: string; name: string; coach: boolean }
 export interface ChatReaction { emoji: string; count: number; mine: boolean; names: string[] }
 export interface ChatMessage {
   id: string; author: ChatPerson; mine: boolean; body: string; photos: string[];

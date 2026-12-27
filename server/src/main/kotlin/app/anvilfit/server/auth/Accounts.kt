@@ -33,7 +33,7 @@ data class UserPrincipal(val userId: UUID, val email: String, val role: Role) {
 }
 
 @Serializable
-data class UserSummary(val id: String, val email: String, val displayName: String, val role: Role, val createdAt: Instant, val disabled: Boolean = false, val twoFactor: Boolean = false)
+data class UserSummary(val id: String, val email: String, val displayName: String, val role: Role, val createdAt: Instant, val disabled: Boolean = false, val twoFactor: Boolean = false, val picture: String? = null)
 
 /** One page of a user search, and how many match in all. */
 @Serializable

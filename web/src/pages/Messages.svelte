@@ -66,7 +66,7 @@
     <ul class="list card" aria-label={t('messages.conversations')}>
       {#each list as c (c.id)}
         <li><button class:active={selected?.id === c.id} onclick={() => go('messages', { c: c.id })}>
-          <span class="spread"><strong><Avatar id={c.with.id} name={name(c.with)} />{name(c.with)}</strong>{#if c.last}<span class="small muted">{relativeTime(c.last.createdAt)}</span>{/if}</span>
+          <span class="spread"><strong><Avatar id={c.with.id} picture={c.with.picture} name={name(c.with)} />{name(c.with)}</strong>{#if c.last}<span class="small muted">{relativeTime(c.last.createdAt)}</span>{/if}</span>
           <span class="small muted prev">{preview(c)}</span>
           {#if c.unread}<span class="unread" aria-label={t('messages.unreadCount', { count: c.unread })}>{num(c.unread)}</span>{/if}
         </button></li>
@@ -75,7 +75,7 @@
     <section class="card chat">
       {#if selected}
         <div class="spread">
-          <h2><Avatar id={selected.with.id} name={name(selected.with)} />{name(selected.with)}</h2>
+          <h2><Avatar id={selected.with.id} picture={selected.with.picture} name={name(selected.with)} />{name(selected.with)}</h2>
           <span class="acts">
             <button class="small-btn" onclick={() => reportDialog.open({ kind: 'user', id: selected!.with.id, label: name(selected!.with), person: selected!.with })}>{t('messages.report')}</button>
             <button class="small-btn danger" onclick={() => block(selected!.with)}>{t('messages.block')}</button>

@@ -25,7 +25,7 @@
   let mapMessage = $state('');
 
   interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; foodLookup: boolean; bookings: boolean }
-  interface UserSummary { id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean; twoFactor?: boolean }
+  interface UserSummary { picture?: string | null; id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean; twoFactor?: boolean }
 
   const ROLES: Role[] = ['MEMBER', 'COACH', 'ADMIN'];
   const DEFAULT_ACCENT = '#1f6fc9';
@@ -399,7 +399,7 @@
           <tbody>
             {#each tpage?.users ?? [] as u (u.id + u.role + u.disabled)}
               <tr>
-                <td>{u.email}{#if u.disabled}{' '}<span class="badge">{t('admin.disabled')}</span>{/if}</td><td><ProfilePicture admin id={u.id} name={u.displayName || u.email} />{u.displayName}</td>
+                <td>{u.email}{#if u.disabled}{' '}<span class="badge">{t('admin.disabled')}</span>{/if}</td><td><ProfilePicture bind:picture={u.picture} admin id={u.id} name={u.displayName || u.email} />{u.displayName}</td>
                 <td>
                   <select value={u.role} disabled={busy} aria-label={t('admin.roleOf', { email: u.email })}
                     onchange={(e) => setRole(u, e.currentTarget.value as Role)}>

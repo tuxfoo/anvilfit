@@ -30,7 +30,7 @@ data class StoredImage(
     val takenAt: String? = null,
 )
 
-class MediaBytes(val contentType: String, val bytes: ByteArray)
+class MediaBytes(val id: UUID, val contentType: String, val bytes: ByteArray)
 
 @Serializable
 data class StoredVoice(val id: String, val durationMs: Long)
@@ -139,17 +139,22 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         }
     }
 
-    /** Check the audience and read the current picture in one snapshot. Exports read as the owner. */
-    fun profile(owner: UUID, reader: UUID = owner, admin: Boolean = false): MediaBytes? = ds.connection.use { c ->
+    /** Metadata and bytes use the same visibility rules. Never advertise a cached picture after a block. */
+    private fun <T> profiles(
+        owners: Collection<UUID>, reader: UUID, admin: Boolean, columns: String, read: (java.sql.ResultSet) -> T,
+    ): T = ds.connection.use { c ->
         c.prepareStatement(
             """
-            WITH people AS (SELECT ?::uuid AS viewer, ?::uuid AS subject),
+            WITH people AS (SELECT ?::uuid AS viewer, unnest(?::uuid[]) AS subject),
                  memberships AS (
                      SELECT group_id, member_id AS person FROM member_group_members
                      UNION ALL SELECT group_id, coach_id FROM group_coaches
                  )
-            SELECT id, content_type, bytes, thumb, encrypted FROM media, people
-            WHERE owner_id = subject AND purpose = 'profile' AND (
+            SELECT $columns FROM media, people
+            WHERE owner_id = subject AND purpose = 'profile'
+            AND NOT EXISTS (SELECT FROM user_blocks
+                            WHERE (blocker_id, blocked_id) IN ((viewer, subject), (subject, viewer)))
+            AND (
                 ? OR viewer = subject
                 OR EXISTS (SELECT FROM coach_access
                            WHERE (coach_id, member_id) IN ((viewer, subject), (subject, viewer)))
@@ -161,9 +166,19 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
             """.trimIndent(),
         ).use { st ->
             st.setObject(1, reader)
-            st.setObject(2, owner)
+            st.setArray(2, c.createArrayOf("uuid", owners.toTypedArray()))
             st.setBoolean(3, admin)
-            st.executeQuery().use { readMedia(it, thumb = false) }
+            st.executeQuery().use(read)
+        }
+    }
+
+    fun profile(owner: UUID, reader: UUID = owner, admin: Boolean = false): MediaBytes? =
+        profiles(listOf(owner), reader, admin, "id, content_type, bytes, thumb, encrypted") { readMedia(it, thumb = false) }
+
+    fun versions(owners: Collection<String>, reader: UUID, admin: Boolean): Map<String, String> {
+        if (owners.isEmpty()) return emptyMap()
+        return profiles(owners.distinct().map(UUID::fromString), reader, admin, "owner_id, id") { rs ->
+            buildMap { while (rs.next()) put(rs.getString(1), rs.getString(2)) }
         }
     }
 
@@ -345,7 +360,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
 
     private fun fetch(id: UUID, owner: UUID?, thumb: Boolean): MediaBytes? = ds.connection.use { c ->
         c.prepareStatement(
-            "SELECT id, content_type, bytes, thumb, encrypted FROM media WHERE id = ?" + if (owner != null) " AND owner_id = ?" else "",
+            "SELECT id, content_type, bytes, thumb, encrypted FROM media WHERE id = ? AND purpose <> 'profile'" + if (owner != null) " AND owner_id = ?" else "",
         ).use { st ->
             st.setObject(1, id)
             if (owner != null) st.setObject(2, owner)
@@ -365,7 +380,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                 .onFailure { log.warn("photo $id can't be decrypted: ${it.javaClass.simpleName}") }
                 .getOrNull() ?: return null
         } else blob
-        return MediaBytes(rs.getString("content_type"), plain)
+        return MediaBytes(id, rs.getString("content_type"), plain)
     }
 
     /** Encrypts images stored before encryption was turned on. Returns how many were encrypted. */

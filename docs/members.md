@@ -64,9 +64,11 @@ or workout count.
 
 ## Messages, groups and bookings
 
-Under **Account → Profile picture**, choose a PNG or JPEG, check the preview and select **Save**.
+On the web, go to **Account → Profile picture**, choose a PNG or JPEG, check the preview and select **Save**.
+On Android, choose a photo from your gallery. The app resizes it and uploads it as a JPEG.
 Use **Remove picture** to go back to initials. You, people in your groups, assigned coaches and members,
 people with whom you have a direct message conversation and admins can see your picture.
+If either of you blocks the other, your profile pictures are hidden from each other.
 
 - **Messages** are between you and a coach. Group chats under **Social** are visible to the group and its coaches.
 - **Report** sends admins the reported text and your identity. Blocking someone stops direct

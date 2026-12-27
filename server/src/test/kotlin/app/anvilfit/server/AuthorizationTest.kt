@@ -29,6 +29,7 @@ import app.anvilfit.core.sync.*
 import app.anvilfit.server.auth.IssuedToken
 import app.anvilfit.server.auth.Role
 import app.anvilfit.server.auth.UserSummary
+import app.anvilfit.server.coach.CoachedMember
 import app.anvilfit.server.coach.PersonRef
 import app.anvilfit.server.comments.CommentView
 import app.anvilfit.server.comments.ConversationView
@@ -145,11 +146,26 @@ class AuthorizationTest {
             bearerAuth(a.token)
             contentType(ContentType.Image.PNG)
             setBody(bytes)
-        }.status
-        assertEquals(HttpStatusCode.NoContent, upload(image("png")))
-        assertEquals(HttpStatusCode.NoContent, upload(image("jpeg")))
-        assertEquals(HttpStatusCode.BadRequest, upload(image("gif")))
-        assertEquals(HttpStatusCode.BadRequest, upload(ByteArray(app.anvilfit.server.media.MediaStore.MAX_UPLOAD_BYTES + 1)))
+        }
+        suspend fun version() = a.read("me").body<MeResponse>().picture
+        assertEquals(null, version())
+        val old = upload(image("png")).body<StoredImage>().id
+        assertEquals(old, version())
+        val current = upload(image("jpeg")).body<StoredImage>().id
+        assertEquals(current, version())
+        assertTrue(old != current)
+        assertEquals("private, no-store", a.read("$path?v=$old").headers[HttpHeaders.CacheControl])
+        assertEquals("private, max-age=31536000, immutable", c.read("$path?v=$current").headers[HttpHeaders.CacheControl])
+        assertEquals(HttpStatusCode.NotFound, b.read("$path?v=$current").status)
+        suspend fun partnerPicture() = c.read("messages").body<List<ConversationView>>().single { it.with.id == a.id }.with.picture
+        assertEquals(current, partnerPicture())
+        a.send("blocks", mapOf("userId" to c.id))
+        assertEquals(null, partnerPicture())
+        assertEquals(HttpStatusCode.NotFound, c.read("$path?v=$current").status)
+        a.http.delete("/api/v1/blocks/${c.id}") { bearerAuth(a.token) }
+        assertEquals(current, partnerPicture())
+        assertEquals(HttpStatusCode.BadRequest, upload(image("gif")).status)
+        assertEquals(HttpStatusCode.BadRequest, upload(ByteArray(app.anvilfit.server.media.MediaStore.MAX_UPLOAD_BYTES + 1)).status)
         val own = a.read(path)
         assertEquals(HttpStatusCode.OK, own.status)
         val square = ImageIO.read(own.body<ByteArray>().inputStream())
@@ -160,22 +176,37 @@ class AuthorizationTest {
         assertEquals(HttpStatusCode.OK, admin.read(path).status)
         admin.send("admin/assignments", AssignmentRequest(c.id, b.id), HttpMethod.Put)
         val group = c.send("coach/groups", GroupInput("Team", listOf(a.id, b.id), listOf(c.id))).body<GroupView>()
+        assertEquals(current, c.read("coach/members").body<List<CoachedMember>>().single { it.id == a.id }.picture)
+        assertTrue(c.send("coach/groups/${group.id}/chat", ChatEnable(true), HttpMethod.Put).status.isSuccess())
+        a.send("chats/${group.id}/posts", ChatInput("Hello"))
+        assertEquals(current, b.read("chats/${group.id}").body<ChatPage>().posts.single().author.picture)
         val shared = b.read(path)
         assertEquals(HttpStatusCode.OK, shared.status)
         assertEquals("private, no-store", shared.headers[HttpHeaders.CacheControl])
+        for ((blocker, other) in listOf(a to b, b to a)) {
+            assertEquals(HttpStatusCode.OK, blocker.send("blocks", mapOf("userId" to other.id)).status)
+            assertEquals(HttpStatusCode.NotFound, b.read(path).status)
+            assertTrue(b.read("chats/${group.id}").body<ChatPage>().posts.isEmpty())
+            assertEquals(HttpStatusCode.OK, a.read(path).status)
+            blocker.http.delete("/api/v1/blocks/${other.id}") { bearerAuth(blocker.token) }
+            assertEquals(HttpStatusCode.OK, b.read(path).status)
+        }
         c.http.delete("/api/v1/coach/groups/${group.id}") { bearerAuth(c.token) }
         assertEquals(HttpStatusCode.NotFound, b.read(path).status)
         // An established direct conversation remains a shared context after unassignment.
         val conversation = a.read("messages").body<List<ConversationView>>().single { it.with.id == c.id }
-        assertEquals(HttpStatusCode.Created, a.send("comments", NewComment(conversation.id, "Hi")).status)
+        val sent = a.send("comments", NewComment(conversation.id, "Hi"))
+        assertEquals(HttpStatusCode.Created, sent.status)
+        assertEquals(current, sent.body<CommentView>().author?.picture)
         admin.http.delete("/api/v1/admin/assignments?coachId=${c.id}&memberId=${a.id}") { bearerAuth(admin.token) }
         assertEquals(HttpStatusCode.OK, c.read(path).status)
         val moderation = "/api/v1/admin/users/${a.id}/picture"
         assertEquals(HttpStatusCode.Forbidden, c.http.delete(moderation) { bearerAuth(c.token) }.status)
         assertEquals(HttpStatusCode.NoContent, admin.http.delete(moderation) { bearerAuth(admin.token) }.status)
         assertEquals(HttpStatusCode.NotFound, a.read(path).status)
-        assertEquals(HttpStatusCode.NoContent, upload(image("png")))
+        assertEquals(HttpStatusCode.OK, upload(image("png")).status)
         a.http.delete("/api/v1/me/picture") { bearerAuth(a.token) }
+        assertEquals(null, version())
         assertEquals(HttpStatusCode.NotFound, a.read(path).status)
     }
 

@@ -71,9 +71,9 @@ fun AccountScreen(vm: AppViewModel, id: String, go: (String) -> Unit, onBack: ()
     var savedName by remember(id) { mutableStateOf<String?>(null) }
     var name by remember(id) { mutableStateOf("") }
     var nameMsg by remember(id) { mutableStateOf<String?>(null) }
-    var userId by remember(id, a.token) { mutableStateOf<String?>(null) }
+    var profile by remember(id, a.token) { mutableStateOf<app.anvilfit.android.net.Me?>(null) }
     LaunchedEffect(id, a.token) {
-        vm.profile(id)?.let { userId = it.userId; savedName = it.displayName; name = it.displayName }
+        vm.profile(id)?.let { profile = it; savedName = it.displayName; name = it.displayName }
     }
     val rulesOpen by vm.rulesNeeded.collectAsState()
     var mustAgree by remember(id) { mutableStateOf(false) }
@@ -98,7 +98,9 @@ fun AccountScreen(vm: AppViewModel, id: String, go: (String) -> Unit, onBack: ()
                 Text("${a.email}\n${a.serverUrl}", style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.account_counts, a.sent, a.received, pendingCounts[a.id] ?: 0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { uri.openUri(a.serverUrl) }) { Text(stringResource(R.string.common_open_website)) }
-                userId?.let { PictureEditor(vm, id, it, name.ifBlank { a.email }) }
+                profile?.let { me ->
+                    PictureEditor(vm, id, me.userId, me.picture, name.ifBlank { a.email }) { profile = me.copy(picture = it) }
+                }
                 if (savedName != null) {
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

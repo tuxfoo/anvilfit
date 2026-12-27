@@ -27,25 +27,26 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /** The screen owns both pending requests and decoded pictures. Never share across accounts. */
-internal class Avatars(private val scope: CoroutineScope, private val load: suspend (String) -> Bitmap?) {
-    private val cache = object : LruCache<String, Deferred<Bitmap?>>(32) {
-        override fun create(key: String) = scope.async { load(key) }
+internal class Avatars(private val scope: CoroutineScope, private val load: suspend (String, String) -> Bitmap?) {
+    private data class Key(val user: String, val version: String)
+    private val cache = object : LruCache<Key, Deferred<Bitmap?>>(32) {
+        override fun create(key: Key) = scope.async { load(key.user, key.version) }
     }
 
-    suspend fun get(user: String) = cache.get(user).await()
+    suspend fun get(user: String, version: String) = cache.get(Key(user, version)).await()
 }
 
 @Composable
 internal fun rememberAvatars(vm: AppViewModel, account: String): Avatars {
     val scope = rememberCoroutineScope()
-    return remember(vm, account) { Avatars(scope) { vm.picture(account, it) } }
+    return remember(vm, account) { Avatars(scope) { user, version -> vm.picture(account, user, version) } }
 }
 
 @Composable
-internal fun Avatar(avatars: Avatars, user: String, name: String) {
-    val picture by produceState<Bitmap?>(null, avatars, user) {
+internal fun Avatar(avatars: Avatars, user: String, version: String?, name: String) {
+    val picture by produceState<Bitmap?>(null, avatars, user, version) {
         value = null
-        value = avatars.get(user)
+        if (version != null) value = avatars.get(user, version)
     }
     Portrait(picture, name)
 }
@@ -59,20 +60,20 @@ private fun Portrait(picture: Bitmap?, name: String, size: Int = 32) {
 }
 
 @Composable
-internal fun PictureEditor(vm: AppViewModel, account: String, user: String, name: String) {
+internal fun PictureEditor(
+    vm: AppViewModel, account: String, user: String, version: String?, name: String, onSaved: (String?) -> Unit,
+) {
     val scope = rememberCoroutineScope()
-    var picture by remember(account, user) { mutableStateOf<Bitmap?>(null) }
-    var busy by remember(account, user) { mutableStateOf(true) }
-    var error by remember(account, user) { mutableStateOf<String?>(null) }
-    LaunchedEffect(account, user) {
-        picture = vm.picture(account, user)
-        busy = false
+    val picture by produceState<Bitmap?>(null, account, user, version) {
+        value = null
+        if (version != null) value = vm.picture(account, user, version)
     }
+    var busy by remember(account, user) { mutableStateOf(false) }
+    var error by remember(account, user) { mutableStateOf<String?>(null) }
     fun change(uri: Uri?) {
         busy = true
         scope.launch {
-            error = vm.setPicture(account, uri)
-            if (error == null) picture = if (uri == null) null else vm.picture(account, user)
+            error = vm.setPicture(account, uri, onSaved)
             busy = false
         }
     }
@@ -87,7 +88,7 @@ internal fun PictureEditor(vm: AppViewModel, account: String, user: String, name
             OutlinedButton(enabled = !busy, onClick = {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }) { Text(stringResource(R.string.profile_choose)) }
-            if (picture != null) TextButton(enabled = !busy, onClick = { change(null) }) {
+            if (version != null) TextButton(enabled = !busy, onClick = { change(null) }) {
                 Text(stringResource(R.string.profile_remove))
             }
         }
