@@ -2500,6 +2500,7 @@
     "two_factor_required": "Enter the code from your authenticator app.",
     "account_disabled": "This account is disabled: ask your server's admin.",
     "too_many_attempts": "Too many attempts: try again in {minutes} min.",
+    "too_many_posts": "You're posting very fast: try again in {minutes} min.",
     "server_error": "Something went wrong on the server.",
     "storage_full": "Storage is full ({quota} MB). Delete some photos or voice notes, or ask your server's admin for more space.",
     "invite_invalid": "This invite has expired or been used up: ask for a new one.",

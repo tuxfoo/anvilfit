@@ -508,6 +508,16 @@ fun Application.anvilfit(
     val passkeyRequestsByAddress = RateLimiter(60, 15.minutes)  // passkey sign-in challenges handed out
     val foodLookupsByUser = RateLimiter(60, 10.minutes)        // barcode lookups (each may ask Open Food Facts)
     fun guard(vararg waits: Long?) { waits.filterNotNull().maxOrNull()?.let { throw TooManyAttemptsException(it) } }
+    // Posts, comments, messages and their edits: each can notify a whole group, so a flood (a stuck
+    // client, or someone spamming) is cut off. One every 5 seconds for 10 minutes is far above real use.
+    val writesByUser = RateLimiter(120, 10.minutes)
+    val reportsByUser = RateLimiter(20, 60.minutes)            // each report reaches the admins
+    /** Before anything others will read: the current community rules are accepted, and not too much at once. */
+    fun beforeWriting(user: UUID) {
+        requireRules(user)
+        writesByUser.retryAfter(user.toString())?.let { throw TooManyAttemptsException(it, "too_many_posts") }
+        writesByUser.hit(user.toString())
+    }
 
     install(SecurityHeaders) {
         imgSources = { instance.get().map.takeIf { it.enabled }?.let { listOfNotNull(tileSource(it.tileUrl)) }.orEmpty() }
@@ -562,7 +572,7 @@ fun Application.anvilfit(
         exception<PayloadTooLargeException> { call, e -> call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(e.message ?: "too large")) }
         exception<TooManyAttemptsException> { call, e ->
             call.response.header(HttpHeaders.RetryAfter, e.retryAfterSeconds.toString())
-            call.respond(HttpStatusCode.TooManyRequests, ErrorResponse(e.message ?: "too many attempts", "too_many_attempts", mapOf("minutes" to ((e.retryAfterSeconds + 59) / 60).toString())))
+            call.respond(HttpStatusCode.TooManyRequests, ErrorResponse(e.message ?: "too many attempts", e.code, mapOf("minutes" to ((e.retryAfterSeconds + 59) / 60).toString())))
         }
         exception<Throwable> { call, e ->
             val big = tooLarge(e)
@@ -1360,7 +1370,7 @@ fun Application.anvilfit(
                 }
                 post("/comments") {
                     val p = call.principal<UserPrincipal>()!!
-                    requireRules(p.userId)
+                    beforeWriting(p.userId)
                     val req = call.receive<NewComment>()
                     val member = call.subjectId()
                     val rec = call.commentable(req.recordId)
@@ -1378,7 +1388,7 @@ fun Application.anvilfit(
                 }
                 put("/comments/{id}") {
                     val p = call.principal<UserPrincipal>()!!
-                    requireRules(p.userId)
+                    beforeWriting(p.userId)
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such comment")
                     val member = call.subjectId()
                     call.requireCommentThread(member, id, p.userId)
@@ -1436,6 +1446,8 @@ fun Application.anvilfit(
                 }
                 post("/reports") {
                     val p = call.principal<UserPrincipal>()!!
+                    guard(reportsByUser.retryAfter(p.userId.toString()))
+                    reportsByUser.hit(p.userId.toString())
                     val knows = { u: UUID -> coaching.coachesOf(p.userId).any { it.id == u.toString() } || coaching.membersOf(p.userId).any { it.id == u.toString() } || groupChat.together(p.userId, u) }
                     val report = moderation.report(
                         p.userId, call.receive<app.anvilfit.server.moderation.ReportInput>(),
@@ -1491,7 +1503,7 @@ fun Application.anvilfit(
                     }
                     post("/{id}/posts") {
                         val p = call.principal<UserPrincipal>()!!
-                        requireRules(p.userId)
+                        beforeWriting(p.userId)
                         val a = call.chat()
                         val input = call.receive<app.anvilfit.server.groupchat.ChatInput>()
                         checkChatPhotos(p.userId, input.photos, input.voice)
@@ -1501,7 +1513,7 @@ fun Application.anvilfit(
                     }
                     post("/{id}/posts/{post}/comments") {
                         val p = call.principal<UserPrincipal>()!!
-                        requireRules(p.userId)
+                        beforeWriting(p.userId)
                         val a = call.chat()
                         val (post, r) = call.message(a, "post")
                         if (r.parent != null) throw app.anvilfit.server.groupchat.ChatException("reply to the post, not to a comment")
@@ -1515,7 +1527,7 @@ fun Application.anvilfit(
                     }
                     put("/{id}/messages/{msg}") {
                         val p = call.principal<UserPrincipal>()!!
-                        requireRules(p.userId)
+                        beforeWriting(p.userId)
                         val (id, _) = call.message(call.chat(), "msg")
                         if (!groupChat.edit(id, p.userId, call.receive())) throw ForbiddenException("you can only edit your own messages")
                         call.respond(HttpStatusCode.NoContent)
@@ -1770,7 +1782,7 @@ fun Application.anvilfit(
                     }
                     post("/groups/{id}/posts") {
                         val p = call.requireStaff()
-                        requireRules(p.userId)
+                        beforeWriting(p.userId)
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
                         val (post, members) = tasks.post(p.userId, id, call.receive<PostInput>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such group of yours")
@@ -1781,14 +1793,14 @@ fun Application.anvilfit(
                     get("/announcements") { call.respond(tasks.announcementsBy(call.requireStaff().userId)) }
                     post("/announcements") {
                         val p = call.requireStaff()
-                        requireRules(p.userId)
+                        beforeWriting(p.userId)
                         val (post, members) = tasks.announce(p.userId, call.receive<AnnouncementInput>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
                         tellAnnouncement(p.userId, post, members)
                         call.respond(HttpStatusCode.Created, post)
                     }
                     put("/announcements/{id}") {
                         val p = call.requireStaff()
-                        requireRules(p.userId)
+                        beforeWriting(p.userId)
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such announcement")
                         val (post, added) = tasks.editAnnouncement(p.userId, id, call.receive<AnnouncementInput>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such announcement of yours")
