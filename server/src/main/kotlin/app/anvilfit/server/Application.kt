@@ -961,6 +961,8 @@ fun Application.anvilfit(
                 }
                 put("/me/picture") {
                     val owner = call.principal<UserPrincipal>()!!.userId
+                    // Others see it next to everything this account writes, so the same rules apply.
+                    beforeWriting(owner)
                     withContext(Dispatchers.IO) {
                         call.receiveChannel().toInputStream().use { media.putImage(owner, it, ImageKind.PROFILE) }
                     }
