@@ -135,6 +135,50 @@ class AuthorizationTest {
         }
     }
 
+    @Test
+    fun `profile pictures follow current relationships and support moderation`() = scenario {
+        val path = "profile-pictures/${a.id}"
+        fun image(format: String) = ByteArrayOutputStream().also {
+            ImageIO.write(BufferedImage(600, 300, BufferedImage.TYPE_INT_RGB), format, it)
+        }.toByteArray()
+        suspend fun upload(bytes: ByteArray) = a.http.put("/api/v1/me/picture") {
+            bearerAuth(a.token)
+            contentType(ContentType.Image.PNG)
+            setBody(bytes)
+        }.status
+        assertEquals(HttpStatusCode.NoContent, upload(image("png")))
+        assertEquals(HttpStatusCode.NoContent, upload(image("jpeg")))
+        assertEquals(HttpStatusCode.BadRequest, upload(image("gif")))
+        assertEquals(HttpStatusCode.BadRequest, upload(ByteArray(app.anvilfit.server.media.MediaStore.MAX_UPLOAD_BYTES + 1)))
+        val own = a.read(path)
+        assertEquals(HttpStatusCode.OK, own.status)
+        val square = ImageIO.read(own.body<ByteArray>().inputStream())
+        assertEquals(256, square.width)
+        assertEquals(256, square.height)
+        assertEquals(HttpStatusCode.NotFound, b.read(path).status)
+        assertEquals(HttpStatusCode.OK, c.read(path).status)
+        assertEquals(HttpStatusCode.OK, admin.read(path).status)
+        admin.send("admin/assignments", AssignmentRequest(c.id, b.id), HttpMethod.Put)
+        val group = c.send("coach/groups", GroupInput("Team", listOf(a.id, b.id), listOf(c.id))).body<GroupView>()
+        val shared = b.read(path)
+        assertEquals(HttpStatusCode.OK, shared.status)
+        assertEquals("private, no-store", shared.headers[HttpHeaders.CacheControl])
+        c.http.delete("/api/v1/coach/groups/${group.id}") { bearerAuth(c.token) }
+        assertEquals(HttpStatusCode.NotFound, b.read(path).status)
+        // An established direct conversation remains a shared context after unassignment.
+        val conversation = a.read("messages").body<List<ConversationView>>().single { it.with.id == c.id }
+        assertEquals(HttpStatusCode.Created, a.send("comments", NewComment(conversation.id, "Hi")).status)
+        admin.http.delete("/api/v1/admin/assignments?coachId=${c.id}&memberId=${a.id}") { bearerAuth(admin.token) }
+        assertEquals(HttpStatusCode.OK, c.read(path).status)
+        val moderation = "/api/v1/admin/users/${a.id}/picture"
+        assertEquals(HttpStatusCode.Forbidden, c.http.delete(moderation) { bearerAuth(c.token) }.status)
+        assertEquals(HttpStatusCode.NoContent, admin.http.delete(moderation) { bearerAuth(admin.token) }.status)
+        assertEquals(HttpStatusCode.NotFound, a.read(path).status)
+        assertEquals(HttpStatusCode.NoContent, upload(image("png")))
+        a.http.delete("/api/v1/me/picture") { bearerAuth(a.token) }
+        assertEquals(HttpStatusCode.NotFound, a.read(path).status)
+    }
+
     private val date = "2026-11-01"
     private fun entry(kind: String, payload: JsonObject) = SyncChange(
         UUID.randomUUID().toString(), kind, Provenance.anvilfit(), Instant.parse("${date}T09:00:00Z"), payload = payload,

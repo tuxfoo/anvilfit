@@ -93,6 +93,15 @@ class MediaCryptoTest {
         assertTrue(raw(oldId).second)
         assertContentEquals(oldBytes, store.getOwned(oldId, owner)!!.bytes)
         assertEquals(0, store.encryptExisting())
+
+        val picture = store.putImage(owner, jpeg().inputStream(), ImageKind.PROFILE)
+        val (blob, encrypted) = raw(UUID.fromString(picture.id))
+        assertTrue(encrypted)
+        assertFalse(blob.contentEquals(store.profile(owner)!!.bytes))
+        ds.connection.use { c ->
+            c.prepareStatement("DELETE FROM users WHERE id = ?").use { it.setObject(1, owner); it.executeUpdate() }
+        }
+        assertEquals(null, store.profile(owner))
     }
 
     @Test

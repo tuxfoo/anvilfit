@@ -35,6 +35,7 @@ data class StoredVoice(val id: String, val durationMs: Long)
 /** How an upload is stored: logos keep transparency (PNG), photos are JPEG with a thumbnail. */
 enum class ImageKind(val maxSide: Int, val format: String, val contentType: String, val purpose: String) {
     LOGO(512, "png", "image/png", "logo"),
+    PROFILE(256, "jpeg", "image/jpeg", "profile"),
     PHOTO(2048, "jpeg", "image/jpeg", "photo"),
 }
 
@@ -47,13 +48,17 @@ enum class ImageKind(val maxSide: Int, val format: String, val contentType: Stri
 class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = null) {
     private val log = org.slf4j.LoggerFactory.getLogger(MediaStore::class.java)
 
-    /** Stores an image. With [id], does nothing if that id already exists (imports are idempotent). */
+    /** Profile pictures replace the previous one. Other images skip existing ids on import. */
     fun putImage(owner: UUID?, input: InputStream, kind: ImageKind, id: UUID = UUID.randomUUID(), quotaBytes: Long = 0): StoredImage =
         putImage(null, owner, input, kind, id, quotaBytes)
 
     internal fun putImage(connection: Connection?, owner: UUID?, input: InputStream, kind: ImageKind, id: UUID, quotaBytes: Long): StoredImage {
         val raw = readLimited(input, MAX_UPLOAD_BYTES)
-        val image = decode(raw)
+        val decoded = decode(raw, kind)
+        val image = if (kind == ImageKind.PROFILE) {
+            val side = minOf(decoded.width, decoded.height)
+            decoded.getSubimage((decoded.width - side) / 2, (decoded.height - side) / 2, side, side)
+        } else decoded
         val exif = readExif(raw)
         val scaled = orient(scaleDown(image, kind.maxSide, keepAlpha = kind == ImageKind.LOGO), exif.orientation)
         val bytes = encode(scaled, kind)
@@ -71,10 +76,16 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                     throw MediaException("photo storage is full")
                 }
             }
+            // Change the encryption id with the ciphertext, atomically even for concurrent uploads.
+            val conflict = if (kind == ImageKind.PROFILE) """
+                ON CONFLICT (owner_id) WHERE purpose = 'profile' DO UPDATE SET
+                    id = excluded.id, bytes = excluded.bytes, encrypted = excluded.encrypted,
+                    width = excluded.width, height = excluded.height, created_at = now()
+            """ else "ON CONFLICT (id) DO NOTHING"
             c.prepareStatement(
                 """
                 INSERT INTO media (id, owner_id, content_type, width, height, bytes, purpose, thumb, encrypted)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) $conflict
                 """.trimIndent(),
             ).use { st ->
                 st.setObject(1, id)
@@ -121,6 +132,43 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
             }
         }
         return StoredVoice(id.toString(), ms)
+    }
+
+    fun removeProfile(owner: UUID) {
+        ds.connection.use { c ->
+            c.prepareStatement("DELETE FROM media WHERE owner_id = ? AND purpose = 'profile'").use {
+                it.setObject(1, owner)
+                it.executeUpdate()
+            }
+        }
+    }
+
+    /** Check the audience and read the current picture in one snapshot. Exports read as the owner. */
+    fun profile(owner: UUID, reader: UUID = owner, admin: Boolean = false): MediaBytes? = ds.connection.use { c ->
+        c.prepareStatement(
+            """
+            WITH people AS (SELECT ?::uuid AS viewer, ?::uuid AS subject),
+                 memberships AS (
+                     SELECT group_id, member_id AS person FROM member_group_members
+                     UNION ALL SELECT group_id, coach_id FROM group_coaches
+                 )
+            SELECT id, content_type, bytes, thumb, encrypted FROM media, people
+            WHERE owner_id = subject AND purpose = 'profile' AND (
+                ? OR viewer = subject
+                OR EXISTS (SELECT FROM coach_access
+                           WHERE (coach_id, member_id) IN ((viewer, subject), (subject, viewer)))
+                OR EXISTS (SELECT FROM conversations
+                           WHERE (coach_id, member_id) IN ((viewer, subject), (subject, viewer)))
+                OR EXISTS (SELECT FROM memberships a JOIN memberships b USING (group_id)
+                           WHERE a.person = viewer AND b.person = subject)
+            )
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, reader)
+            st.setObject(2, owner)
+            st.setBoolean(3, admin)
+            st.executeQuery().use { readMedia(it, thumb = false) }
+        }
     }
 
     /** Any image by id (the public portal logo). */
@@ -285,24 +333,27 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
 
     private fun fetch(id: UUID, owner: UUID?, thumb: Boolean): MediaBytes? = ds.connection.use { c ->
         c.prepareStatement(
-            "SELECT content_type, bytes, thumb, encrypted FROM media WHERE id = ?" + if (owner != null) " AND owner_id = ?" else "",
+            "SELECT id, content_type, bytes, thumb, encrypted FROM media WHERE id = ?" + if (owner != null) " AND owner_id = ?" else "",
         ).use { st ->
             st.setObject(1, id)
             if (owner != null) st.setObject(2, owner)
-            st.executeQuery().use { rs ->
-                if (!rs.next()) return@use null
-                val useThumb = thumb && rs.getBytes(3) != null
-                val blob = if (useThumb) rs.getBytes(3) else rs.getBytes(2)
-                val plain = if (rs.getBoolean(4)) {
-                    val key = crypto ?: error("media is encrypted but no media key is configured (ANVILFIT_MEDIA_KEY_FILE)")
-                    // Wrong key (only possible with ANVILFIT_MEDIA_KEY_LOST) or a damaged blob: missing, not a crash.
-                    runCatching { key.decrypt(id, if (useThumb) "thumb" else "full", blob) }
-                        .onFailure { log.warn("photo $id can't be decrypted: ${it.javaClass.simpleName}") }
-                        .getOrNull() ?: return@use null
-                } else blob
-                MediaBytes(rs.getString(1), plain)
-            }
+            st.executeQuery().use { readMedia(it, thumb) }
         }
+    }
+
+    private fun readMedia(rs: java.sql.ResultSet, thumb: Boolean): MediaBytes? {
+        if (!rs.next()) return null
+        val id = rs.getObject("id", UUID::class.java)
+        val useThumb = thumb && rs.getBytes("thumb") != null
+        val blob = if (useThumb) rs.getBytes("thumb") else rs.getBytes("bytes")
+        val plain = if (rs.getBoolean("encrypted")) {
+            val key = crypto ?: error("media is encrypted but no media key is configured (ANVILFIT_MEDIA_KEY_FILE)")
+            // Wrong key (only possible with ANVILFIT_MEDIA_KEY_LOST) or a damaged blob: missing, not a crash.
+            runCatching { key.decrypt(id, if (useThumb) "thumb" else "full", blob) }
+                .onFailure { log.warn("photo $id can't be decrypted: ${it.javaClass.simpleName}") }
+                .getOrNull() ?: return null
+        } else blob
+        return MediaBytes(rs.getString("content_type"), plain)
     }
 
     /** Encrypts images stored before encryption was turned on. Returns how many were encrypted. */
@@ -348,11 +399,14 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
     }
 
     /** Checks the pixel size from the header before decoding, so a tiny file can't claim a huge image. */
-    private fun decode(raw: ByteArray): BufferedImage {
+    private fun decode(raw: ByteArray, kind: ImageKind): BufferedImage {
         val stream = MemoryCacheImageInputStream(ByteArrayInputStream(raw))
         val reader = ImageIO.getImageReaders(stream).asSequence().firstOrNull()
             ?: throw MediaException("not a supported image (use PNG, JPEG, GIF or BMP)")
         try {
+            if (kind == ImageKind.PROFILE && reader.formatName.lowercase() !in setOf("png", "jpeg")) {
+                throw MediaException("use PNG or JPEG for a profile picture")
+            }
             if (reader.formatName.lowercase() !in setOf("png", "jpeg", "gif", "bmp")) {
                 throw MediaException("not a supported image (use PNG, JPEG, GIF or BMP)")
             }

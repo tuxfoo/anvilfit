@@ -865,6 +865,13 @@ fun Application.anvilfit(
                         moderation.close(id, p.userId, status)
                         call.respond(moderation.list(open = true))
                     }
+                    delete("/users/{id}/picture") {
+                        call.requireAdmin()
+                        val owner = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull()
+                            ?: throw MissingException("no such picture")
+                        media.removeProfile(owner)
+                        call.respond(HttpStatusCode.NoContent)
+                    }
                     put("/users/{id}/disabled") {
                         val p = call.requireAdmin()
                         val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -931,6 +938,26 @@ fun Application.anvilfit(
                     val uid = call.principal<UserPrincipal>()!!.userId
                     val quota = instance.get().photoQuotaMb
                     call.respond(StorageUsage(media.usage(uid), if (quota > 0) quota * 1_048_576L else null))
+                }
+                put("/me/picture") {
+                    val owner = call.principal<UserPrincipal>()!!.userId
+                    withContext(Dispatchers.IO) {
+                        call.receiveChannel().toInputStream().use { media.putImage(owner, it, ImageKind.PROFILE) }
+                    }
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                delete("/me/picture") {
+                    media.removeProfile(call.principal<UserPrincipal>()!!.userId)
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                get("/profile-pictures/{id}") {
+                    val p = call.principal<UserPrincipal>()!!
+                    call.response.header(HttpHeaders.CacheControl, "private, no-store")
+                    val owner = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull()
+                    val picture = owner?.let { media.profile(it, p.userId, p.isAdmin) }
+                        ?: throw MissingException("no such picture")
+                    call.response.header("X-Content-Type-Options", "nosniff")
+                    call.respondBytes(picture.bytes, ContentType.Image.JPEG)
                 }
                 post("/media") {
                     val p = call.principal<UserPrincipal>()!!
