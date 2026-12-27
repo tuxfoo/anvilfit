@@ -147,10 +147,10 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class PastResultRow(val day: String, val part: String = "", val value: Double)
 /** GET /messages and /comments, what the app shows. */
 @Serializable data class MessageRow(
-    val id: String, val author: app.anvilfit.core.tasks.TaskPerson? = null, val mine: Boolean, val body: String,
+    val id: String, val author: PersonRefRow? = null, val mine: Boolean, val body: String,
     val photos: List<String> = emptyList(), val voice: String? = null, val createdAt: kotlin.time.Instant, val editedAt: kotlin.time.Instant? = null,
 )
-@Serializable data class ConversationRow(val id: String, val with: app.anvilfit.core.tasks.TaskPerson, val memberId: String, val unread: Int = 0, val last: MessageRow? = null)
+@Serializable data class ConversationRow(val id: String, val with: PersonRefRow, val memberId: String, val unread: Int = 0, val last: MessageRow? = null)
 @Serializable data class NewMessage(val recordId: String, val body: String, val photos: List<String> = emptyList(), val voice: String? = null)
 /** POST /reports: [kind] is comment, chat, announcement or user. */
 @Serializable data class ReportRow(val kind: String, val id: String, val reason: String, val details: String? = null)
