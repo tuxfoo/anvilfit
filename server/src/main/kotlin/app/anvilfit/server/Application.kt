@@ -552,6 +552,9 @@ fun Application.anvilfit(
         exception<PushException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad subscription")) }
         exception<RouteImportConflict> { call, e -> call.respond(HttpStatusCode.Conflict, ErrorResponse(e.message ?: "already imported")) }
         exception<MediaException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad image")) }
+        exception<app.anvilfit.server.media.StorageFullException> { call, e ->
+            call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(e.message ?: "storage is full", "storage_full", mapOf("quota" to instance.get().photoQuotaMb.toString())))
+        }
         exception<MissingException> { call, e -> call.respond(HttpStatusCode.NotFound, ErrorResponse(e.message ?: "not found", e.code)) }
         exception<ForbiddenException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "forbidden")) }
         exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "invalid request")) }
@@ -587,7 +590,14 @@ fun Application.anvilfit(
             staticFiles("/", dir) {
                 default("index.html")
                 // WebAssembly must be served as application/wasm to compile (the JVM doesn't know the type).
-                contentType { f -> if (f.extension == "wasm") ContentType("application", "wasm") else null }
+                // The same goes for the web app manifest.
+                contentType { f ->
+                    when (f.extension) {
+                        "wasm" -> ContentType("application", "wasm")
+                        "webmanifest" -> ContentType("application", "manifest+json")
+                        else -> null
+                    }
+                }
                 // Built assets have content hashes in their names, so they never change; everything else
                 // (index.html, the service worker) is checked on each load, so an update shows at once.
                 cacheControl { url ->
@@ -942,7 +952,8 @@ fun Application.anvilfit(
                     }
                     val stored = withContext(Dispatchers.IO) {
                         // With ?member=, a coach's photo for an assigned member: the member owns it.
-                        call.receiveChannel().toInputStream().use { media.putImage(call.subjectId(), it, ImageKind.PHOTO) }
+                        // The quota is checked again as the photo is stored, so uploads at once can't all slip past it.
+                        call.receiveChannel().toInputStream().use { media.putImage(call.subjectId(), it, ImageKind.PHOTO, quotaBytes = quota * 1_048_576L) }
                     }
                     call.respond(HttpStatusCode.Created, stored)
                 }
@@ -954,7 +965,7 @@ fun Application.anvilfit(
                         return@post
                     }
                     val stored = withContext(Dispatchers.IO) {
-                        call.receiveChannel().toInputStream().use { media.putVoice(call.subjectId(), it) }
+                        call.receiveChannel().toInputStream().use { media.putVoice(call.subjectId(), it, quotaBytes = quota * 1_048_576L) }
                     }
                     call.respond(HttpStatusCode.Created, stored)
                 }

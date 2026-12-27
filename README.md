@@ -6,13 +6,13 @@ check-ins, progress photos and calorie goals, and lets you choose which health r
 with your coaches.
 
 > **Not production ready.** AnvilFit is in early development. Try it with made-up data, for example
-> on a [demo server](docs/demo-server.md), but don't rely on it for real health data yet: there are no
+> on a [demo server](https://tuxfoo.github.io/anvilfit/demo-server.html), but don't rely on it for real health data yet: there are no
 > stable releases, data formats and features still change, and it hasn't had an outside security
 > review. If you run it with real data anyway, keep backups and the photo key.
 
 ## Features
 
-**For members** ([guide](docs/members.md))
+**For members** ([guide](https://tuxfoo.github.io/anvilfit/members.html))
 - Your phone's Health Connect data in one place: workouts, heart rate, steps, sleep, weight and body
   measurements, food and water, from whichever apps and watches you already use.
 - A daily overview with a calorie target that adapts to your activity, macros and nutrients, water,
@@ -22,7 +22,7 @@ with your coaches.
 - Heart-rate zones and plain-language feedback, sleep scores, GPS route maps and personal records.
 - Workouts and programs with an exercise library, and tasks from your coach or your own.
 
-**For coaches** ([guide](docs/coaches.md))
+**For coaches** ([guide](https://tuxfoo.github.io/anvilfit/coaches.html))
 - Members' days, trends and records, limited to what each member shares.
 - Check-ins and progress photos for a member, any day; the member is told.
 - Tasks, programs, meal plans, groups with chat, announcements, messages and comments.
@@ -30,21 +30,26 @@ with your coaches.
 
 **Privacy and control**
 - Self-hosted: each server is independent, with no central AnvilFit service.
-- Members choose which kinds of records each coach sees ([who sees your data](docs/members.md#who-sees-your-data)).
+- Members choose which kinds of records each coach sees ([who sees your data](https://tuxfoo.github.io/anvilfit/members.html#who-sees-your-data)).
 - Photos and voice notes are encrypted at rest; passkeys and two-step sign-in.
 - Export your data and move it to another server, or delete your account yourself.
 
-**Running a server** ([install](docs/install.md), [admin](docs/admin.md))
+**Running a server** ([install](https://tuxfoo.github.io/anvilfit/install.html), [admin](https://tuxfoo.github.io/anvilfit/admin.html))
 - Docker Compose with PostgreSQL; invite links or open sign-ups, branding, community rules and reports.
 - Notifications by email and push (UnifiedPush on Android, web push in the browser).
 
-**Android app** ([guide](docs/android.md)): reads Health Connect and syncs with one or more servers;
+**Android app** ([guide](https://tuxfoo.github.io/anvilfit/android.html)): reads Health Connect and syncs with one or more servers;
 works without Google services. Most of the website is in the app too.
 
-See [docs/plan.md](docs/plan.md) for what's built and what's next.
+**iPhone:** there is no iPhone app yet. iPhone users can use the website in Safari (not tested much
+on an iPhone so far), but it can't read Apple Health, so health data has to be entered by hand.
+The shared code and the sync protocol don't assume Android; the planned route to an iPhone app is in
+[mobile/README.md](mobile/README.md#iphone).
 
-**Documentation:** [docs/](docs/index.md) has guides for members, coaches and people who run a server. It's also
-built as a website (GitHub Pages): `scripts/docs-site.sh` builds it locally and checks its links.
+See [the plan](docs/plan.md) for what's built and what's next.
+
+**Documentation:** [the documentation site](https://tuxfoo.github.io/anvilfit/) has guides for members, coaches and people who run a server. It's also
+built from `docs/` (GitHub Pages): `scripts/docs-site.sh` builds it locally and checks its links.
 
 ## Repository layout
 
@@ -54,7 +59,7 @@ built as a website (GitHub Pages): `scripts/docs-site.sh` builds it locally and 
 | `server/` | Ktor API server (PostgreSQL). |
 | `web/` | Svelte web app, served by the server. |
 | `mobile/` | Phone apps: the Android app (Health Connect sync with one or more servers), room for an iPhone app. See [mobile/README.md](mobile/README.md). |
-| `docs/` | The documentation site, plus the plan and other working notes. |
+| `docs/` | Source of the [documentation site](https://tuxfoo.github.io/anvilfit/), plus the plan and other working notes. |
 
 ## Building
 
@@ -77,13 +82,13 @@ Keep it off public networks. Run Vite in a separate terminal.
 
 ## Self-hosting (early)
 
-To look around first, run a [demo server](docs/demo-server.md) with a made-up gym: it takes two
+To look around first, run a [demo server](https://tuxfoo.github.io/anvilfit/demo-server.html) with a made-up gym: it takes two
 commands and no source code.
 
 A test image is on Docker Hub as [`tuxfoo/anvilfit:dev`](https://hub.docker.com/r/tuxfoo/anvilfit)
 (set `ANVILFIT_IMAGE=tuxfoo/anvilfit:dev` in `.env` to use it instead of building). The Android app's
 APKs are on the [releases page](https://github.com/tuxfoo/anvilfit/releases). See
-[docs/releasing.md](docs/releasing.md) for versions and releases.
+[Versions and releases](https://tuxfoo.github.io/anvilfit/releasing.html).
 
 ```sh
 cp .env.example .env   # set ANVILFIT_DB_PASSWORD and ANVILFIT_BIND=127.0.0.1
@@ -106,7 +111,7 @@ docker compose cp server:/var/lib/anvilfit/media.key "$HOME/anvilfit-keys/media.
 
 The same key protects two-step sign-in secrets and the email (SMTP) password. Outside Docker,
 set `ANVILFIT_MEDIA_KEY_FILE` to a persistent, private file to enable encryption.
-See [Back up and update](docs/backup.md#if-the-key-is-missing) before overriding a failed key check.
+See [Back up and update](https://tuxfoo.github.io/anvilfit/backup.html#if-the-key-is-missing) before overriding a failed key check.
 
 **Push notifications** (Account → Notifications on your devices) use Web Push, which browsers
 support natively and the Android app gets through UnifiedPush. The server signs pushes with a
@@ -194,7 +199,7 @@ need to compress them again.
 
 What the server does on its own:
 
-- **Sign-in attempts are limited.** See [Security](docs/security.md) for the windows and per-account limits.
+- **Sign-in attempts are limited.** See [Security](https://tuxfoo.github.io/anvilfit/security.html) for the windows and per-account limits.
   Each address also gets 20 registration attempts an hour and 30 invalid invite previews, reset,
   email confirmation or calendar links combined in 15 minutes.
 - **Request sizes are capped.** 1 MB for ordinary requests, 32 MB for a batch from the phone (it sends
@@ -225,5 +230,5 @@ AnvilFit is free software under the [GNU Affero General Public License v3.0](LIC
 Commercial use is allowed. If you run a modified version as a network service, you must offer
 its source to your users.
 
-Before contributing, read [docs/clean-room.md](docs/clean-room.md). AnvilFit must not contain
+Before contributing, read the [clean-room rules](https://tuxfoo.github.io/anvilfit/clean-room.html). AnvilFit must not contain
 code from projects under incompatible licenses.
