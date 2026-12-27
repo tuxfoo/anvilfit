@@ -53,10 +53,12 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
 - Heart rate readings are listed by day under **Weight, mood, sleep, workouts**; tap one to see it on the day's
   chart. On the chart, workouts are hatched and sleep is shaded; tap one to open it. In **Trends**, tap a
   resting heart rate bar to open that day.
-- For coaches, **Members** has each member's day, a check-in, progress photos, a task and a message. On a
-  member's day, tap a workout, a night or a check-in to see it in full (read only). Being their coach is
-  enough: you can add a member's measurements and photos on your own phone at any time, for any day, and the
-  member is told what you added.
+- Under **Members**, coaches can create, edit or delete **Coach tasks** and **Announcements** for any mix
+  of members and groups, with up to four pictures. Tap a picture to see it full size. **Coach tasks** also
+  shows today’s progress and lets you assign a workout or program. On a member’s day, open a task to see
+  results and history or leave a comment. Only the member can record results.
+- From **Members** you can also message someone, view workouts, nights and check-ins, and add measurements
+  or progress photos for any day. The member is told what you added.
 - **Settings → About** shows the app's version and the version of each server your accounts are on.
 - Lets you add your own tasks under **Tasks → Your own tasks**.
 - Lets you write workouts and programs under **Workouts**, put them on your tasks for today or other days,
