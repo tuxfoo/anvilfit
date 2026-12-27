@@ -356,8 +356,8 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun version(): ServerVersion = call("GET", "/version", ServerVersion.serializer())
 
     /** The member's tasks on [date] (yyyy-mm-dd). */
-    suspend fun tasksDay(date: String): List<app.anvilfit.core.tasks.TaskDay> =
-        call("GET", "/tasks/day?date=$date", ListSerializer(app.anvilfit.core.tasks.TaskDay.serializer()))
+    suspend fun tasksDay(date: String, member: String? = null): List<app.anvilfit.core.tasks.TaskDay> =
+        call("GET", "/tasks/day?date=$date${memberQuery(member)}", ListSerializer(app.anvilfit.core.tasks.TaskDay.serializer()))
 
     suspend fun ownTasks(): List<app.anvilfit.core.tasks.TaskInfo> = call("GET", "/tasks/mine", ListSerializer(app.anvilfit.core.tasks.TaskInfo.serializer()))
     /** Adds an own task, or replaces [id]. */
@@ -374,7 +374,7 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun units(): app.anvilfit.core.model.UnitSystem =
         runCatching { call("GET", "/settings", UnitsOnly.serializer()).units }.getOrDefault(app.anvilfit.core.model.UnitSystem.METRIC)
 
-    suspend fun taskHistory(dayId: String): List<PastResultRow> = call("GET", "/tasks/${enc(dayId)}/history", ListSerializer(PastResultRow.serializer()))
+    suspend fun taskHistory(dayId: String, member: String? = null): List<PastResultRow> = call("GET", "/tasks/${enc(dayId)}/history${memberQuery(member, "?")}", ListSerializer(PastResultRow.serializer()))
     suspend fun taskSettings(): TaskSettings = runCatching { call("GET", "/settings", TaskSettings.serializer()) }.getOrDefault(TaskSettings())
 
     suspend fun exercise(id: String): ExerciseOnly = call("GET", "/exercises/${java.net.URLEncoder.encode(id, "UTF-8")}", ExerciseOnly.serializer())
@@ -446,9 +446,9 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
         call<Unit>("POST", "/comments${memberParam(c, me, "?")}", null, json.encodeToString(NewMessage.serializer(), NewMessage(c.id, body, photos, voice)))
 
     /** Changes the text of an own message; its pictures are sent again because the server takes them as given. */
-    suspend fun editMessage(c: ConversationRow?, me: String?, m: MessageRow, body: String) =
-        call<Unit>("PUT", "/comments/${enc(m.id)}${memberParam(c, me, "?")}", null, json.encodeToString(ChatInputRow.serializer(), ChatInputRow(body, m.photos)))
-    suspend fun deleteMessage(c: ConversationRow?, me: String?, id: String) = call<Unit>("DELETE", "/comments/${enc(id)}${memberParam(c, me, "?")}", null)
+    suspend fun editMessage(member: String?, m: MessageRow, body: String) =
+        call<Unit>("PUT", "/comments/${enc(m.id)}${memberQuery(member, "?")}", null, json.encodeToString(ChatInputRow.serializer(), ChatInputRow(body, m.photos)))
+    suspend fun deleteMessage(member: String?, id: String) = call<Unit>("DELETE", "/comments/${enc(id)}${memberQuery(member, "?")}", null)
 
     suspend fun notifications(limit: Int = 50): NotificationListRow = call("GET", "/notifications?limit=$limit", NotificationListRow.serializer())
     suspend fun markRead(ids: List<String>, all: Boolean = false) =
@@ -469,12 +469,12 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun period(from: java.time.LocalDate, to: java.time.LocalDate): PeriodRow =
         call("GET", "/dashboard/period?from=$from&to=$to", PeriodRow.serializer())
     /** Comments on [record], and how many of them the reader hasn't seen, without marking anything read. */
-    suspend fun commentCount(record: String): ThreadCountRow =
-        call("GET", "/comments/counts?records=${enc(record)}", MapSerializer(String.serializer(), ThreadCountRow.serializer()))[record] ?: ThreadCountRow()
-    suspend fun comments(record: String): List<MessageRow> =
-        call("GET", "/comments?record=${enc(record)}", ListSerializer(MessageRow.serializer()))
-    suspend fun comment(record: String, body: String, photos: List<String> = emptyList(), voice: String? = null) =
-        call<Unit>("POST", "/comments", null, json.encodeToString(NewMessage.serializer(), NewMessage(record, body, photos, voice)))
+    suspend fun commentCount(record: String, member: String? = null): ThreadCountRow =
+        call("GET", "/comments/counts?records=${enc(record)}${memberQuery(member)}", MapSerializer(String.serializer(), ThreadCountRow.serializer()))[record] ?: ThreadCountRow()
+    suspend fun comments(record: String, member: String? = null): List<MessageRow> =
+        call("GET", "/comments?record=${enc(record)}${memberQuery(member)}", ListSerializer(MessageRow.serializer()))
+    suspend fun comment(record: String, body: String, photos: List<String> = emptyList(), voice: String? = null, member: String? = null) =
+        call<Unit>("POST", "/comments${memberQuery(member, "?")}", null, json.encodeToString(NewMessage.serializer(), NewMessage(record, body, photos, voice)))
 
     private fun memberParam(c: ConversationRow?, me: String?, sep: String) = if (c != null && c.memberId != me) "${sep}member=${java.net.URLEncoder.encode(c.memberId, "UTF-8")}" else ""
 
@@ -594,7 +594,7 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
         }
     }
 
-    private fun memberQuery(member: String?) = member?.let { "&member=${enc(it)}" }.orEmpty()
+    private fun memberQuery(member: String?, separator: String = "&") = member?.let { "${separator}member=${enc(it)}" }.orEmpty()
 
     /** Includes only the route the server allows this coach to see. */
     suspend fun memberRecord(member: String, id: String): SyncRecord =

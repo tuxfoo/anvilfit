@@ -506,6 +506,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val staffCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     suspend fun coachMembers(id: String) = runCatching { apiFor(id).coachMembers() }
     suspend fun coachOverview(id: String, days: Int) = runCatching { apiFor(id).coachOverview(days) }
+    suspend fun memberTasks(id: String, member: String, date: java.time.LocalDate) =
+        runCatching { apiFor(id).tasksDay(date.toString(), member) }
     suspend fun memberDay(id: String, member: String, date: java.time.LocalDate) = runCatching { apiFor(id).memberDay(member, date.toString()) }
     suspend fun memberWorkout(id: String, member: String, recordId: String) = runCatching {
         val api = apiFor(id)
@@ -580,10 +582,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun blocked(id: String) = runCatching { apiFor(id).blocked() }
     suspend fun unblock(id: String, person: String) = runCatching { apiFor(id).unblock(person).also { blockChanged(id) } }
     /** [c]: the conversation it's in, or null for a comment in the account's own threads. */
-    suspend fun editMessage(id: String, c: app.anvilfit.android.net.ConversationRow?, m: app.anvilfit.android.net.MessageRow, body: String): String? =
-        runCatching { apiFor(id).editMessage(c, meId(id), m, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
-    suspend fun deleteMessage(id: String, c: app.anvilfit.android.net.ConversationRow?, message: String): String? =
-        runCatching { apiFor(id).deleteMessage(c, meId(id), message) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun editMessage(id: String, member: String?, m: app.anvilfit.android.net.MessageRow, body: String): String? =
+        runCatching { apiFor(id).editMessage(member?.takeUnless { it == meId(id) }, m, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun deleteMessage(id: String, member: String?, message: String): String? =
+        runCatching { apiFor(id).deleteMessage(member?.takeUnless { it == meId(id) }, message) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? = runCatching {
         val me = meId(id)
         val member = c.memberId.takeIf { it != me }
@@ -819,7 +821,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Today's comment thread on the account (the website's "Comments on today"); [coached]: someone coaches the member there. */
     /** [unread]: comments the member hadn't seen before this read (reading the comments marks them seen). */
-    data class DayThread(val id: String, val comments: List<app.anvilfit.android.net.MessageRow>, val coached: Boolean, val unread: Int = 0)
+    data class DayThread(val id: String, val comments: List<app.anvilfit.android.net.MessageRow>, val coached: Boolean, val unread: Int = 0, val member: String? = null)
     suspend fun dayThread(id: String): Result<DayThread> = runCatching {
         val api = apiFor(id)
         val thread = api.dayThread(java.time.LocalDate.now(zoneOf(id)))
@@ -830,13 +832,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     /** The comments on one of the account's records (a workout), shown whether or not anyone coaches the member. */
-    suspend fun recordThread(id: String, record: String): Result<DayThread> = runCatching {
+    suspend fun recordThread(id: String, record: String, member: String? = null): Result<DayThread> = runCatching {
         val api = apiFor(id)
-        val count = api.commentCount(record)
-        DayThread(record, if (count.total > 0) api.comments(record) else emptyList(), coached = true, count.unread)
+        val count = api.commentCount(record, member)
+        DayThread(record, if (count.total > 0) api.comments(record, member) else emptyList(), coached = true, count.unread, member)
     }
-    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? =
-        runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures), uploadVoice(id, voice)) }.exceptionOrNull()?.let(::sendError)
+    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null, member: String? = null): String? =
+        runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures, member), uploadVoice(id, voice, member), member) }.exceptionOrNull()?.let(::sendError)
 
     suspend fun chats(id: String): Result<List<app.anvilfit.android.net.ChatRow>> = runCatching { apiFor(id).chats() }
     suspend fun chat(id: String, chat: String, before: kotlin.time.Instant? = null): Result<app.anvilfit.android.net.ChatPageRow> = runCatching { apiFor(id).chat(chat, before) }
@@ -878,7 +880,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun deleteOwnTask(id: String, task: String): String? =
         runCatching { apiFor(id).deleteOwnTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 
-    suspend fun taskHistory(id: String, dayId: String) = runCatching { apiFor(id).taskHistory(dayId) }
+    suspend fun taskHistory(id: String, dayId: String, member: String? = null) = runCatching { apiFor(id).taskHistory(dayId, member) }
     suspend fun setTaskDone(id: String, dayId: String, done: Boolean): String? =
         runCatching { apiFor(id).taskDone(dayId, done) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 

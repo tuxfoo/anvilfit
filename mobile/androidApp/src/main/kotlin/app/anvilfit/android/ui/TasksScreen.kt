@@ -90,15 +90,15 @@ import java.time.format.DateTimeFormatter
 /**
  * The member's tasks for a day, from the server (tasks need a connection): tick them off, record a
  * result (with last time and best), use a countdown or stopwatch, and tick off the parts of a task.
- * Coaches set tasks on the website; members add their own in [OwnTasksScreen].
+ * Coaches set tasks under Members; members add their own in [OwnTasksScreen].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, taskId: String?,
-    onTask: (String, String) -> Unit, onOwn: () -> Unit) {
+    onTask: (String, String) -> Unit, onOwn: () -> Unit, member: String? = null, zone: java.time.ZoneId = vm.zoneOf(id)) {
     val accounts by vm.accounts.collectAsState()
     val a = accounts.firstOrNull { it.id == id } ?: run { onBack(); return }
-    val today = LocalDate.now(vm.zoneOf(id))
+    val today = LocalDate.now(zone)
     var dateStr by rememberSaveable { mutableStateOf(day ?: today.toString()) }
     val date = LocalDate.parse(dateStr)
     // Keep cards during a refresh, but never under another day's heading.
@@ -112,7 +112,9 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
 
     LaunchedEffect(id, date, reload) {
         error = null
-        val result = vm.tasks(id, date)
+        val result = if (member == null) vm.tasks(id, date) else vm.memberTasks(id, member, date).map {
+            it to app.anvilfit.android.net.TaskSettings(units = vm.unitsOf(id))
+        }
         ensureActive()
         result.fold({ (t, u) -> tasks = t; settings = u }, { error = ctx.errorText(it, R.string.tasks_load_failed); tasks = tasks ?: emptyList() })
     }
@@ -124,7 +126,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(stringResource(R.string.tasks_title, a.label)) },
+            title = { Text(if (member == null) stringResource(R.string.tasks_title, a.label) else stringResource(R.string.coach_tasks)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
             actions = { IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
         )
@@ -150,14 +152,14 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
                     list == null -> CircularProgressIndicator(Modifier.size(32.dp))
                     list.isEmpty() && error == null -> Text(stringResource(if (taskId == null) R.string.tasks_no_tasks_day else R.string.tasks_missing), style = MaterialTheme.typography.bodyMedium)
                     else -> for (t in list) key(t.id) {
-                        TaskCard(t, settings, onOpen = if (taskId == null) ({ onTask(t.day, t.task.id) }) else null, photo = { m, thumb -> vm.photo(id, m, thumb) },
+                        TaskCard(t, settings, readOnly = member != null, onOpen = if (taskId == null) ({ onTask(t.day, t.task.id) }) else null, photo = { m, thumb -> vm.photo(id, m, thumb, member) },
                             exercise = { vm.exercise(id, it).getOrNull() }, onHowTo = { howTo = it },
                             onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
                             onResult = { req -> save { vm.recordTask(id, t.id, req) } })
-                        TaskExtras(vm, id, t, settings, reload) { onTask(it, t.task.id) }
+                        TaskExtras(vm, id, t, settings, reload, member) { onTask(it, t.task.id) }
                     }
                 }
-                OutlinedButton(onClick = onOwn) { Text(stringResource(R.string.own_title)) }
+                if (member == null) OutlinedButton(onClick = onOwn) { Text(stringResource(R.string.own_title)) }
             }
         }
     }
@@ -211,7 +213,7 @@ internal fun ExerciseSheet(vm: AppViewModel, account: String, exerciseId: String
 
 @Composable
 private fun TaskCard(
-    t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, onOpen: (() -> Unit)?, photo: suspend (String, Boolean) -> Bitmap?,
+    t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, readOnly: Boolean, onOpen: (() -> Unit)?, photo: suspend (String, Boolean) -> Bitmap?,
     exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?, onHowTo: (String) -> Unit,
     onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit,
 ) {
@@ -223,7 +225,9 @@ private fun TaskCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(task.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (t.done) Text(stringResource(R.string.tasks_done), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                if (t.notShared) Text(stringResource(R.string.member_day_not_shared))
+                else if (readOnly && !t.done) Text(stringResource(R.string.coach_pending))
+                else if (t.done) Text(stringResource(R.string.tasks_done), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             }
             Text(
                 listOfNotNull(
@@ -237,6 +241,7 @@ private fun TaskCard(
             if (task.photos.isNotEmpty()) Photos(task.photos, photo)
 
             when {
+                t.notShared -> Unit
                 task.auto != null -> Text(
                     when (task.auto!!.kind) {
                         "steps" -> (task.auto!!.target ?: 0).let { pluralStringResource(R.plurals.tasks_auto_steps, it.toInt(), ctx.num(it.toLong())) } + (t.progress?.let { " · " + stringResource(R.string.tasks_so_far, ctx.num(it.toLong())) } ?: "")
@@ -244,6 +249,9 @@ private fun TaskCard(
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                readOnly && task.parts.isEmpty() -> task.measure?.let { m ->
+                    t.result()?.let { Text(ctx.resultText(m, it, units)) }
+                }
                 t.simple -> Tick(stringResource(R.string.tasks_tick_done), t.done) { onDone(it) }
                 task.measure != null -> ResultEntry(task.measure!!, t.result(), t.previous[""], t.best[""], units, "") { onResult(it) }
                 else -> for (p in task.parts) {
@@ -257,6 +265,11 @@ private fun TaskCard(
                     p.exerciseId?.let { ClosestWeight(it, p.target?.weightKg, settings, exercise) }
                     p.details?.takeIf { it.isNotBlank() }?.let { RichText(it) }
                     val m = p.measure
+                    if (readOnly) {
+                        Text(if (m != null && t.result(p.id) != null) ctx.resultText(m, t.result(p.id)!!, units)
+                            else stringResource(if (t.partDone(p.id)) R.string.tasks_done else R.string.coach_pending))
+                        continue
+                    }
                     if (m == null) Tick(stringResource(R.string.tasks_tick_done), t.partDone(p.id)) { onResult(ResultRequest(p.id, null, it)) }
                     else ResultEntry(m, t.result(p.id), t.previous[p.id], t.best[p.id], units, p.id,
                         hint = p.target?.weightKg?.takeIf { m.kind == "weight" }?.let { TaskResults.input(m, it, units) }) { onResult(it) }
@@ -272,7 +285,7 @@ private fun TaskCard(
  * member's own tasks), as on the website. Online only, read when opened.
  */
 @Composable
-private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, reload: Int, onDay: (String) -> Unit) {
+private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, reload: Int, member: String?, onDay: (String) -> Unit) {
     val res = LocalResources.current
     val measured = t.task.measure != null || t.task.parts.any { it.measure != null }
     if (!measured && t.task.personal) return
@@ -288,7 +301,7 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
     when (showing) {
         "history" -> {
             // Read again after a result is saved here.
-            val history by produceState<Result<List<app.anvilfit.android.net.PastResultRow>>?>(null, t.id, reload) { value = vm.taskHistory(account, t.id) }
+            val history by produceState<Result<List<app.anvilfit.android.net.PastResultRow>>?>(null, t.id, reload) { value = vm.taskHistory(account, t.id, member) }
             val h = history
             when {
                 h == null -> CircularProgressIndicator(Modifier.size(24.dp))
@@ -322,7 +335,7 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
             }
         }
         "comments" -> {
-            val live = rememberLiveThread(vm, account, t.id, reload) { vm.recordThread(account, t.id) }
+            val live = rememberLiveThread(vm, account, t.id, reload) { vm.recordThread(account, t.id, member) }
             if (live.thread == null && !live.failed) CircularProgressIndicator(Modifier.size(24.dp))
             else LiveThreadCard(vm, account, live, R.string.tasks_comments, R.string.tasks_comments_empty)
         }

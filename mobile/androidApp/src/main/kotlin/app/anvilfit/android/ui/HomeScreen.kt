@@ -315,9 +315,9 @@ internal fun DayThreadCard(
                 if (d.unread > 0) androidx.compose.material3.Badge { Text(pluralStringResource(R.plurals.notifications_count, d.unread, d.unread)) }
             }
             if (d.comments.isEmpty()) Text(stringResource(empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val menus = rememberMessageMenus(vm, account, null, d.comments, onBlocked = onSent, onChanged = onSent)
+            val menus = rememberMessageMenus(vm, account, d.member, d.comments, onBlocked = onSent, onChanged = onSent)
             val avatars = rememberAvatars(vm, account)
-            d.comments.forEach { m -> Bubble(m, zone, avatars = avatars, voice = { vm.media(account, it) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb) } }
+            d.comments.forEach { m -> Bubble(m, zone, avatars = avatars, voice = { vm.media(account, it, d.member) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb, d.member) } }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             PickedPictures(pictures) { pictures = it }
             VoiceRecorderBar(voice)
@@ -331,7 +331,7 @@ internal fun DayThreadCard(
                 IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || voice.ready != null) && !sending && !voice.recording, onClick = {
                     sending = true
                     scope.launch {
-                        val e = vm.commentOnDay(account, d.id, text.trim(), pictures.map { it.toUri() }, voice.ready)
+                        val e = vm.commentOnDay(account, d.id, text.trim(), pictures.map { it.toUri() }, voice.ready, d.member)
                         sending = false
                         error = e
                         if (e == null) { text = ""; pictures = emptyList(); voice.sent(); onSent() }

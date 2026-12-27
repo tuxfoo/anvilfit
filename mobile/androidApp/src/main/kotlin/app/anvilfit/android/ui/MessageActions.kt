@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import app.anvilfit.android.R
-import app.anvilfit.android.net.ConversationRow
 import app.anvilfit.android.net.MessageRow
 import kotlinx.coroutines.launch
 
@@ -86,7 +85,7 @@ internal fun MoreMenu(label: Int, items: List<Pair<Int, () -> Unit>>) {
  */
 @Composable
 internal fun rememberMessageMenus(
-    vm: AppViewModel, account: String, c: ConversationRow?, messages: List<MessageRow>?, onBlocked: () -> Unit, onChanged: () -> Unit,
+    vm: AppViewModel, account: String, member: String?, messages: List<MessageRow>?, onBlocked: () -> Unit, onChanged: () -> Unit,
 ): (MessageRow) -> (@Composable () -> Unit)? {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -94,13 +93,13 @@ internal fun rememberMessageMenus(
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val report = rememberReport(vm, account, onBlocked)
     editing?.let { e -> messages?.firstOrNull { it.id == e } }?.let { m ->
-        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, save = { body -> vm.editMessage(account, c, m, body).also { if (it == null) onChanged() } }) { editing = null }
+        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, save = { body -> vm.editMessage(account, member, m, body).also { if (it == null) onChanged() } }) { editing = null }
     }
     deleting?.let { m ->
         AlertDialog(
             onDismissRequest = { deleting = null },
             text = { Text(stringResource(R.string.message_confirm_delete)) },
-            confirmButton = { TextButton(onClick = { deleting = null; scope.launch { vm.deleteMessage(account, c, m)?.let { vm.message.value = it } ?: onChanged() } }) { Text(stringResource(R.string.chat_delete)) } },
+            confirmButton = { TextButton(onClick = { deleting = null; scope.launch { vm.deleteMessage(account, member, m)?.let { vm.message.value = it } ?: onChanged() } }) { Text(stringResource(R.string.chat_delete)) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }

@@ -22,7 +22,11 @@ internal data class MemberDetailRoute(
             val parts = screen.removePrefix("memberdetail:").decodedParts()
             require(parts.size == 5 && parts.all { it.isNotEmpty() })
             val (account, member, kind, key, zone) = parts
-            require(kind in setOf("workouts", "sleep", "body"))
+            require(kind in setOf("workouts", "sleep", "body", "tasks"))
+            if (kind == "tasks") {
+                LocalDate.parse(key.substringBefore('/'))
+                require(key.substringAfter('/', "").isNotBlank())
+            }
             MemberDetailRoute(account, member, kind, key, ZoneId.of(zone))
         }.getOrNull()
     }

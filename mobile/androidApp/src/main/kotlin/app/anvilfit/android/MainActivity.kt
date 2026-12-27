@@ -207,14 +207,19 @@ class MainActivity : ComponentActivity() {
                         }
                         screen.startsWith("givetask:") -> CoachTaskRoute.parse(screen)?.let {
                             app.anvilfit.android.ui.GiveTaskScreen(vm, it.account, it.member, it.task, back)
-                        } ?: back()
+                        } ?: LaunchedEffect(screen) { back() }
                         screen.startsWith("member:") -> screen.removePrefix("member:").split("/").let { p ->
                             app.anvilfit.android.ui.MemberDayScreen(vm, p[0], p[1], back) { kind, key, zone ->
                                 go(MemberDetailRoute(p[0], p[1], kind, key, zone).screen())
                             }
                         }
                         screen.startsWith("memberdetail:") -> MemberDetailRoute.parse(screen)?.let { route ->
-                            app.anvilfit.android.ui.MemberDetailScreen(vm, route.account, route.member, route.kind, route.key, route.zone, back)
+                            if (route.kind == "tasks") app.anvilfit.android.ui.TasksScreen(
+                                vm, route.account, back, route.key.substringBefore('/'), route.key.substringAfter('/'),
+                                onTask = { date, task -> go(route.copy(key = "$date/$task").screen()) },
+                                onOwn = {}, member = route.member, zone = route.zone,
+                            )
+                            else app.anvilfit.android.ui.MemberDetailScreen(vm, route.account, route.member, route.kind, route.key, route.zone, back)
                         } ?: LaunchedEffect(screen) { back() }
                         screen.startsWith("signins:") -> app.anvilfit.android.ui.SignInsScreen(vm, screen.removePrefix("signins:"), back)
                         else -> HomeScreen(vm, onAdd = { go("add") }, onSettings = { go("settings") }, onMaps = { go("routes") }, onReply = { id, person -> go("messages:$id/$person") }) { target, id ->

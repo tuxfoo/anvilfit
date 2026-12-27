@@ -103,6 +103,22 @@ fun MemberDayScreen(vm: AppViewModel, id: String, member: String, onBack: () -> 
             val d = day ?: run { if (error == null) CircularProgressIndicator(); return@AccountPageTitled }
             if (d.date != date.toString()) return@AccountPageTitled
             val units = vm.unitsOf(id)
+            key(id, member, date, reload) {
+                MemberRead({ vm.memberTasks(id, member, date) }) { tasks ->
+                    for (t in tasks) Card(Modifier.fillMaxWidth().opens(R.string.tasks_open) {
+                        onDetail("tasks", "$date/${t.task.id}", zone)
+                    }) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(t.task.title, style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(when {
+                                t.notShared -> R.string.member_day_not_shared
+                                t.done -> R.string.tasks_done
+                                else -> R.string.coach_pending
+                            }))
+                        }
+                    }
+                }
+            }
             MemberDayBody(d, s, units, zone, onDetail) {
                 key(id, member, date, zone) {
                     MemberRead({ vm.memberMeasurements(id, member, date, zone) }) { records ->
