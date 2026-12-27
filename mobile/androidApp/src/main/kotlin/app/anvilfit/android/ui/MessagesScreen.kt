@@ -233,10 +233,9 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
 
 @Composable
 internal fun Bubble(
-    m: MessageRow, zone: java.time.ZoneId, showAuthor: Boolean = false, voice: suspend (String) -> ByteArray? = { null },
+    m: MessageRow, zone: java.time.ZoneId, avatars: Avatars, voice: suspend (String) -> ByteArray? = { null },
     /** What can be done about the message (see rememberMessageMenus). */
     menu: (@Composable () -> Unit)? = null,
-    avatars: Avatars? = null,
     photo: suspend (String, Boolean) -> android.graphics.Bitmap?,
 ) {
     val res = LocalResources.current
@@ -247,14 +246,11 @@ internal fun Bubble(
                 .background(if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            if (avatars != null && m.author != null) {
+            if (m.author != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Avatar(avatars, m.author.id, m.author.picture, m.author.name)
                     Text(m.author.name, style = MaterialTheme.typography.labelMedium)
                 }
-            }
-            if (showAuthor && !mine) m.author?.name?.ifBlank { null }?.let {
-                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             val body = plain(m.body)
             if (body.isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium,

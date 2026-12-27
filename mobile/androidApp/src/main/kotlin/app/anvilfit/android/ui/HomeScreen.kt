@@ -316,7 +316,8 @@ internal fun DayThreadCard(
             }
             if (d.comments.isEmpty()) Text(stringResource(empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val menus = rememberMessageMenus(vm, account, null, d.comments, onBlocked = onSent, onChanged = onSent)
-            d.comments.forEach { m -> Bubble(m, zone, showAuthor = true, voice = { vm.media(account, it) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb) } }
+            val avatars = rememberAvatars(vm, account)
+            d.comments.forEach { m -> Bubble(m, zone, avatars = avatars, voice = { vm.media(account, it) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb) } }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             PickedPictures(pictures) { pictures = it }
             VoiceRecorderBar(voice)
