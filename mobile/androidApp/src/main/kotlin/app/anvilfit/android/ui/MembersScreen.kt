@@ -55,7 +55,7 @@ private const val BATCH = 50
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (String) -> Unit, onTask: (String) -> Unit, onCheckIn: (String) -> Unit, onPhotos: (String) -> Unit, onAnnouncements: () -> Unit, onMessage: (String) -> Unit) {
+fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (String) -> Unit, onTask: (String) -> Unit, onCheckIn: (String) -> Unit, onPhotos: (String) -> Unit, onCoachTasks: () -> Unit, onAnnouncements: () -> Unit, onMessage: (String) -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var members by remember(id) { mutableStateOf<List<CoachedMemberRow>?>(null) }
@@ -83,7 +83,10 @@ fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (Str
     val avatars = rememberAvatars(vm, id)
     AccountPage(R.string.members_title, onBack) {
         Hint(stringResource(R.string.members_intro))
-        OutlinedButton(onClick = onAnnouncements) { Text(stringResource(R.string.announce_title)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onCoachTasks) { Text(stringResource(R.string.coach_tasks)) }
+            OutlinedButton(onClick = onAnnouncements) { Text(stringResource(R.string.announce_title)) }
+        }
         error?.let { e ->
             Text(e, color = MaterialTheme.colorScheme.error)
             TextButton(onClick = { error = null; reload++ }) { Text(stringResource(R.string.common_retry)) }

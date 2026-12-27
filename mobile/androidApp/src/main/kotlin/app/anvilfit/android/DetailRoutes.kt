@@ -34,3 +34,26 @@ internal fun taskRouteParts(screen: String) = runCatching {
     parts.getOrNull(1)?.let { LocalDate.parse(it) }
     parts
 }.getOrNull()
+
+/** A new task can start with a member selected. An edit always gets its audience from the server. */
+internal data class CoachTaskRoute(val account: String, val member: String? = null, val task: String? = null) {
+    fun screen() = "givetask:" + when {
+        task != null -> routeParts(account, "edit", task)
+        member != null -> routeParts(account, member)
+        else -> routeParts(account)
+    }
+
+    companion object {
+        fun parse(screen: String) = runCatching {
+            require(screen.startsWith("givetask:"))
+            val parts = screen.removePrefix("givetask:").decodedParts()
+            require(parts.all { it.isNotBlank() })
+            when (parts.size) {
+                1 -> CoachTaskRoute(parts[0])
+                2 -> CoachTaskRoute(parts[0], member = parts[1])
+                3 -> { require(parts[1] == "edit"); CoachTaskRoute(parts[0], task = parts[2]) }
+                else -> null
+            }
+        }.getOrNull()
+    }
+}

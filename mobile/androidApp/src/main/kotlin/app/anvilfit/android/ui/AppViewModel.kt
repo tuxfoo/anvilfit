@@ -527,9 +527,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun memberSettings(id: String, member: String) = runCatching { apiFor(id).memberSettings(member) }
-    /** Null when the task was set, else what went wrong. */
-    suspend fun giveTask(id: String, member: String, task: app.anvilfit.core.tasks.OwnTask): String? =
-        runCatching { apiFor(id).giveTask(task, listOf(member)) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun coachTasks(id: String) = runCatching { apiFor(id).coachTasks() }
+    suspend fun taskProgress(id: String) = runCatching { apiFor(id).taskProgress() }
+    suspend fun deleteCoachTask(id: String, task: String) =
+        runCatching { apiFor(id).deleteCoachTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun saveCoachTask(id: String, editing: String?, task: app.anvilfit.core.tasks.OwnTask, audience: Audience, picked: List<String>): String? =
+        runCatching {
+            val photos = task.photos + uploadPictures(id, picked.map { android.net.Uri.parse(it) })
+            apiFor(id).saveCoachTask(editing, task.copy(photos = photos), audience)
+        }.exceptionOrNull()?.let(::sendError)
+
     /** A check-in a coach takes for a member (weight in kg, lengths in cm); null when saved, else what went wrong. */
     suspend fun checkInForMember(id: String, member: String, at: kotlin.time.Instant, values: Map<MeasurementType, Double>): String? = runCatching {
         val changes = values.map { (type, v) ->

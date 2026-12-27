@@ -1849,4 +1849,18 @@
     <string name="coach_pictures">Pictures (%1$d/%2$d) · Tap a saved picture to view or remove it.</string>
     <string name="announce_edit">Edit announcement</string>
     <string name="coach_updated">Changes saved.</string>
+    <string name="coach_tasks">Coach tasks</string>
+    <string name="coach_completion">Who ticks it off?</string>
+    <string name="coach_manual">Member</string>
+    <string name="coach_steps">Step count</string>
+    <string name="coach_workout">Workout logged</string>
+    <string name="coach_target">Steps (100–100,000)</string>
+    <string name="coach_part">Part %d</string>
+    <string name="coach_add_part">Add a part</string>
+    <string name="coach_up">Move up</string>
+    <string name="coach_down">Move down</string>
+    <string name="coach_progress">%1$d of %2$d done</string>
+    <string name="coach_pending">Not yet</string>
+    <string name="coach_assigned">Assigned tasks</string>
+    <string name="coach_no_tasks">No tasks assigned yet.</string>
 </resources>
