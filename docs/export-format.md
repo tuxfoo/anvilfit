@@ -9,6 +9,7 @@ unencrypted media, and comments can contain other people’s names and email add
 | `settings.json` | The account's settings (profile, goals, time zone, HR zones, units). |
 | `records.jsonl` | One record per line, in the sync format (`SyncRecord` in `core/.../sync/SyncModels.kt`): `id`, `kind`, `provenance` (`origin`, `hcRecordId`, `clientRecordId`), `startTime`, `endTime`, `payload`, `version`, `seq`, `updatedAt`, `updatedBy`. Payload shapes per kind are defined in `core/.../sync/Payloads.kt`. |
 | `comments.jsonl` | Live comments stored for this member, including direct messages, one per line: `{id, recordId, author: {id, email, displayName} or null, mine, body (Markdown), photos, createdAt, voice, editedAt}`. For the record only: not imported (the coaches' accounts don't exist on another server). Optional. |
+| `profile.jpg` | Optional square profile picture. Restored with settings, replacing the destination picture if present in the ZIP. |
 | `photos/<media id>.jpg` | All photos stored for this account, including any awaiting cleanup. JPEG, metadata already stripped. Written after `records.jsonl`. Optional: older exports have none. |
 | `personal-records.json` | Personal bests and efforts for reference. Recalculated from workouts on import. |
 | `meal-plans.json` | The account's meal plans: a JSON array of `{id, plan: {name, description, days: [{meals: [{meal, items: [{name, amount, kcal, proteinG, carbsG, fatG}], note}], note}], weekdays}, createdBy, active, startDate, averageKcal, updatedAt}`. For the record; not imported. Optional. |
@@ -28,7 +29,7 @@ On import, photo ids follow the same rule as record ids: kept when restoring int
 2. `POST /api/v1/account/import?kinds=<kind,kind,...>&since=<YYYY-MM-DD>&settings=<true|false>` with
    the same ZIP imports the chosen record kinds from the start of `since` in the destination
    account’s time zone (all history if omitted). Settings replace the destination settings if
-   selected. Only photos referenced by accepted records (including unchanged ones) are imported.
+   selected. Only record photos referenced by accepted records (including unchanged ones) are imported.
    The account storage limit includes thumbnails and voice notes. A photo that won’t fit counts
    as rejected. The record keeps its photo ID so a repeat import can fill in the missing file.
 
