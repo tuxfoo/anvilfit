@@ -85,7 +85,7 @@ private fun AnnouncementForm(vm: AppViewModel, id: String, original: CoachAnnoun
         original?.groups.orEmpty().ifEmpty { listOfNotNull(original?.group) }.map { it.id })
     AudiencePicker(vm, id, initial, !busy) { audience ->
         CoachTextField(text, R.string.announce_text, !busy) { text = it }
-        CoachPictures(vm, id, photos, picked, busy, { photos = it }, { picked = it })
+        PictureAttachments(vm, id, photos, picked, busy, { photos = it }, { picked = it })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(enabled = !busy && text.isNotBlank() && audience.selected, onClick = {
             busy = true; error = null

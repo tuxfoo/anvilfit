@@ -536,7 +536,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { apiFor(id).deleteCoachTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun saveCoachTask(id: String, editing: String?, task: app.anvilfit.core.tasks.OwnTask, audience: Audience, picked: List<String>): String? =
         runCatching {
-            val photos = task.photos + uploadPictures(id, picked.map { it.toUri() })
+            val photos = attachmentIds(id, task.photos, picked)
             apiFor(id).saveCoachTask(editing, task.copy(photos = photos), audience)
         }.exceptionOrNull()?.let(::sendError)
 
@@ -555,7 +555,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Null when it was sent (or deleted), else what went wrong. */
     suspend fun announce(id: String, editing: String?, body: String, audience: Audience, photos: List<String>, picked: List<String>): String? =
         runCatching {
-            val input = AnnouncementInput(body, photos + uploadPictures(id, picked.map { it.toUri() }))
+            val input = AnnouncementInput(body, attachmentIds(id, photos, picked))
             apiFor(id).announce(editing, input, audience)
         }.exceptionOrNull()?.let(::sendError)
     suspend fun deleteAnnouncement(id: String, announcement: String): String? =
@@ -710,9 +710,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             buf.toByteArray()
         } ?: throw java.io.FileNotFoundException(uri.toString())
     }
+    /** Existing media IDs stay on the record. Only the new picker URIs need to be uploaded. */
+    private suspend fun attachmentIds(id: String, retained: List<String>, picked: List<String>): List<String> {
+        require(retained.size + picked.size <= MAX_PICTURES) { str(R.string.error_save) }
+        return retained + uploadPictures(id, picked.map { it.toUri() })
+    }
+
     /** Uploads picked pictures for a message or post; [member]: whose account they go in, when it isn't the writer's. */
     private suspend fun uploadPictures(id: String, pictures: List<android.net.Uri>, member: String? = null): List<String> =
-        pictures.take(4).map { apiFor(id).uploadPhoto(readPicture(it, 2048), member).id }
+        pictures.take(MAX_PICTURES).map { apiFor(id).uploadPhoto(readPicture(it, 2048), member).id }
     /** Uploads a recorded voice note (then deletes the phone's file); its id, or null when there's none. */
     private suspend fun uploadVoice(id: String, voice: java.io.File?, member: String? = null): String? {
         if (voice == null) return null
@@ -876,8 +882,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         photo(id, mediaId, thumb, member = c.memberId.takeIf { runCatching { meId(id) }.getOrNull() != it })
 
     suspend fun ownTasks(id: String) = runCatching { apiFor(id).ownTasks() }
-    suspend fun saveOwnTask(id: String, task: String?, t: app.anvilfit.core.tasks.OwnTask): String? =
-        runCatching { apiFor(id).saveOwnTask(task, t) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
+    suspend fun saveOwnTask(id: String, task: String?, t: app.anvilfit.core.tasks.OwnTask, picked: List<String>): String? =
+        runCatching {
+            apiFor(id).saveOwnTask(task, t.copy(photos = attachmentIds(id, t.photos, picked)))
+        }.exceptionOrNull()?.let(::sendError)
     suspend fun deleteOwnTask(id: String, task: String): String? =
         runCatching { apiFor(id).deleteOwnTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
 

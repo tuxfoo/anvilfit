@@ -105,10 +105,14 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             ) {
                 val task = editing
                 if (task != null) {
-                    TaskForm(Json.decodeFromString(OwnTask.serializer(), draftJson), busy, error, { draftJson = Json.encodeToString(OwnTask.serializer(), it) }) { done ->
+                    val draft = remember(draftJson) { Json.decodeFromString(OwnTask.serializer(), draftJson) }
+                    var picked by rememberSaveable(task) { mutableStateOf(emptyList<String>()) }
+                    fun change(t: OwnTask) { if (!busy) draftJson = Json.encodeToString(OwnTask.serializer(), t) }
+                    PictureAttachments(vm, id, draft.photos, picked, busy, { change(draft.copy(photos = it)) }, { picked = it })
+                    TaskForm(draft, busy, error, ::change) { done ->
                         busy = true; error = null
                         scope.launch {
-                            error = vm.saveOwnTask(id, task.ifEmpty { null }, done)
+                            error = vm.saveOwnTask(id, task.ifEmpty { null }, done, picked)
                             busy = false
                             if (error == null) { editing = null; reload++ }
                         }

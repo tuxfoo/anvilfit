@@ -66,9 +66,10 @@ internal fun AudiencePicker(vm: AppViewModel, id: String, initial: Audience, ena
 }
 
 @Composable
-internal fun CoachPictures(vm: AppViewModel, id: String, retained: List<String>, picked: List<String>, busy: Boolean,
+internal fun PictureAttachments(vm: AppViewModel, id: String, retained: List<String>, picked: List<String>, busy: Boolean,
     onRetain: (List<String>) -> Unit, onPick: (List<String>) -> Unit) {
     if (retained.isNotEmpty()) Photos(retained, { m, thumb -> vm.photo(id, m, thumb) },
+        fullLabel = stringResource(R.string.messages_picture), deleteLabel = stringResource(R.string.common_remove),
         canDelete = { !busy }, onDelete = { onRetain(retained - it) })
     PickedPictures(picked) { if (!busy) onPick(it) }
     Row(verticalAlignment = Alignment.CenterVertically) {
