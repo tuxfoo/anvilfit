@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import ProfilePicture from '../components/ProfilePicture.svelte';
   import { latestOnly } from '../lib/latest';
   import Resource from '../components/Resource.svelte';
   import { onceWhileBusy } from '../lib/resilience';
@@ -198,6 +199,7 @@
   );
   const kinds = $derived(Object.entries(chosen).filter(([, v]) => v).map(([k]) => k));
 
+  let profileRevision = $state(0);
   async function doImport() {
     if (!file) return;
     if (busy) return;
@@ -207,6 +209,7 @@
     try {
       result = await api.upload<ImportResult>(`/account/import?${q}`, file);
       if (result.settingsImported) {
+        profileRevision++;
         await loadSession();
         if (sessionIssue.error) error = sessionIssue.error;
       }
@@ -228,6 +231,13 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <section class="card section">
+  {#if session.me}
+    <h2>{t('picture.title')}</h2>
+    {#key profileRevision}
+      <ProfilePicture id={session.me.userId} name={session.me.displayName || session.me.email} />
+    {/key}
+    <p class="small muted">{t('picture.hint')}</p>
+  {/if}
   <h2>{t('account.yourName')}</h2>
   <form class="name-row" onsubmit={saveName}>
     <label>{t('account.name')} <input bind:value={name} maxlength="60" autocomplete="name" placeholder={t('account.namePlaceholder')} /></label>

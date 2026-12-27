@@ -108,6 +108,20 @@ export const scenarios = {
 
     assert.deepEqual(b.api.lastSettingsChange, { set: { maxHrOverride: 180 }, merge: {} })
     await open(b, 'account')
+    await b.wait(`$('input[accept="image/png,image/jpeg"]') && $('.avatar img')?.naturalWidth === 1`)
+    await b.evaluate(`(async () => {
+      const input = $('input[accept="image/png,image/jpeg"]')
+      const file = await (await fetch($('.avatar img').src)).blob()
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([file], 'test.png', { type: 'image/png' }))
+      input.files = transfer.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })()`)
+    await b.click('.row:has(.avatar) button.primary')
+    await b.wait("$('.row:has(.avatar) button.danger') && $('.avatar img')?.naturalWidth === 1")
+    await b.evaluate('window.confirm = () => true')
+    await b.click('.row:has(.avatar) button.danger')
+    await b.wait("$('.avatar')?.innerText === 'K' && !$('.row:has(.avatar) button.danger')")
     assert.equal(await b.evaluate("$('fieldset.share input[value=food]').checked"), false)
     await toggleSharing(b, 'sleep', false)
     assert.deepEqual(b.api.lastSettingsChange, { add: { hiddenFromCoaches: ['sleep'] } })
@@ -128,6 +142,7 @@ export const scenarios = {
     assert.equal(await t.evaluate("$('.compose textarea').value"), 'Sunrise walk')
     assert.equal(t.api.postAttempts, 1)
     await t.click('.compose .primary', true)
+    await t.wait("$('.post .avatar img')?.naturalWidth === 1")
     await t.wait("$('.post')?.innerText.includes('Sunrise walk') && !$('.compose textarea').value")
     await t.settle()
     assert.equal(t.api.postAttempts, 2, 'Double click should add only one retry')
@@ -189,6 +204,7 @@ export const scenarios = {
   async messages(t) {
     await login(t)
     await open(t, 'messages')
+    await t.wait("$('.list .avatar img')?.naturalWidth === 1")
     await t.wait("$('.list .unread')?.innerText === '1'")
     await t.click('.list button')
     await t.wait("$('.thread')?.innerText.includes('Walk number 50') && !$('.list .unread')")

@@ -2,6 +2,7 @@
 <!-- The members a coach is assigned to (by an admin). Viewing one shows their data, read-only. Several
      coaches can share a member; each chooses whether they're told about that member's entries. -->
 <script lang="ts">
+  import Avatar from '../components/Avatar.svelte';
   import { latestOnly } from '../lib/latest';
   import { onceWhileBusy } from '../lib/resilience';
   import Trans from '../components/Trans.svelte';
@@ -101,7 +102,7 @@
       {#each shown as m (m.id)}
         <li class="spread">
           <span class="who">
-            <span><strong>{m.displayName || m.email}</strong>{#if m.displayName && m.displayName !== m.email}<span class="small muted">{` · ${m.email}`}</span>{/if}</span>
+            <span><Avatar id={m.id} name={m.displayName || m.email} /><strong>{m.displayName || m.email}</strong>{#if m.displayName && m.displayName !== m.email}<span class="small muted">{` · ${m.email}`}</span>{/if}</span>
             {#if summaries[m.id]}
               <span class="small facts">{facts(summaries[m.id]).join(' · ')}</span>
               {#if summaries[m.id].notShared.length}<span class="small muted">{t('members.notShared', { list: summaries[m.id].notShared.join(', ') })}</span>{/if}

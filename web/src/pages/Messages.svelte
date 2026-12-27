@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Direct messages: a member with each of their coaches; a coach with each of their members. -->
 <script lang="ts">
+  import Avatar from '../components/Avatar.svelte';
   import { latestOnly } from '../lib/latest';
   import { onceWhileBusy } from '../lib/resilience';
   import { t } from '../lib/i18n.svelte';
@@ -65,7 +66,7 @@
     <ul class="list card" aria-label={t('messages.conversations')}>
       {#each list as c (c.id)}
         <li><button class:active={selected?.id === c.id} onclick={() => go('messages', { c: c.id })}>
-          <span class="spread"><strong>{name(c.with)}</strong>{#if c.last}<span class="small muted">{relativeTime(c.last.createdAt)}</span>{/if}</span>
+          <span class="spread"><strong><Avatar id={c.with.id} name={name(c.with)} />{name(c.with)}</strong>{#if c.last}<span class="small muted">{relativeTime(c.last.createdAt)}</span>{/if}</span>
           <span class="small muted prev">{preview(c)}</span>
           {#if c.unread}<span class="unread" aria-label={t('messages.unreadCount', { count: c.unread })}>{num(c.unread)}</span>{/if}
         </button></li>
@@ -74,7 +75,7 @@
     <section class="card chat">
       {#if selected}
         <div class="spread">
-          <h2>{name(selected.with)}</h2>
+          <h2><Avatar id={selected.with.id} name={name(selected.with)} />{name(selected.with)}</h2>
           <span class="acts">
             <button class="small-btn" onclick={() => reportDialog.open({ kind: 'user', id: selected!.with.id, label: name(selected!.with), person: selected!.with })}>{t('messages.report')}</button>
             <button class="small-btn danger" onclick={() => block(selected!.with)}>{t('messages.block')}</button>
