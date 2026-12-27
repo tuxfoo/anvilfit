@@ -21,6 +21,8 @@ description: How AnvilFit protects data, and what it leaves to you.
 - **Coaches** need a direct or group assignment to open a member’s records. Members control sharing
   on **Account**. Admins can assign themselves, issue reset links and read reported text.
 - The site loads its own scripts and blocks framing. Embedded videos run in separate frames.
+- **In Docker the server runs as an ordinary user** with no Linux capabilities and a read-only filesystem
+  (it writes only to its keys volume and /tmp), as set in `docker-compose.yml`.
 - **Uploads are limited in size,** and photos, voice notes and route files are checked and rebuilt or parsed before use.
   The storage quota (if you set one) is checked as each file is stored, so uploads sent together can't exceed it.
 - **Posting is limited** to 120 posts, comments, messages and edits per account in 10 minutes, and 20 reports

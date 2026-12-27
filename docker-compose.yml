@@ -14,6 +14,8 @@ services:
       test: ["CMD-SHELL", "pg_isready -U anvilfit"]
       interval: 10s
       retries: 5
+    security_opt:
+      - no-new-privileges:true
 
   server:
     # Built from this folder, or the prebuilt image when .env sets ANVILFIT_IMAGE=tuxfoo/anvilfit:dev
@@ -21,6 +23,15 @@ services:
     image: ${ANVILFIT_IMAGE:-anvilfit-server}
     build: .
     restart: unless-stopped
+    # The server needs no special rights and writes only to its volume and /tmp: it gets no Linux
+    # capabilities, can't gain any, and the rest of its filesystem is read-only.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
     depends_on:
       db:
         condition: service_healthy
