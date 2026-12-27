@@ -2,6 +2,7 @@
 <!-- Group chats: for each group whose coach turned it on, its coaches and members post (with pictures),
      comment on posts and react. Members see each other's names only. -->
 <script lang="ts">
+  import Avatar from '../components/Avatar.svelte';
   import { keepDraft } from '../lib/recovery.svelte';
   import { poll, onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
@@ -185,7 +186,7 @@
 
 {#snippet message(m: ChatMessage, isPost: boolean)}
   <div class="head small">
-    <strong>{m.author.name}</strong>{#if m.author.coach}<span class="badge">{t('groups.coach')}</span>{/if}
+    <Avatar id={m.author.id} name={m.author.name} /><strong>{m.author.name}</strong>{#if m.author.coach}<span class="badge">{t('groups.coach')}</span>{/if}
     <span class="muted">· {relativeTime(m.createdAt)}{m.editedAt ? t('comments.edited') : ''}</span>
   </div>
   {#if editing?.id === m.id}

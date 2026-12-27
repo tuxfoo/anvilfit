@@ -103,6 +103,7 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
     val report = rememberReport(vm, id, onBlocked)
     val block = rememberBlock(vm, id, onBlocked)
     // Each conversation keeps its own draft, also while another one is open next to the list.
+    val avatars = rememberAvatars(vm, id)
     val threads = rememberSaveableStateHolder()
 
     Scaffold(topBar = {
@@ -130,6 +131,7 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
                             items(l, key = { it.id }) { c ->
                                 val shown = wide && c.id == openId
                                 ListItem(
+                                    leadingContent = { Avatar(avatars, c.with.id, c.with.name) },
                                     headlineContent = { Text(c.with.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
                                     supportingContent = { Text(preview(res, c), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     trailingContent = {
@@ -151,7 +153,7 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
                     Column {
                         if (wide) Text(open.with.name, Modifier.padding(16.dp, 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         // Next to the list, reading or writing shows there at once.
-                        Thread(vm, id, open, onBlocked) { if (wide) reload++ }
+                        Thread(vm, avatars, id, open, onBlocked) { if (wide) reload++ }
                     }
                 } else if (!list.isNullOrEmpty()) Text(stringResource(R.string.messages_choose), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -170,7 +172,7 @@ internal fun plain(md: String) = md.replace(Regex("[*_`#>]+"), "").replace(Regex
 
 /** One conversation: messages oldest first (refreshed every 15 s while open) and a box to write. */
 @Composable
-private fun Thread(vm: AppViewModel, account: String, c: ConversationRow, onBlocked: () -> Unit, onRead: () -> Unit) {
+private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: ConversationRow, onBlocked: () -> Unit, onRead: () -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var messages by remember(c.id) { mutableStateOf<List<MessageRow>?>(null) }
@@ -201,7 +203,7 @@ private fun Thread(vm: AppViewModel, account: String, c: ConversationRow, onBloc
                 list == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
                 list.isEmpty() -> Text(stringResource(R.string.messages_empty), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 else -> LazyColumn(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(list, key = { it.id }) { m -> Bubble(m, zone, voice = { vm.messageMedia(account, c, it) }, menu = menus(m)) { id, thumb -> vm.messagePhoto(account, c, id, thumb) } }
+                    items(list, key = { it.id }) { m -> Bubble(m, zone, avatars = avatars, voice = { vm.messageMedia(account, c, it) }, menu = menus(m)) { id, thumb -> vm.messagePhoto(account, c, id, thumb) } }
                 }
             }
         }
@@ -234,6 +236,7 @@ internal fun Bubble(
     m: MessageRow, zone: java.time.ZoneId, showAuthor: Boolean = false, voice: suspend (String) -> ByteArray? = { null },
     /** What can be done about the message (see rememberMessageMenus). */
     menu: (@Composable () -> Unit)? = null,
+    avatars: Avatars? = null,
     photo: suspend (String, Boolean) -> android.graphics.Bitmap?,
 ) {
     val res = LocalResources.current
@@ -244,6 +247,12 @@ internal fun Bubble(
                 .background(if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
+            if (avatars != null && m.author != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Avatar(avatars, m.author.id, m.author.name)
+                    Text(m.author.name, style = MaterialTheme.typography.labelMedium)
+                }
+            }
             if (showAuthor && !mine) m.author?.name?.ifBlank { null }?.let {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }

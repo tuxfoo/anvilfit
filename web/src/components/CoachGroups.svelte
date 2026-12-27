@@ -4,6 +4,7 @@
      assigned to them, edits or deletes it, runs its chat, and can leave. Admins see every group and can
      edit or delete any, with any member, without coaching it; they coach one only by adding themselves. -->
 <script lang="ts">
+  import Avatar from '../components/Avatar.svelte';
   import { latestOnly } from '../lib/latest';
   import { onceWhileBusy } from '../lib/resilience';
   import { t } from '../lib/i18n.svelte';
@@ -109,7 +110,7 @@
           {#if session.me?.isAdmin}<p><button type="button" class="small-btn" onclick={() => go('admin')}>{t('coachGroups.assignInAdmin')}</button></p>{/if}
         {/if}
         {#each pickable as m (m.id)}
-          <label class="row small"><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> {m.displayName || m.email}</label>
+          <label class="row small"><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> <Avatar id={m.id} name={who(m)} />{m.displayName || m.email}</label>
         {/each}
         {#each editing.others as m (m.id)}
           <label class="row small" title={t('coachGroups.addedAnotherCoachGroup')}><input type="checkbox" checked={editing.memberIds.includes(m.id)} onchange={() => toggle(m.id)} /> {who(m)} <span class="muted">{t('coachGroups.anotherCoachsMember')}</span></label>
@@ -120,7 +121,7 @@
         <p class="small muted">{t('coachGroups.everyCoachGroupSees')}</p>
         {#each staff as s (s.id)}
           <!-- A coach can't make a group they don't coach: their own box stays ticked until it exists. -->
-          <label class="row small"><input type="checkbox" checked={editing.coachIds.includes(s.id)} disabled={!isAdmin && !editing.id && s.id === me()} onchange={() => toggleCoach(s.id)} /> {s.displayName || s.email}{s.id === me() ? ` (${t('common.you')})` : ''}</label>
+          <label class="row small"><input type="checkbox" checked={editing.coachIds.includes(s.id)} disabled={!isAdmin && !editing.id && s.id === me()} onchange={() => toggleCoach(s.id)} /> <Avatar id={s.id} name={who(s)} />{s.displayName || s.email}{s.id === me() ? ` (${t('common.you')})` : ''}</label>
         {/each}
       </fieldset>
       <div class="row"><button type="button" onclick={() => (editing = null)}>{t('common.cancel')}</button><button class="primary" disabled={busy}>{t('coachGroups.saveGroup')}</button></div>

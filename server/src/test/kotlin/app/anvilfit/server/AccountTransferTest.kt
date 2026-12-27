@@ -99,6 +99,17 @@ class AccountTransferTest {
         val client = createClient { install(ContentNegotiation) { json() } }
         val source = client.login("source@example.com", "source password 1")
 
+        assertEquals(HttpStatusCode.NoContent, client.put("/api/v1/me/picture") {
+            bearerAuth(source); setBody(sidewaysJpeg())
+        }.status)
+        suspend fun picture(token: String): ByteArray {
+            val owner = client.get("/api/v1/me") { bearerAuth(token) }.body<MeResponse>().userId
+            val response = client.get("/api/v1/profile-pictures/$owner") { bearerAuth(token) }
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals("image/jpeg", response.headers["Content-Type"])
+            return response.bodyAsBytes()
+        }
+        assertTrue(!picture(source).toString(Charsets.ISO_8859_1).contains("Exif"))
         val export = client.get("/api/v1/account/export") { bearerAuth(source) }
         assertEquals(HttpStatusCode.OK, export.status)
         val zip = export.bodyAsBytes()
@@ -120,6 +131,9 @@ class AccountTransferTest {
             bearerAuth(target); setBody(zip)
         }.body<ImportResult>()
         assertTrue(result.settingsImported)
+        val restored = ImageIO.read(picture(target).inputStream())
+        assertEquals(20, restored.width)
+        assertEquals(20, restored.height)
         assertEquals(0, result.rejected)
         val targetCounts = client.countAll(target)
         assertEquals(setOf(RecordKinds.EXERCISE_SESSION, RecordKinds.BODY_MEASUREMENT), targetCounts.keys)

@@ -80,6 +80,7 @@ fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (Str
         result.fold({ list -> summaries = list.associateBy { it.member.id } }, { error = res.errorText(it, R.string.error_load) })
     }
 
+    val avatars = rememberAvatars(vm, id)
     AccountPage(R.string.members_title, onBack) {
         Hint(stringResource(R.string.members_intro))
         OutlinedButton(onClick = onAnnouncements) { Text(stringResource(R.string.announce_title)) }
@@ -105,7 +106,7 @@ fun MembersScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onView: (Str
                 )
                 val matches = remember(list, query) { memberMatches(list, query) }
                 if (matches.isEmpty()) Text(stringResource(R.string.members_no_match))
-                for (m in matches.take(limit)) MemberCard(m, summaries[m.id], days, busy == m.id, enabled = busy == null, onView = { onView(m.id) }, onTask = { onTask(m.id) }, onCheckIn = { onCheckIn(m.id) }, onPhotos = { onPhotos(m.id) }, onMessage = { onMessage(m.id) }) { on ->
+                for (m in matches.take(limit)) MemberCard(avatars, m, summaries[m.id], days, busy == m.id, enabled = busy == null, onView = { onView(m.id) }, onTask = { onTask(m.id) }, onCheckIn = { onCheckIn(m.id) }, onPhotos = { onPhotos(m.id) }, onMessage = { onMessage(m.id) }) { on ->
                     busy = m.id
                     scope.launch {
                         // The server answers with the whole list, as it is now.
@@ -128,12 +129,15 @@ internal fun memberMatches(list: List<CoachedMemberRow>, query: String): List<Co
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MemberCard(m: CoachedMemberRow, s: MemberSummaryRow?, days: Int, saving: Boolean, enabled: Boolean, onView: () -> Unit, onTask: () -> Unit, onCheckIn: () -> Unit, onPhotos: () -> Unit, onMessage: () -> Unit, onNotify: (Boolean) -> Unit) {
+private fun MemberCard(avatars: Avatars, m: CoachedMemberRow, s: MemberSummaryRow?, days: Int, saving: Boolean, enabled: Boolean, onView: () -> Unit, onTask: () -> Unit, onCheckIn: () -> Unit, onPhotos: () -> Unit, onMessage: () -> Unit, onNotify: (Boolean) -> Unit) {
     val res = LocalResources.current
     val name = m.displayName.ifBlank { m.email }
     Card(Modifier.fillMaxWidth().opens(R.string.members_view, onClick = onView)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Avatar(avatars, m.id, name)
+                Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            }
             if (m.displayName.isNotBlank() && m.displayName != m.email) Text(m.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (s != null) {
                 Text(memberFacts(s, days, res), style = MaterialTheme.typography.bodyMedium)

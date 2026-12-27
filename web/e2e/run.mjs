@@ -57,7 +57,8 @@ async function run(call, fail, check, inflight) {
       res.setHeader('Cache-Control', 'no-store')
       if (url.pathname.startsWith('/api/')) {
         res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify(await api(req, res, url)))
+        const result = await api(req, res, url)
+        res.end(Buffer.isBuffer(result) ? result : JSON.stringify(result))
       } else {
         const file = url.pathname === '/' ? '/index.html' : url.pathname
         res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream')

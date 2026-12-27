@@ -93,6 +93,7 @@ class ImportException(message: String) : Exception(message)
  * Export format (zip, see docs/export-format.md):
  * - `manifest.json`: [ExportManifest]
  * - `settings.json`: [UserSettings]
+ * - `profile.jpg`: optional account picture, restored with settings
  * - `records.jsonl`: one [SyncRecord] per line (live records only, no tombstones)
  * - `comments.jsonl`: one [CommentView] per line, the threads on this account's entries (with authors'
  *   names and emails, as the account holder saw them). Exported for the record; not imported, since
@@ -175,6 +176,11 @@ class AccountTransfer(
                 zip.closeEntry()
             }
 
+            media.profile(userId)?.let { picture ->
+                zip.putNextEntry(ZipEntry("profile.jpg"))
+                zip.write(picture.bytes)
+                zip.closeEntry()
+            }
             media.forEachPhoto(userId) { id, bytes ->
                 zip.putNextEntry(ZipEntry("photos/$id.jpg"))
                 zip.write(bytes)
@@ -287,6 +293,12 @@ class AccountTransfer(
                     favourites.import(c, userId, listOf(r.payload))
                 }
             },
+            onProfile = { stream ->
+                if (options.includeSettings) {
+                    try { media.putImage(c, userId, stream, ImageKind.PROFILE, UUID.randomUUID(), 0) }
+                    catch (_: MediaException) { rejected++ }
+                }
+            },
             onPhoto = { original, stream ->
                 flush()
                 val id = importMediaId(userId, original, media.owned(c, userId, listOf(original), ImageKind.PHOTO.purpose))
@@ -306,6 +318,7 @@ class AccountTransfer(
         onSettings: (UserSettings) -> Unit,
         onRecord: (SyncRecord, Int) -> Unit,
         onFavourite: (SyncRecord) -> Unit = {},
+        onProfile: (InputStream) -> Unit = {},
         onPhoto: (UUID, InputStream) -> Unit,
     ): ExportManifest {
         var manifest: ExportManifest? = null
@@ -313,6 +326,7 @@ class AccountTransfer(
         var sawRecords = false
         readZip(input) { name, stream ->
             when (name) {
+                "profile.jpg" -> onProfile(stream)
                 "manifest.json" -> manifest = parseManifest(stream)
                 "settings.json" -> {
                     val text = smallText(stream)
@@ -452,7 +466,7 @@ class AccountTransfer(
                         name.split('/').any { it == ".." || it == "." } || !names.add(key)) {
                         throw ImportException("invalid or repeated ZIP entry name")
                     }
-                    val limit = if (photo != null) minOf(remaining, maxPhoto) else remaining
+                    val limit = if (photo != null || name == "profile.jpg") minOf(remaining, maxPhoto) else remaining
                     val deflated = entry.method == ZipEntry.DEFLATED
                     val stream = LimitedInputStream(NonClosing(zip), limit) {
                         if (deflated && archive.excess() > allowance) throw ImportException("ZIP compression ratio is too high")

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="profile_picture">Profile picture</string>
+    <string name="profile_choose">Choose picture</string>
+    <string name="profile_remove">Remove picture</string>
+    <string name="profile_hint">Choose a PNG or JPEG. Your square picture is visible to your groups, assigned coaches and members, direct message contacts and administrators.</string>
     <string name="app_name" translatable="false">AnvilFit</string>
     <string name="accounts_add_account">Add account</string>
     <string name="accounts_add_anvilfit_server_use">Add the AnvilFit server you use: your own, or your gym\'s. You can add several, and choose what each one receives.</string>

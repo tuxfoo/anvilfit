@@ -64,6 +64,10 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
 - Lets you change, delete and report messages, and block people. Open the account in **Settings** to unblock
   them, change your password or sign out a lost phone.
 
+Open **Settings → your account → Choose picture** to upload a PNG or JPEG with the system photo picker.
+The server crops it to a square for chats, messages and member lists. Your groups, assigned coaches and members,
+direct message contacts and admins can see it. Tap **Remove picture** to show initials again.
+
 ## GPS routes
 
 Routes are on for every account unless you turn them off; then the account still gets workout statistics without a map.

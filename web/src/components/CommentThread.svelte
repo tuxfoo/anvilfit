@@ -2,6 +2,7 @@
 <!-- The comment thread on one entry (workout or food): the member and their coaches talk about it.
      Coaches viewing a member can comment too; comments are saved on the member's entry. -->
 <script lang="ts">
+  import Avatar from '../components/Avatar.svelte';
   import { commentKey, keepDraft } from '../lib/recovery.svelte';
   import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
@@ -172,6 +173,7 @@
     {#each visible as c (c.id)}
       <article class="comment" class:mine={c.mine}>
         <div class="meta small">
+          {#if c.author}<Avatar id={c.author.id} name={c.author.displayName || c.author.email} />{/if}
           <strong>{who(c)}</strong>
           <span class="muted">{dateTime(c.createdAt, tz())}{c.editedAt ? t('comments.edited') : ''}</span>
           <span class="acts">

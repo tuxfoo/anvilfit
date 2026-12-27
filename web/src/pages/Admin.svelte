@@ -4,6 +4,7 @@
   Admins only: sign-ups and account roles. The server enforces all of this too.
 -->
 <script lang="ts">
+  import ProfilePicture from '../components/ProfilePicture.svelte';
   import { num } from '../lib/format';
   import Trans from '../components/Trans.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
@@ -398,7 +399,7 @@
           <tbody>
             {#each tpage?.users ?? [] as u (u.id + u.role + u.disabled)}
               <tr>
-                <td>{u.email}{#if u.disabled}{' '}<span class="badge">{t('admin.disabled')}</span>{/if}</td><td>{u.displayName}</td>
+                <td>{u.email}{#if u.disabled}{' '}<span class="badge">{t('admin.disabled')}</span>{/if}</td><td><ProfilePicture admin id={u.id} name={u.displayName || u.email} />{u.displayName}</td>
                 <td>
                   <select value={u.role} disabled={busy} aria-label={t('admin.roleOf', { email: u.email })}
                     onchange={(e) => setRole(u, e.currentTarget.value as Role)}>

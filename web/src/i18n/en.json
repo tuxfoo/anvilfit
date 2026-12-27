@@ -1,4 +1,11 @@
 {
+  "picture": {
+    "title": "Profile picture",
+    "choose": "Choose a PNG or JPEG",
+    "hint": "Your picture is cropped to a square. Group members, assigned coaches and members, direct message contacts and administrators can see it.",
+    "remove": "Remove picture",
+    "confirm": "Remove the profile picture for {name}?"
+  },
   "common": {
     "confirmClear": "Clear this result?",
     "rangeOf": "{first}–{last} of {total}",
@@ -1027,7 +1034,7 @@
     "whatImport": "What to import",
     "all": "All",
     "none": "None",
-    "replacesAccountsProfileGoals": "(replaces this account's profile, goals and preferences)",
+    "replacesAccountsProfileGoals": "(replaces this account's profile, goals and preferences, including the profile picture if the export has one)",
     "howFarBack": "How far back",
     "from": "From",
     "whereYoureSigned": "Where you're signed in",
