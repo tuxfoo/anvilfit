@@ -21,6 +21,7 @@ with your coaches.
   sleep, check-ins and progress photos.
 - Heart-rate zones and plain-language feedback, sleep scores, GPS route maps and personal records.
 - Workouts and programs with an exercise library, and tasks from your coach or your own.
+- Group chats and messages with your coach, with profile pictures.
 
 **For coaches** ([guide](https://tuxfoo.github.io/anvilfit/coaches.html))
 - Members' days, trends and records, limited to what each member shares.
@@ -42,7 +43,8 @@ with your coaches.
 works without Google services. Most of the website is in the app too.
 
 **iPhone:** there is no iPhone app yet. iPhone users can use the website in Safari (not tested much
-on an iPhone so far), but it can't read Apple Health, so health data has to be entered by hand.
+on an iPhone so far) and add it to the home screen, but it can't read Apple Health, so health data has
+to be entered by hand.
 The shared code and the sync protocol don't assume Android; the planned route to an iPhone app is in
 [mobile/README.md](mobile/README.md#iphone).
 
