@@ -10,6 +10,7 @@ import app.anvilfit.server.admin.toPublic
 import app.anvilfit.server.auth.Role
 import app.anvilfit.server.media.ImageKind
 import app.anvilfit.server.media.MediaException
+import app.anvilfit.server.media.PictureVersions
 import app.anvilfit.server.media.MediaStore
 import io.ktor.http.CacheControl
 import io.ktor.server.response.respondBytes
@@ -206,6 +207,7 @@ data class MeResponse(
     val bookings: Boolean = true,
     /** The name shown to others; "" when none was chosen. */
     val displayName: String = "",
+    val picture: String? = null,
 )
 
 @Serializable
@@ -297,6 +299,7 @@ fun Application.anvilfit(
     if (config.mediaKeyFile == null) app.anvilfit.server.media.requireUnencryptedDatabase(dataSource)
     val mediaCrypto = config.mediaKeyFile?.let { app.anvilfit.server.media.loadMediaKey(dataSource, it, config.mediaKeyLost) { m -> log.error(m) } }
     val media = MediaStore(dataSource, mediaCrypto)
+    fun ApplicationCall.pictures() = PictureVersions(media, principal<UserPrincipal>()!!)
     val twoFactor = app.anvilfit.server.auth.TwoFactor(dataSource, mediaCrypto)
     val passkeys = app.anvilfit.server.auth.Passkeys(dataSource)
     if (config.mediaKeyFile == null) log.warn("ANVILFIT_MEDIA_KEY_FILE is not set: photos are stored unencrypted")
@@ -799,7 +802,7 @@ fun Application.anvilfit(
                     }
                     get("/users") {
                         call.requireAdmin()
-                        call.respond(accounts.listUsers())
+                        call.respond(call.pictures().users(accounts.listUsers()))
                     }
                     // The accounts table: search by name or email, filter by role and status, a page at a time.
                     get("/users/search") {
@@ -807,7 +810,8 @@ fun Application.anvilfit(
                         val q = call.request.queryParameters
                         val role = q["role"]?.takeIf { it.isNotBlank() }?.let { runCatching { Role.fromDb(it) }.getOrNull() ?: throw IllegalArgumentException("unknown role") }
                         val disabled = when (q["status"]) { "disabled" -> true; "active" -> false; null, "", "all" -> null; else -> throw IllegalArgumentException("unknown status") }
-                        call.respond(accounts.searchUsers(q["q"], role, disabled, q["limit"]?.toIntOrNull() ?: 25, q["offset"]?.toIntOrNull() ?: 0))
+                        val page = accounts.searchUsers(q["q"], role, disabled, q["limit"]?.toIntOrNull() ?: 25, q["offset"]?.toIntOrNull() ?: 0)
+                        call.respond(page.copy(users = call.pictures().users(page.users)))
                     }
                     // Photo storage per account (bytes), by user id.
                     get("/storage") {
@@ -859,7 +863,7 @@ fun Application.anvilfit(
                         demoLocked(id)
                         if (id == p.userId) throw AccountException("delete your own account from the Account page")
                         accounts.delete(id)
-                        call.respond(accounts.listUsers())
+                        call.respond(call.pictures().users(accounts.listUsers()))
                     }
                     // Reports from members and coaches: open ones, or (?status=closed) the latest handled.
                     get("/reports") {
@@ -899,7 +903,7 @@ fun Application.anvilfit(
                         demoLocked(id)
                         if (id == p.userId) throw AccountException("you can't disable your own account")
                         accounts.setDisabled(id, call.receive<DisableRequest>().disabled)
-                        call.respond(accounts.listUsers())
+                        call.respond(call.pictures().users(accounts.listUsers()))
                     }
                     // For someone who lost their phone and their recovery codes (check it's really them first).
                     delete("/users/{id}/two-factor") {
@@ -923,7 +927,7 @@ fun Application.anvilfit(
                             ?: throw IllegalArgumentException("bad user id")
                         demoLocked(id)
                         accounts.setRole(id, call.receive<RoleRequest>().role)
-                        call.respond(accounts.listUsers())
+                        call.respond(call.pictures().users(accounts.listUsers()))
                     }
                 }
                 route("/branding") {
@@ -963,10 +967,10 @@ fun Application.anvilfit(
                     val owner = call.principal<UserPrincipal>()!!.userId
                     // Others see it next to everything this account writes, so the same rules apply.
                     beforeWriting(owner)
-                    withContext(Dispatchers.IO) {
+                    val stored = withContext(Dispatchers.IO) {
                         call.receiveChannel().toInputStream().use { media.putImage(owner, it, ImageKind.PROFILE) }
                     }
-                    call.respond(HttpStatusCode.NoContent)
+                    call.respond(stored)
                 }
                 delete("/me/picture") {
                     media.removeProfile(call.principal<UserPrincipal>()!!.userId)
@@ -974,10 +978,12 @@ fun Application.anvilfit(
                 }
                 get("/profile-pictures/{id}") {
                     val p = call.principal<UserPrincipal>()!!
-                    call.response.header(HttpHeaders.CacheControl, "private, no-store")
                     val owner = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull()
                     val picture = owner?.let { media.profile(it, p.userId, p.isAdmin) }
-                        ?: throw MissingException("no such picture")
+                    val current = picture != null && call.request.queryParameters["v"] == picture.id.toString()
+                    call.response.header(HttpHeaders.CacheControl, if (current) "private, max-age=31536000, immutable" else "private, no-store")
+                    if (picture == null) throw MissingException("no such picture")
+                    call.response.header(HttpHeaders.Vary, HttpHeaders.Authorization)
                     call.response.header("X-Content-Type-Options", "nosniff")
                     call.respondBytes(picture.bytes, ContentType.Image.JPEG)
                 }
@@ -1395,7 +1401,7 @@ fun Application.anvilfit(
                     val list = comments.list(call.subjectId(), record, p.userId).filter { it.author?.id !in blocked }
                     comments.markRead(p.userId, record)
                     tell("read") { notifications.markThreadRead(p.userId, record) }
-                    call.respond(list)
+                    call.respond(call.pictures().comments(list))
                 }
                 post("/comments") {
                     val p = call.principal<UserPrincipal>()!!
@@ -1413,7 +1419,7 @@ fun Application.anvilfit(
                         // Coaches with notifications off for this member still hear about threads they've written in.
                         notifications.notify(rec.participants ?: (coachIds(member) + member + comments.authors(member, rec.id)).distinct(), NotificationType.COMMENT, member, p.userId, rec.kind, rec.id, rec.startTime, "comment:${rec.id}")
                     }
-                    call.respond(HttpStatusCode.Created, added)
+                    call.respond(HttpStatusCode.Created, call.pictures().comments(listOf(added)).single())
                 }
                 put("/comments/{id}") {
                     val p = call.principal<UserPrincipal>()!!
@@ -1424,7 +1430,7 @@ fun Application.anvilfit(
                     val input = call.receive<CommentInput>()
                     runCatching { checkPhotos(member, input.photos) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
                     val updated = comments.edit(member, id, p.userId, input) ?: throw MissingException("no such comment of yours")
-                    call.respond(updated)
+                    call.respond(call.pictures().comments(listOf(updated)).single())
                 }
                 delete("/comments/{id}") {
                     val p = call.principal<UserPrincipal>()!!
@@ -1503,7 +1509,7 @@ fun Application.anvilfit(
                 }
                 // ---- group chats: a coach turns one on for a group; its coach and members post, comment and react ----
                 route("/chats") {
-                    get { call.respond(groupChat.chatsFor(call.principal<UserPrincipal>()!!.userId)) }
+                    get { call.respond(call.pictures().chats(groupChat.chatsFor(call.principal<UserPrincipal>()!!.userId))) }
                     fun ApplicationCall.chat(): app.anvilfit.server.groupchat.GroupChat.Access {
                         val id = runCatching { UUID.fromString(parameters["id"]) }.getOrNull() ?: throw MissingException("no such group chat")
                         return groupChat.access(principal<UserPrincipal>()!!.userId, id) ?: throw MissingException("no such group chat")
@@ -1528,7 +1534,7 @@ fun Application.anvilfit(
                         val before = call.request.queryParameters["before"]?.let { runCatching { kotlin.time.Instant.parse(it) }.getOrNull() }
                         val page = groupChat.page(p.userId, a, before)
                         if (before == null) groupChat.markRead(a.group, p.userId)
-                        call.respond(page)
+                        call.respond(call.pictures().chat(page))
                     }
                     post("/{id}/posts") {
                         val p = call.principal<UserPrincipal>()!!
@@ -1641,7 +1647,7 @@ fun Application.anvilfit(
                     val list = conversations.list(p.userId, coaching.coachesOf(p.userId), readerIsCoach = false) +
                         (if (p.isStaff) conversations.list(p.userId, coaching.membersOf(p.userId), readerIsCoach = true) else emptyList())
                     val blocked = moderation.blocked(p.userId).map { it.toString() }.toSet()
-                    call.respond(list.filter { it.with.id !in blocked }
+                    call.respond(call.pictures().conversations(list.filter { it.with.id !in blocked })
                         .sortedWith(compareByDescending<app.anvilfit.server.comments.ConversationView> { it.last?.createdAt }.thenBy { it.with.displayName.lowercase() }))
                 }
                 // ---- push notifications to this user's devices ----
@@ -1702,10 +1708,11 @@ fun Application.anvilfit(
                     val me = call.principal<UserPrincipal>()!!.userId
                     // Members' threads on kinds they keep from coaches stay out of a coach's inbox.
                     val hidden = HashMap<String, Set<String>>()
-                    call.respond(comments.inbox(me).filter { t ->
+                    val threads = comments.inbox(me).filter { t ->
                         t.member.id == me.toString() ||
                             t.kind !in hidden.getOrPut(t.member.id) { settingsRepo.get(UUID.fromString(t.member.id)).kindsHiddenFromCoaches() }
-                    })
+                    }
+                    call.respond(call.pictures().inbox(threads))
                 }
                 get("/meta/map") { call.respond(instance.get().map) }
                 // The member's recent distinct foods, to log again with one tap.
@@ -1795,7 +1802,7 @@ fun Application.anvilfit(
                     // The server's coaches, to add to a group.
                     get("/coaches") {
                         call.requireStaff()
-                        call.respond(accounts.staff())
+                        call.respond(call.pictures().people(accounts.staff()))
                     }
                     // Turn a group's chat on or off.
                     put("/groups/{id}/chat") {
@@ -1906,7 +1913,7 @@ fun Application.anvilfit(
                 // Members a coach may view (read-only, with ?member=<id> on read endpoints).
                 get("/coach/members") {
                     val p = call.requireStaff()
-                    call.respond(coaching.coachedBy(p.userId))
+                    call.respond(call.pictures().members(coaching.coachedBy(p.userId)))
                 }
                 // A coach chooses whether they're told about one of their members' entries and comments.
                 put("/coach/members/{id}/notify") {
@@ -1914,10 +1921,10 @@ fun Application.anvilfit(
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such member of yours")
                     if (!coaching.isAssigned(p.userId, id)) throw MissingException("no such member of yours")
                     coaching.setNotify(p.userId, listOf(id), call.receive<NotifyRequest>().notify)
-                    call.respond(coaching.coachedBy(p.userId))
+                    call.respond(call.pictures().members(coaching.coachedBy(p.userId)))
                 }
                 // Who can see my data.
-                get("/me/coaches") { call.respond(coaching.coachesOf(call.principal<UserPrincipal>()!!.userId)) }
+                get("/me/coaches") { call.respond(call.pictures().people(coaching.coachesOf(call.principal<UserPrincipal>()!!.userId))) }
                 put("/account/name") {
                     val p = call.principal<UserPrincipal>()!!
                     demoLocked(p.userId)
@@ -2025,7 +2032,7 @@ fun Application.anvilfit(
                 get("/version") { call.respond(VersionResponse(ServerVersion.version, ServerVersion.commit)) }
                 get("/me") {
                     val p = call.principal<UserPrincipal>()!!
-                    call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff, !rulesCurrent(p.userId), instance.get().bookings, accounts.displayName(p.userId)))
+                    call.respond(MeResponse(p.userId.toString(), p.email, p.role, p.isAdmin, p.isStaff, !rulesCurrent(p.userId), instance.get().bookings, accounts.displayName(p.userId), call.pictures().own()))
                 }
                 // Email: whether the address is confirmed, and sending the confirmation link.
                 get("/account/email") { call.respond(mailer.status(call.principal<UserPrincipal>()!!.userId)) }

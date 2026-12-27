@@ -101,7 +101,7 @@ class AccountTransferTest {
         // Others see a profile picture, so it needs the community rules accepted, like posting.
         client.post("/api/v1/account/rules") { bearerAuth(source) }
 
-        assertEquals(HttpStatusCode.NoContent, client.put("/api/v1/me/picture") {
+        assertEquals(HttpStatusCode.OK, client.put("/api/v1/me/picture") {
             bearerAuth(source); setBody(sidewaysJpeg())
         }.status)
         suspend fun picture(token: String): ByteArray {
