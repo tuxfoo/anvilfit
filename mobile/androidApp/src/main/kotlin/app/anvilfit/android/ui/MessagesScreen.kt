@@ -131,7 +131,7 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
                             items(l, key = { it.id }) { c ->
                                 val shown = wide && c.id == openId
                                 ListItem(
-                                    leadingContent = { Avatar(avatars, c.with.id, c.with.name) },
+                                    leadingContent = { Avatar(avatars, c.with.id, c.with.picture, c.with.name) },
                                     headlineContent = { Text(c.with.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
                                     supportingContent = { Text(preview(res, c), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     trailingContent = {
@@ -249,7 +249,7 @@ internal fun Bubble(
         ) {
             if (avatars != null && m.author != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Avatar(avatars, m.author.id, m.author.name)
+                    Avatar(avatars, m.author.id, m.author.picture, m.author.name)
                     Text(m.author.name, style = MaterialTheme.typography.labelMedium)
                 }
             }

@@ -135,7 +135,7 @@ private fun MemberCard(avatars: Avatars, m: CoachedMemberRow, s: MemberSummaryRo
     Card(Modifier.fillMaxWidth().opens(R.string.members_view, onClick = onView)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Avatar(avatars, m.id, name)
+                Avatar(avatars, m.id, m.picture, name)
                 Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             }
             if (m.displayName.isNotBlank() && m.displayName != m.email) Text(m.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -41,7 +41,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 @Serializable data class TimeZoneUpdate(val timeZone: String)
 @Serializable data class CommunityRules(val text: String, val isDefault: Boolean = false)
 @Serializable data class IssuedToken(val token: String, val expiresAt: Instant)
-@Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false, val displayName: String = "", val mustAcceptRules: Boolean = false)
+@Serializable data class Me(val userId: String, val email: String, val role: String, val isAdmin: Boolean = false, val isStaff: Boolean = false, val displayName: String = "", val mustAcceptRules: Boolean = false, val picture: String? = null)
 /** Where the account is signed in. */
 @Serializable data class SignedInRow(val id: String, val label: String, val createdAt: Instant, val lastUsed: Instant? = null, val current: Boolean = false)
 @Serializable data class SignedOutCount(val signedOut: Int)
@@ -178,7 +178,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 
 // The bell (the server's /notifications): newest first, grouped like the website's.
 /** A member this coach may view (read-only); [notify]: told about their new entries and comments. */
-@Serializable data class CoachedMemberRow(val id: String, val email: String = "", val displayName: String = "", val notify: Boolean = true)
+@Serializable data class CoachedMemberRow(val id: String, val email: String = "", val displayName: String = "", val notify: Boolean = true, val picture: String? = null)
 /** One member's last days at a glance; a number is null when the member doesn't share that kind ([notShared]). */
 @Serializable data class MemberSummaryRow(
     val member: PersonRefRow, val tasksDone: Int = 0, val tasksTotal: Int = 0, val workouts: Int? = null, val workoutMinutes: Int? = null,
@@ -205,7 +205,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
     val id: String, val type: String, val title: String? = null, val start: kotlin.time.Instant, val durationMin: Long = 0,
     val activeKcal: Double? = null, val distanceM: Double? = null, val avgHr: Int? = null,
 )
-@Serializable data class PersonRefRow(val id: String, val email: String = "", val displayName: String = "") {
+@Serializable data class PersonRefRow(val id: String, val email: String = "", val displayName: String = "", val picture: String? = null) {
     val name: String get() = displayName.ifBlank { email }
 }
 @Serializable data class NotificationRow(
@@ -224,7 +224,7 @@ const val TWO_FACTOR_REQUIRED = "two_factor_required"
 )
 
 // Group chats (the server's /chats).
-@Serializable data class ChatPersonRow(val id: String, val name: String, val coach: Boolean = false)
+@Serializable data class ChatPersonRow(val id: String, val name: String, val coach: Boolean = false, val picture: String? = null)
 @Serializable data class ChatReactionRow(val emoji: String, val count: Int, val mine: Boolean)
 @Serializable data class ChatMessageRow(
     val id: String, val author: ChatPersonRow, val mine: Boolean, val body: String, val photos: List<String> = emptyList(),
@@ -342,12 +342,13 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun addFavourite(entryId: String) = call<Unit>("POST", "/food/favourites", null, json.encodeToString(FavouriteRequest.serializer(), FavouriteRequest(entryId)))
     suspend fun removeFavourite(id: String) = call<Unit>("DELETE", "/food/favourites/${java.net.URLEncoder.encode(id, "UTF-8")}", null)
 
-    suspend fun setPicture(bytes: ByteArray?) {
-        if (bytes == null) call<Unit>("DELETE", "/me/picture", null)
-        else call<Unit>("PUT", "/me/picture", null, binary = bytes)
+    suspend fun setPicture(bytes: ByteArray?): String? {
+        if (bytes != null) return call("PUT", "/me/picture", StoredImageRow.serializer(), binary = bytes).id
+        call<Unit>("DELETE", "/me/picture", null)
+        return null
     }
 
-    suspend fun picture(user: String) = image("/profile-pictures/${enc(user)}")
+    suspend fun picture(user: String, version: String) = image("/profile-pictures/${enc(user)}?v=${enc(version)}")
 
     suspend fun me(): Me = call("GET", "/me", Me.serializer())
     suspend fun version(): ServerVersion = call("GET", "/version", ServerVersion.serializer())

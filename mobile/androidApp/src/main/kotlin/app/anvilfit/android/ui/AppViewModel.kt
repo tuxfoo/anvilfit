@@ -242,12 +242,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun profile(id: String) = runCatching { apiFor(id).me() }.getOrNull()
 
-    suspend fun setPicture(id: String, uri: android.net.Uri?): String? = runCatching {
+    suspend fun setPicture(id: String, uri: android.net.Uri?, onSaved: (String?) -> Unit): String? = runCatching {
         apiFor(id).setPicture(uri?.let { readPicture(it, 1024) })
-    }.exceptionOrNull()?.let { sendError(it) }
+    }.onSuccess(onSaved).exceptionOrNull()?.let(::sendError)
 
-    suspend fun picture(id: String, user: String): android.graphics.Bitmap? = runCatching {
-        val bytes = apiFor(id).picture(user)
+    suspend fun picture(id: String, user: String, version: String): android.graphics.Bitmap? = runCatching {
+        val bytes = apiFor(id).picture(user, version)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
