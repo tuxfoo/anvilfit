@@ -32,6 +32,7 @@ private fun Resources.serverText(e: ApiException): String? {
         "two_factor_required" -> getString(R.string.server_two_factor_required)
         "account_disabled" -> getString(R.string.server_account_disabled)
         "too_many_attempts" -> p["minutes"]?.toIntOrNull()?.let { getQuantityString(R.plurals.server_too_many_attempts, it, it) }
+        "too_many_posts" -> p["minutes"]?.toIntOrNull()?.let { getQuantityString(R.plurals.server_too_many_posts, it, it) }
         "server_error" -> getString(R.string.server_server_error)
         "storage_full" -> p["quota"]?.let { getString(R.string.server_storage_full, it) }
         "invite_invalid" -> getString(R.string.server_invite_invalid)

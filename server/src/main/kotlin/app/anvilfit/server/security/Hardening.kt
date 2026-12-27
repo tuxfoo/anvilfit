@@ -116,7 +116,8 @@ class RateLimiter(private val limit: Int, private val window: Duration, private 
     fun clear(key: String) { buckets.remove(key) }
 }
 
-class TooManyAttemptsException(val retryAfterSeconds: Long) : Exception("too many attempts: try again in ${(retryAfterSeconds + 59) / 60} min")
+class TooManyAttemptsException(val retryAfterSeconds: Long, val code: String = "too_many_attempts") :
+    Exception("${if (code == "too_many_posts") "posting too fast" else "too many attempts"}: try again in ${(retryAfterSeconds + 59) / 60} min")
 
 /**
  * The client's address. Behind a reverse proxy every request comes from the proxy, so with

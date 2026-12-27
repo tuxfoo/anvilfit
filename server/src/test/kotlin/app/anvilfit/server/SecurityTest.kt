@@ -218,6 +218,28 @@ class SecurityTest {
     }
 
     @Test
+    fun `a flood of comments is cut off, per account`() = testApplication {
+        val client = setup()
+        for (who in listOf("fake.flood@example.com", "fake.calm@example.com")) client.post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json); setBody(RegisterRequest(who, "correct horse battery", "Fake", acceptRules = true))
+        }
+        val flood = client.login("fake.flood@example.com", "correct horse battery").body<IssuedToken>().token
+        val calm = client.login("fake.calm@example.com", "correct horse battery").body<IssuedToken>().token
+        suspend fun comment(token: String, n: Int): HttpResponse {
+            val thread = client.get("/api/v1/days/thread?date=2026-01-01") { bearerAuth(token) }.body<Map<String, String>>().getValue("id")
+            return client.post("/api/v1/comments") {
+                bearerAuth(token); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.comments.NewComment(thread, "note $n"))
+            }
+        }
+        repeat(120) { assertEquals(HttpStatusCode.Created, comment(flood, it).status, "comment $it") }
+        val cut = comment(flood, 120)
+        assertEquals(HttpStatusCode.TooManyRequests, cut.status)
+        assertTrue(cut.headers[HttpHeaders.RetryAfter]!!.toLong() > 0)
+        assertEquals("too_many_posts", cut.body<ErrorResponse>().code)
+        assertEquals(HttpStatusCode.Created, comment(calm, 0).status, "others can still write")
+    }
+
+    @Test
     fun `absurdly nested JSON is refused before it reaches the parser`() = testApplication {
         val client = setup()
         client.register("fake.nesting@example.com")
