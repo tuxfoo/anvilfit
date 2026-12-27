@@ -1806,9 +1806,7 @@
     <string name="member_day_not_shared">Not shared with coaches</string>
     <string name="members_give_task">Give a task</string>
     <string name="give_task_title">Give a task</string>
-    <string name="give_task_for">For %1$s. It shows on their Tasks from the start day, and they\'re notified.</string>
     <string name="give_task_done_plain">Task set.</string>
-    <string name="give_task_done">Task set for %1$s.</string>
     <string name="members_check_in">Add a check-in</string>
     <string name="coach_checkin_title">Add a check-in</string>
     <string name="coach_checkin_for">For %1$s, marked as entered by you. They\'re told and can change or delete it.</string>
@@ -1820,9 +1818,7 @@
     <string name="announce_intro">Shown on Home for the members you choose, and they\'re notified.</string>
     <string name="announce_new">New announcement</string>
     <string name="announce_text">Announcement</string>
-    <string name="announce_to">To</string>
     <string name="announce_groups">Groups</string>
-    <string name="announce_members">Members</string>
     <plurals name="announce_group_members">
         <item quantity="one">%1$s (%2$d member)</item>
         <item quantity="other">%1$s (%2$d members)</item>
@@ -1859,7 +1855,7 @@
     <string name="coach_add_part">Add a part</string>
     <string name="coach_up">Move up</string>
     <string name="coach_down">Move down</string>
-    <string name="coach_progress">%1$d of %2$d done</string>
+    <string name="coach_progress">Done · %1$d/%2$d</string>
     <string name="coach_pending">Not yet</string>
     <string name="coach_assigned">Assigned tasks</string>
     <string name="coach_no_tasks">No tasks assigned yet.</string>

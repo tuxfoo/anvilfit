@@ -44,7 +44,8 @@ private fun CoachTaskForm(vm: AppViewModel, id: String, member: String?, origina
     var error by remember { mutableStateOf<String?>(null) }
     AudiencePicker(vm, id, original?.audience ?: Audience(listOfNotNull(member)), !busy) { audience ->
         CoachPictures(vm, id, draft.photos, picked, busy, { change(draft.copy(photos = it)) }, { picked = it })
-        TaskForm(draft, busy || !audience.selected, error, { if (!busy) change(it) }, coach = true) { done ->
+        if (!audience.selected) Hint(stringResource(R.string.announce_choose_who))
+        TaskForm(draft, busy, error, { if (!busy) change(it) }, coach = true, hasAudience = audience.selected) { done ->
             busy = true; error = null
             scope.launch {
                 error = vm.saveCoachTask(id, original?.id, done, audience, picked)

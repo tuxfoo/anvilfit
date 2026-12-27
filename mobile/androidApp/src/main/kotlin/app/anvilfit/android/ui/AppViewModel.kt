@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import androidx.core.net.toUri
 import app.anvilfit.core.tasks.Audience
 import app.anvilfit.core.tasks.AnnouncementInput
 import android.app.Activity
@@ -535,7 +536,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { apiFor(id).deleteCoachTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun saveCoachTask(id: String, editing: String?, task: app.anvilfit.core.tasks.OwnTask, audience: Audience, picked: List<String>): String? =
         runCatching {
-            val photos = task.photos + uploadPictures(id, picked.map { android.net.Uri.parse(it) })
+            val photos = task.photos + uploadPictures(id, picked.map { it.toUri() })
             apiFor(id).saveCoachTask(editing, task.copy(photos = photos), audience)
         }.exceptionOrNull()?.let(::sendError)
 
@@ -554,7 +555,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Null when it was sent (or deleted), else what went wrong. */
     suspend fun announce(id: String, editing: String?, body: String, audience: Audience, photos: List<String>, picked: List<String>): String? =
         runCatching {
-            val input = AnnouncementInput(body, photos + uploadPictures(id, picked.map { android.net.Uri.parse(it) }))
+            val input = AnnouncementInput(body, photos + uploadPictures(id, picked.map { it.toUri() }))
             apiFor(id).announce(editing, input, audience)
         }.exceptionOrNull()?.let(::sendError)
     suspend fun deleteAnnouncement(id: String, announcement: String): String? =

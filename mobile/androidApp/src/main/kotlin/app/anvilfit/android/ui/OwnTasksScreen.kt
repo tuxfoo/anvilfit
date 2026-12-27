@@ -155,11 +155,11 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TaskForm(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnTask) -> Unit, coach: Boolean = false, onSave: (OwnTask) -> Unit) {
+internal fun TaskForm(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnTask) -> Unit, coach: Boolean = false, hasAudience: Boolean = true, onSave: (OwnTask) -> Unit) {
     val res = LocalResources.current
     @Composable fun label(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
     OutlinedTextField(t.title, { onChange(t.copy(title = it.take(120))) }, label = { Text(stringResource(R.string.own_task)) }, placeholder = { Text(stringResource(R.string.own_task_example)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    if (coach) CoachTextField(t.details.orEmpty(), R.string.own_notes, true) { onChange(t.copy(details = it.ifEmpty { null })) }
+    if (coach) CoachTextField(t.details.orEmpty(), R.string.own_notes, !busy) { onChange(t.copy(details = it.ifEmpty { null })) }
     else OutlinedTextField(t.details.orEmpty(), { onChange(t.copy(details = it.take(2000).ifEmpty { null })) }, label = { Text(stringResource(R.string.own_notes)) }, maxLines = 5, modifier = Modifier.fillMaxWidth())
 
     label(stringResource(R.string.own_repeat))
@@ -218,7 +218,7 @@ internal fun TaskForm(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnT
         }
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Button(enabled = !busy && t.complete, onClick = { onSave(t.tidy()) }) { Text(stringResource(R.string.common_save)) }
+    Button(enabled = !busy && hasAudience && t.complete, onClick = { onSave(t.tidy()) }) { Text(stringResource(R.string.common_save)) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

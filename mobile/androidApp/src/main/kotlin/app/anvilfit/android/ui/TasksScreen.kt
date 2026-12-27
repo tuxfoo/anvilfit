@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -376,7 +377,7 @@ internal fun Photos(
     var open by remember { mutableStateOf<String?>(null) }
     val openLabel = stringResource(R.string.tasks_open_picture)
     val ctx = LocalResources.current
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ids.forEachIndexed { i, m ->
             val bmp by produceState<Bitmap?>(null, m) { value = load(m, true) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
