@@ -159,6 +159,7 @@ fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
+    val avatars = rememberAvatars(vm, account)
     val zone = vm.zoneOf(account)
     var posts by remember(c.groupId) { mutableStateOf<List<ChatMessageRow>?>(null) }
     var older by remember(c.groupId) { mutableStateOf<List<ChatMessageRow>>(emptyList()) }
@@ -266,7 +267,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
             shown == null -> item { CircularProgressIndicator(Modifier.size(32.dp)) }
             shown.isEmpty() -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
             else -> items(shown, key = { it.id }) { p ->
-                Post(p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
+                Post(avatars, p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
                     onReport = { m ->
                         report(ReportTarget("chat", m.id, res.getString(if (m.id == p.id) R.string.report_post else R.string.report_comment, m.author.name), m.author.id, m.author.name))
                     },
@@ -325,7 +326,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
 
 @Composable
 private fun Post(
-    p: ChatMessageRow, zone: java.time.ZoneId, busy: Boolean, coach: Boolean,
+    avatars: Avatars, p: ChatMessageRow, zone: java.time.ZoneId, busy: Boolean, coach: Boolean,
     onReact: (String) -> Unit, onReactComment: (ChatMessageRow, String) -> Unit, onEdit: (ChatMessageRow) -> Unit, onDelete: (ChatMessageRow) -> Unit, onReport: (ChatMessageRow) -> Unit,
     onComment: (String, () -> Unit) -> Unit, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?,
 ) {
@@ -333,7 +334,7 @@ private fun Post(
     var reply by rememberSaveable(p.id) { mutableStateOf("") }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            MessageBody(p, zone, photo, voice)
+            MessageBody(avatars, p, zone, photo, voice)
             Reactions(p, onReact) {
                 if (!replying) TextButton(onClick = { replying = true }) { Text(stringResource(R.string.chat_comment), style = MaterialTheme.typography.labelMedium) }
                 MessageButtons(p, coach, onEdit, onDelete, onReport)
@@ -341,7 +342,7 @@ private fun Post(
             if (p.comments.isNotEmpty()) {
                 HorizontalDivider()
                 for (m in p.comments) Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MessageBody(m, zone, photo, voice)
+                    MessageBody(avatars, m, zone, photo, voice)
                     Reactions(m, { onReactComment(m, it) }) { MessageButtons(m, coach, onEdit, onDelete, onReport) }
                 }
             }
@@ -356,12 +357,15 @@ private fun Post(
 }
 
 @Composable
-private fun MessageBody(m: ChatMessageRow, zone: java.time.ZoneId, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?) {
+private fun MessageBody(avatars: Avatars, m: ChatMessageRow, zone: java.time.ZoneId, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?) {
     val res = LocalResources.current
-    Text(
-        listOfNotNull(m.author.name + if (m.author.coach) " · " + stringResource(R.string.chat_coach) else "", res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "),
-        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Avatar(avatars, m.author.id, m.author.name)
+        Text(
+            listOfNotNull(m.author.name + if (m.author.coach) " · " + stringResource(R.string.chat_coach) else "", res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     if (plain(m.body).isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium)
     if (m.photos.isNotEmpty()) Photos(m.photos, photo, fullLabel = stringResource(R.string.messages_picture))
     m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }

@@ -240,10 +240,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         null
     }.getOrElse { err(it, R.string.error_download_copy) }
 
-    /** The name the account shows to others ("" for none), or null when it can't be read now. */
-    suspend fun displayName(id: String): String? = runCatching {
-        val acc = a.accounts.get(id) ?: return null
-        PortalApi(acc.serverUrl, acc.token ?: return null).me().displayName
+    suspend fun profile(id: String) = runCatching { apiFor(id).me() }.getOrNull()
+
+    suspend fun setPicture(id: String, uri: android.net.Uri?): String? = runCatching {
+        apiFor(id).setPicture(uri?.let { readPicture(it) })
+    }.exceptionOrNull()?.let { sendError(it) }
+
+    suspend fun picture(id: String, user: String): android.graphics.Bitmap? = runCatching {
+        val bytes = apiFor(id).picture(user)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
     }.getOrNull()
 
     /** Sets the account's name on its server; null when saved, else what went wrong. */

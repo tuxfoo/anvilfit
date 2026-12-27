@@ -342,6 +342,13 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun addFavourite(entryId: String) = call<Unit>("POST", "/food/favourites", null, json.encodeToString(FavouriteRequest.serializer(), FavouriteRequest(entryId)))
     suspend fun removeFavourite(id: String) = call<Unit>("DELETE", "/food/favourites/${java.net.URLEncoder.encode(id, "UTF-8")}", null)
 
+    suspend fun setPicture(bytes: ByteArray?) {
+        if (bytes == null) call<Unit>("DELETE", "/me/picture", null)
+        else call<Unit>("PUT", "/me/picture", null, binary = bytes)
+    }
+
+    suspend fun picture(user: String) = image("/profile-pictures/${enc(user)}")
+
     suspend fun me(): Me = call("GET", "/me", Me.serializer())
     suspend fun version(): ServerVersion = call("GET", "/version", ServerVersion.serializer())
 
@@ -600,11 +607,15 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
             member?.let { "&member=${enc(it)}" }.orEmpty(), ListSerializer(SyncRecord.serializer()))
 
     /** A picture's bytes (a JPEG); [thumb] for the small version; [member] when it's in a member's account (a coach reading). */
-    suspend fun photo(mediaId: String, thumb: Boolean, member: String? = null): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun photo(mediaId: String, thumb: Boolean, member: String? = null): ByteArray {
         require(Regex("[0-9a-fA-F-]{36}").matches(mediaId)) { "not a picture id" }
         require(member == null || Regex("[0-9a-fA-F-]{36}").matches(member)) { "not a member id" }
         val query = listOfNotNull("size=thumb".takeIf { thumb }, member?.let { "member=$it" }).joinToString("&")
-        val conn = open("$base/api/v1/media/$mediaId" + if (query.isEmpty()) "" else "?$query")
+        return image("/media/$mediaId" + if (query.isEmpty()) "" else "?$query")
+    }
+
+    private suspend fun image(path: String): ByteArray = withContext(Dispatchers.IO) {
+        val conn = open("$base/api/v1$path")
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000
@@ -638,7 +649,7 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
         }
     }
 
-    private suspend fun <T> call(method: String, path: String, out: KSerializer<T>?, body: String? = null): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> call(method: String, path: String, out: KSerializer<T>?, body: String? = null, binary: ByteArray? = null): T = withContext(Dispatchers.IO) {
         val conn = open("$base/api/v1$path")
         try {
             conn.requestMethod = method
@@ -647,10 +658,12 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("Accept", "application/json")
             token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
-            if (body != null) {
+            val payload = binary ?: body?.toByteArray()
+            if (payload != null) {
                 conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toByteArray()) }
+                conn.setFixedLengthStreamingMode(payload.size)
+                conn.setRequestProperty("Content-Type", if (binary == null) "application/json" else "application/octet-stream")
+                conn.outputStream.use { it.write(payload) }
             }
             val status = conn.responseCode
             val text = (if (status in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
