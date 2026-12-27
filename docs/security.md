@@ -22,6 +22,12 @@ description: How AnvilFit protects data, and what it leaves to you.
   on **Account**. Admins can assign themselves, issue reset links and read reported text.
 - The site loads its own scripts and blocks framing. Embedded videos run in separate frames.
 - **Uploads are limited in size,** and photos, voice notes and route files are checked and rebuilt or parsed before use.
+  The storage quota (if you set one) is checked as each file is stored, so uploads sent together can't exceed it.
+- **Posting is limited** to 120 posts, comments, messages and edits per account in 10 minutes, and 20 reports
+  an hour, so one account can't flood a group with messages and notifications. Like the sign-in limits, these
+  reset when the server restarts.
+- **Profile pictures** are rebuilt as small JPEGs without metadata. Only people who share a group, a coach
+  link or a conversation with the owner (and admins) can load them; blocking hides them both ways.
 - **Push notifications and notification emails** say who did what. They never contain the text of a message or comment.
 
 ## What it doesn't do
