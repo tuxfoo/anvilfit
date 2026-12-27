@@ -149,7 +149,10 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                      UNION ALL SELECT group_id, coach_id FROM group_coaches
                  )
             SELECT id, content_type, bytes, thumb, encrypted FROM media, people
-            WHERE owner_id = subject AND purpose = 'profile' AND (
+            WHERE owner_id = subject AND purpose = 'profile'
+            AND NOT EXISTS (SELECT FROM user_blocks
+                            WHERE (blocker_id, blocked_id) IN ((viewer, subject), (subject, viewer)))
+            AND (
                 ? OR viewer = subject
                 OR EXISTS (SELECT FROM coach_access
                            WHERE (coach_id, member_id) IN ((viewer, subject), (subject, viewer)))
@@ -345,7 +348,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
 
     private fun fetch(id: UUID, owner: UUID?, thumb: Boolean): MediaBytes? = ds.connection.use { c ->
         c.prepareStatement(
-            "SELECT id, content_type, bytes, thumb, encrypted FROM media WHERE id = ?" + if (owner != null) " AND owner_id = ?" else "",
+            "SELECT id, content_type, bytes, thumb, encrypted FROM media WHERE id = ? AND purpose <> 'profile'" + if (owner != null) " AND owner_id = ?" else "",
         ).use { st ->
             st.setObject(1, id)
             if (owner != null) st.setObject(2, owner)

@@ -163,6 +163,13 @@ class AuthorizationTest {
         val shared = b.read(path)
         assertEquals(HttpStatusCode.OK, shared.status)
         assertEquals("private, no-store", shared.headers[HttpHeaders.CacheControl])
+        for ((blocker, other) in listOf(a to b, b to a)) {
+            assertEquals(HttpStatusCode.OK, blocker.send("blocks", mapOf("userId" to other.id)).status)
+            assertEquals(HttpStatusCode.NotFound, b.read(path).status)
+            assertEquals(HttpStatusCode.OK, a.read(path).status)
+            blocker.http.delete("/api/v1/blocks/${other.id}") { bearerAuth(blocker.token) }
+            assertEquals(HttpStatusCode.OK, b.read(path).status)
+        }
         c.http.delete("/api/v1/coach/groups/${group.id}") { bearerAuth(c.token) }
         assertEquals(HttpStatusCode.NotFound, b.read(path).status)
         // An established direct conversation remains a shared context after unassignment.
