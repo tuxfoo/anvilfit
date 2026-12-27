@@ -243,7 +243,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun profile(id: String) = runCatching { apiFor(id).me() }.getOrNull()
 
     suspend fun setPicture(id: String, uri: android.net.Uri?): String? = runCatching {
-        apiFor(id).setPicture(uri?.let { readPicture(it) })
+        apiFor(id).setPicture(uri?.let { readPicture(it, 1024) })
     }.exceptionOrNull()?.let { sendError(it) }
 
     suspend fun picture(id: String, user: String): android.graphics.Bitmap? = runCatching {
@@ -675,8 +675,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         data class Failed(override val id: String, val error: Throwable) : GoalSave
     }
     suspend fun hrInsights(id: String): Result<List<app.anvilfit.core.hr.Insight>> = runCatching { apiFor(id).hrInsights() }
-    /** A picked picture's bytes, at most 15 MB (the server's limit; it shrinks them itself). */
-    private suspend fun readPicture(uri: android.net.Uri): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    private suspend fun readPicture(uri: android.net.Uri, maxSide: Int): ByteArray =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val jpeg = uploadJpeg(readOriginal(uri), maxSide)
+            require(jpeg.size <= MAX_PHOTO_BYTES) { str(R.string.photos_too_big) }
+            jpeg
+        }
+
+    /** Bound the input too. Progress photos need the original EXIF capture time on the server. */
+    private suspend fun readOriginal(uri: android.net.Uri): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         a.contentResolver.openInputStream(uri)?.use { input ->
             val buf = java.io.ByteArrayOutputStream()
             val chunk = ByteArray(64 * 1024)
@@ -690,7 +697,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** Uploads picked pictures for a message or post; [member]: whose account they go in, when it isn't the writer's. */
     private suspend fun uploadPictures(id: String, pictures: List<android.net.Uri>, member: String? = null): List<String> =
-        pictures.take(4).map { apiFor(id).uploadPhoto(readPicture(it), member).id }
+        pictures.take(4).map { apiFor(id).uploadPhoto(readPicture(it, 2048), member).id }
     /** Uploads a recorded voice note (then deletes the phone's file); its id, or null when there's none. */
     private suspend fun uploadVoice(id: String, voice: java.io.File?, member: String? = null): String? {
         if (voice == null) return null
@@ -772,7 +779,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         id: String, picked: Map<Payloads.Pose, android.net.Uri>, zone: java.time.ZoneId, member: String? = null,
     ): String? = runCatching {
         val api = apiFor(id)
-        val stored = picked.mapValues { (_, uri) -> api.uploadPhoto(readPicture(uri), member) }
+        val stored = picked.mapValues { (_, uri) -> api.uploadPhoto(readOriginal(uri), member) }
         val changes = progressPhotoChanges(stored, zone, Clock.System.now()) { UUID.randomUUID().toString() }
         val res = if (member == null) api.push(changes) else api.pushForMember(member, changes)
         res.rejected.firstOrNull()?.let { throw IllegalStateException(it.reason) }
