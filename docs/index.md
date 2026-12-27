@@ -27,7 +27,8 @@ real, keep your own backups and expect changes.
 - **The Android app** reads Health Connect, where fitness apps and watches save their data, and sends
   it to the servers you add. It works on phones without Google services.
 - **iPhone:** there's no iPhone app yet. You can use the website in Safari and enter things by hand,
-  but it can't read Apple Health.
+  but it can't read Apple Health. To open it like an app, tap Share, then **Add to Home Screen**
+  (Android browsers offer the same as **Install app** or **Add to Home screen**).
 
 Already use an app you like for workouts or food? Keep it. If it saves to Health Connect, its entries
 show up in AnvilFit, marked with the app they came from. For anything you have no app for, you can

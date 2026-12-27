@@ -146,10 +146,14 @@ class SecurityTest {
             java.io.File(dir, "index.html").writeText("<!doctype html>")
             java.io.File(dir, "assets").mkdir()
             java.io.File(dir, "assets/reader.wasm").writeBytes(byteArrayOf(0, 0x61, 0x73, 0x6d, 1, 0, 0, 0))
+            java.io.File(dir, "manifest.webmanifest").writeText("{}")
             application { anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true, webDir = dir.path), pg.postgresDatabase) }
             val r = client.get("/assets/reader.wasm")
             assertEquals(HttpStatusCode.OK, r.status)
             assertEquals("application/wasm", r.headers["Content-Type"]?.substringBefore(';'))
+            val m = client.get("/manifest.webmanifest")
+            assertEquals(HttpStatusCode.OK, m.status)
+            assertEquals("application/manifest+json", m.headers["Content-Type"]?.substringBefore(';'), "so phones can add the site to the home screen")
         } finally { dir.deleteRecursively() }
     }
 

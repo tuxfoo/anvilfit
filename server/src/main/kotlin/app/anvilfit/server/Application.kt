@@ -587,7 +587,14 @@ fun Application.anvilfit(
             staticFiles("/", dir) {
                 default("index.html")
                 // WebAssembly must be served as application/wasm to compile (the JVM doesn't know the type).
-                contentType { f -> if (f.extension == "wasm") ContentType("application", "wasm") else null }
+                // The same goes for the web app manifest.
+                contentType { f ->
+                    when (f.extension) {
+                        "wasm" -> ContentType("application", "wasm")
+                        "webmanifest" -> ContentType("application", "manifest+json")
+                        else -> null
+                    }
+                }
                 // Built assets have content hashes in their names, so they never change; everything else
                 // (index.html, the service worker) is checked on each load, so an update shows at once.
                 cacheControl { url ->
