@@ -177,6 +177,17 @@ class PasskeyTest {
     }
 
     @Test
+    fun `passkey verification responses omit library exception names`() = testApplication {
+        val client = setup()
+        val token = client.signUp("member@example.org")
+        val phone = Device(origin)
+        assertEquals(HttpStatusCode.Created, client.addPasskey(token, phone).status)
+        val failure = client.passkeySignIn(phone.on("https://other.example.org"))
+        assertEquals(HttpStatusCode.BadRequest, failure.status)
+        assertEquals("the passkey couldn't be checked", failure.body<ErrorResponse>().error)
+    }
+
+    @Test
     fun `a passkey is added with the password, then signs in without email, password or code`() = testApplication {
         val client = setup()
         val token = client.signUp("fake.member@example.com")

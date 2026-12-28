@@ -104,7 +104,7 @@ class Passkeys(private val ds: DataSource, private val clock: Clock = Clock.Syst
         val challenge = take(challengeId, userId, rp)
         val params = RegistrationParameters(server(rp, challenge), PARAMS, true, true)
         val data = try { manager.verifyRegistrationResponseJSON(credentialJson, params) }
-            catch (e: Exception) { throw PasskeyException("the passkey couldn't be checked (${e.javaClass.simpleName})") }
+            catch (e: Exception) { throw PasskeyException("the passkey couldn't be checked") }
         val authData = data.attestationObject?.authenticatorData ?: throw PasskeyException("no authenticator data")
         val attested = authData.attestedCredentialData ?: throw PasskeyException("no credential in the answer")
         val view = PasskeyView(UUID.randomUUID().toString(), label.trim().take(60).ifEmpty { "Passkey" }, clock.now())
@@ -151,7 +151,7 @@ class Passkeys(private val ds: DataSource, private val clock: Clock = Clock.Syst
             NoneAttestationStatement(), null, null, null, row.signCount, converter.convert(row.credential), null, null, null, null,
         )
         val data = try { manager.verify(parsed, AuthenticationParameters(server(rp, challenge), record, listOf(credentialId), true, true)) }
-            catch (e: Exception) { throw PasskeyException("the passkey couldn't be checked (${e.javaClass.simpleName})") }
+            catch (e: Exception) { throw PasskeyException("the passkey couldn't be checked") }
         ds.connection.use { c ->
             c.prepareStatement("UPDATE passkeys SET sign_count = ?, last_used = now() WHERE id = ?").use { st ->
                 st.setLong(1, data.authenticatorData?.signCount ?: row.signCount); st.setObject(2, row.id); st.executeUpdate()
