@@ -99,6 +99,9 @@ fun AccountScreen(vm: AppViewModel, id: String, go: (String) -> Unit, onBack: ()
                 Text(stringResource(R.string.account_counts, a.sent, a.received, pendingCounts[a.id] ?: 0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { uri.openUri(a.serverUrl) }) { Text(stringResource(R.string.common_open_website)) }
                 profile?.let { me ->
+                    if (me.isAdmin && !a.signedOut) MoreRow(R.string.admin_title, R.string.admin_hint) {
+                        go(app.anvilfit.android.AdminRoute(id).screen())
+                    }
                     PictureEditor(vm, id, me.userId, me.picture, name.ifBlank { a.email }) { profile = me.copy(picture = it) }
                 }
                 if (savedName != null) {
@@ -260,7 +263,7 @@ fun AccountScreen(vm: AppViewModel, id: String, go: (String) -> Unit, onBack: ()
 
 /** A row that opens more of the account's settings. */
 @Composable
-private fun MoreRow(title: Int, hint: Int?, onClick: () -> Unit) = Row(
+internal fun MoreRow(title: Int, hint: Int?, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {

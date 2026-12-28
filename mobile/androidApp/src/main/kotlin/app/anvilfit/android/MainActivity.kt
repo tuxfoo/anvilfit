@@ -188,6 +188,9 @@ class MainActivity : ComponentActivity() {
                             app.anvilfit.android.ui.SleepScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }) { go("log:${p[0]}") }
                         }
                         screen.startsWith("photos:") -> app.anvilfit.android.ui.ProgressPhotosScreen(vm, screen.removePrefix("photos:"), back)
+                        screen.startsWith("admin:") -> AdminRoute.parse(screen)?.let { route ->
+                            androidx.compose.runtime.key(route) { app.anvilfit.android.ui.AdminScreen(vm, route, go, back) }
+                        } ?: androidx.compose.runtime.LaunchedEffect(screen) { back() }
                         screen.startsWith("account:") -> AccountScreen(vm, screen.removePrefix("account:"), go, back)
                         screen.startsWith("blocked:") -> app.anvilfit.android.ui.BlockedScreen(vm, screen.removePrefix("blocked:"), back)
                         screen.startsWith("prefs:") -> screen.removePrefix("prefs:").let { id -> app.anvilfit.android.ui.PreferencesScreen(vm, id, back) { go("goals:$id") } }

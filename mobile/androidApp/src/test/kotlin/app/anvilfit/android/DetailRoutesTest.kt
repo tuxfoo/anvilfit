@@ -7,6 +7,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class DetailRoutesTest {
+    @Test fun adminRoute() {
+        val route = AdminRoute("gym/a+b", AdminSection.REPORTS)
+        assertEquals(route, AdminRoute.parse(route.screen()))
+        assertNull(AdminRoute.parse("admin:gym/UNKNOWN"))
+        assertNull(AdminRoute.parse("admin:/USERS"))
+    }
+
     @Test fun memberWorkoutRoundTrip() {
         val route = MemberDetailRoute("account", "member", "workouts", "watch/a+b %2F", ZoneId.of("America/Argentina/Buenos_Aires"))
         assertEquals(route, MemberDetailRoute.parse(route.screen()))

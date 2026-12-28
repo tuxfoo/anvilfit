@@ -190,7 +190,7 @@ private fun ColumnScope.Codes(vm: AppViewModel, codes: List<String>, onSaved: ()
 }
 
 /** Copied without the text showing in the system's clipboard preview (Android says itself that it was copied). */
-private fun copySecret(ctx: Context, text: String) {
+internal fun copySecret(ctx: Context, text: String) {
     val clip = ClipData.newPlainText("AnvilFit", text)
     clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
     ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
