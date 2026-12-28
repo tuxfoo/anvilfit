@@ -107,7 +107,7 @@ class SyncRepository(private val ds: DataSource) {
             if (problem != null) {
                 rejected += Rejection(input.id, problem); continue
             }
-            if (id in seen) {
+            if (id in seen && actor != "import") {
                 rejected += Rejection(input.id, "duplicate record in batch"); continue
             }
             val byId = c.findById(id)
@@ -117,7 +117,7 @@ class SyncRepository(private val ds: DataSource) {
             val existing = byId?.second ?: input.provenance.hcRecordId?.let { c.findByHc(userId, input.provenance.origin, it) }
 
             val target = existing?.let { UUID.fromString(it.id) } ?: id
-            if (target in seen) {
+            if (target in seen && actor != "import") {
                 rejected += Rejection(input.id, "duplicate record in batch"); continue
             }
             if (input.baseVersion?.let { it < 0 || it > (existing?.version ?: 0L) } == true) {

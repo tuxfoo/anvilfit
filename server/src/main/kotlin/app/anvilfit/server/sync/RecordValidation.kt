@@ -50,6 +50,7 @@ internal fun SyncChange.recordProblem(now: Instant): String? {
     payload.payloadProblem()?.let { return it }
     if (deleted) return null
     Payloads.validate(kind, payload)?.let { return it }
+    if (kind == RecordKinds.SLEEP_SESSION && (endTime == null || endTime == startTime)) return "sleep needs an end time"
 
     // The shared decoder has checked the shape. Apply server storage bounds to physical quantities
     // and nested timestamps too. Altitude and custom measurements may legitimately be negative.
@@ -70,8 +71,7 @@ internal fun SyncChange.recordProblem(now: Instant): String? {
         RecordKinds.SPEED_SERIES, RecordKinds.POWER_SERIES, RecordKinds.STEPS_CADENCE_SERIES,
         RecordKinds.CYCLING_CADENCE_SERIES -> Payloads.json.decodeFromJsonElement(Payloads.CadenceSeries.serializer(), payload)
             .samples.any { outside(it.t) }
-        RecordKinds.SLEEP_SESSION -> endTime == null || endTime == startTime ||
-            Payloads.json.decodeFromJsonElement(Payloads.Sleep.serializer(), payload).stages.any { outside(it.start) || outside(it.end) }
+        RecordKinds.SLEEP_SESSION -> Payloads.json.decodeFromJsonElement(Payloads.Sleep.serializer(), payload).stages.any { outside(it.start) || outside(it.end) }
         RecordKinds.EXERCISE_SESSION -> listOf("activeKcal", "totalKcal", "distanceM", "elevationGainM").any { value(it) < 0 } ||
             Payloads.json.decodeFromJsonElement(Payloads.Session.serializer(), payload).route.any {
                 outside(it.t) || it.lat !in -90.0..90.0 || it.lon !in -180.0..180.0

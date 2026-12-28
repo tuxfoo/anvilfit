@@ -499,4 +499,52 @@ class SecurityTest {
         assertNull(repo.revert(owner, "user:$owner", java.util.UUID.fromString(source.id)))
         assertEquals(edit.payload, repo.pull(owner, 0, 1).records.single().payload)
     }
+
+    private fun exportZip(lines: List<String>, vararg extras: Pair<String, String>): ByteArray =
+        ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                val manifest = """{"exportedAt":"2025-01-01T00:00:00Z","recordCount":${lines.size}}"""
+                for ((name, text) in listOf("records.jsonl" to lines.joinToString("\n"), "manifest.json" to manifest) + extras) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(text.toByteArray())
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+
+    private fun exportLine(id: String = water().id, extra: String = "") =
+        """{"id":"$id","kind":"hydration","provenance":{"origin":"anvilfit"},"startTime":"2025-01-01T00:00:00Z","payload":{"volumeMl":250$extra},"version":1,"seq":1,"updatedAt":"2025-01-01T00:00:00Z","updatedBy":"import"}"""
+
+    @Test
+    fun importChecksBeforeRemapping() = testApplication {
+        val client = setup()
+        val owner = client.syncOwner()
+        val token = client.login("sync@example.com", "correct horse battery").body<IssuedToken>().token
+        val archives = listOf(
+            exportZip(listOf(exportLine("1-1-1-1-1"))),
+            exportZip(listOf(exportLine(extra = ""","photos":["invalid"]"""))),
+            exportZip(emptyList(), "settings.json" to """{"timeZone":"UTC","extra":"\u202e"}"""),
+            exportZip(emptyList(), "food-favourites.jsonl" to exportLine(extra = ""","name":"\u0000"""")),
+            exportZip(emptyList(), "safe\u202Etxt" to ""),
+        )
+        for ((index, zip) in archives.withIndex()) {
+            for (suffix in listOf("/preview", "?kinds=hydration,nutrition&settings=true")) {
+                val res = client.post("/api/v1/account/import$suffix") { bearerAuth(token); setBody(zip) }
+                assertEquals(HttpStatusCode.BadRequest, res.status, "archive $index $suffix")
+            }
+        }
+        assertTrue(SyncRepository(pg.postgresDatabase).pull(owner, 0, 1).records.isEmpty())
+    }
+
+    @Test
+    fun duplicateAcrossImportBatchesRollsBack() = testApplication {
+        val client = setup()
+        val owner = client.syncOwner()
+        val token = client.login("sync@example.com", "correct horse battery").body<IssuedToken>().token
+        val lines = List(SyncRepository.MAX_PAGE) { exportLine() }
+        val zip = exportZip(lines + lines.first().replace(":250", ":300"))
+        val res = client.post("/api/v1/account/import?kinds=hydration") { bearerAuth(token); setBody(zip) }
+        assertEquals(HttpStatusCode.BadRequest, res.status)
+        assertTrue(SyncRepository(pg.postgresDatabase).pull(owner, 0, 1).records.isEmpty())
+    }
 }
