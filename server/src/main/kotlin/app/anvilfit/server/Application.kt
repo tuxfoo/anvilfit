@@ -626,9 +626,13 @@ fun Application.anvilfit(
             }
         }
     }
+    val authenticatedToken = io.ktor.util.AttributeKey<String>("authenticatedToken")
+    fun ApplicationCall.bearer() = attributes[authenticatedToken]
     install(Authentication) {
         bearer("api") {
-            authenticate { credential -> accounts.verify(credential.token) }
+            authenticate { credential ->
+                accounts.verify(credential.token)?.also { attributes.put(authenticatedToken, credential.token) }
+            }
         }
     }
 
@@ -814,7 +818,7 @@ fun Application.anvilfit(
 
             authenticate("api") {
                 post("/auth/logout") {
-                    call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")?.let(accounts::revoke)
+                    accounts.revoke(call.bearer())
                     call.respond(HttpStatusCode.NoContent)
                 }
                 route("/admin") {
@@ -2002,7 +2006,7 @@ fun Application.anvilfit(
                     val key = p.userId.toString()
                     guard(secondStepFailures.retryAfter(key))
                     if (!accounts.checkPassword(p.userId, req.current)) { secondStepFailures.hit(key); throw AccountException("current password is wrong", "current_password_wrong") }
-                    accounts.changePassword(p.userId, req.current, req.new, call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer "))
+                    accounts.changePassword(p.userId, req.current, req.new, call.bearer())
                     call.respond(HttpStatusCode.NoContent)
                 }
                 // Two-step sign-in with an authenticator app.
@@ -2070,7 +2074,6 @@ fun Application.anvilfit(
                     }
                 }
                 // Where this account is signed in, and signing devices out (a lost phone, a shared computer).
-                fun ApplicationCall.bearer() = request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
                 get("/account/sessions") {
                     call.respond(accounts.sessions(call.principal<UserPrincipal>()!!.userId, call.bearer()))
                 }
@@ -2079,7 +2082,7 @@ fun Application.anvilfit(
                     call.respond(HttpStatusCode.NoContent)
                 }
                 post("/account/sessions/sign-out-others") {
-                    val n = accounts.revokeOthers(call.principal<UserPrincipal>()!!.userId, call.bearer() ?: throw ForbiddenException("signed in without a token"))
+                    val n = accounts.revokeOthers(call.principal<UserPrincipal>()!!.userId, call.bearer())
                     call.respond(mapOf("signedOut" to n))
                 }
                 // Deletes the signed-in account and all its data. Needs the password again.

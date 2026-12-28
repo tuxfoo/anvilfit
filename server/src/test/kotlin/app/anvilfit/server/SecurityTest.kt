@@ -358,6 +358,22 @@ class SecurityTest {
     }
 
     @Test
+    fun `session identity and logout use the authenticated credential regardless of scheme case`() = testApplication {
+        val client = setup()
+        val email = "sessions@example.org"
+        client.register(email)
+        val token = client.login(email, "correct horse battery").body<IssuedToken>().token
+        val sessions = client.get("/api/v1/account/sessions") {
+            headers.append(HttpHeaders.Authorization, "bearer $token")
+        }.body<List<app.anvilfit.server.auth.SessionView>>()
+        assertTrue(sessions.single().current)
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/auth/logout") {
+            headers.append(HttpHeaders.Authorization, "bearer $token")
+        }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(token) }.status)
+    }
+
+    @Test
     fun `members see where they are signed in and can sign devices out`() = testApplication {
         val client = setup()
         client.register("fake.sessions@example.com")
