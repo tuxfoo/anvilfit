@@ -118,6 +118,30 @@ class SecurityTest {
     }
 
     @Test
+    fun `reset rejects replaced and expired links and consumes any older outstanding links`() {
+        val accounts = app.anvilfit.server.auth.Accounts(pg.postgresDatabase, { true }, 1.hours)
+        val id = accounts.register("member@example.org", "original password", "Member")
+        fun rejected(token: String) = kotlin.test.assertFailsWith<app.anvilfit.server.auth.InvalidResetLinkException> {
+            accounts.resetPassword(token, "another password")
+        }
+        rejected(accounts.issueReset(id, id, 0.minutes).token)
+        val old = accounts.issueReset(id, id)
+        val current = accounts.issueReset(id, id)
+        rejected(old.token)
+        // Simulate overlapping issuances stored by an earlier version.
+        pg.postgresDatabase.connection.use { c ->
+            c.prepareStatement("INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, now() + interval '1 hour')").use { st ->
+                st.setBytes(1, java.security.MessageDigest.getInstance("SHA-256").digest(old.token.toByteArray()))
+                st.setObject(2, id)
+                st.executeUpdate()
+            }
+        }
+        accounts.resetPassword(current.token, "replacement password")
+        rejected(old.token)
+        rejected(current.token)
+    }
+
+    @Test
     fun `every API route needs a sign-in except the few that can't`() = testApplication {
         var root: io.ktor.server.routing.RoutingNode? = null
         application {

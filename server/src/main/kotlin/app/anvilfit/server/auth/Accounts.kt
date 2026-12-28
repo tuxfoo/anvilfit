@@ -482,7 +482,7 @@ class Accounts(
 
     /** A one-time password reset link for [userId], valid for a day. Earlier links stop working. */
     fun issueReset(userId: UUID, by: UUID, lifetime: kotlin.time.Duration = RESET_LIFETIME): ResetLink = ds.transaction { c ->
-        val disabled = c.prepareStatement("SELECT disabled FROM users WHERE id = ?").use { st ->
+        val disabled = c.prepareStatement("SELECT disabled FROM users WHERE id = ? FOR UPDATE").use { st ->
             st.setObject(1, userId)
             st.executeQuery().use { if (it.next()) it.getBoolean(1) else null }
         } ?: throw AccountException("no such user")
@@ -501,12 +501,25 @@ class Accounts(
     fun resetPassword(token: String, new: String) {
         checkNewPassword(new)
         ds.transaction { c ->
+            // Take the user lock first, as in issueReset and changePassword. Recheck the
+            // link in a fresh statement in case it was replaced while we waited.
+            val hash = sha256(token)
             val userId = c.prepareStatement(
-                "DELETE FROM password_resets r USING users u WHERE r.token_hash = ? AND r.user_id = u.id AND r.expires_at > ? AND NOT u.disabled RETURNING r.user_id",
+                "SELECT id FROM users WHERE NOT disabled AND id = (SELECT user_id FROM password_resets WHERE token_hash = ?) FOR UPDATE",
             ).use { st ->
-                st.setBytes(1, sha256(token)); st.setTimestamp(2, clock.now().toSql())
+                st.setBytes(1, hash)
                 st.executeQuery().use { if (it.next()) it.getObject(1, UUID::class.java) else null }
             } ?: throw InvalidResetLinkException()
+            c.prepareStatement("DELETE FROM password_resets WHERE user_id = ? RETURNING token_hash, expires_at").use { st ->
+                st.setObject(1, userId)
+                st.executeQuery().use links@{ rs ->
+                    val now = clock.now()
+                    while (rs.next()) {
+                        if (hash.contentEquals(rs.getBytes(1)) && rs.getTimestamp(2).toKotlin() > now) return@links
+                    }
+                    throw InvalidResetLinkException() // rollback preserves any newer link
+                }
+            }
             c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ?").use { st ->
                 st.setString(1, BCrypt.withDefaults().hashToString(12, new.toCharArray())); st.setObject(2, userId); st.executeUpdate()
             }
