@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -96,7 +95,7 @@ fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (
     var adding by remember { mutableStateOf(false) }
     LaunchedEffect(reload) {
         error = null
-        vm.records(id).fold({ (r, u) -> data = r.records; leftOut = r.excluded; units = u }, { error = res.errorText(it, R.string.records_load_failed); data = data ?: emptyList() })
+        vm.records(id).fold({ (r, u) -> data = r.records; leftOut = r.excluded; units = u }, { error = res.errorText(it, R.string.records_load_failed) })
     }
     val zone = vm.zoneOf(id)
 
@@ -114,10 +113,10 @@ fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (
             ) {
                 Text(stringResource(R.string.records_intro), style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton(onClick = { adding = true }) { Text(stringResource(R.string.records_add)) }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (data != null) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val list = data
                 when {
-                    list == null -> CircularProgressIndicator(Modifier.size(32.dp))
+                    list == null -> NotYet(error) { reload++ }
                     list.isEmpty() && error == null -> Text(stringResource(R.string.records_none), style = MaterialTheme.typography.bodyMedium)
                     else -> for (sport in RecordSport.entries) {
                         val rows = list.filter { it.sport == sport }.sortedBy { it.distanceM }
@@ -238,7 +237,7 @@ private fun RecordLine(r: RecordRow, units: UnitSystem, zone: java.time.ZoneId, 
 @Composable
 private fun Modifier.workoutLink(id: String?, onWorkout: (String) -> Unit): Modifier =
     if (id.isNullOrBlank()) fillMaxWidth()
-    else fillMaxWidth().opens(R.string.day_open_workout) { onWorkout(id) }
+    else fillMaxWidth().opens(R.string.day_open_workout) { onWorkout(id) }.heightIn(min = 48.dp)
 
 /** "4:52 /km · Mon, Dec 7 · from the workout's average pace". */
 private fun effortLine(res: Resources, r: RecordRow, e: EffortRow, units: UnitSystem, zone: java.time.ZoneId): String = listOfNotNull(

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -126,7 +127,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
             it to app.anvilfit.android.net.TaskSettings(units = vm.unitsOf(id))
         }
         ensureActive()
-        result.fold({ (t, u) -> tasks = t; settings = u }, { error = ctx.errorText(it, R.string.tasks_load_failed); tasks = tasks ?: emptyList() })
+        result.fold({ (t, u) -> tasks = t; settings = u }, { error = ctx.errorText(it, R.string.tasks_load_failed) })
     }
     /** Saves, then reloads so streaks, ticks and "best" are the server's. */
     fun save(op: suspend () -> String?) = scope.launch {
@@ -156,17 +157,18 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
                     if (date != today) TextButton(onClick = { dateStr = today.toString() }) { Text(stringResource(R.string.day_today)) }
                     IconButton(onClick = { dateStr = date.plusDays(1).toString() }, enabled = date < today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.day_next_day)) }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (tasks != null) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val list = if (taskId == null) tasks else tasks?.filter { it.task.id == taskId }
                 when {
-                    list == null -> CircularProgressIndicator(Modifier.size(32.dp))
+                    list == null -> NotYet(error) { reload++ }
                     list.isEmpty() && error == null -> Text(stringResource(if (taskId == null) R.string.tasks_no_tasks_day else R.string.tasks_missing), style = MaterialTheme.typography.bodyMedium)
                     else -> for (t in list) key(t.id) {
                         TaskCard(t, settings, readOnly = member != null, onOpen = if (taskId == null) ({ onTask(t.day, t.task.id) }) else null, photo = { m, thumb -> vm.photo(id, m, thumb, member) },
                             exercise = { vm.exercise(id, it).getOrNull() }, onHowTo = { howTo = it },
                             onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
-                            onResult = { req -> save { vm.recordTask(id, t.id, req) } })
-                        TaskExtras(vm, id, t, settings, reload, member) { onTask(it, t.task.id) }
+                            onResult = { req -> save { vm.recordTask(id, t.id, req) } }) {
+                            TaskExtras(vm, id, t, settings, reload, member) { onTask(it, t.task.id) }
+                        }
                     }
                 }
                 if (member == null) OutlinedButton(onClick = onOwn) { Text(stringResource(R.string.own_title)) }
@@ -178,7 +180,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
 
 @Composable
 internal fun Modifier.exerciseLink(id: String?, onHowTo: (String) -> Unit): Modifier =
-    if (id == null) this else opens(R.string.workout_how_to) { onHowTo(id) }.padding(vertical = 8.dp)
+    if (id == null) this else opens(R.string.workout_how_to) { onHowTo(id) }.heightIn(min = 48.dp).padding(vertical = 8.dp)
 
 /** How an exercise is done: muscles, equipment, instructions, video and where it's from. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -225,7 +227,7 @@ internal fun ExerciseSheet(vm: AppViewModel, account: String, exerciseId: String
 private fun TaskCard(
     t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, readOnly: Boolean, onOpen: (() -> Unit)?, photo: suspend (String, Boolean) -> Bitmap?,
     exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?, onHowTo: (String) -> Unit,
-    onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit,
+    onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit, extras: @Composable () -> Unit,
 ) {
     val units = settings.units
     val task = t.task
@@ -286,6 +288,7 @@ private fun TaskCard(
                     p.target?.restSeconds?.takeIf { it in 5..3600 }?.let { Countdown(it, stringResource(R.string.workout_rest_timer, ctx.workoutClock(it))) }
                 }
             }
+            extras()
         }
     }
 }
@@ -317,7 +320,7 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
                 h == null -> CircularProgressIndicator(Modifier.size(24.dp))
                 h.isFailure -> Text(res.errorText(h.exceptionOrNull()!!, R.string.tasks_load_failed), color = MaterialTheme.colorScheme.error)
                 h.getOrThrow().isEmpty() -> Text(stringResource(R.string.tasks_history_none), style = MaterialTheme.typography.bodySmall)
-                else -> Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     fun measureOf(part: String) = if (part.isEmpty()) t.task.measure else t.task.parts.firstOrNull { it.id == part }?.measure
                     // The best so far: t.best (the days before; the list stops at 200) and what's listed, today included.
                     val bests = h.getOrThrow().groupBy { it.part }.mapValues { (part, rows) ->
@@ -337,7 +340,7 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
                                 if (best) stringResource(R.string.tasks_history_best) else null,
                             ).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = if (date != null && p.day != t.day) Modifier.fillMaxWidth().opens(R.string.tasks_open) { onDay(p.day) }.padding(vertical = 8.dp) else Modifier,
+                            modifier = if (date != null && p.day != t.day) Modifier.fillMaxWidth().opens(R.string.tasks_open) { onDay(p.day) }.heightIn(min = 48.dp).padding(vertical = 8.dp) else Modifier,
                             fontWeight = if (best) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                         )
                     }
@@ -368,6 +371,9 @@ internal fun ClosestWeight(ex: String, targetKg: Double?, settings: app.anvilfit
     )
 }
 
+// A completed load can return null when the picture is unavailable.
+private data class LoadedPhoto(val bitmap: Bitmap?)
+
 /** The coach's pictures as thumbnails; a tap shows the full picture. */
 @Composable
 internal fun Photos(
@@ -379,7 +385,7 @@ internal fun Photos(
     val ctx = LocalResources.current
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ids.forEachIndexed { i, m ->
-            val bmp by produceState<Bitmap?>(null, m) { value = load(m, true) }
+            val thumb by produceState<LoadedPhoto?>(null, m) { value = LoadedPhoto(load(m, true)) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
@@ -387,8 +393,9 @@ internal fun Photos(
                     .semantics { contentDescription = ctx.getString(R.string.tasks_picture_n, i + 1, ids.size) },
                 contentAlignment = Alignment.Center,
             ) {
-                bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                    ?: CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                thumb?.bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                    ?: if (thumb == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.Refresh, stringResource(R.string.food_photo_failed))
             }
             captions?.getOrNull(i)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -396,11 +403,12 @@ internal fun Photos(
     }
     open?.let { m ->
         Dialog(onDismissRequest = { open = null }) {
-            val full by produceState<Bitmap?>(null, m) { value = load(m, false) }
+            val full by produceState<LoadedPhoto?>(null, m) { value = LoadedPhoto(load(m, false)) }
             Card {
                 Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    full?.let { Image(it.asImageBitmap(), fullLabel, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
-                        ?: CircularProgressIndicator(Modifier.padding(32.dp))
+                    full?.bitmap?.let { Image(it.asImageBitmap(), fullLabel, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
+                        ?: if (full == null) CircularProgressIndicator(Modifier.padding(32.dp))
+                        else Text(stringResource(R.string.food_photo_failed), color = MaterialTheme.colorScheme.error)
                     Row {
                         if (onDelete != null && canDelete(m)) TextButton(onClick = { onDelete(m); open = null }) { Text(deleteLabel, color = MaterialTheme.colorScheme.error) }
                         TextButton(onClick = { open = null }) { Text(stringResource(R.string.common_close)) }
@@ -439,7 +447,7 @@ internal fun RichText(md: String) {
 
 @Composable
 private fun Tick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, null); Text(label, Modifier.padding(start = 8.dp))
     }
 }

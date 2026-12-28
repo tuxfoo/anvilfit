@@ -52,6 +52,7 @@ internal fun heartReadings(records: List<SyncRecord>, from: Instant, to: Instant
 internal fun Resources.readingTime(time: Instant, zone: ZoneId): String =
     time.toJavaInstant().atZone(zone).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM).withLocale(configuration.locales[0]))
 
+@Composable
 internal fun Resources.readingText(r: HeartReading, zone: ZoneId): String {
     val time = readingTime(r.time, zone)
     return listOf(getString(if (r.resting) R.string.heart_resting else R.string.heart_title),
@@ -81,7 +82,7 @@ internal fun HeartLog(vm: AppViewModel, id: String, zone: ZoneId, onOpen: (Local
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.day_next_day))
             }
         }
-        val readings = rows ?: return@Column
+        val readings = rows ?: run { CircularProgressIndicator(Modifier.size(32.dp)); return@Column }
         if (readings.isEmpty()) Text(stringResource(R.string.heart_log_empty), style = MaterialTheme.typography.bodySmall)
         val preview = remember(readings) { readings.distinctBy { it.resting } }
         val row: @Composable (HeartReading) -> Unit = { r ->

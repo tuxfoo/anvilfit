@@ -267,7 +267,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
         error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }
         when {
             shown == null -> item { CircularProgressIndicator(Modifier.size(32.dp)) }
-            shown.isEmpty() -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
+            shown.isEmpty() && error == null -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
             else -> items(shown, key = { it.id }) { p ->
                 Post(avatars, p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
                     onReport = { m ->

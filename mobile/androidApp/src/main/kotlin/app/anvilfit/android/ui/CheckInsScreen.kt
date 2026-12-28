@@ -95,6 +95,7 @@ private fun unitOf(m: BodyMeasurement, units: UnitSystem): String = when {
 internal fun Resources.valueText(m: BodyMeasurement, units: UnitSystem): String =
     "${dec(convert(m, units))}${unitOf(m, units).let { if (it.isEmpty()) "" else if (it == "%") " %" else " $it" }}"
 
+@Composable
 private fun Resources.measureSource(r: SyncRecord, m: BodyMeasurement): String = when {
     m.enteredBy != null -> getString(R.string.checkins_by_coach)
     r.provenance.isExternal -> getString(R.string.checkins_automatic, originLabel(r.provenance.origin))
