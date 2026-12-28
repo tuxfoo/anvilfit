@@ -158,7 +158,7 @@ fun HeartRateScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: Local
                 val (from, to) = span ?: return@Column
                 if (d == null) { if (error == null) CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp)); return@Column }
                 fun bpm(v: Int?) = v?.let { res.getString(R.string.unit_bpm, it) } ?: "—"
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TileGrid {
                     Tile(stringResource(R.string.heart_resting), bpm(d.stats.restingAvg), stringResource(R.string.heart_resting_note))
                     Tile(stringResource(R.string.heart_peak), bpm(d.stats.peak), stringResource(R.string.heart_peak_note))
                     Tile(stringResource(R.string.heart_average), bpm(d.stats.average), stringResource(R.string.heart_average_note))

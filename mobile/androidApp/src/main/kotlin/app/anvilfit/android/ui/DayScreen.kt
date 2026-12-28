@@ -11,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -133,7 +132,7 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
                 } else {
 
                 CardColumns(wide, first = {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TileGrid {
                         Tile(stringResource(R.string.day_steps), ctx.num(day.steps.toLong()))
                         if (day.distanceOnFootM > 0) Tile(stringResource(R.string.day_walked_ran), ctx.distance(day.distanceOnFootM, vm.unitsOf(id), 2))
                         Tile(stringResource(R.string.day_eaten), stringResource(R.string.unit_kcal, ctx.num(day.intakeKcal.roundToLong())), if (day.intakeKcal > 0) stringResource(R.string.day_macros, day.proteinG.roundToInt(), day.carbsG.roundToInt(), day.fatG.roundToInt()) else null)
@@ -226,9 +225,30 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
     }
 }
 
+/** Tiles in two equal columns; each row as tall as its tallest tile (an odd last tile takes one column). */
+@Composable
+internal fun TileGrid(content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content) { measurables, constraints ->
+        val gap = 8.dp.roundToPx()
+        val w = ((constraints.maxWidth - gap) / 2).coerceAtLeast(0)
+        val rows = measurables.chunked(2).map { row ->
+            val h = row.maxOf { it.minIntrinsicHeight(w) }
+            row.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(w, h)) }
+        }
+        val height = rows.sumOf { r -> r.maxOf { it.height } } + gap * (rows.size - 1).coerceAtLeast(0)
+        layout(constraints.maxWidth, height) {
+            var y = 0
+            rows.forEach { r ->
+                r.forEachIndexed { i, p -> p.placeRelative(i * (w + gap), y) }
+                y += r.maxOf { it.height } + gap
+            }
+        }
+    }
+}
+
 @Composable
 internal fun Tile(label: String, value: String, note: String? = null, onDelete: (() -> Unit)? = null) {
-    Card(Modifier.widthIn(min = 150.dp)) {
+    Card(Modifier.widthIn(min = 150.dp).fillMaxSize()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))

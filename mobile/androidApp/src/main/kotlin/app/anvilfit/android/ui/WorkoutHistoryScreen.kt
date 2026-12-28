@@ -61,7 +61,7 @@ fun WorkoutHistoryScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWor
             val minutes = all.sumOf { ((it.end - it.start).inWholeSeconds + 30) / 60 }
             val distance = all.mapNotNull { it.distanceM }.sum()
             val kcal = all.mapNotNull { it.activeKcal }.sum()
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TileGrid {
                 Tile(stringResource(R.string.workout_history_count), res.num(all.size.toLong()))
                 Tile(stringResource(R.string.wd_duration), res.hm(minutes))
                 if (distance > 0) Tile(stringResource(R.string.wd_distance), res.distance(distance, units))

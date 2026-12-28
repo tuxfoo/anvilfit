@@ -155,8 +155,8 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: (Loc
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val dash = "—"
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Tile(stringResource(R.string.trends_eaten), p.avgIntakeKcal?.let { stringResource(R.string.unit_kcal, res.num(it.toLong())) } ?: dash,
+                TileGrid {
+                    Tile(stringResource(R.string.trends_eaten), p.avgIntakeKcal?.let { stringResource(R.string.unit_kcal, res.num(it.roundToLong())) } ?: dash,
                         listOfNotNull(p.avgTargetKcal?.let { stringResource(R.string.trends_target, res.num(it.toLong())) },
                             pluralStringResource(R.plurals.trends_logged_days, p.foodDays, p.foodDays, p.days)).joinToString(" · "))
                     Tile(stringResource(R.string.trends_steps), p.avgSteps?.let { res.num(it.toLong()) } ?: dash, stringResource(R.string.trends_total, res.num(p.totalSteps)))
@@ -249,7 +249,7 @@ private fun MoodCard(vm: AppViewModel, id: String, from: LocalDate, to: LocalDat
             }
             fun level(x: Double?) = x?.let { listOf(R.string.level_1, R.string.level_2, R.string.level_3, R.string.level_4, R.string.level_5)[(Math.round(it).toInt() - 1).coerceIn(0, 4)] }
             val face = Math.round(avgMood).toInt().coerceIn(1, 5)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TileGrid {
                 Tile(stringResource(R.string.trends_mood_avg), "${MOOD_FACES[face - 1]} ${res.moodName(face)}", stringResource(R.string.trends_mood_avg_note, res.dec(avgMood), s.days, total))
                 Tile(stringResource(R.string.trends_energy), level(s.avgEnergy)?.let { stringResource(it) } ?: "—",
                     s.avgEnergy?.let { stringResource(R.string.trends_of_five, res.dec(it)) } ?: stringResource(R.string.trends_not_recorded))
