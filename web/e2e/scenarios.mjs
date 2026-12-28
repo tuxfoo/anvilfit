@@ -80,6 +80,29 @@ export const scenarios = {
     assert.ok(Math.abs(gapLeft - gapRight) <= 2, `main is centred beside the menu (gaps ${gapLeft} and ${gapRight})`)
     if (process.argv.includes('--screenshots')) await t.snap('ultrawide')
   },
+  /** Phones: a Menu button names the page and opens every page, grouped; picking one or Escape closes it. */
+  async menu(t) {
+    await login(t)
+    const shown = (sel) => `(() => { const e = $('${sel}'); return !!e && getComputedStyle(e).display !== 'none' })()`
+    if (Number(await t.evaluate('innerWidth')) > 760) {
+      assert.equal(await t.evaluate(shown('nav .menu')), false, 'no Menu button beside the sidebar')
+      assert.equal(await t.evaluate(shown('nav .links')), true)
+      assert.ok(Number(await t.evaluate("document.querySelectorAll('nav .section h2').length")) >= 4, 'the sidebar has section headings')
+      return
+    }
+    assert.equal(await t.evaluate(shown('nav .links')), false, 'the list starts closed')
+    assert.equal(await t.evaluate("$('nav .menu .current').innerText.trim()"), 'Today')
+    await t.click('nav .menu')
+    await t.wait(shown('nav .links') + " && $('nav .menu').getAttribute('aria-expanded') === 'true'")
+    await t.wait(shown('nav .who'))
+    await t.click('nav a[href="#/sleep"]')
+    await t.wait("$('main h1')?.innerText.trim() === 'Sleep' && $('nav .menu .current').innerText.trim() === 'Sleep'")
+    await t.wait('!' + shown('nav .links'))
+    await t.click('nav .menu')
+    await t.wait(shown('nav .links'))
+    await t.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+    await t.wait('!' + shown('nav .links'))
+  },
   async records(t) {
     await login(t)
     await open(t, 'records')

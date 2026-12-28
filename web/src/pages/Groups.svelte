@@ -224,9 +224,7 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if chats && !chats.length}
-  <p class="muted">{session.me?.isStaff
-    ? t('groups.noneCoach')
-    : t('groups.noneMember')}</p>
+  <p class="muted">{#if session.me?.isStaff}<Trans key="groups.noneCoach">{#snippet link(s: string)}<a href="#/coaching?tab=groups">{s}</a>{/snippet}</Trans>{:else}{t('groups.noneMember')}{/if}</p>
 {:else if chats}
   <div class="layout" class:open={!!selectedId}>
     <ul class="list card" aria-label={t('groups.groupChats')}>
