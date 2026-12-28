@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import kotlin.math.roundToLong
+import kotlin.math.roundToInt
 import android.content.res.Resources
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -167,7 +169,7 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: (Loc
                     Tile(stringResource(R.string.trends_workouts), res.num(p.workoutCount.toLong()),
                         when {
                             p.workoutCount == 0 -> null
-                            p.workoutKcal >= 1 -> stringResource(R.string.trends_workout_note, res.hm(p.workoutMin), res.num(p.workoutKcal.toLong()))
+                            p.workoutKcal >= 1 -> stringResource(R.string.trends_workout_note, res.hm(p.workoutMin), res.num(p.workoutKcal.roundToLong()))
                             else -> res.hm(p.workoutMin)
                         })
                     Tile(stringResource(R.string.trends_sleep), p.avgAsleepMin?.let { res.hm(Math.round(it)) } ?: dash, pluralStringResource(R.plurals.trends_nights, p.nights, p.nights))
@@ -220,7 +222,7 @@ fun TrendsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onHeart: (Loc
                     }
                 }
                 p.avgMacros?.let {
-                    Text(stringResource(R.string.trends_macros, it.proteinG.toInt(), it.carbsG.toInt(), it.fatG.toInt()),
+                    Text(stringResource(R.string.trends_macros, it.proteinG.roundToInt(), it.carbsG.roundToInt(), it.fatG.roundToInt()),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

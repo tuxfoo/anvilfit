@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 class OriginLabelTest {
     @Test fun `use a readable installed label or keep the original package`() {
-        val origin = "example.fake.runner"
+        val origin = "org.example.tracker"
         assertEquals("Runner", localOriginLabel(origin) { mapOf(origin to "Runner")[it] })
         assertEquals(origin, localOriginLabel(origin) { null })
         assertEquals(origin, localOriginLabel(origin) { "  " })

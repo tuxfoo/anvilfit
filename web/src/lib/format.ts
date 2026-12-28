@@ -131,6 +131,8 @@ const APPS: [string, string][] = [
   ['com.strava', 'Strava'], ['fi.polar.polarflow', 'Polar Flow'], ['com.huawei.health', 'Huawei Health'], ['com.mi.health', 'Mi Fitness'],
   ['com.xiaomi.wearable', 'Mi Fitness'], ['com.zepp', 'Zepp'], ['com.myfitnesspal.android', 'MyFitnessPal'], ['com.whoop.android', 'WHOOP'],
   ['com.suunto', 'Suunto'], ['com.coros', 'COROS'], ['com.urbandroid.sleep', 'Sleep as Android'], ['com.health.openscale', 'openScale'],
+  // The demo server's made-up apps (FakeDataGenerator).
+  ['example.fake.runner', 'Demo run tracker'], ['example.fake.watch', 'Demo watch'], ['example.fake.scale', 'Demo scale'], ['example.fake.food', 'Demo food diary'], ['example.fake.drinks', 'Demo water tracker'], ['example.fake.classes', 'Demo gym classes'], ['example.fake.phone', 'Demo phone'],
 ];
 /** Friendly name for a data origin (HC package name); an unknown app keeps its package name. */
 export const originLabel = (origin: string) =>
