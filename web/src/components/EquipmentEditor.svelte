@@ -172,7 +172,7 @@
   .chips { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer; font-size: 0.85rem; user-select: none; }
   .chip input { position: absolute; opacity: 0; pointer-events: none; }
-  .chip.on { background: var(--accent); border-color: var(--accent-text); color: var(--accent-ink); }
+  .chip.on { font-weight: 700; background: var(--accent); border-color: var(--accent-text); color: var(--accent-ink); }
   .chip:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .rows { display: grid; gap: 8px; }
   .row-item { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px 10px; margin: 0; }

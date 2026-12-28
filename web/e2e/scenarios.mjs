@@ -134,6 +134,12 @@ export const scenarios = {
 
     assert.deepEqual(b.api.lastSettingsChange, { set: { maxHrOverride: 180 }, merge: {} })
     await open(b, 'account')
+    const security = 'section[aria-labelledby=twofactor-h]'
+    await b.click(security + ' button.primary')
+    await b.wait(`document.activeElement === $('${security} input[type=password]')`)
+    await b.evaluate('audit()')
+    await b.click(security + ' form button[type=button]')
+    await b.wait("document.activeElement === $('#twofactor-h')")
     await b.wait(`$('input[accept="image/png,image/jpeg"]') && $('.avatar img')?.naturalWidth === 1`)
     await b.evaluate(`(async () => {
       const input = $('input[accept="image/png,image/jpeg"]')

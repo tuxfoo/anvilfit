@@ -166,7 +166,7 @@
   .levels { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .levels legend { margin-bottom: 6px; color: var(--text-secondary); }
   .lvl, .chip { padding: 4px 10px; font-size: 0.85rem; border-radius: 999px; }
-  .lvl[aria-pressed='true'], .chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent-text); color: var(--accent-ink); }
+  .lvl[aria-pressed='true'], .chip[aria-pressed='true'] { font-weight: 700; background: var(--accent); border-color: var(--accent-text); color: var(--accent-ink); }
   .addsym { display: inline-flex; gap: 4px; }
   .addsym input { width: 150px; padding: 4px 8px; }
   textarea { width: 100%; font: inherit; margin-top: 4px; }

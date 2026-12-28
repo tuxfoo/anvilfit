@@ -68,3 +68,20 @@ export function reactionPicker(node: HTMLElement) {
   node.addEventListener('keydown', dismiss);
   return { destroy: () => node.removeEventListener('keydown', dismiss) };
 }
+
+/** Account setup replaces its trigger as each step opens. Return to the section
+ * heading only when the step closes without another control taking focus. */
+export function accountStep(node: HTMLElement) {
+  const heading = node.closest('section')?.querySelector('h2');
+  node.focus();
+  return {
+    destroy() {
+      requestAnimationFrame(() => {
+        if (heading?.isConnected && lost()) {
+          heading.tabIndex = -1;
+          heading.focus();
+        }
+      });
+    },
+  };
+}

@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { accountStep } from '../lib/focus';
   import ProfilePicture from '../components/ProfilePicture.svelte';
   import { latestOnly } from '../lib/latest';
   import Resource from '../components/Resource.svelte';
@@ -469,9 +470,9 @@
       <button class="danger" onclick={() => (deleting = true)}>{t('account.deleteMyAccount')}</button>
     {:else}
       <form class="grid" onsubmit={deleteAccount}>
-        <div class="backup">
-          {#if exported}<p class="small" role="status">{t('account.copyDownloadedKeepSomewhere')}</p>
-          {:else}
+        <div class="backup" tabindex="-1" use:accountStep>
+          <p class="small" role="status" class:sr-only={!exported}>{exported ? t('account.copyDownloadedKeepSomewhere') : ''}</p>
+          {#if !exported}
             <p class="small"><Trans key="account.keepCopy">{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
             <button type="button" onclick={doExport} disabled={exporting}>{exporting ? t('account.preparing') : t('account.downloadCopy')}</button>
           {/if}

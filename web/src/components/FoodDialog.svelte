@@ -523,7 +523,7 @@
   dialog > :global(.thread) { margin-top: 14px; }
   .recent { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .chip { border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 0.85rem; background: var(--surface-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chip[aria-pressed='true'] { border-color: var(--accent-text); }
+  .chip[aria-pressed='true'] { font-weight: 700; border-color: var(--accent-text); }
   .scan-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .product { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface-2); }
   .product p { margin: 0; }
