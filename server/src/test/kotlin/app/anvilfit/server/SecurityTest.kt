@@ -196,6 +196,35 @@ class SecurityTest {
     }
 
     @Test
+    fun `profile and settings writes cannot assign identity fields or target a different account`() = testApplication {
+        val client = setup()
+        val admin = client.register("admin@example.org").body<RegisterResponse>().userId
+        client.register("member@example.org")
+        val token = client.login("member@example.org", "correct horse battery").body<IssuedToken>().token
+        val fields = buildJsonObject {
+            put("role", "ADMIN")
+            put("emailVerified", true)
+            put("userId", admin)
+        }
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/settings/changes") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("set", fields) })
+        }.status)
+        assertEquals(HttpStatusCode.NoContent, client.put("/api/v1/account/name") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { fields.forEach { (key, value) -> put(key, value) }; put("displayName", "Member") })
+        }.status)
+        val me = client.get("/api/v1/me") { bearerAuth(token) }.body<MeResponse>()
+        assertEquals("Member", me.displayName)
+        assertEquals(app.anvilfit.server.auth.Role.MEMBER, me.role)
+        assertFalse(client.get("/api/v1/account/email") { bearerAuth(token) }.body<app.anvilfit.server.email.EmailStatus>().verified)
+        val accounts = app.anvilfit.server.auth.Accounts(pg.postgresDatabase, { true }, 1.hours)
+        assertEquals("Fake", accounts.displayName(UUID.fromString(admin)))
+    }
+
+    @Test
     fun `pages get a content security policy and every response the basic protections`() = testApplication {
         val client = setup()
         val page = client.get("/")
