@@ -387,7 +387,7 @@
   .chips legend { padding: 0; margin-bottom: 4px; font-size: 0.9rem; }
   .chip { display: inline-flex !important; align-items: center; gap: 0; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer; font-size: 0.85rem; user-select: none; }
   .chip input { position: absolute; opacity: 0; pointer-events: none; }
-  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .chip:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .chip.on { background: var(--accent); border-color: var(--accent-text); color: var(--accent-ink); }
+  .chip:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   [aria-invalid='true'] { border-color: var(--danger); }
 </style>

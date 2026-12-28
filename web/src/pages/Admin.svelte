@@ -468,7 +468,7 @@
   .logo-actions p { margin: 0; }
   .logo-actions button { justify-self: start; }
   .filebtn { display: inline-block; justify-self: start; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; color: var(--text-primary); background: var(--surface-1); }
-  .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .filebtn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .accent { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .accent input[type='color'] { width: 48px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 6px; }

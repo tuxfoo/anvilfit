@@ -242,7 +242,7 @@
   .attach { position: relative; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
   .attach.disabled { opacity: 0.5; cursor: default; }
   .attach input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  .attach:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .attach:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .pending { position: relative; }
   .x { position: absolute; top: 2px; right: 2px; border: 0; border-radius: 50%; width: 20px; height: 20px; padding: 0; font-size: 0.7rem; background: rgba(0,0,0,0.6); color: #fff; cursor: pointer; }
 </style>

@@ -43,6 +43,15 @@ function preload() {
     const unnamed = [...document.querySelectorAll(controls)]
       .filter(el => el.checkVisibility({ visibilityProperty: true }) && !named(el))
     if (unnamed.length) throw Error("Unnamed controls: " + unnamed.map(el => el.outerHTML.slice(0, 120)).join(", "))
+    if (innerWidth <= 760) {
+      const targets = new Set([...document.querySelectorAll(controls)]
+        .filter(el => el.checkVisibility({ visibilityProperty: true }))
+        .map(el => el.matches('input[type=checkbox],input[type=radio],input[type=file]') ? el.closest('label') ?? el : el))
+      for (const el of targets) {
+        const { width, height } = el.getBoundingClientRect()
+        if (width < 44 || height < 44) throw Error('Small target ' + width + 'x' + height + ' ' + el.outerHTML.slice(0, 160))
+      }
+    }
     if (document.documentElement.scrollWidth > innerWidth) throw Error("Horizontal overflow " + document.documentElement.scrollWidth)
   }
 }

@@ -53,10 +53,10 @@ function readableOn(hex: string, surface: string, toward: number) {
   return toward ? '#ffffff' : '#000000';
 }
 
-/** White or near-black text, whichever contrasts more with the colour. */
+/** White or black text, whichever contrasts more with the colour. */
 export function inkFor(hex: string) {
   const l = luminance(hex);
-  return (1.05 / (l + 0.05)) >= ((l + 0.05) / 0.05) ? '#ffffff' : '#111418';
+  return (1.05 / (l + 0.05)) >= ((l + 0.05) / 0.05) ? '#ffffff' : '#000000';
 }
 
 /** WCAG contrast of the colour against white (light theme surface); below 3 it is hard to see as text or a link. */

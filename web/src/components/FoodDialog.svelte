@@ -523,7 +523,7 @@
   dialog > :global(.thread) { margin-top: 14px; }
   .recent { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .chip { border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 0.85rem; background: var(--surface-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chip[aria-pressed='true'] { border-color: var(--accent); }
+  .chip[aria-pressed='true'] { border-color: var(--accent-text); }
   .scan-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .product { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface-2); }
   .product p { margin: 0; }
@@ -566,7 +566,7 @@
     width: 72px; height: 72px; border: 1px dashed var(--border); border-radius: 8px; display: grid; place-items: center;
     align-content: center; gap: 0; cursor: pointer; color: var(--text-secondary);
   }
-  .add-photo:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .add-photo:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .add-photo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .viewer { border: 0; padding: 0; background: none; cursor: zoom-out; justify-self: start; max-width: 100%; }
   .viewer :global(img) { max-height: 60vh; }

@@ -216,7 +216,7 @@
   .links { display: grid; gap: 10px; }
   .section h2 { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); margin: 0 0 2px; padding: 0 10px; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-  ul a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text-primary); text-decoration: none; }
+  ul a { display: block; min-height: var(--target); padding: 8px 10px; border-radius: 8px; color: var(--text-primary); text-decoration: none; }
   ul a:hover { background: var(--surface-2); }
   ul a[aria-current='page'] { background: var(--surface-2); font-weight: 600; }
   /* Shorter screens: tighter links so staff's longer menu still fits with Sign out showing. */

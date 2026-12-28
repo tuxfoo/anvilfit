@@ -142,7 +142,7 @@
     display: inline-flex; justify-content: center; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px;
     cursor: pointer; background: var(--surface-2);
   }
-  .button-like:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .button-like:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .button-like input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .typed { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
   .typed label { display: grid; gap: 4px; flex: 1; min-width: 200px; }

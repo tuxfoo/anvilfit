@@ -154,5 +154,5 @@
   .key { font-size: 1rem; letter-spacing: 0.05em; user-select: all; max-width: 22ch; }
   .codes { columns: 2; padding-left: 1.5em; font-size: 1rem; }
   .codes li { margin: 2px 0; }
-  .warn { color: var(--warning, #b45309); }
+  .warn { color: var(--warning-text); }
 </style>

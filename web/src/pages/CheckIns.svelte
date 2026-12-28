@@ -226,7 +226,7 @@
   .trends h2 { margin: 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 3px 12px; font-size: 0.9rem; color: var(--text-primary); }
-  .chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); font-weight: 600; }
+  .chip[aria-pressed="true"] { border-color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); font-weight: 600; }
   .form { display: grid; gap: 14px; margin: 16px 0; }
   .when { max-width: 260px; }
   .history { display: grid; gap: 10px; }

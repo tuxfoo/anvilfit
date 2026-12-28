@@ -294,7 +294,7 @@
   .badge { font-size: 0.7rem; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-secondary); }
   .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .chip { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 2px 8px; font-size: 0.8rem; cursor: pointer; }
-  .chip.mine { border-color: var(--accent); background: var(--surface-2); }
+  .chip.mine { border-color: var(--accent-text); background: var(--surface-2); }
   .pick { position: relative; }
   .menu { position: absolute; z-index: 5; top: 110%; left: 0; display: flex; gap: 2px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 999px; padding: 2px 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); }
   .menu button { border: 0; background: none; font-size: 1.1rem; padding: 2px 4px; cursor: pointer; }

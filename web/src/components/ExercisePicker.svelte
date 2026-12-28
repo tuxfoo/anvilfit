@@ -69,6 +69,6 @@
   .results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
   .results li + li { border-top: 1px solid var(--border); }
   .results button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 7px 10px; cursor: pointer; }
-  .results button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+  .results button:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
   .results button:hover, .results button:focus-visible { background: var(--surface-2); }
 </style>

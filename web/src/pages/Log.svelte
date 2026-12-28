@@ -356,7 +356,7 @@
   .import .merge input { margin-top: 3px; flex: none; }
   .filebtn { display: inline-block; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; color: var(--text-primary); background: var(--surface-1); }
   .filebtn.disabled { opacity: 0.6; cursor: progress; }
-  .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .filebtn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }
 </style>

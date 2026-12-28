@@ -336,6 +336,6 @@
   .link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent-text); font: inherit; }
   .link.danger { color: var(--danger, #c0392b); }
   .small-btn { padding: 3px 10px; font-size: 0.85rem; }
-  .ok { color: var(--success, #2e7d32); }
+  .ok { color: var(--good-text); }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>

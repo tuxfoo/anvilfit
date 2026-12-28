@@ -295,14 +295,14 @@
   .progress li { counter-increment: s; font-size: 0.8rem; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
   .progress li::before { content: counter(s) '. '; }
   .progress li.done { color: var(--text-primary); }
-  .progress li.current { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .progress li.current { background: var(--accent); border-color: var(--accent-text); color: var(--accent-ink); font-weight: 600; }
   .wizard { max-width: 720px; display: grid; gap: 12px; }
   h2 { margin: 0; font-size: 1.2rem; }
   .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; }
   .choice { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; color: var(--text-primary); font-size: 1rem; }
-  .choice.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .choice.on { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent); }
   .choice input { position: absolute; opacity: 0; pointer-events: none; }
-  .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
   .radio { display: flex; gap: 8px; align-items: flex-start; font-size: 1rem; color: var(--text-primary); padding: 4px 0; }
   .radio input { margin-top: 4px; }
   .inline { display: flex; align-items: center; gap: 8px; }

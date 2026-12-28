@@ -50,7 +50,7 @@
 <style>
   .bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .chip { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 1px 8px; font-size: 0.85rem; cursor: pointer; color: var(--text-primary); line-height: 1.5; }
-  .chip.mine { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); }
+  .chip.mine { border-color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); }
   .small .chip { font-size: 0.75rem; padding: 0 6px; }
   .add { color: var(--text-secondary); }
   .pick { position: relative; }

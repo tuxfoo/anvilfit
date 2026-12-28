@@ -138,11 +138,11 @@
 
 <style>
   .editor { border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); overflow: hidden; }
-  .editor:focus-within { border-color: var(--accent); }
+  .editor:focus-within { border-color: var(--accent-text); }
   .editor.over { border-color: var(--danger); }
   .bar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
-  .bar button { border: 1px solid transparent; background: none; padding: 3px 9px; font-size: 0.85rem; border-radius: 6px; color: var(--text-primary); min-width: 32px; }
-  .bar button:focus-visible, .box:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+  .bar button { border: 1px solid transparent; background: none; padding: 3px 9px; font-size: 0.85rem; border-radius: 6px; color: var(--text-primary); min-width: max(32px, var(--target)); }
+  .bar button:focus-visible, .box:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
   .bar button:hover { background: var(--surface-1); }
   .bar button.on { background: var(--surface-1); border-color: var(--border); }
   .sep { width: 1px; background: var(--border); margin: 3px 4px; }
