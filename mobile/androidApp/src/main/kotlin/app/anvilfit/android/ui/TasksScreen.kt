@@ -126,7 +126,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
             it to app.anvilfit.android.net.TaskSettings(units = vm.unitsOf(id))
         }
         ensureActive()
-        result.fold({ (t, u) -> tasks = t; settings = u }, { error = ctx.errorText(it, R.string.tasks_load_failed); tasks = tasks ?: emptyList() })
+        result.fold({ (t, u) -> tasks = t; settings = u }, { error = ctx.errorText(it, R.string.tasks_load_failed) })
     }
     /** Saves, then reloads so streaks, ticks and "best" are the server's. */
     fun save(op: suspend () -> String?) = scope.launch {
@@ -156,10 +156,10 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
                     if (date != today) TextButton(onClick = { dateStr = today.toString() }) { Text(stringResource(R.string.day_today)) }
                     IconButton(onClick = { dateStr = date.plusDays(1).toString() }, enabled = date < today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.day_next_day)) }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (tasks != null) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val list = if (taskId == null) tasks else tasks?.filter { it.task.id == taskId }
                 when {
-                    list == null -> CircularProgressIndicator(Modifier.size(32.dp))
+                    list == null -> NotYet(error) { reload++ }
                     list.isEmpty() && error == null -> Text(stringResource(if (taskId == null) R.string.tasks_no_tasks_day else R.string.tasks_missing), style = MaterialTheme.typography.bodyMedium)
                     else -> for (t in list) key(t.id) {
                         TaskCard(t, settings, readOnly = member != null, onOpen = if (taskId == null) ({ onTask(t.day, t.task.id) }) else null, photo = { m, thumb -> vm.photo(id, m, thumb, member) },
@@ -370,6 +370,9 @@ internal fun ClosestWeight(ex: String, targetKg: Double?, settings: app.anvilfit
     )
 }
 
+// A completed load can return null when the picture is unavailable.
+private data class LoadedPhoto(val bitmap: Bitmap?)
+
 /** The coach's pictures as thumbnails; a tap shows the full picture. */
 @Composable
 internal fun Photos(
@@ -381,7 +384,7 @@ internal fun Photos(
     val ctx = LocalResources.current
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ids.forEachIndexed { i, m ->
-            val bmp by produceState<Bitmap?>(null, m) { value = load(m, true) }
+            val thumb by produceState<LoadedPhoto?>(null, m) { value = LoadedPhoto(load(m, true)) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
@@ -389,8 +392,9 @@ internal fun Photos(
                     .semantics { contentDescription = ctx.getString(R.string.tasks_picture_n, i + 1, ids.size) },
                 contentAlignment = Alignment.Center,
             ) {
-                bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                    ?: CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                thumb?.bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                    ?: if (thumb == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.Refresh, stringResource(R.string.food_photo_failed))
             }
             captions?.getOrNull(i)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -398,11 +402,12 @@ internal fun Photos(
     }
     open?.let { m ->
         Dialog(onDismissRequest = { open = null }) {
-            val full by produceState<Bitmap?>(null, m) { value = load(m, false) }
+            val full by produceState<LoadedPhoto?>(null, m) { value = LoadedPhoto(load(m, false)) }
             Card {
                 Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    full?.let { Image(it.asImageBitmap(), fullLabel, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
-                        ?: CircularProgressIndicator(Modifier.padding(32.dp))
+                    full?.bitmap?.let { Image(it.asImageBitmap(), fullLabel, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
+                        ?: if (full == null) CircularProgressIndicator(Modifier.padding(32.dp))
+                        else Text(stringResource(R.string.food_photo_failed), color = MaterialTheme.colorScheme.error)
                     Row {
                         if (onDelete != null && canDelete(m)) TextButton(onClick = { onDelete(m); open = null }) { Text(deleteLabel, color = MaterialTheme.colorScheme.error) }
                         TextButton(onClick = { open = null }) { Text(stringResource(R.string.common_close)) }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -69,18 +67,20 @@ fun ScheduleScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var sessions by remember { mutableStateOf<List<SessionRow>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var bookingError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var cancelling by remember { mutableStateOf<SessionRow?>(null) }
     LaunchedEffect(reload) {
         error = null
-        vm.sessions(id).fold({ sessions = it }, { error = res.errorText(it, R.string.schedule_load_failed); sessions = sessions ?: emptyList() })
+        vm.sessions(id).fold({ sessions = it }, { error = res.errorText(it, R.string.schedule_load_failed) })
     }
     val zone = vm.zoneOf(id)
     fun book(s: SessionRow, on: Boolean) = scope.launch {
+        bookingError = null
         busy = s.id
         val e = vm.book(id, s.id, on)
         busy = null
-        if (e != null) error = e
+        bookingError = e
         reload++
     }
 
@@ -88,7 +88,7 @@ fun ScheduleScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         TopAppBar(
             title = { Text(stringResource(R.string.schedule_title)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
-            actions = { IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
+            actions = { IconButton(onClick = { bookingError = null; reload++ }) { Icon(Icons.Default.Refresh, stringResource(R.string.tasks_refresh)) } },
         )
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
@@ -97,10 +97,11 @@ fun ScheduleScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(stringResource(R.string.schedule_intro), style = MaterialTheme.typography.bodyMedium)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                bookingError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (sessions != null) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val list = sessions
                 when {
-                    list == null -> CircularProgressIndicator(Modifier.size(32.dp))
+                    list == null -> NotYet(error) { reload++ }
                     list.isEmpty() && error == null -> Text(stringResource(R.string.schedule_none), style = MaterialTheme.typography.bodyMedium)
                     else -> for ((day, items) in list.sortedBy { it.startsAt }.groupBy { it.startsAt.toJavaInstant().atZone(zone).toLocalDate() }) {
                         Text(res.dayTitle(day, java.time.LocalDate.now(zone)), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })

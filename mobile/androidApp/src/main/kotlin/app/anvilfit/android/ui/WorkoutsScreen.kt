@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -79,7 +77,7 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(reload) {
         error = null
-        vm.workoutsAndPrograms(id).fold({ data = it }, { error = res.errorText(it, R.string.workouts_load_failed); data = data ?: Triple(emptyList(), emptyList(), TaskSettings()) })
+        vm.workoutsAndPrograms(id).fold({ data = it }, { error = res.errorText(it, R.string.workouts_load_failed) })
     }
     val today = java.time.LocalDate.now(vm.zoneOf(id))
     /** [workout] or [program] on the member's tasks. */
@@ -123,9 +121,9 @@ fun WorkoutsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onTasks: ()
                     Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (data != null) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     when {
-                        d == null -> CircularProgressIndicator(Modifier.size(32.dp))
+                        d == null -> NotYet(error) { reload++ }
                         tab == 2 -> {
                             ExerciseSearch(vm, id, d.third.equipment.isNotEmpty(), onEquipment = { editing = "equipment" })
                         }

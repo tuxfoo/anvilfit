@@ -82,7 +82,7 @@ internal fun HeartLog(vm: AppViewModel, id: String, zone: ZoneId, onOpen: (Local
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.day_next_day))
             }
         }
-        val readings = rows ?: return@Column
+        val readings = rows ?: run { CircularProgressIndicator(Modifier.size(32.dp)); return@Column }
         if (readings.isEmpty()) Text(stringResource(R.string.heart_log_empty), style = MaterialTheme.typography.bodySmall)
         val preview = remember(readings) { readings.distinctBy { it.resting } }
         val row: @Composable (HeartReading) -> Unit = { r ->

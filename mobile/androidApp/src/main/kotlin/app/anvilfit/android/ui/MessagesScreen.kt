@@ -201,7 +201,7 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 list == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
-                list.isEmpty() -> Text(stringResource(R.string.messages_empty), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                list.isEmpty() && error == null -> Text(stringResource(R.string.messages_empty), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 else -> LazyColumn(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(list, key = { it.id }) { m -> Bubble(m, zone, avatars = avatars, voice = { vm.messageMedia(account, c, it) }, menu = menus(m)) { id, thumb -> vm.messagePhoto(account, c, id, thumb) } }
                 }
