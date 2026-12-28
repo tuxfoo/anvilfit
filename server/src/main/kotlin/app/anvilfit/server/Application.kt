@@ -1111,8 +1111,8 @@ fun Application.anvilfit(
                     post("/sessions/{id}/book") {
                         bookingsOn()
                         val p = call.principal<UserPrincipal>()!!
-                        val s = bookings.book(p.userId, call.sessionId())
-                        tellBooking(UUID.fromString(s.coach.id), p.userId, p.userId, "booked", s)
+                        val (s, created) = bookings.reserve(p.userId, call.sessionId())
+                        if (created) tellBooking(UUID.fromString(s.coach.id), p.userId, p.userId, "booked", s)
                         call.respond(s)
                     }
                     delete("/sessions/{id}/book") {

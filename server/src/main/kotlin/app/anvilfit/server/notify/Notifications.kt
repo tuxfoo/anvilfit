@@ -90,6 +90,8 @@ private val visible = """
         AND NOT EXISTS (SELECT 1 FROM user_settings prefs WHERE prefs.user_id = n.member_id AND ($hiddenKind))
         AND (n.record_kind IS DISTINCT FROM 'progress_photo' OR EXISTS (
             SELECT 1 FROM user_settings prefs WHERE prefs.user_id = n.member_id AND prefs.settings->>'shareProgressPhotos' = 'true'))))
+    AND (n.type <> 'booking' OR EXISTS (SELECT 1 FROM bookable_sessions s
+        WHERE s.id = n.record_id AND ${app.anvilfit.server.bookings.sessionVisible("n.member_id")}))
     AND (n.type <> 'group_chat' OR EXISTS (SELECT 1 FROM member_groups g
         WHERE g.id = n.record_id AND g.chat_enabled AND ${inChat("n.user_id")}))
     AND (n.type <> 'announcement' OR EXISTS (SELECT 1 FROM group_posts p WHERE p.id = n.record_id AND NOT p.deleted

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server
 
+import app.anvilfit.server.bookings.*
+import kotlin.time.Duration.Companion.hours
 import app.anvilfit.server.notify.*
 import app.anvilfit.server.push.*
 import java.util.UUID
@@ -827,5 +829,80 @@ class SecurityTest {
         } finally { release.countDown() }
         assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
         assertEquals(2, calls.get())
+    }
+
+    @Test
+    fun bookingAudienceRevocation() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val id = group(coach, member)
+        CoachAssignments(ds).assign(coach, member, coach)
+        val repo = Bookings(ds)
+        val now = kotlin.time.Clock.System.now()
+        val input = SessionInput("Class", startsAt = now + 1.hours, endsAt = now + 2.hours, groupId = "$id")
+        val session = UUID.fromString(repo.create(coach, input) { true }.single().id)
+        repo.book(member, session)
+        assertEquals(1, repo.calendarFor(member).size)
+        val bell = Notifications(ds)
+        bell.notify(listOf(member), NotificationType.BOOKING, member, coach, "session_moved", session, now, "move")
+        assertEquals(1, bell.list(member).unread)
+        Tasks(ds).updateGroup(coach, id, GroupInput("Team"), { true })
+        assertTrue(repo.calendarFor(member).isEmpty())
+        assertEquals(0, bell.list(member).unread)
+        assertNull(repo.one(member, session))
+        assertTrue(repo.forMember(member, now, now + 3.hours).isEmpty())
+        assertTrue(repo.forCoach(coach, now, now + 3.hours).single().attendees.orEmpty().isEmpty())
+        val open = UUID.fromString(repo.create(coach, input.copy(groupId = null)) { true }.single().id)
+        Moderation(ds).block(member, coach)
+        kotlin.test.assertFailsWith<BookingException> { repo.book(member, open) }
+    }
+
+    @Test
+    fun capacityEditWaitsForBookings() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val a = client.person("a")
+        val b = client.person("b")
+        val repo = Bookings(ds)
+        val now = kotlin.time.Clock.System.now()
+        val input = SessionInput("Class", startsAt = now + 1.hours, endsAt = now + 2.hours, capacity = 2)
+        val id = UUID.fromString(repo.create(coach, input) { true }.single().id)
+        ds.connection.use { c ->
+            c.autoCommit = false
+            c.createStatement().use { st ->
+                st.execute("SELECT id FROM bookable_sessions WHERE id = '$id' FOR UPDATE")
+                st.execute("INSERT INTO bookings (session_id, member_id) VALUES ('$id','$a'), ('$id','$b')")
+                val edit = java.util.concurrent.CompletableFuture.supplyAsync {
+                    runCatching { repo.update(coach, id, SessionEdit("Class", startsAt = input.startsAt, endsAt = input.endsAt, capacity = 1)) }
+                }
+                val deadline = System.nanoTime() + 10_000_000_000L
+                while (true) {
+                    st.execute("SELECT pg_stat_clear_snapshot()")
+                    if (st.executeQuery("SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))").use { it.next() }) break
+                    assertTrue(System.nanoTime() < deadline, "edit did not wait for the session")
+                    Thread.sleep(10)
+                }
+                c.commit()
+                assertTrue(edit.get(10, java.util.concurrent.TimeUnit.SECONDS).exceptionOrNull() is BookingException)
+            }
+        }
+        assertEquals(2, repo.one(coach, id)!!.capacity)
+    }
+
+    @Test
+    fun repeatedBookingIsSilent() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        CoachAssignments(ds).assign(coach, member, coach)
+        val now = kotlin.time.Clock.System.now()
+        val input = SessionInput("Class", startsAt = now + 1.hours, endsAt = now + 2.hours)
+        val id = Bookings(ds).create(coach, input) { true }.single().id
+        val token = client.token("member")
+        repeat(2) {
+            assertEquals(HttpStatusCode.OK, client.post("/api/v1/bookings/sessions/$id/book") { bearerAuth(token) }.status)
+        }
+        assertEquals(1, Notifications(ds).list(coach).items.single().count)
     }
 }
