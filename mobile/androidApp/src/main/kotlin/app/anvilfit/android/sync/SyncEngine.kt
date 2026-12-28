@@ -18,6 +18,8 @@ import app.anvilfit.android.net.PhoneSettings
 import app.anvilfit.android.net.PortalApi
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.Outbox
+import app.anvilfit.core.sync.RecordSink
+import app.anvilfit.core.sync.SyncRecord
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.core.sync.SyncSession
 import app.anvilfit.core.sync.SyncTransport
@@ -317,9 +319,14 @@ class SyncEngine(
             override fun peek(limit: Int) = db.peek(a.id, limit)
             override fun ack(seqs: List<Long>) = db.ack(seqs)
         }
-        val res = SyncSession(transport, outbox, { db.store(a.id, it) }, BATCH, MAX_PAGES,
+        val sink = object : RecordSink {
+            override fun store(records: List<SyncRecord>) = db.store(a.id, records)
+            override fun reset() = db.clearRecords(a.id)
+        }
+        val res = SyncSession(transport, outbox, sink, BATCH, MAX_PAGES,
             // The choices as they are now, also when they change during a long first upload.
-            allowed = { c -> accounts.get(a.id)?.share?.applyQueued(c) }).run(a.cursor)
+            allowed = { c -> accounts.get(a.id)?.share?.applyQueued(c) }).run(a.cursor, a.feed)
+        if (res.reset) Log.i(TAG, "${a.label}: the server's copy changed (reset or restored); pulled it again")
         val settings = api.phoneSettings()?.let { s -> zoneFromPhone(a, api, s) }
         // Today's water goal as the website works it out (by weight it follows the weight trend):
         // asked once a day, when the goal changes, or after new entries when it goes by weight.
@@ -331,7 +338,7 @@ class SyncEngine(
         val goal = if (askGoal) api.waterGoalOn(today) else null
         if (res.rejected.isNotEmpty()) Log.w(TAG, "${a.label}: ${res.rejected.size} changes rejected, e.g. ${res.rejected.first().reason}")
         accounts.update(a.id) {
-            it.copy(cursor = res.cursor, lastSyncAt = Clock.System.now(), lastError = null, signedOut = false, sent = it.sent + res.sent, received = it.received + res.received, timeZone = settings?.timeZone ?: it.timeZone, waterGoal = settings?.water ?: it.waterGoal, units = settings?.units ?: it.units, fasting = settings?.fasting ?: it.fasting).let { u ->
+            it.copy(cursor = res.cursor, feed = res.feed ?: it.feed, lastSyncAt = Clock.System.now(), lastError = null, signedOut = false, sent = it.sent + res.sent, received = it.received + res.received, timeZone = settings?.timeZone ?: it.timeZone, waterGoal = settings?.water ?: it.waterGoal, units = settings?.units ?: it.units, fasting = settings?.fasting ?: it.fasting).let { u ->
                 if (goal != null) u.copy(waterGoalMl = goal.waterGoalMl, waterGoalDate = today) else u
             }
         }

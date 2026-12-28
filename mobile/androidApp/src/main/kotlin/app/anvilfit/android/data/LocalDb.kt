@@ -144,6 +144,11 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
         }
     }
 
+    /** Drops the pulled copy of [account]'s records, keeping what waits to be sent. */
+    fun clearRecords(account: String) {
+        writableDatabase.delete("records", "account = ?", arrayOf(account))
+    }
+
     fun forget(account: String) {
         writableDatabase.transaction {
             delete("outbox", "account = ?", arrayOf(account))

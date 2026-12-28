@@ -118,4 +118,11 @@ data class ChangesResponse(
     /** Pass this as `since` on the next pull. */
     val cursor: Long,
     val hasMore: Boolean,
+    /**
+     * Which change feed this is (the account on the server). When it differs from the one a device
+     * synced before, the account was recreated (a demo reset, deleted and signed up again).
+     */
+    val feed: String? = null,
+    /** The newest change on the server. A device whose cursor is past it is ahead of a restored backup. */
+    val latest: Long? = null,
 )

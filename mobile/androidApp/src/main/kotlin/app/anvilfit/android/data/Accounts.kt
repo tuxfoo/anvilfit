@@ -26,6 +26,8 @@ data class Account(
     val paused: Boolean = false,
     /** Server change-feed position (records pulled up to here). */
     val cursor: Long = 0,
+    /** Which feed [cursor] belongs to (the server's id for the account); a different one means start over. */
+    val feed: String? = null,
     val lastSyncAt: Instant? = null,
     val lastError: String? = null,
     /** The server refused the token (401): the account screen asks for the password again. */
