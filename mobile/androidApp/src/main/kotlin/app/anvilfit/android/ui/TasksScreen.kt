@@ -165,8 +165,9 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
                         TaskCard(t, settings, readOnly = member != null, onOpen = if (taskId == null) ({ onTask(t.day, t.task.id) }) else null, photo = { m, thumb -> vm.photo(id, m, thumb, member) },
                             exercise = { vm.exercise(id, it).getOrNull() }, onHowTo = { howTo = it },
                             onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
-                            onResult = { req -> save { vm.recordTask(id, t.id, req) } })
-                        TaskExtras(vm, id, t, settings, reload, member) { onTask(it, t.task.id) }
+                            onResult = { req -> save { vm.recordTask(id, t.id, req) } }) {
+                            TaskExtras(vm, id, t, settings, reload, member) { onTask(it, t.task.id) }
+                        }
                     }
                 }
                 if (member == null) OutlinedButton(onClick = onOwn) { Text(stringResource(R.string.own_title)) }
@@ -225,7 +226,7 @@ internal fun ExerciseSheet(vm: AppViewModel, account: String, exerciseId: String
 private fun TaskCard(
     t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, readOnly: Boolean, onOpen: (() -> Unit)?, photo: suspend (String, Boolean) -> Bitmap?,
     exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?, onHowTo: (String) -> Unit,
-    onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit,
+    onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit, extras: @Composable () -> Unit,
 ) {
     val units = settings.units
     val task = t.task
@@ -286,6 +287,7 @@ private fun TaskCard(
                     p.target?.restSeconds?.takeIf { it in 5..3600 }?.let { Countdown(it, stringResource(R.string.workout_rest_timer, ctx.workoutClock(it))) }
                 }
             }
+            extras()
         }
     }
 }
@@ -317,7 +319,7 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
                 h == null -> CircularProgressIndicator(Modifier.size(24.dp))
                 h.isFailure -> Text(res.errorText(h.exceptionOrNull()!!, R.string.tasks_load_failed), color = MaterialTheme.colorScheme.error)
                 h.getOrThrow().isEmpty() -> Text(stringResource(R.string.tasks_history_none), style = MaterialTheme.typography.bodySmall)
-                else -> Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     fun measureOf(part: String) = if (part.isEmpty()) t.task.measure else t.task.parts.firstOrNull { it.id == part }?.measure
                     // The best so far: t.best (the days before; the list stops at 200) and what's listed, today included.
                     val bests = h.getOrThrow().groupBy { it.part }.mapValues { (part, rows) ->
