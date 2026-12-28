@@ -370,14 +370,8 @@ class SecurityTest {
         assertNotNull(l.retryAfter("k"))
         l.clear("k"); assertNull(l.retryAfter("k"))
     }
-    private suspend fun HttpClient.syncOwner(): java.util.UUID {
-        assertTrue(register("sync@example.com").status.value in 200..299)
-        return pg.postgresDatabase.connection.use { c ->
-            c.createStatement().use { st ->
-                st.executeQuery("SELECT id FROM users").use { it.next(); it.getObject(1, java.util.UUID::class.java) }
-            }
-        }
-    }
+    private suspend fun HttpClient.syncOwner() =
+        java.util.UUID.fromString(register("sync@example.com").body<RegisterResponse>().userId)
 
     private fun water() = SyncChange(
         java.util.UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(),
@@ -546,5 +540,46 @@ class SecurityTest {
         val res = client.post("/api/v1/account/import?kinds=hydration") { bearerAuth(token); setBody(zip) }
         assertEquals(HttpStatusCode.BadRequest, res.status)
         assertTrue(SyncRepository(pg.postgresDatabase).pull(owner, 0, 1).records.isEmpty())
+    }
+
+    @Test
+    fun coachCannotRelinkPrivatePhotos() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val media = app.anvilfit.server.media.MediaStore(pg.postgresDatabase)
+        val jpeg = ByteArrayOutputStream().also {
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(20, 20, 1), "jpeg", it)
+        }.toByteArray()
+        fun upload() = media.putImage(owner, jpeg.inputStream(), app.anvilfit.server.media.ImageKind.PHOTO).id
+        fun photo(id: String) = water().copy(kind = RecordKinds.PROGRESS_PHOTO, payload = buildJsonObject {
+            put("pose", "FRONT"); put("photos", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(id))))
+        })
+        val privateId = upload()
+        val coach = "coach:${java.util.UUID.randomUUID()}"
+        assertEquals(1, repo.push(owner, "user:$owner", listOf(photo(privateId))).accepted.size)
+        val own = photo(upload())
+        assertEquals(1, repo.push(owner, coach, listOf(own)).accepted.size)
+        assertEquals(1, repo.push(owner, coach, listOf(own)).unchanged.size)
+        assertEquals(1, repo.push(owner, coach, listOf(photo(privateId))).rejected.size)
+        assertEquals(1, repo.push(owner, coach, listOf(own.copy(payload = photo(privateId).payload))).rejected.size)
+    }
+
+    @Test
+    fun foreignDeletesDoNotLockAnotherAccount() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val entry = water()
+        repo.push(owner, "user:$owner", listOf(entry))
+        val other = java.util.UUID.randomUUID()
+        pg.postgresDatabase.connection.use { c ->
+            c.autoCommit = false
+            repo.lockWriter(c, other)
+            val result = repo.pushLocked(c, other, "user:$other", listOf(entry.copy(deleted = true)))
+            assertEquals(1, result.rejected.size)
+            pg.postgresDatabase.connection.use { second ->
+                second.createStatement().use { it.execute("SELECT id FROM records FOR UPDATE NOWAIT") }
+            }
+            c.rollback()
+        }
     }
 }

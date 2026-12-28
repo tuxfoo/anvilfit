@@ -110,11 +110,11 @@ class SyncRepository(private val ds: DataSource) {
             if (id in seen && actor != "import") {
                 rejected += Rejection(input.id, "duplicate record in batch"); continue
             }
-            val byId = c.findById(id)
-            if (byId != null && byId.first != userId) {
+            val byId = c.findById(userId, id)
+            if (byId == null && input.provenance.hcRecordId != null && c.idInUse(id)) {
                 rejected += Rejection(input.id, "id already in use"); continue
             }
-            val existing = byId?.second ?: input.provenance.hcRecordId?.let { c.findByHc(userId, input.provenance.origin, it) }
+            val existing = byId ?: input.provenance.hcRecordId?.let { c.findByHc(userId, input.provenance.origin, it) }
 
             val target = existing?.let { UUID.fromString(it.id) } ?: id
             if (target in seen && actor != "import") {
@@ -131,6 +131,15 @@ class SyncRepository(private val ds: DataSource) {
             if (coach != null && existing != null && author != JsonPrimitive(coach)) {
                 rejected += Rejection(input.id, "you can only change entries you made"); continue
             }
+            // A coach-visible record would make its attachments readable. Never let a coach
+            // grant themselves access by copying a private record or comment's photo ID.
+            if (coach != null && !input.deleted) {
+                val previous = existing?.let { Payloads.photoIds(it.payload) }.orEmpty()
+                val added = Payloads.photoIds(input.payload) - previous.toSet()
+                if (added.any { !c.unattachedPhoto(userId, it) }) {
+                    rejected += Rejection(input.id, "expected a new photo for this member"); continue
+                }
+            }
             val stamp = coach?.let(::JsonPrimitive) ?: author?.takeIf { it.isString && it.content.startsWith("coach:") }
             val ch = when {
                 stamp != null -> input.copy(payload = JsonObject(input.payload + (Payloads.ENTERED_BY to stamp)))
@@ -146,6 +155,9 @@ class SyncRepository(private val ds: DataSource) {
             if (existing == null) {
                 val fresh = keepWithheldRoute(ch, null)
                 val rec = c.insert(userId, id, fresh, actor, userEdited = !fresh.fromSource && fresh.provenance.isExternal && fresh.userEdited == true)
+                if (rec == null) {
+                    rejected += Rejection(ch.id, "id already in use"); continue
+                }
                 if (fresh.fromSource) c.keepSource(id, fresh)
                 accepted += rec
                 continue
@@ -246,8 +258,8 @@ class SyncRepository(private val ds: DataSource) {
      */
     fun revert(userId: UUID, actor: String, id: UUID): SyncRecord? = ds.transaction { c ->
         lockWriter(c, userId)
-        val (owner, existing) = c.findById(id) ?: return@transaction null
-        if (owner != userId || !existing.userEdited) return@transaction null
+        val existing = c.findById(userId, id) ?: return@transaction null
+        if (!existing.userEdited) return@transaction null
         val src = c.prepareStatement("SELECT source_version FROM records WHERE id = ?").use { st ->
             st.setObject(1, id); st.executeQuery().use { rs -> rs.next(); rs.getString(1) }
         }?.let { json.decodeFromString(SourceVersion.serializer(), it) } ?: return@transaction null
@@ -263,10 +275,33 @@ class SyncRepository(private val ds: DataSource) {
         startTime == ch.startTime && endTime == ch.endTime && payload == ch.payload && deleted == ch.deleted &&
             provenance.clientRecordId == ch.provenance.clientRecordId
 
-    private fun Connection.findById(id: UUID): Pair<UUID, SyncRecord>? =
-        prepareStatement("SELECT user_id, $COLUMNS FROM records WHERE id = ? FOR UPDATE").use { st ->
+    private fun Connection.unattachedPhoto(userId: UUID, id: String): Boolean {
+        val uuid = UUID.fromString(id)
+        if (uuid.toString() != id) return false
+        return prepareStatement(
+            """
+            SELECT 1 FROM media WHERE owner_id = ? AND id = ? AND purpose = 'photo'
+              AND NOT EXISTS (SELECT 1 FROM records WHERE user_id = ? AND payload -> 'photos' @> jsonb_build_array(?::text))
+              AND NOT EXISTS (SELECT 1 FROM comments WHERE member_id = ? AND photos @> jsonb_build_array(?::text))
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, userId); st.setObject(2, uuid)
+            st.setObject(3, userId); st.setString(4, id)
+            st.setObject(5, userId); st.setString(6, id)
+            st.executeQuery().use { it.next() }
+        }
+    }
+
+    private fun Connection.idInUse(id: UUID): Boolean =
+        prepareStatement("SELECT 1 FROM records WHERE id = ?").use { st ->
             st.setObject(1, id)
-            st.executeQuery().use { rs -> if (rs.next()) rs.getObject("user_id", UUID::class.java) to rs.toRecord() else null }
+            st.executeQuery().use { it.next() }
+        }
+
+    private fun Connection.findById(userId: UUID, id: UUID): SyncRecord? =
+        prepareStatement("SELECT $COLUMNS FROM records WHERE user_id = ? AND id = ? FOR UPDATE").use { st ->
+            st.setObject(1, userId); st.setObject(2, id)
+            st.executeQuery().use { rs -> if (rs.next()) rs.toRecord() else null }
         }
 
     private fun Connection.findByHc(userId: UUID, origin: String, hcId: String): SyncRecord? =
@@ -277,12 +312,13 @@ class SyncRepository(private val ds: DataSource) {
             st.executeQuery().use { rs -> if (rs.next()) rs.toRecord() else null }
         }
 
-    private fun Connection.insert(userId: UUID, id: UUID, ch: SyncChange, actor: String, userEdited: Boolean): SyncRecord =
+    private fun Connection.insert(userId: UUID, id: UUID, ch: SyncChange, actor: String, userEdited: Boolean): SyncRecord? =
         prepareStatement(
             """
             INSERT INTO records (id, user_id, kind, origin, hc_record_id, client_record_id, start_time, end_time,
                                  payload, deleted, version, updated_by, user_edited)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, 1, ?, ?)
+            ON CONFLICT (id) DO NOTHING
             RETURNING $COLUMNS
             """.trimIndent(),
         ).use { st ->
@@ -298,7 +334,7 @@ class SyncRepository(private val ds: DataSource) {
             st.setBoolean(10, ch.deleted)
             st.setString(11, actor)
             st.setBoolean(12, userEdited)
-            st.executeQuery().use { rs -> rs.next(); rs.toRecord() }
+            st.executeQuery().use { rs -> if (rs.next()) rs.toRecord() else null }
         }
 
     private fun Connection.update(id: UUID, ch: SyncChange, version: Long, actor: String, userEdited: Boolean): SyncRecord =
