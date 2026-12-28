@@ -1634,6 +1634,14 @@ class ServerTest {
         assertEquals(HttpStatusCode.Unauthorized, login("correct horse battery").status)
         assertEquals(HttpStatusCode.OK, login("a brand new password").status)
 
+        // Changing the password cancels a reset link that's still out.
+        val pending = client.post("/api/v1/admin/users/$memberId/reset") { bearerAuth(admin) }.body<app.anvilfit.server.auth.ResetLink>()
+        val signedIn = login("a brand new password").body<IssuedToken>().token
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/account/password") {
+            bearerAuth(signedIn); contentType(ContentType.Application.Json); setBody(PasswordChange("a brand new password", "correct horse battery"))
+        }.status)
+        assertEquals(HttpStatusCode.BadRequest, reset(pending.token, "an attacker's password"), "cancelled by the change")
+
         // The accounts table searches and pages on the server.
         for (i in 1..3) client.newUser("runner$i@example.com")
         disable(ids.getValue("member@example.com"), true)
