@@ -50,6 +50,30 @@ The shared code and the sync protocol don't assume Android; the planned route to
 
 See [the plan](docs/plan.md) for what's built and what's next.
 
+## Screenshots
+
+All from a [demo server](https://tuxfoo.github.io/anvilfit/demo-server.html): the gym, people and
+numbers are made up.
+
+| Today, for a member | Heart rate |
+|---|---|
+| ![The Today page: calories left, a message from the coach and today's tasks](docs/images/web-today.png) | ![Heart rate over three days with sleep and workouts marked, and plain-language feedback](docs/images/web-heart.png) |
+| **A coach's members** | **Messages** |
+| ![The Members page: each member's tasks, workouts, food and steps for the week](docs/images/web-members.png) | ![A conversation between a member and their coach](docs/images/web-messages.png) |
+
+The Android app:
+
+<p>
+  <img src="docs/images/android-today.png" width="200" alt="Today in the Android app">
+  <img src="docs/images/android-trends.png" width="200" alt="Trends over 30 days">
+  <img src="docs/images/android-tasks.png" width="200" alt="Tasks from the coach">
+  <img src="docs/images/android-group-chat.png" width="200" alt="A group chat with reactions">
+</p>
+
+More in the guides for [members](https://tuxfoo.github.io/anvilfit/members.html),
+[coaches](https://tuxfoo.github.io/anvilfit/coaches.html), [admins](https://tuxfoo.github.io/anvilfit/admin.html)
+and the [Android app](https://tuxfoo.github.io/anvilfit/android.html).
+
 **Documentation:** [the documentation site](https://tuxfoo.github.io/anvilfit/) has guides for members, coaches and people who run a server. It's also
 built from `docs/` (GitHub Pages): `scripts/docs-site.sh` builds it locally and checks its links.
 

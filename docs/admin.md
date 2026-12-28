@@ -8,6 +8,11 @@ All of this is on the **Server admin** page unless it says otherwise.
 
 ## First things to set
 
+![The Server admin page: reports, the look of the portal, sign-ups, bookings, barcode lookups and storage](images/web-admin.png)
+
+<small>Screenshots are from a [demo server](demo-server.md) with made-up data.</small>
+
+
 1. **Look of the portal:** your gym's name, logo, colour and a line for the sign-in page. Coaches can change these too, under **Portal**.
    The name and colour are also used when someone adds the site to a phone's home screen, and a square logo
    (at least 192 pixels) becomes its icon.

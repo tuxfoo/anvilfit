@@ -50,3 +50,6 @@ td code { overflow-wrap: normal; }
   td code { overflow-wrap: anywhere; }
   .configuration-md td:nth-child(2):not(:last-child)::before { content: "Default: "; color: var(--muted); }
 }
+
+/* Screenshots: never wider than the text, with a light frame so white pages stand out. */
+main img { max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; margin: 4px 4px 4px 0; vertical-align: top; }

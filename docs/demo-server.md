@@ -87,3 +87,18 @@ map tiles (Server admin → Maps) if the demo gets busy, out of fairness to Open
 
 In Play Console → *App access*, give the reviewer the server address, `riley@demo.example` (member)
 and `coach@demo.example` (coach), and the password.
+
+## Screenshots for the documentation
+
+The pictures in these guides and the README come from a local demo server, never from real data.
+With one running and seeded (as above, here on port 8097):
+
+```sh
+cd web
+node e2e/screenshots.mjs http://127.0.0.1:8097 /tmp/shots
+for f in /tmp/shots/*.png; do magick "$f" -strip -colors 256 ../docs/images/$(basename "$f"); done
+```
+
+The browser can't reach any other site while it takes them. The Android ones are taken on an emulator
+signed in to the same demo server, with the status bar in demo mode
+(`adb shell settings put global sysui_demo_allowed 1`), and resized to 540 pixels wide.

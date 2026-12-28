@@ -36,6 +36,19 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
 
 ## What it does
 
+<p>
+  <img src="images/android-today.png" width="220" alt="Today: a message from the coach and calories left">
+  <img src="images/android-trends.png" width="220" alt="Trends over 30 days">
+  <img src="images/android-tasks.png" width="220" alt="Tasks from the coach, one ticking itself off from steps">
+</p>
+<p>
+  <img src="images/android-conversation.png" width="220" alt="A conversation with the coach">
+  <img src="images/android-group-chat.png" width="220" alt="A group chat with comments and reactions">
+</p>
+
+<small>Screenshots are from a [demo server](demo-server.md) with made-up data.</small>
+
+
 - Syncs about every 15 minutes when there's a network, and when you open it. Android may delay this to save battery.
 - Lets you add food, water, weight, mood, sleep and workouts by hand. Without a connection they're kept
   on the phone and sent later.

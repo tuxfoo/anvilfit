@@ -24,6 +24,11 @@ sleep. See totals and averages for 7, 30 or 90 days, this year or last year.
 Log your mood on Today. You can also enable fasting and set a water goal in **Settings**
 (in the Android app: **Settings → your account → Units, goals and targets**).
 
+![Today on the website: calories left, a message from the coach and today's tasks](images/web-today.png)
+
+<small>Screenshots are from a [demo server](demo-server.md) with made-up data.</small>
+
+
 **Log** is where you add food, water, workouts and sleep for any day.
 
 - *Food:* type it in, pick a recent or favourite food, or scan a barcode. Your server can look it up in Open Food Facts.
@@ -34,6 +39,17 @@ Log your mood on Today. You can also enable fasting and set a water goal in **Se
 Before adding something, look at the day's list. It may have arrived from another app already.
 
 **Check-ins** holds weight, body fat, tape measurements and progress photos.
+
+The health pages show the details behind Today: **Sleep** (stages, bedtimes and a sleep score),
+**Heart rate** (with workouts and sleep marked, and plain-language feedback) and **Calories & weight**.
+
+![Sleep over 30 nights, by stage, with bedtimes and wake-up times](images/web-sleep.png)
+
+![Calories eaten against the target and estimated expenditure, with nutrition for the last 14 days](images/web-energy.png)
+
+On a phone the menu is under **Menu**, top right, and everything fits the narrow screen:
+
+<img src="images/web-phone-today.png" width="300" alt="Today on a phone's browser">
 
 ## How the calorie target works
 
@@ -69,6 +85,8 @@ On Android, choose a photo from your gallery. The app resizes it and uploads it 
 Use **Remove picture** to go back to initials. You, people in your groups, assigned coaches and members,
 people with whom you have a direct message conversation and admins can see your picture.
 If either of you blocks the other, your profile pictures are hidden from each other.
+
+![A conversation with a coach](images/web-messages.png)
 
 - **Messages** are between you and a coach. Group chats under **Social** are visible to the group and its coaches.
 - **Report** sends admins the reported text and your identity. Blocking someone stops direct

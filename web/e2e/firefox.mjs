@@ -30,7 +30,7 @@ async function launch(profile, signal, run) {
   signal.throwIfAborted()
   const binary = process.env.FIREFOX_BIN || 'firefox'
   const child = spawn(binary, ['-headless', '-no-remote', '-profile', profile, '--remote-debugging-port', '0'], {
-    env: { ...process.env, TZ: 'UTC', LANG: 'en_US.UTF-8' },
+    env: { ...process.env, TZ: process.env.FIREFOX_TZ || 'UTC', LANG: 'en_US.UTF-8' }, // tests: UTC; screenshots: the account's zone
     stdio: ['ignore', 'ignore', 'pipe'],
   })
   const closed = new Promise(resolve => child.once('close', resolve))
