@@ -285,6 +285,17 @@ private const val POST_WRITABLE = """
                 WHERE ca.member_id = pa.member_id AND ca.coach_id = p.author_id))))
 """
 
+// A co-coach may edit a post while both still coach a group it addresses.
+// setAudience replaces only recipients the editor manages, preserving hidden recipients.
+private const val POST_EDITABLE = """
+    ($POST_WRITABLE) OR EXISTS (
+        SELECT 1 FROM post_audience pa
+        JOIN group_coaches author ON author.group_id = pa.group_id
+        JOIN group_coaches editor ON editor.group_id = pa.group_id
+        WHERE pa.post_id = p.id AND author.coach_id = p.author_id
+          AND editor.coach_id = ? AND editor.coach_id <> p.author_id)
+"""
+
 class Tasks(private val ds: DataSource) {
     private val json = Json
 
@@ -518,8 +529,9 @@ class Tasks(private val ds: DataSource) {
         val n = ds.connection.use { c ->
             c.autoCommit = false
             try {
-                val n = c.prepareStatement("UPDATE group_posts SET body = ?, photos = ?::jsonb, edited_at = now() WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_WRITABLE)").use { st ->
-                    st.setString(1, body); st.setString(2, photosJson(input.photos)); st.setObject(3, id); st.setObject(4, coach); st.executeUpdate()
+                val n = c.prepareStatement("UPDATE group_posts SET body = ?, photos = ?::jsonb, edited_at = now() WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_EDITABLE)").use { st ->
+                    st.setString(1, body); st.setString(2, photosJson(input.photos)); st.setObject(3, id)
+                    st.setObject(4, coach); st.setObject(5, coach); st.executeUpdate()
                 }
                 if (n > 0) c.setAudience("post_audience", "post_id", id, r, coach)
                 c.commit(); n

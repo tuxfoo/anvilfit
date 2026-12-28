@@ -160,7 +160,8 @@ class AuthorizationTest {
         suspend fun partnerPicture() = c.read("messages").body<List<ConversationView>>().single { it.with.id == a.id }.with.picture
         assertEquals(current, partnerPicture())
         a.send("blocks", mapOf("userId" to c.id))
-        assertEquals(null, partnerPicture())
+        assertTrue(c.read("messages").body<List<ConversationView>>().none { it.with.id == a.id })
+        assertTrue(a.read("messages").body<List<ConversationView>>().none { it.with.id == c.id })
         assertEquals(HttpStatusCode.NotFound, c.read("$path?v=$current").status)
         a.http.delete("/api/v1/blocks/${c.id}") { bearerAuth(a.token) }
         assertEquals(current, partnerPicture())
@@ -193,13 +194,13 @@ class AuthorizationTest {
         }
         c.http.delete("/api/v1/coach/groups/${group.id}") { bearerAuth(c.token) }
         assertEquals(HttpStatusCode.NotFound, b.read(path).status)
-        // An established direct conversation remains a shared context after unassignment.
+        // A previous conversation does not grant profile access after unassignment.
         val conversation = a.read("messages").body<List<ConversationView>>().single { it.with.id == c.id }
         val sent = a.send("comments", NewComment(conversation.id, "Hi"))
         assertEquals(HttpStatusCode.Created, sent.status)
         assertEquals(current, sent.body<CommentView>().author?.picture)
         admin.http.delete("/api/v1/admin/assignments?coachId=${c.id}&memberId=${a.id}") { bearerAuth(admin.token) }
-        assertEquals(HttpStatusCode.OK, c.read(path).status)
+        assertEquals(HttpStatusCode.NotFound, c.read(path).status)
         val moderation = "/api/v1/admin/users/${a.id}/picture"
         assertEquals(HttpStatusCode.Forbidden, c.http.delete(moderation) { bearerAuth(c.token) }.status)
         assertEquals(HttpStatusCode.NoContent, admin.http.delete(moderation) { bearerAuth(admin.token) }.status)

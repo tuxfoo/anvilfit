@@ -642,7 +642,13 @@ class SecurityTest {
         assertEquals(HttpStatusCode.NotFound, read())
         assignments.assign(coach, member, coach)
         Moderation(ds).block(coach, member)
-        assertEquals(HttpStatusCode.NotFound, read())
+        val blocked = client.get("/api/v1/comments?record=$id") { bearerAuth(token) }
+        assertEquals(HttpStatusCode.OK, blocked.status)
+        assertTrue(blocked.body<List<CommentView>>().isEmpty())
+        val coachToken = client.token("coach")
+        val reverse = client.get("/api/v1/comments?record=$id&member=$member") { bearerAuth(coachToken) }
+        assertEquals(HttpStatusCode.OK, reverse.status)
+        assertTrue(reverse.body<List<CommentView>>().isEmpty())
         assertEquals(HttpStatusCode.NotFound, client.put("/api/v1/comments/${msg.id}") {
             bearerAuth(token); contentType(ContentType.Application.Json); setBody(CommentInput("after"))
         }.status)
@@ -943,9 +949,11 @@ class SecurityTest {
         }.body<List<app.anvilfit.server.tasks.GroupPost>>().isEmpty())
         tasks.updateGroup(author, group, GroupInput("Team", listOf("$member"), listOf("$author", "$other")), { true }, { true })
         val id = UUID.fromString(post.id)
-        assertNull(tasks.editAnnouncement(other, id, input.copy(body = "forged")) { true })
+        val edited = assertNotNull(tasks.editAnnouncement(other, id, input.copy(body = "updated")) { true })
+        assertEquals("updated", edited.first.body)
         assertFalse(tasks.deletePost(other, id))
         tasks.leaveGroup(author, group)
+        assertNull(tasks.editAnnouncement(other, id, input.copy(body = "no longer shared")) { true })
         assertNull(tasks.editAnnouncement(author, id, input.copy(groupIds = emptyList(), memberIds = listOf("$other"))) { true })
     }
 

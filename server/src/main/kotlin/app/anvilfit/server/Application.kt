@@ -509,6 +509,15 @@ fun Application.anvilfit(
         return threadFor(principal<UserPrincipal>()!!.userId, subjectId(), uuid, recordsView().first)
             ?: throw MissingException("no such entry")
     }
+    // Preserve the empty-list contract only on the comments endpoint. Hidden DMs grant
+    // no read receipts, reaction access, edits, attachment access or reporting rights.
+    fun ApplicationCall.commentEndpointThread(recordId: String?, reader: UUID, member: UUID): CommentThread? {
+        val id = runCatching { UUID.fromString(recordId) }.getOrNull() ?: throw MissingException("no such entry")
+        threadFor(reader, member, id, recordsView().first)?.let { return it }
+        if (conversations.hiddenFor(reader, member, id)) return null
+        throw MissingException("no such entry")
+    }
+
     fun ApplicationCall.requireCommentThread(member: UUID, id: UUID, me: UUID) {
         val comment = comments.get(member, id, me) ?: throw MissingException("no such comment")
         commentable(comment.recordId)
@@ -1448,8 +1457,10 @@ fun Application.anvilfit(
                 }
                 get("/comments") {
                     val p = call.principal<UserPrincipal>()!!
-                    val record = call.commentable(call.request.queryParameters["record"]).id
-                    val list = comments.list(call.subjectId(), record, p.userId)
+                    val member = call.subjectId()
+                    val record = call.commentEndpointThread(call.request.queryParameters["record"], p.userId, member)?.id
+                        ?: return@get call.respond(emptyList<app.anvilfit.server.comments.CommentView>())
+                    val list = comments.list(member, record, p.userId)
                     comments.markRead(p.userId, record)
                     tell("read") { notifications.markThreadRead(p.userId, record) }
                     call.respond(call.pictures().comments(list))
@@ -1459,7 +1470,8 @@ fun Application.anvilfit(
                     beforeWriting(p.userId)
                     val req = call.receive<NewComment>()
                     val member = call.subjectId()
-                    val rec = call.commentable(req.recordId)
+                    val rec = call.commentEndpointThread(req.recordId, p.userId, member)
+                        ?: throw ForbiddenException("you can't write to this conversation")
                     // Blocking works both ways for writing: no messages to or from, no comments on the other's entries.
                     val others = rec.participants?.filter { it != p.userId } ?: listOf(member).filter { it != p.userId }
                     if (others.any { moderation.eitherBlocked(p.userId, it) }) throw ForbiddenException("you can't write to someone who blocked you or whom you blocked")

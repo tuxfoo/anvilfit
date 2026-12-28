@@ -3,6 +3,7 @@ package app.anvilfit.server.comments
 
 import app.anvilfit.server.coach.PersonRef
 import kotlinx.serialization.Serializable
+import app.anvilfit.server.moderation.unblocked
 import java.util.UUID
 import javax.sql.DataSource
 
@@ -19,6 +20,21 @@ data class ConversationView(
 
 /** Coach ↔ member conversations. Whether the pair may talk (an assignment) is checked by the caller. */
 class Conversations(private val ds: DataSource, private val comments: Comments) {
+    /** Only current participants may get an empty thread in place of a blocked or disabled DM. */
+    internal fun hiddenFor(reader: UUID, member: UUID, id: UUID): Boolean = ds.connection.use { c ->
+        c.prepareStatement("""
+            SELECT 1 FROM conversations conv
+            JOIN coach_access ca USING (coach_id, member_id)
+            JOIN users coach ON coach.id = conv.coach_id AND coach.role <> 'member'
+            JOIN users subject ON subject.id = conv.member_id
+            WHERE conv.id = ? AND conv.member_id = ? AND ? IN (conv.coach_id, conv.member_id)
+              AND (coach.disabled OR subject.disabled OR NOT ${unblocked("conv.coach_id", "conv.member_id")})
+        """).use { st ->
+            st.setObject(1, id); st.setObject(2, member); st.setObject(3, reader)
+            st.executeQuery().use { it.next() }
+        }
+    }
+
     fun getOrCreate(coach: UUID, member: UUID): UUID = ds.connection.use { c ->
         c.prepareStatement("INSERT INTO conversations (id, coach_id, member_id) VALUES (?, ?, ?) ON CONFLICT (coach_id, member_id) DO NOTHING").use { st ->
             st.setObject(1, UUID.randomUUID()); st.setObject(2, coach); st.setObject(3, member); st.executeUpdate()
