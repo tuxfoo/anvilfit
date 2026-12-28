@@ -83,7 +83,7 @@
           </span>
         </div>
         {#key selected.id}
-          <CommentThread recordId={selected.id} memberId={selected.memberId} title={t('messages.messages')} reactToThread={false}
+          <CommentThread recordId={selected.id} memberId={selected.memberId} title={t('messages.messages')} reactToThread={false} senderOnly
             placeholder={t('messages.placeholder', { name: name(selected.with) })} empty={t('messages.empty')}
             onread={read} onchange={() => { load(); refreshBell(); }} />
         {/key}

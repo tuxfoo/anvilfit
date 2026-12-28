@@ -20,13 +20,15 @@
   import ReactionBar, { type ReactionCount } from './ReactionBar.svelte';
   import ReportDialog from './ReportDialog.svelte';
 
-  let { recordId, onchange, onread, memberId, title = t('comments.title'), placeholder, empty, reactToThread = true }: {
+  let { recordId, onchange, onread, memberId, title = t('comments.title'), placeholder, empty, reactToThread = true, senderOnly = false }: {
     recordId: string; onchange?: () => void; onread?: (last?: Comment) => void;
     /** Whose account the thread is in, when it isn't the member being viewed (e.g. a coach's messages). */
     memberId?: string;
     title?: string; placeholder?: string; empty?: string;
     /** Show reactions on the thread's subject (an entry) as well as on each comment. */
     reactToThread?: boolean;
+    /** Only authors delete (direct messages); on your own entries you can also remove others' comments. */
+    senderOnly?: boolean;
   } = $props();
   /** Adds whose thread it is to a path: the explicit member, or the member being viewed. */
   const at = (path: string) => memberId ? `${path}${path.includes('?') ? '&' : '?'}member=${encodeURIComponent(memberId)}` : forMember(path);
@@ -178,7 +180,7 @@
           <span class="muted">{dateTime(c.createdAt, tz())}{c.editedAt ? t('comments.edited') : ''}</span>
           <span class="acts">
             {#if c.mine && editing !== c.id}<button type="button" class="link" onclick={() => { editing = c.id; editBody = c.body; }}>{t('common.edit')}</button>{/if}
-            {#if c.mine || ownEntry}<button type="button" class="link danger" onclick={() => remove(c)}>{t('common.delete')}</button>{/if}
+            {#if c.mine || (ownEntry && !senderOnly)}<button type="button" class="link danger" onclick={() => remove(c)}>{t('common.delete')}</button>{/if}
             {#if !c.mine && c.author}<button type="button" class="link" onclick={() => reportDialog.open({ kind: 'comment', id: c.id, label: t('comments.reportLabel', { name: who(c) }), person: c.author })}>{t('comments.report')}</button>{/if}
           </span>
         </div>
