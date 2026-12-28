@@ -41,6 +41,8 @@ add these lines:
 ANVILFIT_IMAGE=tuxfoo/anvilfit:dev
 ANVILFIT_DEMO=true
 ANVILFIT_BIND=127.0.0.1
+# Where the demo gym is (UTC if left out): its runs, meals and nights happen in this zone.
+ANVILFIT_DEMO_TIME_ZONE=Europe/London
 ```
 
 Then start it and fill it with the demo gym:

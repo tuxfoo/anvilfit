@@ -10,7 +10,7 @@ object Origins {
         "com.garmin.android.apps.connectmobile" to "Garmin Connect", "com.ouraring.oura" to "Oura", "com.withings.wiscale2" to "Withings",
         "com.strava" to "Strava", "fi.polar.polarflow" to "Polar Flow", "com.huawei.health" to "Huawei Health", "com.mi.health" to "Mi Fitness",
         "com.xiaomi.wearable" to "Mi Fitness", "com.zepp" to "Zepp", "com.myfitnesspal.android" to "MyFitnessPal", "com.whoop.android" to "WHOOP",
-        "com.suunto" to "Suunto", "com.coros" to "COROS", "com.urbandroid.sleep" to "Sleep as Android",
+        "com.suunto" to "Suunto", "com.coros" to "COROS", "com.urbandroid.sleep" to "Sleep as Android", "com.health.openscale" to "openScale",
     )
 
     /** The app's name for a known package, else null. AnvilFit itself and file imports are for the caller to word. */

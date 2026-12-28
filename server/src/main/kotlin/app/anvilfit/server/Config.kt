@@ -46,6 +46,8 @@ data class Config(
      * only when this is on.
      */
     val demo: Boolean = false,
+    /** The demo gym's time zone: its made-up days (morning runs, lunch) happen in it, and its accounts use it. */
+    val demoTimeZone: String = "UTC",
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config = Config(
@@ -63,6 +65,9 @@ data class Config(
             trustProxy = env["ANVILFIT_TRUST_PROXY"]?.toBooleanStrict() ?: false,
             publicUrl = env["ANVILFIT_PUBLIC_URL"]?.takeIf { it.isNotBlank() }?.trimEnd('/'),
             demo = env["ANVILFIT_DEMO"]?.toBooleanStrict() ?: false,
+            demoTimeZone = env["ANVILFIT_DEMO_TIME_ZONE"]?.takeIf { it.isNotBlank() }?.also {
+                require(runCatching { kotlinx.datetime.TimeZone.of(it) }.isSuccess) { "ANVILFIT_DEMO_TIME_ZONE: unknown time zone '$it'" }
+            } ?: "UTC",
             foodDbUrl = env["ANVILFIT_FOOD_DB_URL"]?.takeIf { it.isNotBlank() }?.trimEnd('/') ?: "https://world.openfoodfacts.org",
         )
     }

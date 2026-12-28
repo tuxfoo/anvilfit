@@ -130,7 +130,7 @@ const APPS: [string, string][] = [
   ['com.garmin.android.apps.connectmobile', 'Garmin Connect'], ['com.ouraring.oura', 'Oura'], ['com.withings.wiscale2', 'Withings'],
   ['com.strava', 'Strava'], ['fi.polar.polarflow', 'Polar Flow'], ['com.huawei.health', 'Huawei Health'], ['com.mi.health', 'Mi Fitness'],
   ['com.xiaomi.wearable', 'Mi Fitness'], ['com.zepp', 'Zepp'], ['com.myfitnesspal.android', 'MyFitnessPal'], ['com.whoop.android', 'WHOOP'],
-  ['com.suunto', 'Suunto'], ['com.coros', 'COROS'], ['com.urbandroid.sleep', 'Sleep as Android'],
+  ['com.suunto', 'Suunto'], ['com.coros', 'COROS'], ['com.urbandroid.sleep', 'Sleep as Android'], ['com.health.openscale', 'openScale'],
 ];
 /** Friendly name for a data origin (HC package name); an unknown app keeps its package name. */
 export const originLabel = (origin: string) =>
