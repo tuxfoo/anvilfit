@@ -497,18 +497,18 @@ class Accounts(
         ResetLink(token, expires)
     }
 
-    /** Sets a new password with a reset link's token, and signs the account out everywhere. */
-    fun resetPassword(token: String, new: String) {
+    /** Signs out all sessions and returns the reset account's email for clearing login limits. */
+    fun resetPassword(token: String, new: String): String {
         checkNewPassword(new)
-        ds.transaction { c ->
+        return ds.transaction { c ->
             // Take the user lock first, as in issueReset and changePassword. Recheck the
             // link in a fresh statement in case it was replaced while we waited.
             val hash = sha256(token)
-            val userId = c.prepareStatement(
-                "SELECT id FROM users WHERE NOT disabled AND id = (SELECT user_id FROM password_resets WHERE token_hash = ?) FOR UPDATE",
+            val (userId, email) = c.prepareStatement(
+                "SELECT id, email FROM users WHERE NOT disabled AND id = (SELECT user_id FROM password_resets WHERE token_hash = ?) FOR UPDATE",
             ).use { st ->
                 st.setBytes(1, hash)
-                st.executeQuery().use { if (it.next()) it.getObject(1, UUID::class.java) else null }
+                st.executeQuery().use { if (it.next()) it.getObject(1, UUID::class.java) to it.getString(2) else null }
             } ?: throw InvalidResetLinkException()
             c.prepareStatement("DELETE FROM password_resets WHERE user_id = ? RETURNING token_hash, expires_at").use { st ->
                 st.setObject(1, userId)
@@ -524,6 +524,7 @@ class Accounts(
                 st.setString(1, BCrypt.withDefaults().hashToString(12, new.toCharArray())); st.setObject(2, userId); st.executeUpdate()
             }
             c.prepareStatement("DELETE FROM api_tokens WHERE user_id = ?").use { st -> st.setObject(1, userId); st.executeUpdate() }
+            email
         }
     }
 

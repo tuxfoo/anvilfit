@@ -797,10 +797,13 @@ fun Application.anvilfit(
             post("/auth/reset") {
                 val req = call.receive<ResetRequest>()
                 val addr = call.clientAddress(config.trustProxy)
-                tokenMissesByAddress.attempt(addr) {
+                val email = tokenMissesByAddress.attempt(addr) {
                     try { accounts.resetPassword(req.token, req.password) }
                     catch (_: app.anvilfit.server.auth.InvalidResetLinkException) { null }
-                } ?: throw app.anvilfit.server.auth.InvalidResetLinkException()
+                }?.trim()?.lowercase() ?: throw app.anvilfit.server.auth.InvalidResetLinkException()
+                // Proof of mailbox or admin-assisted recovery. Keep address-wide and MFA limits.
+                loginFailuresByEmail.clear(email)
+                loginFailuresByAccount.clear("$email|$addr")
                 call.respond(HttpStatusCode.NoContent)
             }
 

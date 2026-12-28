@@ -300,6 +300,24 @@ class SecurityTest {
     }
 
     @Test
+    fun `only a completed password reset clears the account login delay`() = testApplication {
+        val client = setup()
+        val email = "Member@example.org"
+        val id = UUID.fromString(client.register(email).body<RegisterResponse>().userId)
+        val accounts = app.anvilfit.server.auth.Accounts(pg.postgresDatabase, { true }, 1.hours)
+        val link = accounts.issueReset(id, id)
+        repeat(10) { assertEquals(HttpStatusCode.Unauthorized, client.login(email, "wrong").status) }
+        suspend fun reset(token: String) = client.post("/api/v1/auth/reset") {
+            contentType(ContentType.Application.Json)
+            setBody(ResetRequest(token, "replacement password"))
+        }.status
+        assertEquals(HttpStatusCode.BadRequest, reset("invalid"))
+        assertEquals(HttpStatusCode.TooManyRequests, client.login(email, "correct horse battery").status)
+        assertEquals(HttpStatusCode.NoContent, reset(link.token))
+        assertEquals(HttpStatusCode.OK, client.login(email, "replacement password").status)
+    }
+
+    @Test
     fun `sign-ups from one address are limited`() = testApplication {
         val client = setup()
         repeat(20) { assertEquals(HttpStatusCode.Created, client.register("fake.$it@example.com").status) }
