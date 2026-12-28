@@ -522,8 +522,23 @@ class SecurityTest {
         assertEquals(60L, limiter.retryAfter("key"))
         limiter.attempt("other") { true }
         assertNull(limiter.retryAfter("other"))
-        limiter.attempt<Unit>("other") { null }
+        limiter.attempt<Unit?>("other") { null }
         assertEquals(60L, limiter.retryAfter("other"))
+    }
+
+    @Test
+    fun `only credential failures use the shared second step budget`() {
+        val limiter = RateLimiter(2, 1.minutes)
+        fun attempt(error: Exception) {
+            kotlin.test.assertFailsWith<Exception> {
+                limiter.attempt<Unit>("account", { it is app.anvilfit.server.auth.AccountException }) { throw error }
+            }
+        }
+        attempt(IllegalStateException())
+        attempt(app.anvilfit.server.auth.AccountException("wrong code"))
+        assertTrue(limiter.check("account") { true })
+        assertFalse(limiter.check("account") { false })
+        assertNotNull(limiter.retryAfter("account"))
     }
 
     @Test

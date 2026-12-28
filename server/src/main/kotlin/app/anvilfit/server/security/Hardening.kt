@@ -106,12 +106,15 @@ class RateLimiter(private val limit: Int, private val window: Duration, private 
         return if (left > 0 && b.count >= limit) (left + 999) / 1000 else null
     }
 
-    /** Reserve a slot before starting work. Only a null result spends it permanently. */
-    fun <T : Any> attempt(key: String, check: () -> T?): T? {
+    /** Reserve before starting work. Charge only a null result or a specified credential error. */
+    fun <T> attempt(key: String, countException: (Exception) -> Boolean = { false }, check: () -> T): T {
         val slot = reserve(key)
         var failed = false
         try {
             return check().also { failed = it == null }
+        } catch (e: Exception) {
+            failed = countException(e)
+            throw e
         } finally {
             if (!failed) buckets.computeIfPresent(key) { _, current ->
                 // Another window may have started while this check was running.
@@ -120,6 +123,9 @@ class RateLimiter(private val limit: Int, private val window: Duration, private 
             }
         }
     }
+
+    fun check(key: String, verify: () -> Boolean): Boolean =
+        attempt(key) { verify().takeIf { it } } ?: false
 
     fun consume(key: String) { reserve(key) }
 

@@ -731,13 +731,13 @@ fun Application.anvilfit(
                 fun checkLogin() = accounts.login(req.email, req.password, req.deviceLabel) { id ->
                     if (!twoFactor.isEnabled(id)) true
                     else req.code?.takeIf { it.isNotBlank() }?.let { code ->
-                        secondStepFailures.attempt(id.toString()) { twoFactor.check(id, code).takeIf { it } } ?: false
+                        secondStepFailures.check(id.toString()) { twoFactor.check(id, code) }
                     }
                 }
                 val token = try {
                     loginFailuresByAddress.attempt(addr) {
                         loginFailuresByAccount.attempt("$email|$addr") {
-                            loginFailuresByEmail.attempt(email, ::checkLogin)
+                            loginFailuresByEmail.attempt(email) { checkLogin() }
                         }
                     }
                 } catch (e: app.anvilfit.server.auth.TwoFactorRequiredException) {
@@ -763,9 +763,9 @@ fun Application.anvilfit(
             post("/auth/passkey") {
                 val req = call.receive<PasskeySignIn>()
                 val addr = call.clientAddress(config.trustProxy)
-                guard(loginFailuresByAddress.retryAfter(addr))
-                val userId = try { passkeys.authenticate(req.challengeId, req.credential.toString(), call.relyingParty()) }
-                    catch (e: app.anvilfit.server.auth.PasskeyException) { loginFailuresByAddress.hit(addr); throw e }
+                val userId = loginFailuresByAddress.attempt(addr, { it is app.anvilfit.server.auth.PasskeyException }) {
+                    passkeys.authenticate(req.challengeId, req.credential.toString(), call.relyingParty())
+                }
                 call.respond(accounts.signInVerified(userId, req.deviceLabel))
             }
 
@@ -790,17 +790,17 @@ fun Application.anvilfit(
             post("/auth/verify-email") {
                 val req = call.receive<app.anvilfit.server.email.TokenRequest>()
                 val addr = call.clientAddress(config.trustProxy)
-                tokenMissesByAddress.attempt(addr) { mailer.confirm(req.token).takeIf { it } }
-                    ?: throw IllegalArgumentException("this link doesn't work any more: send a new one from your account page")
+                if (!tokenMissesByAddress.check(addr) { mailer.confirm(req.token) }) {
+                    throw IllegalArgumentException("this link doesn't work any more: send a new one from your account page")
+                }
                 call.respond(HttpStatusCode.NoContent)
             }
             post("/auth/reset") {
                 val req = call.receive<ResetRequest>()
                 val addr = call.clientAddress(config.trustProxy)
-                val email = tokenMissesByAddress.attempt(addr) {
-                    try { accounts.resetPassword(req.token, req.password) }
-                    catch (_: app.anvilfit.server.auth.InvalidResetLinkException) { null }
-                }?.trim()?.lowercase() ?: throw app.anvilfit.server.auth.InvalidResetLinkException()
+                val email = tokenMissesByAddress.attempt(addr, { it is app.anvilfit.server.auth.InvalidResetLinkException }) {
+                    accounts.resetPassword(req.token, req.password)
+                }.trim().lowercase()
                 // Proof of mailbox or admin-assisted recovery. Keep address-wide and MFA limits.
                 loginFailuresByEmail.clear(email)
                 loginFailuresByAccount.clear("$email|$addr")
@@ -2007,9 +2007,9 @@ fun Application.anvilfit(
                     demoLocked(p.userId)
                     val req = call.receive<PasswordChange>()
                     val key = p.userId.toString()
-                    guard(secondStepFailures.retryAfter(key))
-                    if (!accounts.checkPassword(p.userId, req.current)) { secondStepFailures.hit(key); throw AccountException("current password is wrong", "current_password_wrong") }
-                    accounts.changePassword(p.userId, req.current, req.new, call.bearer())
+                    secondStepFailures.attempt(key, { it is AccountException && it.code == "current_password_wrong" }) {
+                        accounts.changePassword(p.userId, req.current, req.new, call.bearer())
+                    }
                     call.respond(HttpStatusCode.NoContent)
                 }
                 // Two-step sign-in with an authenticator app.
@@ -2018,11 +2018,11 @@ fun Application.anvilfit(
                     fun confirm(userId: UUID, req: TwoFactorConfirm, needCode: Boolean) {
                         demoLocked(userId)
                         val key = userId.toString()
-                        guard(secondStepFailures.retryAfter(key))
-                        val ok = accounts.checkPassword(userId, req.password) &&
-                            (!needCode || req.code?.let { twoFactor.check(userId, it) } == true)
+                        val ok = secondStepFailures.check(key) {
+                            accounts.checkPassword(userId, req.password) &&
+                                (!needCode || req.code?.let { twoFactor.check(userId, it) } == true)
+                        }
                         if (!ok) {
-                            secondStepFailures.hit(key)
                             throw if (needCode) AccountException("the password or code isn't right", "password_or_code_wrong") else AccountException("the password isn't right", "current_password_wrong")
                         }
                     }
@@ -2036,9 +2036,8 @@ fun Application.anvilfit(
                     post("/enable") {
                         val p = call.principal<UserPrincipal>()!!
                         val key = p.userId.toString()
-                        guard(secondStepFailures.retryAfter(key))
-                        val codes = try { twoFactor.enable(p.userId, call.receive<TwoFactorCode>().code) }
-                        catch (e: AccountException) { secondStepFailures.hit(key); throw e }
+                        val code = call.receive<TwoFactorCode>().code
+                        val codes = secondStepFailures.attempt(key, { it is AccountException }) { twoFactor.enable(p.userId, code) }
                         call.respond(codes)
                     }
                     post("/recovery-codes") {
@@ -2060,9 +2059,9 @@ fun Application.anvilfit(
                         val p = call.principal<UserPrincipal>()!!
                         demoLocked(p.userId)
                         val key = p.userId.toString()
-                        guard(secondStepFailures.retryAfter(key))
-                        if (!accounts.checkPassword(p.userId, call.receive<PasswordOnly>().password)) {
-                            secondStepFailures.hit(key); throw AccountException("the password isn't right")
+                        val password = call.receive<PasswordOnly>().password
+                        if (!secondStepFailures.check(key) { accounts.checkPassword(p.userId, password) }) {
+                            throw AccountException("the password isn't right")
                         }
                         call.respond(passkeys.registrationOptions(p.userId, p.email, p.email, call.relyingParty()))
                     }
@@ -2093,8 +2092,10 @@ fun Application.anvilfit(
                     val p = call.principal<UserPrincipal>()!!
                     demoLocked(p.userId)
                     val key = p.userId.toString()
-                    guard(secondStepFailures.retryAfter(key))
-                    if (!accounts.checkPassword(p.userId, call.receive<DeleteAccountRequest>().password)) { secondStepFailures.hit(key); throw AccountException("password is wrong", "current_password_wrong") }
+                    val password = call.receive<DeleteAccountRequest>().password
+                    if (!secondStepFailures.check(key) { accounts.checkPassword(p.userId, password) }) {
+                        throw AccountException("password is wrong", "current_password_wrong")
+                    }
                     accounts.delete(p.userId)
                     call.respond(HttpStatusCode.NoContent)
                 }
