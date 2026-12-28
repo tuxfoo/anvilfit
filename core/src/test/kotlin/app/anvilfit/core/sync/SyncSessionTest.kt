@@ -107,4 +107,62 @@ class SyncSessionTest {
         assertEquals(0, outbox.items.size)
         assertEquals(2, res.sent)
     }
+
+    /** A server with [records] (by seq) for feed [feed]; remembers where each pull started. */
+    private class FeedServer(val feed: String, val records: List<SyncRecord>) : SyncTransport {
+        val pulls = mutableListOf<Long>()
+        override suspend fun push(changes: List<SyncChange>) = PushResponse(emptyList(), emptyList())
+        override suspend fun pull(since: Long): ChangesResponse {
+            pulls += since
+            val next = records.filter { it.seq > since }
+            return ChangesResponse(next, next.lastOrNull()?.seq ?: since, hasMore = false, feed = feed, latest = records.maxOfOrNull { it.seq } ?: 0)
+        }
+    }
+
+    private class Copy : RecordSink {
+        val records = mutableListOf<SyncRecord>()
+        var resets = 0
+        override fun store(records: List<SyncRecord>) { this.records += records }
+        override fun reset() { resets++; records.clear() }
+    }
+
+    @Test
+    fun `an account recreated on the server replaces the device's copy`() {
+        // The phone had the old account's records up to seq 500; the account was recreated (new feed).
+        val copy = Copy().apply { store(listOf(record("old", 500))) }
+        val server = FeedServer("new-account", listOf(record("a", 600), record("b", 601)))
+        val res = blocking { SyncSession(server, FakeOutbox(0, ::change), copy).run(cursor = 500, feed = "old-account") }
+        assertEquals(1, copy.resets)
+        assertEquals(listOf("a", "b"), copy.records.map { it.id }, "the old copy is gone, the new one pulled from the start")
+        assertEquals(listOf(500L, 0L), server.pulls)
+        assertEquals("new-account", res.feed)
+        assertEquals(601, res.cursor)
+        assertEquals(2, res.received)
+        assertEquals(true, res.reset)
+    }
+
+    @Test
+    fun `a server restored from an older backup is pulled again`() {
+        // Same account, but the phone's cursor (900) is past the server's newest change (700).
+        val copy = Copy().apply { store(listOf(record("lost-in-restore", 900))) }
+        val server = FeedServer("acct", listOf(record("a", 650), record("b", 700)))
+        val res = blocking { SyncSession(server, FakeOutbox(0, ::change), copy).run(cursor = 900, feed = "acct") }
+        assertEquals(1, copy.resets)
+        assertEquals(listOf("a", "b"), copy.records.map { it.id })
+        assertEquals(700, res.cursor)
+    }
+
+    @Test
+    fun `an ordinary sync keeps the copy`() {
+        val copy = Copy().apply { store(listOf(record("a", 650))) }
+        val server = FeedServer("acct", listOf(record("a", 650), record("b", 700)))
+        // First sync after an update: no feed remembered yet, so it's only noted.
+        val first = blocking { SyncSession(server, FakeOutbox(0, ::change), copy).run(cursor = 650, feed = null) }
+        assertEquals(0, copy.resets)
+        assertEquals("acct", first.feed)
+        val again = blocking { SyncSession(server, FakeOutbox(0, ::change), copy).run(cursor = first.cursor, feed = first.feed) }
+        assertEquals(0, copy.resets)
+        assertEquals(false, again.reset)
+        assertEquals(listOf("a", "b"), copy.records.map { it.id })
+    }
 }

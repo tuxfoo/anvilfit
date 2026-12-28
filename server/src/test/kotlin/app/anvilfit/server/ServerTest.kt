@@ -2581,6 +2581,21 @@ class ServerTest {
     }
 
     @Test
+    fun `the feed says whose it is and how far it goes, so a device can tell a reset server`() = testApplication {
+        val client = setup()
+        val alice = client.newUser("alice@example.com")
+        val bob = client.newUser("bob@example.com")
+        client.push(alice, water(ml = 1), water(ml = 2))
+        val all = client.pull(alice)
+        val later = client.get("/api/v1/sync/changes?since=${all.cursor}") { bearerAuth(alice) }.body<ChangesResponse>()
+        assertEquals(client.idOf(alice), all.feed)
+        assertEquals(all.cursor, all.latest, "the newest change")
+        assertEquals(all.cursor, later.latest, "also on an empty page")
+        assertEquals(client.idOf(bob), client.pull(bob).feed)
+        assertEquals(0L, client.pull(bob).latest, "nothing yet")
+    }
+
+    @Test
     fun `pull pages through large feeds`() = testApplication {
         val client = setup()
         val token = client.newUser()

@@ -41,7 +41,12 @@ class SyncRepository(private val ds: DataSource) {
             }
         }
         val page = rows.take(capped)
-        return ChangesResponse(page, cursor = page.lastOrNull()?.seq ?: since, hasMore = rows.size > capped)
+        val latest = ds.connection.use { c ->
+            c.prepareStatement("SELECT coalesce(max(seq), 0) FROM records WHERE user_id = ?").use { st ->
+                st.setObject(1, userId); st.executeQuery().use { it.next(); it.getLong(1) }
+            }
+        }
+        return ChangesResponse(page, cursor = page.lastOrNull()?.seq ?: since, hasMore = rows.size > capped, feed = userId.toString(), latest = latest)
     }
 
     /**

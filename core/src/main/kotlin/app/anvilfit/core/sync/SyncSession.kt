@@ -22,6 +22,9 @@ interface Outbox {
 /** Where pulled records go on the device. */
 fun interface RecordSink {
     fun store(records: List<SyncRecord>)
+
+    /** Drop the device's copy of this account's server records (not what's waiting to be sent). */
+    fun reset() {}
 }
 
 data class SyncResult(
@@ -31,6 +34,10 @@ data class SyncResult(
     /** The change-feed position to start from next time. */
     val cursor: Long,
     val rejected: List<Rejection>,
+    /** The server's feed id, to pass to the next [SyncSession.run]. */
+    val feed: String? = null,
+    /** True when the device's copy was dropped and pulled again (a reset or restored server). */
+    val reset: Boolean = false,
 )
 
 /**
@@ -42,6 +49,10 @@ data class SyncResult(
  * If the server says a batch is too large, smaller batches are sent.
  * [allowed] is asked just before sending: what it turns down is dropped from the outbox, so nothing queued
  * before the person stopped sharing it goes out afterwards.
+ *
+ * If the server's feed isn't the one synced before (the account was recreated), or the device is past
+ * the server's newest change (the server was restored from a backup), the device's copy no longer
+ * matches: it's dropped and pulled again from the start, once.
  */
 class SyncSession(
     private val transport: SyncTransport,
@@ -51,7 +62,7 @@ class SyncSession(
     private val maxPages: Int = 40,
     private val allowed: (SyncChange) -> SyncChange? = { it },
 ) {
-    suspend fun run(cursor: Long): SyncResult {
+    suspend fun run(cursor: Long, feed: String? = null): SyncResult {
         var sent = 0
         val rejected = mutableListOf<Rejection>()
         var size = batchSize
@@ -75,13 +86,25 @@ class SyncSession(
         }
         var at = cursor
         var received = 0
+        var current = feed
+        var reset = false
         for (page in 1..maxPages) {
-            val res = transport.pull(at)
+            var res = transport.pull(at)
+            val otherFeed = current != null && res.feed != null && res.feed != current
+            val ahead = at > 0 && res.latest != null && at > res.latest!!
+            if (!reset && (otherFeed || ahead)) {
+                reset = true
+                sink.reset()
+                at = 0
+                received = 0
+                res = transport.pull(0)
+            }
+            current = res.feed ?: current
             sink.store(res.records)
             received += res.records.size
             at = res.cursor
             if (!res.hasMore) break
         }
-        return SyncResult(sent, received, at, rejected)
+        return SyncResult(sent, received, at, rejected, current, reset)
     }
 }
