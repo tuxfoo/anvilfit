@@ -123,7 +123,7 @@ class Comments(private val ds: DataSource) {
     /** The author can delete their comment; the member can delete any comment on their own entries. */
     fun delete(member: UUID, id: UUID, by: UUID): Boolean = ds.connection.use { c ->
         c.prepareStatement(
-            "UPDATE comments SET deleted = TRUE, body = '', photos = '[]', voice = NULL WHERE id = ? AND member_id = ? AND NOT deleted AND (author_id = ? OR member_id = ?)",
+            "UPDATE comments SET deleted = TRUE, body = '', photos = '[]', voice = NULL WHERE id = ? AND member_id = ? AND NOT deleted AND (author_id = ? OR (member_id = ? AND NOT EXISTS (SELECT 1 FROM conversations conv WHERE conv.id = comments.record_id)))",
         ).use { st ->
             st.setObject(1, id); st.setObject(2, member); st.setObject(3, by); st.setObject(4, by)
             st.executeUpdate() > 0

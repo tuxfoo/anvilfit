@@ -966,4 +966,52 @@ class SecurityTest {
         }.status)
         assertNotNull(chat.ref(post))
     }
+
+    @Test
+    fun directMessageDeletionIsAuthorOnly() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        CoachAssignments(ds).assign(coach, member, coach)
+        val comments = Comments(ds)
+        val id = Conversations(ds, comments).getOrCreate(coach, member)
+        val msg = comments.add(member, id, coach, CommentInput("from the coach"))
+        assertFalse(comments.delete(member, UUID.fromString(msg.id), member))
+        assertTrue(comments.delete(member, UUID.fromString(msg.id), coach))
+    }
+
+    @Test
+    fun staleChatAccessCannotWrite() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val group = group(coach, member)
+        val chat = GroupChat(ds)
+        val access = chat.access(member, group)!!
+        val post = chat.add(access, member, ChatInput("before"))
+        Tasks(ds).updateGroup(coach, group, GroupInput("Team"), { true })
+        kotlin.test.assertFailsWith<ChatException> { chat.add(access, member, ChatInput("after")) }
+        assertFalse(chat.edit(post, member, ChatInput("changed")))
+        assertFalse(chat.delete(post, member, false))
+        kotlin.test.assertFailsWith<ChatException> { chat.react(post, member, "👍", true) }
+    }
+
+    @Test
+    fun disabledRecipientsAndConversations() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        CoachAssignments(ds).assign(coach, member, coach)
+        val conv = Conversations(ds, Comments(ds))
+        val id = conv.getOrCreate(coach, member)
+        val bell = Notifications(ds)
+        var sent = false
+        bell.listener = { _, _, _, _, _, _ -> sent = true }
+        ds.connection.use { c -> c.createStatement().use { it.execute("UPDATE users SET disabled = true WHERE id = '$member'") } }
+        bell.notify(listOf(member), NotificationType.COMMENT, member, coach, "message", id, null, "comment:$id")
+        assertFalse(sent)
+        assertTrue(conv.list(coach, CoachAssignments(ds).membersOf(coach), true).isEmpty())
+        val chat = group(coach, member)
+        assertNull(GroupChat(ds).access(member, chat))
+    }
 }
