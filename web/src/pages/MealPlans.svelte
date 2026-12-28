@@ -153,7 +153,7 @@
 </div>
 <p class="muted">{whose ? t('mealPlans.introViewing', { name: whose }) : canGive ? t('mealPlans.introCoach') : t('mealPlans.intro')}</p>
 {#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-{#if notice}<p class="ok" role="status">{notice}</p>{/if}
+<p class="ok" role="status" class:sr-only={!notice}>{notice}</p>
 
 {#if editing}
   {@const p = editing.plan}

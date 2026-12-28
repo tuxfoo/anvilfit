@@ -336,7 +336,7 @@
   </div>
 {/if}
 {#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-{#if notice}<p class="ok" role="status">{notice} <a href="#/today">{t('workouts.seeToday')}</a></p>{/if}
+<p class="ok" role="status" class:sr-only={!notice}>{#if notice}{notice} <a href="#/today">{t('workouts.seeToday')}</a>{/if}</p>
 
 {#if editingW}
   {@const w = editingW}

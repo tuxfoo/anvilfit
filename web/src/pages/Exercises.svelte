@@ -196,7 +196,7 @@
     </button>
   </div>
 {/if}
-{#if notice}<p class="ok" role="status">{notice}</p>{/if}
+<p class="ok" role="status" class:sr-only={!notice}>{notice}</p>
 
 {#if tab === 'equipment' && !editing && !openId}
   <EquipmentEditor onsaved={() => search()} />

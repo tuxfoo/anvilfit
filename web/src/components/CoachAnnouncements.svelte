@@ -79,7 +79,7 @@
       bind:value={body} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
     <PhotoAttach bind:photos />
     {#if error}<p class="error small" id="coachAnnouncements-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-    {#if saved}<p class="small" role="status">{saved}</p>{/if}
+    <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
     <div class="row">
       <button class="primary" disabled={busy}>{editing ? t('coachAnnouncements.saveChanges') : t('coachAnnouncements.post')}</button>
       {#if editing}<button type="button" onclick={reset}>{t('common.cancel')}</button>{/if}

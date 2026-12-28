@@ -125,9 +125,10 @@ export const scenarios = {
       assert.deepEqual(a.api.savedSettings.hiddenFromCoaches, ['food'])
     })
 
+    await b.evaluate("window.saveStatus = $('form [role=status]')")
     await b.fill('main input[max="240"]', '180')
     await b.click('form .writes .primary')
-    await b.wait("$('form [role=status]')")
+    await b.wait("saveStatus?.isConnected && saveStatus.textContent.trim() === 'Settings saved.'")
     assert.equal(b.api.savedSettings.maxHrOverride, 180)
     assert.deepEqual(b.api.savedSettings.hiddenFromCoaches, ['food'], 'Settings must preserve Food hidden in another tab')
 
@@ -328,8 +329,10 @@ export const scenarios = {
     await t.click('fieldset.share input[value=sleep]')
     await t.wait("$('main [role=alert]')?.innerText.includes('Settings unavailable')")
     assert.equal(await t.evaluate("$('fieldset.share input[value=sleep]').checked"), true, 'Failed opt-out must still show sharing on')
+    await t.wait("document.getElementById($('fieldset.share input[value=sleep]').getAttribute('aria-describedby'))?.textContent.includes('Settings unavailable')")
     await t.fill('.privacy select', '500')
     await t.wait("$('.privacy select:enabled') && $('.privacy ~ [role=alert]')?.innerText.includes('Settings unavailable')")
+    await t.wait("document.getElementById($('.privacy select').getAttribute('aria-describedby'))?.textContent.includes('Settings unavailable')")
     assert.equal(await t.evaluate("$('.privacy select').value"), '200', 'Failed change must show the saved radius')
     t.api.rejectSettings = false
     await toggleSharing(t, 'sleep', false)

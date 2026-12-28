@@ -7,6 +7,7 @@
 
   let { busy = $bindable(false), hint = false }: { busy?: boolean; hint?: boolean } = $props();
   const METRES = [0, 100, 200, 500, 1000];
+  const errorId = $props.id();
   let error = $state('');
   let saved = $state(false);
   const name = (m: number) => (m === 0 ? t('account.dontHide') : m === 1000 ? t('account.n1Km') : t('units.metres', { v: m }));
@@ -25,13 +26,13 @@
 </script>
 
 <label class="privacy small">{t('account.hideStartEndShared')}
-  <select value={String(session.settings?.routePrivacyM ?? 200)} disabled={busy} onchange={(e) => set(e.currentTarget)}>
+  <select aria-describedby={error ? errorId : undefined} value={String(session.settings?.routePrivacyM ?? 200)} disabled={busy} onchange={(e) => set(e.currentTarget)}>
     {#each METRES as m (m)}<option value={String(m)}>{name(m)}</option>{/each}
   </select>
-  {#if saved}<span class="muted" role="status">{t('routePrivacy.saved')}</span>{/if}
+  <span class="muted" role="status" class:sr-only={!saved}>{saved ? t('routePrivacy.saved') : ''}</span>
 </label>
 {#if hint}<p class="small muted">{t('routePrivacy.hint')}</p>{/if}
-{#if error}<p class="small error" role="alert">{error}</p>{/if}
+{#if error}<p class="small error" id={errorId} role="alert">{error}</p>{/if}
 
 <style>
   .privacy { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

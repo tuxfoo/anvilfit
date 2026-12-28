@@ -13,6 +13,7 @@
   let doable = $state(false);
   let results = $state<ExerciseSummary[]>([]);
   let searched = $state(false);
+  const errorId = $props.id();
   let error = $state('');
   let seq = 0;
   let attempt = $state(0);
@@ -44,11 +45,11 @@
     [e.primaryMuscles.map(muscleLabel).join(', '), e.equipment.length ? e.equipment.map(equipmentLabel).join(', ') : t('exercises.bodyweight')].filter(Boolean).join(' · ');
 </script>
 
-{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
+{#if error}<p class="error" id={errorId} role="alert">{error} <button type="button" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
 
 <div class="picker">
   <div class="row">
-    <input type="search" bind:this={search} bind:value={q} maxlength="100" placeholder={t('workouts.findExercise')} aria-label={t('workouts.findExercise')} />
+    <input aria-describedby={error ? errorId : undefined} type="search" bind:this={search} bind:value={q} maxlength="100" placeholder={t('workouts.findExercise')} aria-label={t('workouts.findExercise')} />
     {#if hasEquipment}<label class="small"><input type="checkbox" bind:checked={doable} />{t('exercises.doable')}</label>{/if}
   </div>
   {#if results.length}

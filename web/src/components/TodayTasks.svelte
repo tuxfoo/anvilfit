@@ -270,7 +270,7 @@
         <div class="row">
           <button class="primary" disabled={ownBusy}>{ownEditing ? tr('tasks.today.saveChanges') : tr('tasks.today.add')}</button>
           {#if ownEditing}<button type="button" onclick={resetOwn}>{tr('common.cancel')}</button>{/if}
-          {#if ownMsg}<span class="small" role="status">{ownMsg}</span>{/if}
+          <span class="small" role="status" class:sr-only={!ownMsg}>{ownMsg}</span>
         </div>
         {#if own.length}
           <ul class="own-list">

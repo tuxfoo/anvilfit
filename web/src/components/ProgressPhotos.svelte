@@ -151,7 +151,7 @@
     </div>
     {#if atFromPhoto && at === atFromPhoto}<p class="small muted">{t('progressPhotos.dateTimeFromPhoto')}</p>{/if}
     {#if error}<p class="error small" id="photos-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-    {#if saved}<p class="small" role="status">{saved}</p>{/if}
+    <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
     <div><button class="primary" disabled={busy || uploading != null}>{t('progressPhotos.savePhotos')}</button></div>
   </form>
 

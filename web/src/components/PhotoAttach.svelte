@@ -10,6 +10,7 @@
     photos?: string[]; max?: number; disabled?: boolean; label?: string;
   } = $props();
   let busy = $state(false);
+  const errorId = $props.id();
   let error = $state('');
 
   async function add(e: Event) {
@@ -31,11 +32,11 @@
   {#if photos.length < max}
     <label class="pick small" class:disabled={disabled || busy}>
       {busy ? t('photos.uploading') : t('photos.addLabel', { label })}
-      <input type="file" accept="image/*" multiple onchange={add} disabled={disabled || busy} />
+      <input aria-describedby={error ? errorId : undefined} type="file" accept="image/*" multiple onchange={add} disabled={disabled || busy} />
     </label>
   {/if}
 </div>
-{#if error}<p class="error small" role="alert">{error}</p>{/if}
+{#if error}<p class="error small" id={errorId} role="alert">{error}</p>{/if}
 
 <style>
   .attach-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

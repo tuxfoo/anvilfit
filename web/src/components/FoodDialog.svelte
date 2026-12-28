@@ -362,7 +362,7 @@
             {fave ? t('food.unfavourite') : t('food.favourite')}</button></div>
         {/if}
       {/if}
-      {#if scanMsg}<p class="small" role="status">{scanMsg}</p>{/if}
+      <p class="small" role="status" class:sr-only={!scanMsg}>{scanMsg}</p>
       {#if product && !record}
         <div class="product" aria-label={t('food.fromOpenFoodFacts')}>
           <div class="spread">

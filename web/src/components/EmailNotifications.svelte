@@ -59,7 +59,7 @@
         <p class="small muted">{t('emailNotify.english')}</p>
       {/if}
     {/if}
-    {#if msg}<p class="small" role="status">{msg}</p>{/if}
+    <p class="small" role="status" class:sr-only={!msg}>{msg}</p>
     {#if error}<p class="small error" role="alert">{error}</p>{/if}
   </section>
 {/if}

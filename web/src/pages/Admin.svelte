@@ -294,7 +294,7 @@
         </fieldset>
       </form>
       {#if bError}<p class="error small" id="admin-error" role="alert">{bError}</p>{/if}
-      {#if bMessage}<p class="small" role="status">{bMessage}</p>{/if}
+      <p class="small" role="status" class:sr-only={!bMessage}>{bMessage}</p>
     </section>
 
     {#if session.me.isAdmin}
@@ -347,7 +347,7 @@
               <button class="primary" disabled={busy}>{t('common.save')}</button>
             </form>
             <p class="small muted">{t('admin.storageHelp', { total: mb(Object.values(storage).reduce((a, b) => a + b, 0)) })}</p>
-            {#if quotaMessage}<p class="small" role="status">{quotaMessage}</p>{/if}
+            <p class="small" role="status" class:sr-only={!quotaMessage}>{quotaMessage}</p>
           {/if}
         </section>
 
@@ -366,7 +366,7 @@
                 <button class="primary" disabled={busy}>{t('common.save')}</button>
                 <button type="button" disabled={busy} onclick={() => (mapForm = { ...mapForm!, ...OSM })}>{t('admin.useOpenstreetmap')}</button>
               </div>
-              {#if mapMessage}<p class="small" role="status">{mapMessage}</p>{/if}
+              <p class="small" role="status" class:sr-only={!mapMessage}>{mapMessage}</p>
             </form>
           {/if}
         </section>
@@ -439,7 +439,7 @@
         </div>
       {/if}
     </section>
-      {#if message}<p class="small" role="status">{message}</p>{/if}
+      <p class="small" role="status" class:sr-only={!message}>{message}</p>
       <CoachAssignments {coaches} bind:assignments />
       <InviteLinks {coaches} groups={adminGroups} />
     </div>

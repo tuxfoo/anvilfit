@@ -160,7 +160,7 @@
   {/if}
 
   <div class="row end">
-    {#if notice}<span class="ok small" role="status">{notice}</span>{/if}
+    <span class="ok small" role="status" class:sr-only={!notice}>{notice}</span>
     <button class="primary" disabled={busy || !dirty || problems.some(Boolean)}>{t('common.save')}</button>
   </div>
 </form>

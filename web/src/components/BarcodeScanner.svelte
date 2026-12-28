@@ -110,7 +110,7 @@
       <div class="guide" aria-hidden="true"></div>
     </div>
   {/if}
-  {#if status}<p class="small muted" role="status">{status}</p>{/if}
+  <p class="small muted" role="status" class:sr-only={!status}>{status}</p>
   {#if error}<p class="error small" id="barcodescanner-error" role="alert">{error}</p>{/if}
   <div class="ways">
     <label class="button-like">

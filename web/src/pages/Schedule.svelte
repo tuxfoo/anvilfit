@@ -154,7 +154,7 @@
   </div>
 {/if}
 {#if error}<p class="error schedule-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-{#if notice}<p class="ok" role="status">{notice}</p>{/if}
+<p class="ok" role="status" class:sr-only={!notice}>{notice}</p>
 
 {#if tab === 'book'}
   <section class="card">

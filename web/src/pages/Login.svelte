@@ -104,12 +104,11 @@
   {#if forgotting}
   <form class="card" onsubmit={sendForgot}>
     <BrandMark size="login" />
-    {#if forgotSent}
-      <p role="status">{t('login.forgotSent', { email })}</p>
-    {:else}
+    <p role="status" class:sr-only={!forgotSent}>{forgotSent ? t('login.forgotSent', { email }) : ''}</p>
+    {#if !forgotSent}
       <p class="muted small">{t('login.forgotExplain')}</p>
-      <label>{t('login.email')} <input type="email" bind:value={email} required autocomplete="email" /></label>
-      {#if error}<p class="error small" role="alert">{error}</p>{/if}
+      <label>{t('login.email')} <input type="email" aria-describedby={error ? 'login-error' : undefined} bind:value={email} required autocomplete="email" /></label>
+      {#if error}<p class="error small" id="login-error" role="alert">{error}</p>{/if}
       <button class="primary" disabled={busy}>{t('login.forgotSend')}</button>
     {/if}
     <button type="button" onclick={() => { forgotting = false; forgotSent = false; error = ''; }}>{t('login.backToSignIn')}</button>
@@ -152,9 +151,9 @@
       </label>
       <p class="muted small">{t('login.lostPhone')}</p>
     {:else}
-      <label>{t('login.email')} <input type="email" bind:value={email} required autocomplete="email" readonly={!!(offer?.email && mode === 'register')} /></label>
+      <label>{t('login.email')} <input type="email" aria-describedby={error ? 'login-error' : undefined} bind:value={email} required autocomplete="email" readonly={!!(offer?.email && mode === 'register')} /></label>
       <label>{t('login.password')}
-        <input type="password" bind:value={password} required minlength={mode === 'register' ? 10 : undefined}
+        <input type="password" aria-describedby={error ? 'login-error' : undefined} bind:value={password} required minlength={mode === 'register' ? 10 : undefined}
           autocomplete={mode === 'signin' ? 'current-password' : 'new-password'} />
       </label>
     {/if}

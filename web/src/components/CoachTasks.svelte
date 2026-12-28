@@ -107,7 +107,7 @@
       <RichEditor bind:value={form.details} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
     <PhotoAttach bind:photos={fields.photos} label={tr('coachTasks.addPicture')} />
     {#if error}<p class="error small" id="coachTasks-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{tr('common.reload')}</button></p>{/if}
-    {#if saved}<p class="small" role="status">{saved}</p>{/if}
+    <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
     <div class="row">
       <button class="primary" disabled={busy || !members.length}>{editing ? tr('coachTasks.saveChanges') : tr('coachTasks.setTask')}</button>
       {#if editing}<button type="button" onclick={cancelEdit}>{tr('common.cancel')}</button>{/if}

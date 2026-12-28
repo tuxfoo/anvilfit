@@ -269,13 +269,14 @@
     <div class="import writes">
       <label class="filebtn" class:disabled={!!importing}>
         {importing || t('log.importFiles')}
-        <input type="file" multiple accept=".gpx,.tcx,.fit,.kml,.kmz,.geojson,.json" onchange={importRoutes} disabled={!!importing} />
+        <input type="file" aria-describedby={importResults.some(r => !r.ok) ? 'import-results' : undefined} multiple accept=".gpx,.tcx,.fit,.kml,.kmz,.geojson,.json" onchange={importRoutes} disabled={!!importing} />
       </label>
       <span class="small muted">{t('log.gpxTcxFitKml')}</span>
       <label class="merge small"><input type="checkbox" bind:checked={mergeImports} /> {t('log.addRouteMatchingWorkout')}</label>
     </div>
+    <span class="sr-only" role="status">{importing ? t('log.importing') : importResults.length ? t('log.importSummary', { count: importResults.length, failed: importResults.filter(r => !r.ok).length }) : ''}</span>
     {#if importResults.length}
-      <ul class="results small" role="status">
+      <ul class="results small" id="import-results">
         {#each importResults as r (r)}
           <li class:error={!r.ok}>
             {#if r.ok && r.record}<button class="entry" onclick={() => { const w = r.record!; const day = isoToZoned(w.startTime, tz()).slice(0, 10); if (day !== date) go('log', { date: day }); workoutDialog.open(w); }}>{r.text}</button>

@@ -27,6 +27,7 @@
   let customVal = $state<number | null>(null);
   let records = $state<SyncRecord[]>([]);
   let error = $state('');
+  const measurementError = $derived(error === t('checkins.enterOne') ? 'measurement-error' : undefined);
   let saved = $state('');
   let busy = $state(false);
 
@@ -147,20 +148,20 @@
 {#if viewing}
   <p class="small"><Trans key="checkins.forMember" values={{ name: viewing.displayName || viewing.email }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
 {/if}
-<form class="card form" aria-describedby={error === t('checkins.enterOne') ? 'measurement-error' : undefined} oninput={checkIn.input} onsubmit={submit}>
+<form class="card form" aria-describedby={measurementError} oninput={checkIn.input} onsubmit={submit}>
   <label class="when">{t('checkins.dateTime')} <input type="datetime-local" bind:value={at} use:noFuture={tz()} required /></label>
   <fieldset>
     <legend>{t('checkins.body')}</legend>
     <div class="form-grid">
-      <label>{t('checkins.weightUnit', { unit: weightUnit(units()) })} <input type="number" step="0.1" min="20" max="700" bind:value={weightVal} /></label>
-      <label>{t('checkins.bodyFat')} <input type="number" step="0.1" min="2" max="75" bind:value={bodyFat} /></label>
+      <label>{t('checkins.weightUnit', { unit: weightUnit(units()) })} <input aria-describedby={measurementError} type="number" step="0.1" min="20" max="700" bind:value={weightVal} /></label>
+      <label>{t('checkins.bodyFat')} <input aria-describedby={measurementError} type="number" step="0.1" min="2" max="75" bind:value={bodyFat} /></label>
     </div>
   </fieldset>
   <fieldset>
     <legend>{t('checkins.tapeMeasurementsCm')}</legend>
     <div class="form-grid">
       {#each tape as [type, label]}
-        <label>{label} <input type="number" step="0.1" min="5" max="300" bind:value={tapeVals[type]} /></label>
+        <label>{label} <input aria-describedby={measurementError} type="number" step="0.1" min="5" max="300" bind:value={tapeVals[type]} /></label>
       {/each}
     </div>
   </fieldset>
@@ -168,11 +169,11 @@
     <legend>{t('checkins.custom')}</legend>
     <div class="form-grid">
       <label>{t('checkins.name')} <input bind:value={customName} placeholder={t('checkins.eGGripStrength')} /></label>
-      <label>{t('checkins.value')} <input type="number" step="any" bind:value={customVal} /></label>
+      <label>{t('checkins.value')} <input aria-describedby={measurementError} type="number" step="any" bind:value={customVal} /></label>
     </div>
   </fieldset>
   {#if error}<p class="error small" id="measurement-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-  {#if saved}<p class="small" role="status">{saved}</p>{/if}
+  <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
   <div><button class="primary" disabled={busy}>{t('checkins.saveCheck')}</button></div>
 </form>
 

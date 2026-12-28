@@ -86,7 +86,7 @@
       </div>
     </form>
   {/if}
-  {#if message}<p class="small" role="status">{message}</p>{/if}
+  <p class="small" role="status" class:sr-only={!message}>{message}</p>
   {#if error}<p class="small error" role="alert">{error}{#if !view} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button>{/if}</p>{/if}
 </section>
 
