@@ -1856,6 +1856,28 @@ class ServerTest {
     }
 
     @Test
+    fun `the demo gym lives in its own time zone`() = testApplication {
+        val db = pg.postgresDatabase
+        assertFailsWith<IllegalArgumentException> { Config.fromEnv(mapOf("ANVILFIT_DB_PASSWORD" to "x", "ANVILFIT_DEMO_TIME_ZONE" to "Mars/Olympus")) }
+        app.anvilfit.server.tools.DemoSeed.run(db, config.copy(demo = true, demoTimeZone = "Asia/Tokyo"), 7)
+        val tokyo = java.time.ZoneId.of("Asia/Tokyo")
+        db.connection.use { c ->
+            // Every account uses the zone, and morning runs start in the morning there.
+            c.createStatement().use { st ->
+                st.executeQuery("SELECT DISTINCT settings->>'timeZone' FROM user_settings").use { rs ->
+                    val zones = buildList { while (rs.next()) add(rs.getString(1)) }
+                    assertEquals(listOf("Asia/Tokyo"), zones)
+                }
+                st.executeQuery("SELECT start_time FROM records WHERE kind = 'exercise_session' AND payload->>'title' = 'Morning run'").use { rs ->
+                    var n = 0
+                    while (rs.next()) { n++; assertTrue(rs.getTimestamp(1).toInstant().atZone(tokyo).hour < 12, "a morning run in the morning") }
+                    assertTrue(n > 0, "the week has morning runs")
+                }
+            }
+        }
+    }
+
+    @Test
     fun `a demo server resets to a made-up gym whose shared accounts can't be locked`() = testApplication {
         val db = pg.postgresDatabase
         val demo = config.copy(demo = true)

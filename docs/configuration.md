@@ -22,6 +22,7 @@ Changes on **Server admin** take effect when saved.
 | `ANVILFIT_FOOD_DB_URL` | `https://world.openfoodfacts.org` | Where barcodes are looked up, for example your own mirror. |
 | `ANVILFIT_MEDIA_KEY_LOST` | `false` | Start without the old media key, giving up what it protected. See [the lost key](backup.md#if-the-key-is-missing). |
 | `ANVILFIT_DEMO` | `false` | Demo mode. **Never on a server with real data.** See [Demo server](demo-server.md). |
+| `ANVILFIT_DEMO_TIME_ZONE` | `UTC` | Demo mode only: the time zone the demo gym lives in (for example `Europe/London`), so morning runs happen in the morning there. |
 
 ## On the Server admin page
 

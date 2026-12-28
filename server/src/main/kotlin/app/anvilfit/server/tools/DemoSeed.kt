@@ -82,7 +82,8 @@ object DemoSeed {
         val accounts = Accounts(ds, registrationOpen = { true }, tokenLifetime = 1.days)
         val settings = SettingsRepository(ds)
         val sync = SyncRepository(ds)
-        val today = Clock.System.now().toLocalDateTime(TimeZone.UTC).date
+        val zone = TimeZone.of(config.demoTimeZone)
+        val today = Clock.System.now().toLocalDateTime(zone).date
         val ids = people.associate { p ->
             // Not agreed to the community rules: the first tester sees that step, as a new member would.
             val id = accounts.register("${p.key}@$DOMAIN", PASSWORD, p.name)
@@ -90,8 +91,9 @@ object DemoSeed {
             settings.put(id, UserSettings(
                 profile = ProfileSettings(p.sex, LocalDate(p.born, 3, 15), p.heightCm),
                 goals = GoalSettings(weeklyChangeKg = if (p.key == "riley" || p.key == "casey") -0.4 else 0.0),
+                timeZone = zone.id,
             ))
-            val data = FakeDataGenerator(seed = p.seed).generate(
+            val data = FakeDataGenerator(seed = p.seed, timeZone = zone).generate(
                 today.minus(DatePeriod(days = days - 1)), days,
                 trueTdee = p.tdee, dailyDeficit = if (p.key == "riley" || p.key == "casey") 400.0 else 0.0, startWeightKg = p.startKg,
                 weighInDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY),
