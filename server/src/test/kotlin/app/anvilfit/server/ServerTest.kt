@@ -1860,6 +1860,7 @@ class ServerTest {
         val db = pg.postgresDatabase
         assertFailsWith<IllegalArgumentException> { Config.fromEnv(mapOf("ANVILFIT_DB_PASSWORD" to "x", "ANVILFIT_DEMO_TIME_ZONE" to "Mars/Olympus")) }
         app.anvilfit.server.tools.DemoSeed.run(db, config.copy(demo = true, demoTimeZone = "Asia/Tokyo"), 7)
+        val seededBy = java.time.Instant.now()
         val tokyo = java.time.ZoneId.of("Asia/Tokyo")
         db.connection.use { c ->
             // Every account uses the zone, and morning runs start in the morning there.
@@ -1872,6 +1873,11 @@ class ServerTest {
                     var n = 0
                     while (rs.next()) { n++; assertTrue(rs.getTimestamp(1).toInstant().atZone(tokyo).hour < 12, "a morning run in the morning") }
                     assertTrue(n > 0, "the week has morning runs")
+                }
+                // Today stops at the time of the reset: nothing starts later.
+                st.executeQuery("SELECT count(*), max(start_time) FROM records").use { rs ->
+                    rs.next(); assertTrue(rs.getLong(1) > 0)
+                    assertTrue(!rs.getTimestamp(2).toInstant().isAfter(seededBy), "no record starts after the seed")
                 }
             }
         }

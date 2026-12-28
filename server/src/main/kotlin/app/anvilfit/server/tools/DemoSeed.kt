@@ -83,7 +83,8 @@ object DemoSeed {
         val settings = SettingsRepository(ds)
         val sync = SyncRepository(ds)
         val zone = TimeZone.of(config.demoTimeZone)
-        val today = Clock.System.now().toLocalDateTime(zone).date
+        val now = Clock.System.now()
+        val today = now.toLocalDateTime(zone).date
         val ids = people.associate { p ->
             // Not agreed to the community rules: the first tester sees that step, as a new member would.
             val id = accounts.register("${p.key}@$DOMAIN", PASSWORD, p.name)
@@ -98,7 +99,8 @@ object DemoSeed {
                 trueTdee = p.tdee, dailyDeficit = if (p.key == "riley" || p.key == "casey") 400.0 else 0.0, startWeightKg = p.startKg,
                 weighInDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY),
             )
-            FakeSync.changes(data).chunked(SyncRepository.MAX_PAGE).forEach { batch ->
+            // Today only up to now: no dinner eaten or heart rate read before it happens.
+            FakeSync.changes(data).filter { it.startTime <= now }.chunked(SyncRepository.MAX_PAGE).forEach { batch ->
                 val res = sync.push(id, "seed", batch)
                 check(res.rejected.isEmpty()) { "seed rejected: ${res.rejected.first()}" }
             }
