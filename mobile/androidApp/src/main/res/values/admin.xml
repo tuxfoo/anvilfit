@@ -99,4 +99,5 @@
     <string name="admin_publish">Publish these rules for everyone?</string>
     <string name="admin_restore">Restore default rules</string>
     <string name="admin_restore_confirm">Replace the current rules with the defaults?\n%1$s</string>
+    <string name="admin_saved">Changes saved.</string>
 </resources>

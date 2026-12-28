@@ -17,8 +17,16 @@ import app.anvilfit.android.AdminSection
 import app.anvilfit.android.R
 import app.anvilfit.android.errorText
 import app.anvilfit.android.net.PortalApi
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+internal fun adminTime(timestamp: String): String = runCatching {
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(Instant.parse(timestamp))
+}.getOrDefault(timestamp)
 
 @Composable
 internal fun AdminScreen(vm: AppViewModel, route: AdminRoute, go: (String) -> Unit, back: () -> Unit) {
@@ -56,6 +64,7 @@ internal class AdminActions(private val scope: CoroutineScope, private val res: 
     var revision by mutableIntStateOf(0)
         private set
     var error by mutableStateOf<String?>(null)
+    private var showSaved by mutableStateOf(false)
     private var pending by mutableStateOf<Confirmation?>(null)
     private var link by mutableStateOf<Pair<String, String>?>(null)
     private data class Confirmation(val label: Int, val message: String, val action: suspend () -> Unit)
@@ -71,7 +80,7 @@ internal class AdminActions(private val scope: CoroutineScope, private val res: 
         error = null
         busy = true
         scope.launch {
-            runCatching { action() }.onSuccess { revision++ }.onFailure { error = res.errorText(it, R.string.error_save) }
+            runCatching { action() }.onSuccess { revision++; showSaved = true }.onFailure { error = res.errorText(it, R.string.error_save) }
             busy = false
         }
     }
@@ -79,6 +88,10 @@ internal class AdminActions(private val scope: CoroutineScope, private val res: 
     @Composable
     fun Feedback() {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (revision > 0 && !busy && error == null) {
+            LaunchedEffect(revision) { kotlinx.coroutines.delay(2500); showSaved = false }
+            if (showSaved) Text(stringResource(R.string.admin_saved), Modifier.padding(horizontal = 16.dp))
+        }
         error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
         pending?.let { p -> Ask(p.message, p.label, { pending = null }) { pending = null; save(p.action) } }
         link?.let { (message, url) ->

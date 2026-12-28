@@ -93,12 +93,12 @@ internal fun AdminUsers(api: PortalApi, self: String, actions: AdminActions, ava
 private fun AccountActions(api: PortalApi, user: AdminUser, self: String, actions: AdminActions) {
     val res = LocalResources.current
     val id = user.id
-    @Composable fun action(label: Int, prompt: Int, change: suspend () -> Unit) {
+    @Composable fun ActionButton(label: Int, prompt: Int, change: suspend () -> Unit) {
         TextButton(enabled = !actions.busy, onClick = {
             actions.confirm(label, res.getString(prompt, user.email), change)
         }) { Text(stringResource(label)) }
     }
-    if (user.picture != null) action(R.string.profile_remove, R.string.admin_remove_picture) { api.adminRemovePicture(id) }
+    if (user.picture != null) ActionButton(R.string.profile_remove, R.string.admin_remove_picture) { api.adminRemovePicture(id) }
     if (id == self) return
     AdminChoice(R.string.admin_role, user.role, AdminRole.entries, { stringResource(it.title) }) { role ->
         if (role != user.role) {
@@ -108,14 +108,14 @@ private fun AccountActions(api: PortalApi, user: AdminUser, self: String, action
             }
         }
     }
-    if (user.disabled) action(R.string.admin_enable, R.string.admin_enable_confirm) { api.adminDisabled(id, false) }
-    else action(R.string.admin_disable, R.string.admin_disable_confirm) { api.adminDisabled(id, true) }
-    if (user.twoFactor) action(R.string.admin_factor, R.string.admin_factor_confirm) { api.adminResetTwoFactor(id) }
-    action(R.string.admin_reset, R.string.admin_reset_confirm) {
+    if (user.disabled) ActionButton(R.string.admin_enable, R.string.admin_enable_confirm) { api.adminDisabled(id, false) }
+    else ActionButton(R.string.admin_disable, R.string.admin_disable_confirm) { api.adminDisabled(id, true) }
+    if (user.twoFactor) ActionButton(R.string.admin_factor, R.string.admin_factor_confirm) { api.adminResetTwoFactor(id) }
+    ActionButton(R.string.admin_reset, R.string.admin_reset_confirm) {
         val reset = api.adminReset(id)
-        actions.showLink(res.getString(R.string.admin_reset_link, user.email, reset.expiresAt), api.resetUrl(reset.token))
+        actions.showLink(res.getString(R.string.admin_reset_link, user.email, adminTime(reset.expiresAt)), api.resetUrl(reset.token))
     }
-    action(R.string.account_delete_account, R.string.admin_delete_confirm) { api.adminDelete(id) }
+    ActionButton(R.string.account_delete_account, R.string.admin_delete_confirm) { api.adminDelete(id) }
 }
 
 @Composable
@@ -135,7 +135,7 @@ internal fun AdminReports(api: PortalApi, self: String, actions: AdminActions) {
                     else -> R.string.admin_comment
                 }
                 Text(stringResource(R.string.admin_choice, stringResource(kind), author), style = MaterialTheme.typography.titleMedium)
-                Hint(stringResource(R.string.admin_reported, r.reporter?.label ?: deleted, r.createdAt))
+                Hint(stringResource(R.string.admin_reported, r.reporter?.label ?: deleted, adminTime(r.createdAt)))
                 Text(REASONS.find { it.first == r.reason }?.let { stringResource(it.second) } ?: r.reason)
                 if (r.reason == "self-harm" && !closed) Hint(stringResource(R.string.report_danger))
                 r.details?.let { Text(it) }
@@ -146,7 +146,7 @@ internal fun AdminReports(api: PortalApi, self: String, actions: AdminActions) {
                         "disabled" -> R.string.admin_disabled
                         else -> R.string.admin_dismissed
                     }
-                    Hint(stringResource(R.string.admin_handled, stringResource(status), r.handledBy?.label ?: deleted, r.handledAt.orEmpty()))
+                    Hint(stringResource(R.string.admin_handled, stringResource(status), r.handledBy?.label ?: deleted, r.handledAt?.let(::adminTime).orEmpty()))
                 } else for (action in r.actions(self)) {
                     val label = when (action) {
                         ReportAction.DISMISS -> R.string.admin_dismiss

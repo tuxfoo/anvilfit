@@ -32,7 +32,7 @@ internal fun AdminInvites(api: PortalApi, actions: AdminActions) {
                         invite.group?.name, invite.note).joinToString(" · ")
                     Text(summary, style = MaterialTheme.typography.titleMedium)
                     invite.createdBy?.let { Hint(stringResource(R.string.admin_creator, it.label)) }
-                    Hint(stringResource(R.string.admin_invite_usage, invite.uses, invite.maxUses, invite.expiresAt))
+                    Hint(stringResource(R.string.admin_invite_usage, invite.uses, invite.maxUses, adminTime(invite.expiresAt)))
                     if (invite.usable) {
                         val prompt = stringResource(R.string.admin_revoke_confirm, summary)
                         Row {
@@ -70,7 +70,7 @@ private fun InviteForm(api: PortalApi, actions: AdminActions, coaches: List<Admi
     Button(enabled = !actions.busy && input != null, onClick = {
         if (input != null) actions.save {
             val invite = api.createInvite(input)
-            actions.showLink(res.getString(R.string.admin_link, res.getString(invite.role.title), invite.expiresAt), api.inviteUrl(invite.token))
+            actions.showLink(res.getString(R.string.admin_link, res.getString(invite.role.title), adminTime(invite.expiresAt)), api.inviteUrl(invite.token))
             done()
         }
     }) { Text(stringResource(R.string.admin_create)) }
@@ -113,7 +113,7 @@ private fun AssignmentEditor(api: PortalApi, actions: AdminActions, coach: Admin
         var group by remember { mutableStateOf<AdminGroup?>(null) }
         var notify by remember { mutableStateOf(true) }
         fun toggle(id: String, on: Boolean) { picked = if (on) picked + id else picked - id }
-        @Composable fun apply(label: Int, action: AssignmentAction, notifications: Boolean) {
+        @Composable fun AssignmentButton(label: Int, action: AssignmentAction, notifications: Boolean) {
             val change = AssignmentChange(coach.id, picked.toList(), listOfNotNull(group?.id), notifications)
             OutlinedButton(enabled = !actions.busy && (picked.isNotEmpty() || group != null), onClick = {
                 val message = res.getString(R.string.admin_change, res.getString(label), coach.label, change.memberIds.size,
@@ -125,7 +125,7 @@ private fun AssignmentEditor(api: PortalApi, actions: AdminActions, coach: Admin
             Hint(stringResource(R.string.admin_access))
             GroupChoice(groups, group) { group = it }
             SwitchRow(stringResource(R.string.admin_notify), null, notify, !actions.busy) { notify = it }
-            apply(R.string.admin_assign, AssignmentAction.BULK, notify)
+            AssignmentButton(R.string.admin_assign, AssignmentAction.BULK, notify)
             Text(stringResource(R.string.admin_picked, picked.size))
             val existing = remember(assigned) { assigned.map { it.member.id }.toSet() }
             UserSearch(api, actions.revision, membersOnly = true) { user ->
@@ -135,9 +135,9 @@ private fun AssignmentEditor(api: PortalApi, actions: AdminActions, coach: Admin
         } else {
             if (assigned.isEmpty()) Hint(stringResource(R.string.admin_no_members))
             else {
-                apply(R.string.admin_notify, AssignmentAction.NOTIFY, true)
-                apply(R.string.admin_mute, AssignmentAction.NOTIFY, false)
-                apply(R.string.admin_unassign, AssignmentAction.REMOVE, false)
+                AssignmentButton(R.string.admin_notify, AssignmentAction.NOTIFY, true)
+                AssignmentButton(R.string.admin_mute, AssignmentAction.NOTIFY, false)
+                AssignmentButton(R.string.admin_unassign, AssignmentAction.REMOVE, false)
                 Text(stringResource(R.string.admin_picked, picked.size))
                 for (a in assigned) {
                     val label = if (a.notify) a.member.label else stringResource(R.string.admin_muted, a.member.label)
