@@ -91,7 +91,7 @@ internal fun PictureAttachments(vm: AppViewModel, id: String, retained: List<Str
 }
 
 @Composable
-private fun Tick(label: String, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Tick(label: String, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
