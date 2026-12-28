@@ -162,7 +162,7 @@ fun SleepScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: LocalDate
                     return@Column
                 }
                 val scores = v.nights.mapNotNull { v.scores[it.date]?.score }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TileGrid {
                     if (scores.isNotEmpty()) {
                         val avg = Math.round(scores.average()).toInt()
                         val last = v.scores[v.nights.last().date]

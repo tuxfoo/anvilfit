@@ -113,7 +113,7 @@ fun EnergyScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 val tdee = days.lastOrNull { it.tdeeKcal != null }?.tdeeKcal
                 val trends = days.mapNotNull { it.trendKg }
                 val change = if (trends.size > 1) weightChange(res, trends.first(), trends.last(), units) else null
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TileGrid {
                     Tile(stringResource(R.string.energy_avg_eaten), logged.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.unit_kcal, res.num(Math.round(it.average()))) } ?: "—",
                         pluralStringResource(R.plurals.energy_logged_days, logged.size, logged.size))
                     Tile(stringResource(R.string.energy_tdee), tdee?.let { stringResource(R.string.unit_kcal, res.num(Math.round(it))) } ?: "—", stringResource(R.string.energy_latest))
