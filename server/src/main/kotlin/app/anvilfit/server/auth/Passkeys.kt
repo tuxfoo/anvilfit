@@ -55,23 +55,25 @@ class Passkeys(private val ds: DataSource, private val clock: Clock = Clock.Syst
     private val b64 = Base64.getUrlEncoder().withoutPadding()
 
     /** Challenges handed out and not yet used: one use each, for a few minutes. */
-    private class Pending(val challenge: ByteArray, val userId: UUID?, val expires: Instant)
+    private class Pending(val challenge: ByteArray, val userId: UUID?, val rp: RelyingParty, val expires: Instant)
     private val pending = ConcurrentHashMap<String, Pending>()
 
-    private fun newChallenge(userId: UUID?): Pair<String, ByteArray> {
+    private fun newChallenge(userId: UUID?, rp: RelyingParty): Pair<String, ByteArray> {
         val now = clock.now()
-        if (pending.size > MAX_PENDING) pending.entries.removeIf { it.value.expires < now }
+        if (pending.size > MAX_PENDING) pending.entries.removeIf { it.value.expires <= now }
         if (pending.size > MAX_PENDING) throw PasskeyException("too many passkey requests right now; try again in a minute")
         val id = b64.encodeToString(ByteArray(16).also(random::nextBytes))
         val challenge = ByteArray(32).also(random::nextBytes)
-        pending[id] = Pending(challenge, userId, now + CHALLENGE_LIFETIME)
+        pending[id] = Pending(challenge, userId, rp, now + CHALLENGE_LIFETIME)
         return id to challenge
     }
 
     /** The challenge for [challengeId], used up; only for [userId] when it was for one. */
-    private fun take(challengeId: String, userId: UUID?): ByteArray {
+    private fun take(challengeId: String, userId: UUID?, rp: RelyingParty): ByteArray {
         val p = pending.remove(challengeId) ?: throw PasskeyException("this request has expired; try again")
-        if (p.expires < clock.now() || p.userId != userId) throw PasskeyException("this request has expired; try again")
+        if (p.expires <= clock.now() || p.userId != userId || p.rp.id != rp.id || p.rp.origins != rp.origins) {
+            throw PasskeyException("this request has expired; try again")
+        }
         return p.challenge
     }
 
@@ -82,7 +84,7 @@ class Passkeys(private val ds: DataSource, private val clock: Clock = Clock.Syst
     fun registrationOptions(userId: UUID, email: String, displayName: String, rp: RelyingParty): PasskeyOptions {
         val handle = handleOf(userId)
         val existing = credentialIds(userId)
-        val (id, challenge) = newChallenge(userId)
+        val (id, challenge) = newChallenge(userId, rp)
         return PasskeyOptions(id, buildJsonObject {
             put("challenge", b64.encodeToString(challenge))
             putJsonObject("rp") { put("id", rp.id); put("name", rp.name) }
@@ -99,7 +101,7 @@ class Passkeys(private val ds: DataSource, private val clock: Clock = Clock.Syst
 
     /** Checks the browser's answer (PublicKeyCredential.toJSON()) and stores the passkey. */
     fun register(userId: UUID, challengeId: String, credentialJson: String, label: String, rp: RelyingParty): PasskeyView {
-        val challenge = take(challengeId, userId)
+        val challenge = take(challengeId, userId, rp)
         val params = RegistrationParameters(server(rp, challenge), PARAMS, true, true)
         val data = try { manager.verifyRegistrationResponseJSON(credentialJson, params) }
             catch (e: Exception) { throw PasskeyException("the passkey couldn't be checked (${e.javaClass.simpleName})") }
@@ -120,7 +122,7 @@ class Passkeys(private val ds: DataSource, private val clock: Clock = Clock.Syst
 
     /** Options for signing in with a passkey (any account: the browser offers what it has for this site). */
     fun authenticationOptions(rp: RelyingParty): PasskeyOptions {
-        val (id, challenge) = newChallenge(null)
+        val (id, challenge) = newChallenge(null, rp)
         return PasskeyOptions(id, buildJsonObject {
             put("challenge", b64.encodeToString(challenge))
             put("rpId", rp.id)
@@ -131,7 +133,7 @@ class Passkeys(private val ds: DataSource, private val clock: Clock = Clock.Syst
 
     /** Checks a sign-in answer; returns the account it's for. */
     fun authenticate(challengeId: String, credentialJson: String, rp: RelyingParty): UUID {
-        val challenge = take(challengeId, null)
+        val challenge = take(challengeId, null, rp)
         val parsed = try { manager.parseAuthenticationResponseJSON(credentialJson) }
             catch (e: Exception) { throw PasskeyException("the passkey answer couldn't be read") }
         val credentialId = parsed.credentialId ?: throw PasskeyException("no passkey in the answer")
