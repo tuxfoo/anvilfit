@@ -413,6 +413,11 @@ class Accounts(
                 st.setBytes(2, keepToken?.let(::sha256))
                 st.executeUpdate()
             }
+            // A reset link sent before the change would undo it; the new password replaces it.
+            c.prepareStatement("DELETE FROM password_resets WHERE user_id = ?").use { st ->
+                st.setObject(1, userId)
+                st.executeUpdate()
+            }
         }
     }
 
