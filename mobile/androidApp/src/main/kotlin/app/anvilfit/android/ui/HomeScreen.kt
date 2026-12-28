@@ -125,7 +125,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 title = {
                     if (a == null) Text(stringResource(R.string.app_name))
                     else Row(
-                        Modifier.clickable(onClickLabel = stringResource(R.string.home_switch_account)) { switching = true }.padding(vertical = 4.dp, horizontal = 2.dp),
+                        Modifier.clickable(onClickLabel = stringResource(R.string.home_switch_account)) { switching = true }.heightIn(min = 48.dp).padding(vertical = 4.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f, fill = false)) {

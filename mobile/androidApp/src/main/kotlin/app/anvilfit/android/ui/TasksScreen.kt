@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -179,7 +180,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
 
 @Composable
 internal fun Modifier.exerciseLink(id: String?, onHowTo: (String) -> Unit): Modifier =
-    if (id == null) this else opens(R.string.workout_how_to) { onHowTo(id) }.padding(vertical = 8.dp)
+    if (id == null) this else opens(R.string.workout_how_to) { onHowTo(id) }.heightIn(min = 48.dp).padding(vertical = 8.dp)
 
 /** How an exercise is done: muscles, equipment, instructions, video and where it's from. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -339,7 +340,7 @@ private fun TaskExtras(vm: AppViewModel, account: String, t: TaskDay, settings: 
                                 if (best) stringResource(R.string.tasks_history_best) else null,
                             ).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = if (date != null && p.day != t.day) Modifier.fillMaxWidth().opens(R.string.tasks_open) { onDay(p.day) }.padding(vertical = 8.dp) else Modifier,
+                            modifier = if (date != null && p.day != t.day) Modifier.fillMaxWidth().opens(R.string.tasks_open) { onDay(p.day) }.heightIn(min = 48.dp).padding(vertical = 8.dp) else Modifier,
                             fontWeight = if (best) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                         )
                     }
@@ -446,7 +447,7 @@ internal fun RichText(md: String) {
 
 @Composable
 private fun Tick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, null); Text(label, Modifier.padding(start = 8.dp))
     }
 }

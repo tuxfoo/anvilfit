@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -251,7 +252,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun Line(title: String, detail: String, onDelete: (() -> Unit)? = null, onOpen: (() -> Unit)? = null, openLabel: String = stringResource(R.string.day_open_workout)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).then(if (onOpen != null) Modifier.clickable(onClickLabel = openLabel, role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen).padding(vertical = 4.dp) else Modifier)) {
+        Column(Modifier.weight(1f).then(if (onOpen != null) Modifier.clickable(onClickLabel = openLabel, role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen).heightIn(min = 48.dp).padding(vertical = 4.dp) else Modifier)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

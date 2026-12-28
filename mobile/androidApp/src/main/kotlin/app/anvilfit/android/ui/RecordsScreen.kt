@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -236,7 +237,7 @@ private fun RecordLine(r: RecordRow, units: UnitSystem, zone: java.time.ZoneId, 
 @Composable
 private fun Modifier.workoutLink(id: String?, onWorkout: (String) -> Unit): Modifier =
     if (id.isNullOrBlank()) fillMaxWidth()
-    else fillMaxWidth().opens(R.string.day_open_workout) { onWorkout(id) }
+    else fillMaxWidth().opens(R.string.day_open_workout) { onWorkout(id) }.heightIn(min = 48.dp)
 
 /** "4:52 /km · Mon, Dec 7 · from the workout's average pace". */
 private fun effortLine(res: Resources, r: RecordRow, e: EffortRow, units: UnitSystem, zone: java.time.ZoneId): String = listOfNotNull(
