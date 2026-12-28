@@ -34,6 +34,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
+import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
@@ -163,6 +164,35 @@ class SecurityTest {
             "auth/register POST", "auth/registration GET", "auth/reset POST", "auth/verify-email POST",
             "branding GET", "branding/logo GET", "calendar/{file} GET", "community-rules GET", "meta/nutrients GET",
         ), public)
+    }
+
+    @Test
+    fun `every admin handler refuses a demoted admin on their existing token`() = testApplication {
+        lateinit var root: io.ktor.server.routing.RoutingNode
+        application {
+            anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true), pg.postgresDatabase)
+            root = plugin(io.ktor.server.routing.RoutingRoot)
+        }
+        val http = createClient { install(ContentNegotiation) { json() } }
+        val accounts = app.anvilfit.server.auth.Accounts(pg.postgresDatabase, { true }, 1.hours)
+        val id = accounts.register("first@example.org", "first password", "First")
+        val token = accounts.login("first@example.org", "first password", "test")!!.token
+        val second = accounts.register("second@example.org", "second password", "Second")
+        accounts.setRole(second, app.anvilfit.server.auth.Role.ADMIN)
+        assertEquals(HttpStatusCode.OK, http.get("/api/v1/admin/users") { bearerAuth(token) }.status)
+        accounts.setRole(id, app.anvilfit.server.auth.Role.COACH)
+        val routes = root.getAllRoutes().filter { "/admin/" in it.toString() && it.selector is io.ktor.server.routing.HttpMethodRouteSelector }
+        assertTrue(routes.size >= 24)
+        for (route in routes) {
+            val suffix = route.toString().substringAfter("/admin/").substringBefore("/(method:").replace("{id}", id.toString())
+            val response = http.request("/api/v1/admin/$suffix") {
+                method = (route.selector as io.ktor.server.routing.HttpMethodRouteSelector).method
+                bearerAuth(token)
+            }
+            assertEquals(HttpStatusCode.Forbidden, response.status, route.toString())
+        }
+        kotlin.test.assertFailsWith<app.anvilfit.server.auth.AccountException> { accounts.delete(second) }
+        kotlin.test.assertFailsWith<app.anvilfit.server.auth.AccountException> { accounts.setDisabled(second, true) }
     }
 
     @Test
