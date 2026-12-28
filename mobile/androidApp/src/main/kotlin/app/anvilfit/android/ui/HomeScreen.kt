@@ -170,7 +170,8 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 androidx.compose.runtime.key(a.id) {
                 val pendingCounts by vm.pendingCounts.collectAsState()
                 AccountStatus(a, pendingCounts[a.id] ?: 0) { onOpen(HomeTarget.ACCOUNT, a.id) }
-                if (hc.available && hc.granted == 0) HcHint(onSettings)
+                val dismissed by vm.dismissedHcHints.collectAsState()
+                if (hc.showHint(a.id, dismissed)) HcHint(onSettings) { vm.dismissHcHint(a.id) }
                 val getsWorkouts = "workouts" in a.share.categories
                 if (getsWorkouts && hc.routesSeen && !a.share.routes) MapsOffCard(a.label) { vm.setShare(a.id, a.share.copy(routes = true)) }
                 else if (getsWorkouts && a.share.routes && hc.heldRoutes.isNotEmpty()) MapsCard(hc.heldRoutes.size, onMaps)
@@ -400,12 +401,18 @@ private fun AccountStatus(a: Account, pending: Long, onFix: () -> Unit) {
     }
 }
 
+internal fun HcState.showHint(id: String, dismissed: Set<String>) =
+    available && granted == 0 && id !in dismissed
+
 @Composable
-private fun HcHint(onSettings: () -> Unit) {
+private fun HcHint(onSettings: () -> Unit, onDismiss: () -> Unit) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.home_hc_not_connected), style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = onSettings) { Text(stringResource(R.string.home_open_settings)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onSettings) { Text(stringResource(R.string.home_open_settings)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_maps_later)) }
+            }
         }
     }
 }

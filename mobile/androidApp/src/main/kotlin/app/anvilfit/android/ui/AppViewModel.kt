@@ -88,6 +88,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The account the home screen shows; the others keep syncing in the background. */
     private val prefs = app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+    private val hiddenHcHints = MutableStateFlow(prefs.getStringSet("hidden_hc_hints", null).orEmpty())
+    val dismissedHcHints: StateFlow<Set<String>> = hiddenHcHints
+
+    fun dismissHcHint(id: String) {
+        val hidden = hiddenHcHints.value + id
+        prefs.edit { putStringSet("hidden_hc_hints", hidden) }
+        hiddenHcHints.value = hidden
+    }
+
     private val activeId = MutableStateFlow(prefs.getString("active_account", null))
     val active: StateFlow<Account?> = kotlinx.coroutines.flow.combine(accounts, activeId) { list, id -> list.firstOrNull { it.id == id } ?: list.firstOrNull() }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, accounts.value.firstOrNull { it.id == activeId.value } ?: accounts.value.firstOrNull())
