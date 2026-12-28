@@ -26,6 +26,16 @@ function preload() {
   })
   window.$ = selector => document.querySelector(selector)
   window.audit = () => {
+    if (document.querySelectorAll('main').length !== 1 || document.querySelectorAll('main h1').length !== 1) {
+      throw Error('Expected one main landmark and page heading')
+    }
+    if ($('img:not([alt])')) throw Error('Missing image alternative')
+    const headings = [...document.querySelectorAll('main :is(h1,h2,h3,h4,h5,h6)')].filter(el => el.checkVisibility())
+    let level = 0
+    for (const h of headings) {
+      if (+h.tagName[1] > level + 1) throw Error('Skipped heading level at ' + h.outerHTML.slice(0, 120))
+      level = +h.tagName[1]
+    }
     const controls = 'input, button, select, textarea, a[href], summary, [role=button], [role=tab], [role=switch], [role=link], [role=checkbox], [role=radio], [role=textbox]'
     function text(node) {
       const copy = node.cloneNode(true)
@@ -35,9 +45,9 @@ function preload() {
     function named(el) {
       const refs = el.getAttribute('aria-labelledby')?.split(/\s+/) ?? []
       return refs.map(id => document.getElementById(id)).some(label => label && text(label))
-        || el.getAttribute('aria-label')?.trim() || el.title.trim()
+        || el.getAttribute('aria-label')?.trim()
         || [...(el.labels ?? [])].some(text)
-        || (el.matches('button,a,summary,[role]') && text(el))
+        || (el.matches('button,a,summary,[role]') && /[\p{L}\p{N}]/u.test(text(el) || ''))
         || (el.matches('input[type=submit],input[type=reset],input[type=button]') && el.value.trim())
     }
     const unnamed = [...document.querySelectorAll(controls)]

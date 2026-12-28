@@ -3,6 +3,7 @@
      (lib/markdown.ts), so the same text shows the same everywhere and can't carry scripts. Pasted
      formatting is kept only as far as that Markdown goes. -->
 <script lang="ts">
+  import { focusOnOpen } from '../lib/focus';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { htmlToMarkdown, renderMarkdown, videoFor } from '../lib/markdown';
@@ -121,11 +122,10 @@
   </div>
   {#if tool}
     <div class="tool">
-      <!-- svelte-ignore a11y_autofocus -->
-      <input type="url" bind:value={toolUrl} aria-invalid={!!toolError} aria-describedby={toolError ? uid : undefined} autofocus aria-label={tool === 'link' ? t('editor.linkAddress') : t('editor.videoLink')}
-        placeholder={tool === 'link' ? 'https://…' : 'https://www.youtube.com/watch?v=…'} onkeydown={(e) => { if (e.key === 'Escape') tool = null; else if (e.key === 'Enter') { e.preventDefault(); applyTool(); } }} />
+      <input type="url" bind:value={toolUrl} aria-invalid={!!toolError} aria-describedby={toolError ? uid : undefined} use:focusOnOpen aria-label={tool === 'link' ? t('editor.linkAddress') : t('editor.videoLink')}
+        placeholder={tool === 'link' ? 'https://…' : 'https://www.youtube.com/watch?v=…'} onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); tool = null; restore(); } else if (e.key === 'Enter') { e.preventDefault(); applyTool(); } }} />
       <button type="button" class="primary small-btn" onclick={applyTool}>{tool === 'link' ? t('editor.addLink') : t('editor.addVideo')}</button>
-      <button type="button" class="small-btn" onclick={() => (tool = null)}>{t('common.cancel')}</button>
+      <button type="button" class="small-btn" onclick={() => { tool = null; restore(); }}>{t('common.cancel')}</button>
       {#if toolError}<span class="small error" id={uid} role="alert">{toolError}</span>
       {:else if tool === 'video'}<span class="small muted">{t('editor.membersSeePlayButton')}</span>{/if}
     </div>

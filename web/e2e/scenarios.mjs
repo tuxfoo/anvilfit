@@ -50,14 +50,14 @@ async function toggleSharing(t, category, checked) {
   await t.wait(`$('${selector}:enabled')?.checked === ${checked}`)
 }
 
-async function checkDialog(t, opener) {
+async function checkDialog(t, opener, selector = 'dialog[open]') {
   await t.wait(`$('${opener}')`)
   await t.evaluate(`$('${opener}').focus()`)
   await t.key('\uE007') // Enter
-  await t.wait("$('dialog[open]')?.contains(document.activeElement)")
+  await t.wait(`$('${selector}')?.contains(document.activeElement)`)
   await t.settle()
   await t.evaluate('audit()')
-  await t.evaluate(`window.stops = [...$('dialog[open]').querySelectorAll('button,input,select,textarea,a[href],summary')]
+  await t.evaluate(`window.stops = [...$('${selector}').querySelectorAll('button,input,select,textarea,a[href],summary')]
     .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length)
     stops.at(-1).focus()`)
   await t.key('\uE004') // Tab
@@ -65,7 +65,7 @@ async function checkDialog(t, opener) {
   await t.key('\uE004', true)
   await t.wait('document.activeElement === stops.at(-1)')
   await t.key('\uE00C') // Escape
-  await t.wait(`!$('dialog[open]') && document.activeElement === $('${opener}')`)
+  await t.wait(`!$('${selector}') && document.activeElement === $('${opener}')`)
 }
 
 export const scenarios = {
@@ -100,7 +100,9 @@ export const scenarios = {
     await t.wait('!' + shown('nav .links'))
     await t.click('nav .menu')
     await t.wait(shown('nav .links'))
-    await t.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+    await t.evaluate("audit(); $('nav ul a').focus()")
+    await t.key('\uE00C')
+    await t.wait("document.activeElement === $('nav .menu')")
     await t.wait('!' + shown('nav .links'))
   },
   async records(t) {
@@ -255,6 +257,8 @@ export const scenarios = {
     await checkDialog(t, 'main button.primary.writes')
     await t.click('.sleep-form .primary')
     await checkDialog(t, 'main button.entry')
+    await open(t, 'coaching')
+    await checkDialog(t, '.picker .add', '[role=dialog]')
   },
   async recovery(t) {
     await login(t)

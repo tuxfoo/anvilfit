@@ -21,9 +21,10 @@
   onDestroy(() => { stop(); resetBell(); });
 
   function toggle() { open = !open; if (open) refreshBell(); }
-  function onDocClick(e: MouseEvent) { if (open && !root.contains(e.target as Node)) open = false; }
+  function onOutside(e: Event) { if (open && !root.contains(e.target as Node)) open = false; }
   function onKey(e: KeyboardEvent) {
     if (open && e.key === 'Escape' && root.contains(document.activeElement)) {
+      e.preventDefault();
       open = false;
       root.querySelector('button')?.focus();
     }
@@ -35,7 +36,7 @@
   }
 </script>
 
-<svelte:document onclick={onDocClick} onkeydown={onKey} />
+<svelte:document onclick={onOutside} onfocusin={onOutside} onkeydown={onKey} />
 
 <div class="bell" bind:this={root}>
   <button class="icon" onclick={toggle} aria-expanded={open}

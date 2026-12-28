@@ -105,7 +105,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .segmented { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.segmented button:focus-visible { outline-offset: -3px; }
+.tabs button:focus-visible, .segmented button:focus-visible { outline-offset: -3px; }
 .segmented button { border: 0; border-radius: 0; padding: 6px 12px; }
 .segmented button[aria-pressed="true"] { background: var(--surface-2); font-weight: 600; }
 

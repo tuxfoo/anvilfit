@@ -98,7 +98,21 @@
   };
   // Phones: the menu is a button that opens the whole list; picking a page (or Escape) closes it.
   let menuOpen = $state(false);
-  $effect(() => { void route.page; menuOpen = false; });
+  let menuButton = $state<HTMLButtonElement>();
+  let previousPage = route.page;
+  $effect(() => {
+    if (previousPage === route.page) return;
+    previousPage = route.page;
+    menuOpen = false;
+    document.getElementById('content')?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  });
+  function dismissMenu(e: KeyboardEvent) {
+    if (menuOpen && e.key === 'Escape' && !e.defaultPrevented) {
+      menuOpen = false;
+      menuButton?.focus();
+    }
+  }
   // The tab title names the page (history, bookmarks, screen readers): "Sleep · Gym name".
   const pageLabel = $derived(session.me ? (route.page === 'goals' ? 'goals.title' as MessageKey : nav.find((n) => n.page === route.page)?.label) : undefined);
   $effect(() => {
@@ -109,7 +123,7 @@
   const coachFor = (tab: string) => { const id = session.viewing!.id; stopViewing(); go('coaching', { tab, to: `m:${id}` }); };
 </script>
 
-<svelte:window onhashchange={() => { if (session.me) clearDrafts(); }} onkeydown={(e) => { if (e.key === 'Escape' && menuOpen) menuOpen = false; }} />
+<svelte:window onhashchange={() => { if (session.me) clearDrafts(); }} onkeydown={dismissMenu} />
 
 {#snippet lazy(module: PageModule, loading = false)}
   {#await module}
@@ -128,7 +142,7 @@
     <main>{@render lazy(pageLoaders[publicPage](), true)}</main>
   {/key}
 {:else if !session.me && sessionIssue.error}
-  <main><p class="error" role="alert">{sessionIssue.error}</p>
+  <main><h1>{brandName()}</h1><p class="error" role="alert">{sessionIssue.error}</p>
     <button onclick={() => loadSession()}>{t('common.retry')}</button>
     <button onclick={async () => { await signOut(); sessionIssue.error = ''; }}>{t('common.signOut')}</button>
   </main>
@@ -140,7 +154,7 @@
     <button class="skip" onclick={() => document.getElementById('content')?.focus()}>{t('common.skip')}</button>
     <nav aria-label={t('nav.main')}>
       <div class="top"><div class="brand"><BrandMark /></div><Bell /></div>
-      <button class="menu" aria-expanded={menuOpen} aria-controls="nav-links" onclick={() => (menuOpen = !menuOpen)}
+      <button class="menu" bind:this={menuButton} aria-expanded={menuOpen} aria-controls="nav-links" onclick={() => (menuOpen = !menuOpen)}
         aria-label={pageLabel ? `${t('nav.menu')}: ${t(pageLabel)}` : t('nav.menu')}>
         <span class="current">{pageLabel ? t(pageLabel) : t('nav.menu')}</span><span aria-hidden="true">{menuOpen ? '▴' : '▾'}</span>
       </button>
@@ -150,7 +164,12 @@
             {#if section}<h2 id={`nav-${section}`}>{t(SECTION_LABEL[section])}</h2>{/if}
             <ul aria-labelledby={section ? `nav-${section}` : undefined}>
               {#each items as item (item.page)}
-                <li><a href={`#/${item.page}`} aria-current={route.page === item.page ? 'page' : undefined}>{t(item.label)}</a></li>
+                <li><a href={`#/${item.page}`} onclick={() => {
+                  if (menuOpen && item.page === route.page) {
+                    menuOpen = false;
+                    document.getElementById('content')?.focus();
+                  }
+                }} aria-current={route.page === item.page ? 'page' : undefined}>{t(item.label)}</a></li>
               {/each}
             </ul>
           </div>

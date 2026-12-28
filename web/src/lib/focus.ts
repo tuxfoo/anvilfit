@@ -20,3 +20,8 @@ export function focusFirstField(node: HTMLElement) {
     },
   };
 }
+
+/** Move focus into a newly opened picker or editor tool, even if its trigger still has focus. */
+export function focusOnOpen(node: HTMLElement) {
+  node.focus();
+}

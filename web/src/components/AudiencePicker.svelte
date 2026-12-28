@@ -2,6 +2,8 @@
 <!-- Who an announcement or task is for: any mix of the coach's groups and members, picked from a
      searchable list. Shows how many people that reaches. -->
 <script lang="ts">
+  import { focusOnOpen } from '../lib/focus';
+  import { trapFocus } from '../lib/dialog';
   import { num } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
   import type { PersonRef } from '../lib/session.svelte';
@@ -34,7 +36,11 @@
   const allMembers = $derived(members.length > 0 && members.every((m) => memberIds.includes(m.id)));
   function everyone(on: boolean) { memberIds = on ? members.map((m) => m.id) : []; }
 
-  function onWindowClick(e: MouseEvent) { if (open && root && !root.contains(e.target as Node)) open = false; }
+  function onWindowClick(e: MouseEvent) {
+    if (!open || root.contains(e.target as Node)) return;
+    if (document.activeElement === document.body) close();
+    else open = false;
+  }
 </script>
 
 <svelte:window onclick={onWindowClick} onkeydown={(e) => open && e.key === 'Escape' && root.contains(document.activeElement) && close()} />
@@ -54,9 +60,9 @@
   {#if chips.length}<span class="small muted reach">{t('audience.reaches', { count: reach })}</span>{/if}
 
   {#if open}
-    <div class="pop" role="dialog" aria-label={t('audience.chooseWho')}>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input type="search" bind:value={q} placeholder={t('audience.searchGroupsMembers')} aria-label={t('audience.searchGroupsMembers')} autofocus />
+    <div class="pop" role="dialog" use:trapFocus aria-label={t('audience.chooseWho')}>
+      <input type="search" bind:value={q} placeholder={t('audience.searchGroupsMembers')} aria-label={t('audience.searchGroupsMembers')} use:focusOnOpen
+        onkeydown={(e) => { if (e.key === 'Enter' && !e.isComposing) e.preventDefault(); }} />
       <div class="lists">
         {#if shownGroups.length}
           <div class="head small">{t('audience.groups')}</div>
