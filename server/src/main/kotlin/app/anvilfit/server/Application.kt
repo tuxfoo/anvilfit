@@ -2,6 +2,7 @@
 package app.anvilfit.server
 
 import app.anvilfit.core.sync.PushRequest
+import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.server.moderation.view
 import app.anvilfit.server.admin.InstanceSettings
 import app.anvilfit.server.admin.InstanceSettingsRepository
@@ -2312,10 +2313,11 @@ fun Application.anvilfit(
                     if (subject == p.userId) {
                         val res = sync.push(p.userId, "user:${p.userId}", req.changes)
                         if (res.accepted.any { it.kind == RecordKinds.EXERCISE_SESSION }) refreshRecords(p.userId)
-                        if (res.accepted.any { it.version == 1L }) tell("member entries") {
+                        val created = res.newEntries()
+                        if (created.isNotEmpty()) tell("member entries") {
                             val mine = settingsRepo.get(p.userId)
                             val hidden = mine.kindsHiddenFromCoaches()
-                            notifications.memberEntries(p.userId, coachIds(p.userId), res.accepted.filter { it.kind !in hidden }, mine.shareProgressPhotos) { settingsRepo.get(it).mutedMemberKinds }
+                            notifications.memberEntries(p.userId, coachIds(p.userId), created.filter { it.kind !in hidden }, mine.shareProgressPhotos) { settingsRepo.get(it).mutedMemberKinds }
                         }
                         call.respond(res)
                         return@post
@@ -2324,13 +2326,15 @@ fun Application.anvilfit(
                     // stamped as theirs; they can change or delete only what they entered.
                     val tag = Payloads.coachTag(p.userId.toString())
                     val res = sync.push(subject, tag, req.changes)
-                    tell("coach entries") { notifications.coachEntries(subject, p.userId, res.accepted) }
+                    tell("coach entries") { notifications.coachEntries(subject, p.userId, res.newEntries()) }
                     call.respond(res)
                 }
             }
         }
     }
 }
+
+internal fun PushResponse.newEntries() = accepted.filter { !it.deleted && it.version == 1L && it.id !in unchanged }
 
 /** What a coach may write into an assigned member's account. */
 internal val COACH_WRITABLE = setOf(RecordKinds.BODY_MEASUREMENT, RecordKinds.PROGRESS_PHOTO)

@@ -81,15 +81,18 @@ class SyncRepository(private val ds: DataSource) {
         val now = kotlin.time.Clock.System.now()
         // The actor comes from the authenticated route, never from the request body.
         val coach = actor.takeIf { it.startsWith("coach:") }
+        val seen = HashSet<UUID>()
         for (raw in changes) {
             if (coach != null && raw.kind !in COACH_WRITABLE) {
                 rejected += Rejection(raw.id, "coaches can add check-ins and progress photos only"); continue
             }
-            val input = when {
+            val attributed = when {
                 coach != null -> raw.copy(provenance = Provenance.anvilfit(), fromSource = false, userEdited = null)
                 actor == "import" -> raw
                 else -> raw.copy(userEdited = null)
             }
+            // PostgreSQL stores timestamps at microsecond precision. Compare replays at that precision too.
+            val input = attributed.copy(startTime = raw.startTime.roundMicros(), endTime = raw.endTime?.roundMicros())
             if (input.fromSource && !input.provenance.isExternal) {
                 rejected += Rejection(input.id, "expected an external source"); continue
             }
@@ -117,12 +120,25 @@ class SyncRepository(private val ds: DataSource) {
                 rejected += Rejection(input.id, "sleep needs an end time"); continue
             }
 
+            if (id in seen) {
+                rejected += Rejection(input.id, "duplicate record in batch"); continue
+            }
             val byId = c.findById(id)
             if (byId != null && byId.first != userId) {
                 rejected += Rejection(input.id, "id already in use"); continue
             }
             val existing = byId?.second ?: input.provenance.hcRecordId?.let { c.findByHc(userId, input.provenance.origin, it) }
 
+            val target = existing?.let { UUID.fromString(it.id) } ?: id
+            if (target in seen) {
+                rejected += Rejection(input.id, "duplicate record in batch"); continue
+            }
+            if (input.baseVersion?.let { it < 0 || it > (existing?.version ?: 0L) } == true) {
+                rejected += Rejection(input.id, "invalid base version"); continue
+            }
+            if (existing == null && input.deleted && !input.fromSource) {
+                rejected += Rejection(input.id, "no such entry"); continue
+            }
             // Authorize against the locked row. Even a restore cannot grant a coach write access.
             val author = existing?.payload?.get(Payloads.ENTERED_BY) as? JsonPrimitive
             if (coach != null && existing != null && author != JsonPrimitive(coach)) {
@@ -135,6 +151,8 @@ class SyncRepository(private val ds: DataSource) {
                 else -> input
             }
 
+            seen += id
+            seen += target
             if (existing == null) {
                 val fresh = keepWithheldRoute(ch, null)
                 val rec = c.insert(userId, id, fresh, actor, userEdited = !fresh.fromSource && fresh.provenance.isExternal && fresh.userEdited == true)
@@ -246,6 +264,9 @@ class SyncRepository(private val ds: DataSource) {
         val ch = SyncChange(existing.id, existing.kind, existing.provenance, src.startTime, src.endTime, src.payload, deleted = src.deleted)
         c.update(id, ch, existing.version + 1, actor, userEdited = false)
     }
+
+    private fun Instant.roundMicros() =
+        Instant.fromEpochSeconds(epochSeconds, (nanosecondsOfSecond + 500) / 1000 * 1000)
 
     private fun SyncRecord.sameContent(ch: SyncChange) =
         startTime == ch.startTime && endTime == ch.endTime && payload == ch.payload && deleted == ch.deleted &&

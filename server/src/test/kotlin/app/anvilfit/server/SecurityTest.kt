@@ -418,4 +418,30 @@ class SecurityTest {
         assertEquals(1, push(water().copy(fromSource = true)).rejected.size)
     }
 
+    @Test
+    fun oneWritePerRecordAndPlausibleVersions() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        fun push(vararg changes: SyncChange) = repo.push(owner, "user:$owner", changes.toList())
+        val first = water().copy(provenance = Provenance("tracker", "water-1"), fromSource = true)
+        val conflict = first.copy(payload = buildJsonObject { put("volumeMl", 600) })
+        val result = push(first, first, conflict.copy(id = first.id.uppercase()), conflict.copy(id = water().id))
+        assertEquals(1, result.accepted.size)
+        assertEquals(3, result.rejected.size)
+        for (base in listOf(-1L, 2L)) assertEquals(1, push(conflict.copy(baseVersion = base)).rejected.size)
+        assertEquals(1, push(water().copy(deleted = true)).rejected.size)
+        assertEquals(first.payload, repo.pull(owner, 0, 10).records.single().payload)
+    }
+
+    @Test
+    fun subMicrosecondReplayIsUnchanged() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val change = water().copy(startTime = Instant.parse("2025-01-01T12:00:00.123456789Z"))
+        fun push() = repo.push(owner, "user:$owner", listOf(change))
+        push()
+        val replay = push()
+        assertEquals(listOf(change.id), replay.unchanged)
+        assertTrue(replay.newEntries().isEmpty())
+    }
 }
