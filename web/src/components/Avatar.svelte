@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script module lang="ts">
+  import { initials } from '../lib/initials';
   import { api, auth } from '../lib/api';
 
   // Share one request across messages by the same author, only while displayed.
@@ -11,7 +12,7 @@
     id: string; name: string; size?: number; preview?: File; picture?: string | null;
   } = $props();
   let url = $state('');
-  const initials = $derived(name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || '?');
+  const letters = $derived(initials(name));
 
   $effect(() => {
     url = '';
@@ -41,7 +42,7 @@
 </script>
 
 <span class="avatar" aria-hidden="true" style:width="{size}px" style:height="{size}px" style:font-size="{size * 0.4}px">
-  {#if url}<img src={url} alt="" onerror={() => url = ''} />{:else}{initials}{/if}
+  {#if url}<img src={url} alt="" onerror={() => url = ''} />{:else}{letters}{/if}
 </span>
 
 <style>
