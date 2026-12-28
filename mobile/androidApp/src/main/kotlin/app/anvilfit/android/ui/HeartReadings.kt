@@ -52,6 +52,7 @@ internal fun heartReadings(records: List<SyncRecord>, from: Instant, to: Instant
 internal fun Resources.readingTime(time: Instant, zone: ZoneId): String =
     time.toJavaInstant().atZone(zone).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM).withLocale(configuration.locales[0]))
 
+@Composable
 internal fun Resources.readingText(r: HeartReading, zone: ZoneId): String {
     val time = readingTime(r.time, zone)
     return listOf(getString(if (r.resting) R.string.heart_resting else R.string.heart_title),

@@ -2,7 +2,14 @@
 package app.anvilfit.android.ui
 
 import android.content.res.Resources
+import android.content.pm.PackageManager
 import android.text.format.DateFormat
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import app.anvilfit.android.R
 import app.anvilfit.core.model.MealType
 import java.time.LocalDate
@@ -66,11 +73,29 @@ fun Resources.clock(zone: ZoneId, t: Instant, withDay: Boolean = false): String 
 
 /** Numbers with the phone's separators: "%,d" and "%.1f" in its locale. */
 fun Resources.num(n: Long): String = String.format(locale(), "%,d", n)
-/** Where an entry came from: AnvilFit, a file import, a known app's name, else its package. */
+/** Where an entry came from: AnvilFit, a file import, an app name or its package. */
+@Composable
 fun Resources.originLabel(origin: String): String = when {
     origin == app.anvilfit.core.model.Provenance.ORIGIN_ANVILFIT -> "AnvilFit"
     origin.startsWith(app.anvilfit.core.model.Provenance.IMPORT_PREFIX) -> getString(R.string.origin_file, origin.removePrefix(app.anvilfit.core.model.Provenance.IMPORT_PREFIX).uppercase())
-    else -> app.anvilfit.core.model.Origins.appName(origin) ?: origin
+    else -> app.anvilfit.core.model.Origins.appName(origin) ?: key(origin, locale()) {
+        val pm = LocalContext.current.packageManager
+        produceState(origin) {
+            value = withContext(Dispatchers.IO) {
+                localOriginLabel(origin) {
+                    pm.getApplicationInfo(it, PackageManager.ApplicationInfoFlags.of(0)).loadLabel(pm)
+                }
+            }
+        }.value
+    }
+}
+
+internal fun localOriginLabel(origin: String, lookup: (String) -> CharSequence?): String = try {
+    lookup(origin)?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: origin
+} catch (_: PackageManager.NameNotFoundException) {
+    origin // Uninstalled, hidden by Android, or recorded on another phone.
+} catch (_: SecurityException) {
+    origin
 }
 
 fun Resources.dec(x: Double, digits: Int = 1): String = String.format(locale(), "%.${digits}f", x)
