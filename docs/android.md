@@ -70,6 +70,17 @@ Open **Settings → your account → Choose picture** to upload a PNG or JPEG wi
 The server crops it to a square for chats, messages and member lists. Your groups, assigned coaches and members,
 direct message contacts and admins can see it. Tap **Remove picture** to show initials again.
 
+## Server admin
+
+Open **Settings → your account → Server admin** while online. Only administrators see this option.
+Review open and handled reports, search accounts, manage roles and sign-in, remove pictures, check
+photo storage or delete accounts. Share a one-time password reset link only with the verified account owner.
+You can also issue or revoke invites, assign members or groups to coaches and change entry notifications.
+
+**Server settings** controls registration, bookings, barcode lookup and the photo quota. **Community rules**
+lets you publish changes and ask everyone to agree again. Use **Open the website** for branding,
+email delivery (SMTP) and map tiles.
+
 ## GPS routes
 
 Routes are on for every account unless you turn them off; then the account still gets workout statistics without a map.

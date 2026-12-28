@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.ui
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import app.anvilfit.android.AppError
+import app.anvilfit.android.R
+import app.anvilfit.android.net.PortalApi
+
+@Composable
+internal fun InstanceSettings(api: PortalApi, actions: AdminActions) {
+    key(actions.revision) {
+        MemberRead({ runCatching { api.adminSettings() } }) { original ->
+            var draft by remember { mutableStateOf(original) }
+            var quota by remember { mutableStateOf(original.photoQuotaMb.toString()) }
+            SwitchRow(stringResource(R.string.admin_registration), stringResource(R.string.admin_registration_hint),
+                draft.registrationOpen, !actions.busy) { draft = draft.copy(registrationOpen = it) }
+            SwitchRow(stringResource(R.string.admin_bookings), null, draft.bookings, !actions.busy) {
+                draft = draft.copy(bookings = it)
+            }
+            SwitchRow(stringResource(R.string.admin_food), stringResource(R.string.admin_food_hint),
+                draft.foodLookup, !actions.busy) { draft = draft.copy(foodLookup = it) }
+            AdminField(R.string.admin_quota, quota, actions) { quota = it }
+            Hint(stringResource(R.string.admin_limit))
+            val updated = draft.withQuota(quota)
+            val prompt = stringResource(R.string.admin_settings_confirm, api.base)
+            Button(enabled = !actions.busy && updated != null && updated != original, onClick = {
+                if (updated != null) actions.confirm(R.string.common_save, prompt) {
+                    // A full replacement could otherwise overwrite a concurrent website edit to map tiles.
+                    if (api.adminSettings() != original) throw AppError(R.string.admin_changed)
+                    api.updateAdminSettings(updated)
+                }
+            }) { Text(stringResource(R.string.common_save)) }
+        }
+    }
+}
+
+@Composable
+internal fun AdminRules(api: PortalApi, actions: AdminActions) {
+    key(actions.revision) {
+        MemberRead({ runCatching { api.communityRules() } }) { rules ->
+            var text by remember { mutableStateOf(rules.text) }
+            var ask by remember { mutableStateOf(false) }
+            var preview by remember { mutableStateOf(false) }
+            if (rules.isDefault) Hint(stringResource(R.string.admin_default))
+            if (preview) RichText(text)
+            else OutlinedTextField(text, { text = it.take(10000) }, Modifier.fillMaxWidth(), minLines = 8,
+                enabled = !actions.busy, label = { Text(stringResource(R.string.admin_markdown)) })
+            TextButton(onClick = { preview = !preview }) {
+                Text(stringResource(if (preview) R.string.common_edit else R.string.admin_preview))
+            }
+            Tick(stringResource(R.string.admin_ask), ask, !actions.busy) { ask = it }
+            val prompt = stringResource(if (ask) R.string.admin_ask_confirm else R.string.admin_publish)
+            Button(enabled = !actions.busy && text.isNotBlank() && (text != rules.text || ask), onClick = {
+                actions.confirm(R.string.common_save, prompt) { api.updateRules(text, ask) }
+            }) { Text(stringResource(R.string.common_save)) }
+            if (!rules.isDefault) {
+                val reset = stringResource(R.string.admin_restore_confirm, prompt)
+                OutlinedButton(enabled = !actions.busy, onClick = {
+                    actions.confirm(R.string.admin_restore, reset) { api.updateRules("", ask) }
+                }) { Text(stringResource(R.string.admin_restore)) }
+            }
+        }
+    }
+}

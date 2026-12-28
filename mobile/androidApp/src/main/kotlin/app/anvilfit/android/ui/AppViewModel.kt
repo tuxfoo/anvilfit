@@ -243,6 +243,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         null
     }.getOrElse { err(it, R.string.error_download_copy) }
 
+    internal suspend fun adminSession(id: String) = runCatching {
+        val api = apiFor(id)
+        val me = api.me()
+        if (!me.isAdmin) throw AppError(R.string.admin_denied)
+        api to me.userId
+    }
+
     suspend fun profile(id: String) = runCatching { apiFor(id).me() }.getOrNull()
 
     suspend fun setPicture(id: String, uri: android.net.Uri?, onSaved: (String?) -> Unit): String? = runCatching {

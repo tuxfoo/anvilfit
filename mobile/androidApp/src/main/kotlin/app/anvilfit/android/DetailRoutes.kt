@@ -61,3 +61,22 @@ internal data class CoachTaskRoute(val account: String, val member: String? = nu
         }.getOrNull()
     }
 }
+
+internal enum class AdminSection(val title: Int) {
+    HOME(R.string.admin_title), REPORTS(R.string.admin_reports), USERS(R.string.admin_users),
+    INVITES(R.string.admin_invites), ASSIGNMENTS(R.string.admin_assignments),
+    SETTINGS(R.string.admin_settings), RULES(R.string.admin_rules),
+}
+
+internal data class AdminRoute(val account: String, val section: AdminSection = AdminSection.HOME) {
+    fun screen() = "admin:" + routeParts(account, section.name)
+
+    companion object {
+        fun parse(screen: String) = runCatching {
+            require(screen.startsWith("admin:"))
+            val parts = screen.removePrefix("admin:").decodedParts()
+            require(parts.size == 2 && parts.first().isNotBlank())
+            AdminRoute(parts.first(), AdminSection.valueOf(parts.last()))
+        }.getOrNull()
+    }
+}

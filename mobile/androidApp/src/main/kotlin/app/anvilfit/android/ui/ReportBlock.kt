@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 /** What is being reported to the server's admins: a "comment", "chat" message, "announcement" or "user"; and who wrote it. */
 internal data class ReportTarget(val kind: String, val id: String, val label: String, val personId: String? = null, val person: String = "") : java.io.Serializable
 
-private val REASONS = listOf(
+internal val REASONS = listOf(
     "harassment" to R.string.report_harassment, "inappropriate" to R.string.report_inappropriate, "spam" to R.string.report_spam,
     "self-harm" to R.string.report_self_harm, "other" to R.string.report_other,
 )
