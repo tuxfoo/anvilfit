@@ -66,7 +66,7 @@ class Push(
             c.prepareStatement(
                 """
                 INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, label) VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth,
+                ON CONFLICT (endpoint) DO UPDATE SET id = EXCLUDED.id, last_ok_at = NULL, user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth,
                     label = EXCLUDED.label, created_at = now()
                 """.trimIndent(),
             ).use { st ->
@@ -114,12 +114,12 @@ class Push(
         return subscriptionsOf(listOf(user)).count { deliver(it, payload, "test") }
     }
 
-    private class Sub(val endpoint: String, val p256dh: String, val auth: String)
+    private class Sub(val id: UUID, val endpoint: String, val p256dh: String, val auth: String)
 
     private fun subscriptionsOf(users: List<UUID>): List<Sub> = ds.connection.use { c ->
-        c.prepareStatement("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ANY(?)").use { st ->
+        c.prepareStatement("SELECT s.id, endpoint, p256dh, auth FROM push_subscriptions s JOIN users u ON u.id = s.user_id WHERE user_id = ANY(?) AND NOT u.disabled").use { st ->
             st.setArray(1, c.createArrayOf("uuid", users.toTypedArray()))
-            st.executeQuery().use { rs -> generateSequence { if (rs.next()) Sub(rs.getString(1), rs.getString(2), rs.getString(3)) else null }.toList() }
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) Sub(rs.getObject(1, UUID::class.java), rs.getString(2), rs.getString(3), rs.getString(4)) else null }.toList() }
         }
     }
 
@@ -134,9 +134,15 @@ class Push(
             put("Urgency", "normal")
             tag?.let { put("Topic", it.replace(Regex("[^A-Za-z0-9_-]"), "").take(32)) }
         }
-        when (val status = transport.send(s.endpoint, headers, body)) {
-            in 200..299 -> { mark(s.endpoint); true }
-            404, 410 -> { forget(s.endpoint); false }
+        // A shared browser may have changed hands while this job waited in the queue.
+        val current = ds.connection.use { c ->
+            c.prepareStatement("SELECT 1 FROM push_subscriptions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND NOT u.disabled").use { st ->
+                st.setObject(1, s.id); st.executeQuery().use { it.next() }
+            }
+        }
+        if (!current) false else when (val status = transport.send(s.endpoint, headers, body)) {
+            in 200..299 -> { mark(s.id); true }
+            404, 410 -> { forget(s.id); false }
             else -> { log.info("push to {} failed: HTTP {}", hostOf(s.endpoint), status); false }
         }
     } catch (e: Exception) {
@@ -146,11 +152,11 @@ class Push(
 
     private fun hostOf(endpoint: String) = runCatching { java.net.URI(endpoint).host }.getOrNull() ?: "?"
 
-    private fun mark(endpoint: String) = ds.connection.use { c ->
-        c.prepareStatement("UPDATE push_subscriptions SET last_ok_at = now() WHERE endpoint = ?").use { it.setString(1, endpoint); it.executeUpdate() }
+    private fun mark(id: UUID) = ds.connection.use { c ->
+        c.prepareStatement("UPDATE push_subscriptions SET last_ok_at = now() WHERE id = ?").use { it.setObject(1, id); it.executeUpdate() }
     }
 
-    private fun forget(endpoint: String) = ds.connection.use { c ->
-        c.prepareStatement("DELETE FROM push_subscriptions WHERE endpoint = ?").use { it.setString(1, endpoint); it.executeUpdate() }
+    private fun forget(id: UUID) = ds.connection.use { c ->
+        c.prepareStatement("DELETE FROM push_subscriptions WHERE id = ?").use { it.setObject(1, id); it.executeUpdate() }
     }
 }

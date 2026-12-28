@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server.notify
 
+import app.anvilfit.core.model.SHARE_CATEGORIES
+import app.anvilfit.server.groupchat.inChat
+import app.anvilfit.server.moderation.unblocked
+import app.anvilfit.server.tasks.POST_REACHES
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncRecord
 import app.anvilfit.server.coach.PersonRef
@@ -68,6 +72,35 @@ data class NotificationList(val unread: Int, val items: List<NotificationView>)
 @Serializable
 data class MarkRead(val ids: List<String> = emptyList(), val all: Boolean = false)
 
+// Only server-defined sharing categories and record kinds enter the SQL.
+private val hiddenKind = SHARE_CATEGORIES.entries.joinToString(" OR ") { (category, kinds) ->
+    val labels = if (category == "workouts") kinds + "personal_record" else kinds
+    """(n.record_kind IN (${labels.joinToString { "'$it'" }}) AND prefs.settings->'hiddenFromCoaches' @> '["$category"]'::jsonb)"""
+}
+
+// Use the same gate before fan-out, for unread totals and for old links (including email digests).
+private val visible = """
+    EXISTS (SELECT 1 FROM users recipient WHERE recipient.id = n.user_id AND NOT recipient.disabled
+        AND (n.type <> 'report' OR recipient.role = 'admin'))
+    AND NOT EXISTS (SELECT 1 FROM users inactive WHERE inactive.id IN (n.member_id, n.actor_id) AND inactive.disabled)
+    AND ${unblocked("n.user_id", "n.actor_id")} AND ${unblocked("n.user_id", "n.member_id")}
+    AND (n.member_id = n.user_id OR (
+        EXISTS (SELECT 1 FROM coach_access ca JOIN users staff ON staff.id = ca.coach_id
+            WHERE ca.coach_id = n.user_id AND ca.member_id = n.member_id AND staff.role <> 'member')
+        AND NOT EXISTS (SELECT 1 FROM user_settings prefs WHERE prefs.user_id = n.member_id AND ($hiddenKind))
+        AND (n.record_kind IS DISTINCT FROM 'progress_photo' OR EXISTS (
+            SELECT 1 FROM user_settings prefs WHERE prefs.user_id = n.member_id AND prefs.settings->>'shareProgressPhotos' = 'true'))))
+    AND (n.type <> 'group_chat' OR EXISTS (SELECT 1 FROM member_groups g
+        WHERE g.id = n.record_id AND g.chat_enabled AND ${inChat("n.user_id")}))
+    AND (n.type <> 'announcement' OR EXISTS (SELECT 1 FROM group_posts p WHERE p.id = n.record_id AND NOT p.deleted
+        AND EXISTS (SELECT 1 FROM post_audience pa WHERE pa.post_id = p.id AND (pa.member_id = n.user_id OR
+            pa.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = n.user_id)))
+        AND ${POST_REACHES.replace("?", "n.user_id")}))
+    AND (n.record_kind IS DISTINCT FROM 'message' OR EXISTS (
+        SELECT 1 FROM conversations conv JOIN coach_access ca USING (coach_id, member_id)
+        WHERE conv.id = n.record_id AND conv.member_id = n.member_id AND n.user_id IN (conv.coach_id, conv.member_id)))
+"""
+
 /**
  * Creates and lists notifications. Who gets told about what:
  * - a comment: everyone on the thread except its author (the member and their coaches);
@@ -84,18 +117,22 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
         recipients: Collection<UUID>, type: String, member: UUID, actor: UUID?,
         recordKind: String?, recordId: UUID?, startTime: Instant?, groupKey: String, count: Int = 1,
     ) {
-        var to = recipients.filter { it != actor }.distinct()
-        // Nobody hears about someone they've blocked.
-        if (actor != null && to.isNotEmpty()) {
-            val blockers = ds.connection.use { c ->
-                c.prepareStatement("SELECT blocker_id FROM user_blocks WHERE blocked_id = ? AND blocker_id = ANY (?)").use { st ->
-                    st.setObject(1, actor); st.setArray(2, c.createArrayOf("uuid", to.toTypedArray()))
-                    st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
-                }
+        val candidates = recipients.filter { it != actor }.distinct()
+        if (candidates.isEmpty() || count <= 0) return
+        val to = ds.connection.use { c ->
+            c.prepareStatement("""
+                SELECT n.user_id FROM (
+                    SELECT unnest(?::uuid[]) AS user_id, ?::uuid AS member_id, ?::uuid AS actor_id,
+                        ?::text AS type, ?::text AS record_kind, ?::uuid AS record_id
+                ) n WHERE $visible
+            """).use { st ->
+                st.setArray(1, c.createArrayOf("uuid", candidates.toTypedArray()))
+                st.setObject(2, member); st.setObject(3, actor); st.setString(4, type)
+                st.setString(5, recordKind); st.setObject(6, recordId)
+                st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toList() }
             }
-            to = to.filter { it !in blockers }
         }
-        if (to.isEmpty() || count <= 0) return
+        if (to.isEmpty()) return
         ds.connection.use { c ->
             c.prepareStatement(
                 """
@@ -128,7 +165,7 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
         ds.connection.use { c ->
             c.prepareStatement("SELECT display_name, email, $RELATED FROM users a WHERE a.id = ?").use { st ->
                 st.setObject(1, viewer); st.setObject(2, viewer); st.setObject(3, viewer); st.setObject(4, viewer); st.setObject(5, u)
-                st.executeQuery().use { rs -> if (rs.next()) shownName(rs.getString(1), rs.getString(2), rs.getBoolean(3)) else null }
+                st.executeQuery().use { rs -> if (rs.next()) singleLine(shownName(rs.getString(1), rs.getString(2), rs.getBoolean(3))) else null }
             }
         }
     }
@@ -167,10 +204,6 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
     }
 
     fun list(user: UUID, limit: Int = 30): NotificationList = ds.connection.use { c ->
-        val visible = """
-            (n.member_id = n.user_id OR EXISTS (
-                SELECT 1 FROM coach_access a WHERE a.coach_id = n.user_id AND a.member_id = n.member_id))
-        """.trimIndent()
         val unread = c.prepareStatement("SELECT coalesce(sum(1), 0) FROM notifications n WHERE n.user_id = ? AND n.read_at IS NULL AND $visible").use { st ->
             st.setObject(1, user); st.executeQuery().use { it.next(); it.getInt(1) }
         }
@@ -215,7 +248,7 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
     /** A group's name (for group chat pushes and emails). */
     fun groupName(id: UUID): String? = ds.connection.use { c ->
         c.prepareStatement("SELECT name FROM member_groups WHERE id = ?").use { st ->
-            st.setObject(1, id); st.executeQuery().use { if (it.next()) it.getString(1) else null }
+            st.setObject(1, id); st.executeQuery().use { if (it.next()) singleLine(it.getString(1)) else null }
         }
     }
 
@@ -288,11 +321,14 @@ fun notificationCategory(type: String, kind: String?): String? = when (type) {
  * The English line for a notification (pushes and emails; the website and app word their own).
  * [mine]: the reader is the member it's about ("your workout" rather than "Sam's workout").
  */
+private val lineBreaks = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}]+")
+internal fun singleLine(text: String) = text.replace(lineBreaks, " ")
+
 fun notificationText(type: String, kind: String?, actor: String?, member: String?, mine: Boolean, group: String? = null): String {
     val who = actor ?: "Someone"
     val what = kindLabel(kind)
     val whose = if (mine) "your" else "${member ?: "a member"}'s"
-    return when (type) {
+    return singleLine(when (type) {
         NotificationType.COMMENT -> if (kind == "message") "$who sent you a message" else "$who commented on $whose $what"
         NotificationType.REACTION -> "$who reacted to $whose $what"
         NotificationType.COACH_ENTRY -> "$who added a $what for you"
@@ -312,7 +348,7 @@ fun notificationText(type: String, kind: String?, actor: String?, member: String
             else -> "$who: a change to your bookings"
         }
         else -> "$who: something new"
-    }
+    })
 }
 
 /** Where a notification opens on the website (a hash route). */

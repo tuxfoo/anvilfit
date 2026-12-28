@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server
 
+import app.anvilfit.server.notify.*
+import app.anvilfit.server.push.*
 import java.util.UUID
 import app.anvilfit.server.coach.CoachAssignments
 import app.anvilfit.server.comments.*
@@ -728,5 +730,102 @@ class SecurityTest {
         assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/reactions") {
             bearerAuth(token); contentType(ContentType.Application.Json); setBody(ReactionRequest("$day", "👍"))
         }.status)
+    }
+
+    @Test
+    fun notificationRevocation() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val assignments = CoachAssignments(ds)
+        assignments.assign(coach, member, coach)
+        val settings = app.anvilfit.server.settings.SettingsRepository(ds)
+        val bell = Notifications(ds)
+        val delivered = mutableListOf<UUID>()
+        bell.listener = { to, _, _, _, _, _ -> delivered.addAll(to) }
+        fun tell() = bell.notify(listOf(coach), NotificationType.COMMENT, member, member, "nutrition", UUID.randomUUID(), null, "food")
+        tell()
+        assertEquals(1, bell.list(coach).unread)
+        settings.put(member, settings.get(member).copy(hiddenFromCoaches = setOf("food")))
+        tell()
+        assertEquals(0, bell.list(coach).unread)
+        assertTrue(bell.list(coach).items.isEmpty())
+        settings.put(member, settings.get(member).copy(hiddenFromCoaches = emptySet()))
+        assignments.unassign(coach, member)
+        tell()
+        assignments.assign(coach, member, coach)
+        Moderation(ds).block(member, coach)
+        tell()
+        assertTrue(bell.list(coach).items.isEmpty())
+        assertEquals(listOf(coach), delivered)
+    }
+
+    @Test
+    fun groupBellRevocation() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val id = group(coach, member)
+        val tasks = Tasks(ds)
+        val post = tasks.announce(coach, app.anvilfit.server.tasks.AnnouncementInput("Hi", groupIds = listOf("$id"))) { true }.first
+        val bell = Notifications(ds)
+        bell.notify(listOf(member), NotificationType.GROUP_CHAT, member, coach, "group_chat", id, null, "chat:$id")
+        bell.notify(listOf(member), NotificationType.ANNOUNCEMENT, member, coach, "announcement", UUID.fromString(post.id), null, "post")
+        assertEquals(2, bell.list(member).unread)
+        tasks.updateGroup(coach, id, GroupInput("Team"), { true })
+        assertEquals(0, bell.list(member).unread)
+        assertTrue(bell.list(member).items.isEmpty())
+    }
+
+    @Test
+    fun singleLineNotifications() {
+        val text = notificationText(NotificationType.GROUP_CHAT, null, "A\r\nB", null, true, "X\u2028Y")
+        assertEquals("A B wrote in X Y", text)
+    }
+
+    @Test
+    fun pushReplacementSurvivesOldResponse() = testApplication {
+        val client = setup()
+        val first = client.person("coach")
+        val second = client.person("member")
+        val key = WebPushCrypto.raw(WebPushCrypto.newKeyPair().public as java.security.interfaces.ECPublicKey)
+        val sub = NewSubscription("https://example.com/test", SubscriptionKeys(WebPushCrypto.b64(key), WebPushCrypto.b64(ByteArray(16))))
+        lateinit var push: Push
+        push = Push(ds, Vapid.ephemeral("mailto:test@example.com"), PushTransport { _, _, _ ->
+            push.subscribe(second, sub)
+            410
+        }, allowPrivate = true)
+        push.subscribe(first, sub)
+        assertEquals(0, push.test(first))
+        assertEquals(sub.endpoint, push.list(second).single().endpoint)
+    }
+
+    @Test
+    fun queuedPushRevocation() = testApplication {
+        val user = setup().person("coach")
+        val key = WebPushCrypto.raw(WebPushCrypto.newKeyPair().public as java.security.interfaces.ECPublicKey)
+        val keys = SubscriptionKeys(WebPushCrypto.b64(key), WebPushCrypto.b64(ByteArray(16)))
+        val started = java.util.concurrent.CountDownLatch(2)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(2)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val push = Push(ds, Vapid.ephemeral("mailto:test@example.com"), PushTransport { endpoint, _, _ ->
+            if ("barrier" in endpoint) done.countDown() else {
+                calls.incrementAndGet()
+                started.countDown()
+                release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            }
+            200
+        }, allowPrivate = true)
+        repeat(4) { push.subscribe(user, NewSubscription("https://example.com/$it", keys)) }
+        push.send(listOf(user), PushMessage("test", "queued"))
+        try {
+            assertTrue(started.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            push.list(user).forEach { push.unsubscribe(user, it.endpoint) }
+            repeat(2) { push.subscribe(user, NewSubscription("https://example.com/barrier$it", keys)) }
+            push.send(listOf(user), PushMessage("test", "barrier"))
+        } finally { release.countDown() }
+        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(2, calls.get())
     }
 }

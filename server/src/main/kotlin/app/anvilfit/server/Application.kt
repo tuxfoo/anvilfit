@@ -349,7 +349,7 @@ fun Application.anvilfit(
     if (config.pushKeyFile == null) log.warn("ANVILFIT_PUSH_KEY_FILE is not set: push subscriptions stop working when the server restarts")
     val push = Push(dataSource, vapid, pushTransport, config.pushAllowPrivate)
     notifications.listener = { to, type, member, actor, kind, groupKey ->
-        val title = instance.get().branding.name?.takeIf { it.isNotBlank() } ?: "AnvilFit"
+        val title = app.anvilfit.server.notify.singleLine(instance.get().branding.name?.takeIf { it.isNotBlank() } ?: "AnvilFit")
         val category = notificationCategory(type, kind)
         val group = if (type == NotificationType.GROUP_CHAT) groupKey.removePrefix("chat:").let { runCatching { UUID.fromString(it) }.getOrNull() }?.let(notifications::groupName) else null
         val wanted = to.filter { category == null || category !in settingsRepo.get(it).pushOff }
