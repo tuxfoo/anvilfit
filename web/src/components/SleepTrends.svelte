@@ -2,7 +2,7 @@
 <!-- Sleep over many nights: time asleep per night split by stage (deep at the bottom), and when each
      night started and ended. Both share one hover; clicking a night opens it. -->
 <script lang="ts">
-  import { scrollTable } from '../lib/focus';
+  import { focusOverflow } from '../lib/focus';
   import Trans from './Trans.svelte';
   import { chartDate } from '../lib/trends';
   import { t } from '../lib/i18n.svelte';
@@ -85,7 +85,7 @@
   </div>
 
   {#if showTable}
-    <div use:scrollTable class="table-wrap">
+    <div use:focusOverflow class="table-wrap">
       <table>
         <thead><tr><th>{t('sleep.nightWokeUp')}</th><th class="num">{t('sleep.bedtime')}</th><th class="num">{t('sleep.woke')}</th><th class="num">{t('sleep.score')}</th><th class="num">{t('sleep.asleep')}</th><th class="num">{t('sleep.bed')}</th>
           {#each presentKeys as k (k)}<th class="num">{label(k)}</th>{/each}</tr></thead>

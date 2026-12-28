@@ -2,7 +2,7 @@
 <!-- Totals and averages for a period (Last 7/30/90 days, this year, last year): the same numbers as
      Today, added up. Averages count only days that have that kind of data. -->
 <script lang="ts">
-  import { scrollTable } from '../lib/focus';
+  import { focusOverflow } from '../lib/focus';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { distance, duration, exerciseLabel, num, weight, weightUnit, weightChange } from '../lib/format';
@@ -67,7 +67,7 @@
   {#if p.workouts.length}
     <section class="card">
       <h2>{t('period.workoutsByType')}</h2>
-      <div use:scrollTable class="table-scroll"><table class="types">
+      <div use:focusOverflow class="table-scroll"><table class="types">
         <thead><tr><th>{t('period.type')}</th><th class="num">{t('period.count')}</th><th class="num">{t('period.time')}</th><th class="num">{t('period.distance')}</th><th class="num">{t('period.activeKcal')}</th></tr></thead>
         <tbody>
           {#each p.workouts as w (w.type)}

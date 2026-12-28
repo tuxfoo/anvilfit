@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { focusOverflow } from '../lib/focus';
   import Resource from '../components/Resource.svelte';
   import { browserName } from '../lib/device';
   import { passkeyError, passkeysAvailable, signInWithPasskey } from '../lib/passkeys';
@@ -161,7 +162,7 @@
       <label class="agree"><input type="checkbox" bind:checked={agreed} required /> {t('login.agree')}</label>
       {#if !rules}<Resource read={loadRules} apply={(r) => { rules = r; }} />{/if}
       {#if rules}
-        <details class="rules small"><summary>{t('login.readRules')}</summary><div class="md">{@html renderMarkdown(rules.text)}</div></details>
+        <details class="rules small"><summary>{t('login.readRules')}</summary><div class="md" role="region" aria-label={t('login.readRules')} use:focusOverflow>{@html renderMarkdown(rules.text)}</div></details>
       {/if}
     {/if}
     {#if error}<p class="error small" id="login-error" role="alert">{error}</p>{/if}

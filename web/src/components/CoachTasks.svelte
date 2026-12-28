@@ -68,6 +68,7 @@
     groupIds = (t.groups ?? (t.group ? [t.group] : [])).map((g) => g.id);
     form = { title: t.title, details: t.details ?? '', auto: t.auto?.kind ?? '', steps: t.auto?.target ?? 10000 };
     fields = fieldsFrom(t);
+    formEl?.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')?.focus({ preventScroll: true });
     formEl?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   }
   function cancelEdit() { editing = null; form = blank(); fields = blankFields(todayIn(tz())); memberIds = []; groupIds = []; }

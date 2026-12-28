@@ -40,10 +40,10 @@
   </p>
   <form onsubmit={submit}>
     {#if preview}<div class="md box">{@html renderMarkdown(text)}</div>
-    {:else}<textarea disabled={!rules} required bind:value={text} rows="12" maxlength="10000" aria-label={t('rules.communityRulesMarkdown')}></textarea>{/if}
+    {:else}<textarea aria-describedby={error ? 'rules-error' : undefined} disabled={!rules} required bind:value={text} rows="12" maxlength="10000" aria-label={t('rules.communityRulesMarkdown')}></textarea>{/if}
     <label class="opt"><input type="checkbox" bind:checked={askAgain} /> {t('rules.askEveryoneAgreeAgain')}</label>
     {#if rules?.changedAt}<p class="small muted">{t('rules.admin.lastAsked', { when: dateTime(rules.changedAt, tz()) })}</p>{/if}
-    {#if error}<p class="error small" role="alert">{error}{#if !rules} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button>{/if}</p>{/if}
+    {#if error}<p class="error small" id="rules-error" role="alert">{error}{#if !rules} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button>{/if}</p>{/if}
     <p class="small" role="status" class:sr-only={!message}>{message}</p>
     <div class="row">
       <button class="primary" disabled={busy || !text.trim()}>{t('common.save')}</button>

@@ -2,6 +2,7 @@
 <!-- Scheduling: book your coaches' sessions and keep them in your calendar; coaches publish sessions
      (a class, or open one-to-one slots), see who booked, and move or cancel them. -->
 <script lang="ts">
+  import { focusOnOpen } from '../lib/focus';
   import Resource from '../components/Resource.svelte';
   import { onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
@@ -251,7 +252,7 @@
             {#if editing?.id === s.id}
               <form class="edit" onsubmit={(e) => { e.preventDefault(); saveEdit(); }}>
                 <div class="fields">
-                  <label>{t('schedule.sessionTitle')}<input required bind:value={editing.title} maxlength="120" /></label>
+                  <label>{t('schedule.sessionTitle')}<input required use:focusOnOpen bind:value={editing.title} maxlength="120" /></label>
                   <label>{t('schedule.place')}<input bind:value={editing.location} maxlength="200" /></label>
                   <label>{t('schedule.date')}<input type="date" required bind:value={editing.date} /></label>
                   <label>{t('schedule.from')}<input type="time" required bind:value={editing.start} /></label>

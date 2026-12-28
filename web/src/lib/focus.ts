@@ -26,8 +26,8 @@ export function focusOnOpen(node: HTMLElement) {
   node.focus();
 }
 
-/** Make scrollable tables usable with arrow keys without adding a tab stop when they fit. */
-export function scrollTable(node: HTMLElement) {
+/** Make scrollable content usable with arrow keys without adding a tab stop when it fits. */
+export function focusOverflow(node: HTMLElement) {
   const observer = new ResizeObserver(() => {
     if (node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight) node.tabIndex = 0;
     else node.removeAttribute('tabindex');

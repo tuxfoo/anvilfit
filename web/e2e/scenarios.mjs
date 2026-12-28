@@ -270,6 +270,10 @@ export const scenarios = {
     await checkDialog(t, 'main button.entry')
     await open(t, 'coaching')
     await checkDialog(t, '.picker .add', '[role=dialog]')
+    await open(t, 'goals')
+    await t.click('.wizard button.primary')
+    await t.wait("document.activeElement === $('.wizard h2') && !!$('.wizard input[type=date]')")
+    await t.evaluate('audit()')
   },
   async recovery(t) {
     await login(t)

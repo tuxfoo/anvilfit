@@ -89,7 +89,7 @@
 <section class="card">
   <h2>{t('invites.inviteLinks')}</h2>
   <p class="small muted">{isAdmin ? t('invites.intro') : t('invites.introCoach')}</p>
-  <form class="form" onsubmit={create}>
+  <form class="form" aria-describedby={error ? 'invites-error' : undefined} onsubmit={create}>
     <div class="form-grid">
       {#if isAdmin}
         <label>{t('invites.joinsAs')}
@@ -124,7 +124,7 @@
       {/if}
       <label>{t('invites.noteYourselfOptional')} <input bind:value={form.note} maxlength="200" placeholder={t('invites.eGJanuaryIntake')} /></label>
     </div>
-    {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
+    {#if error}<p class="error small" id="invites-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
     <div><button class="primary" disabled={busy}>{t('invites.createInviteLink')}</button></div>
   </form>
 

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Daily intake (bars) against the calorie target and estimated expenditure (lines). One kcal axis. -->
 <script lang="ts">
-  import { scrollTable } from '../lib/focus';
+  import { focusOverflow } from '../lib/focus';
   import { t } from '../lib/i18n.svelte';
   import { chartDate } from '../lib/trends';
   import { barPath, linear, niceTicks } from '../lib/chart';
@@ -59,7 +59,7 @@
   </div>
 
   {#if showTable}
-    <div use:scrollTable class="table-wrap">
+    <div use:focusOverflow class="table-wrap">
       <table>
         <thead><tr><th>{t('energy.date')}</th><th class="num">{t('energy.eaten')}</th><th class="num">{t('energy.target')}</th><th class="num">{t('energy.tdee')}</th></tr></thead>
         <tbody>

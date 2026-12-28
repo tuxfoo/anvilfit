@@ -61,6 +61,7 @@
   function reset() { editing = null; body = ''; photos = []; memberIds = []; groupIds = []; }
   function edit(a: Announcement) {
     editing = a; body = a.body; photos = a.photos ?? []; memberIds = a.members.map((m) => m.id); groupIds = a.groups.map((g) => g.id); saved = ''; error = '';
+    formEl?.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')?.focus({ preventScroll: true });
     formEl?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   }
   const remove = onceWhileBusy(async (a: Announcement) => {

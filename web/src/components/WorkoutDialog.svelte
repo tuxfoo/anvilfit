@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One workout: its numbers, its route on a map, and editing (any workout, whichever app made it). -->
 <script lang="ts">
-  import { scrollTable } from '../lib/focus';
+  import { focusOverflow } from '../lib/focus';
   import { keepDialog } from '../lib/recovery.svelte';
   import DraftNotice from './DraftNotice.svelte';
   import Resource from './Resource.svelte';
@@ -235,7 +235,7 @@
       {#if splits.length > 1}
         <section aria-labelledby="splits-h">
           <h3 id="splits-h">{t('workout.splits')}</h3>
-          <div use:scrollTable class="table-scroll"><table class="splits">
+          <div use:focusOverflow class="table-scroll"><table class="splits">
             <thead><tr><th>{imperial ? t('workout.dlg.mile') : t('workout.dlg.km')}</th><th class="n">{t('workout.time')}</th><th class="n">{t('workout.pace')}</th><th class="n">{t('workout.climb')}</th><th class="n">{t('workout.avgHr')}</th></tr></thead>
             <tbody>
               {#each splits as sp (sp.index)}

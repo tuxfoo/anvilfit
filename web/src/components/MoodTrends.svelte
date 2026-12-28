@@ -2,7 +2,7 @@
 <!-- Mood day by day: each day's average check-in on the five-face scale. Days without a check-in
      leave a gap. Hover a day for its check-ins; click to pick it. -->
 <script lang="ts">
-  import { scrollTable } from '../lib/focus';
+  import { focusOverflow } from '../lib/focus';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { linear } from '../lib/chart';
   import { num, addDays, time } from '../lib/format';
@@ -59,7 +59,7 @@
     <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? t('mood.trends.showChart') : t('mood.trends.showTable')}</button>
   </div>
   {#if showTable}
-    <div use:scrollTable class="table-wrap">
+    <div use:focusOverflow class="table-wrap">
       <table>
         <thead><tr><th>{t('mood.day')}</th><th class="num">{t('mood.checkIns')}</th><th>{t('mood.average')}</th><th>{t('mood.moods')}</th></tr></thead>
         <tbody>

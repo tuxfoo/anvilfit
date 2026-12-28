@@ -3,6 +3,7 @@
      floor; macros) that end with the calorie and macro targets they give, worked out on the server
      like Today's. It only fills in the ordinary settings, which stay editable by hand afterwards. -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { latestOnly } from '../lib/latest';
   import { intlLocale, t, type MessageKey } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
@@ -116,13 +117,19 @@
 
   const visible = $derived(STEPS.filter((s) => s !== 'pace' || aim !== 'keep'));
   const index = $derived(visible.indexOf(step));
+  let stepHeading = $state<HTMLHeadingElement>();
+  async function changeStep(target: Step) {
+    step = target;
+    await tick();
+    stepHeading?.focus();
+  }
   async function next() {
     if (blocker) return;
     if (step === 'aim' && !paces.some((p) => Math.abs(p - pace) < 0.01)) pace = paces[1];
-    step = visible[index + 1];
+    await changeStep(visible[index + 1]);
     if (step === 'review') await refresh();
   }
-  const back = () => { step = visible[Math.max(0, index - 1)]; };
+  const back = () => changeStep(visible[Math.max(0, index - 1)]);
 
   /** When the goal weight would be reached at this pace. */
   const reachBy = $derived.by(() => {
@@ -164,7 +171,7 @@
 </ol>
 
 <section class="card wizard">
-  <h2>{stepTitle(step)}</h2>
+  <h2 bind:this={stepHeading} tabindex="-1">{stepTitle(step)}</h2>
 
   {#if step === 'aim'}
     <div class="choices" role="radiogroup" aria-label={t('goals.step.aim')}>
@@ -277,7 +284,7 @@
   {/if}
 
   {#if error}<p class="error" role="alert">{error}{#if step === 'review'} <button type="button" onclick={refresh}>{t('common.reload')}</button>{/if}</p>{/if}
-  {#if blocker}<p class="small warn" id="goal-error" role="status">{t(blocker)}</p>{/if}
+  <p class="small warn" id="goal-error" role="status" class:sr-only={!blocker}>{blocker ? t(blocker) : ''}</p>
 
   <div class="nav">
     {#if index > 0}<button onclick={back} disabled={busy}>{t('goals.back')}</button>{:else}<button onclick={() => go('settings')}>{t('common.cancel')}</button>{/if}

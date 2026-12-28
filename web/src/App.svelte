@@ -152,7 +152,9 @@
 {:else}
   <div class="shell">
     <button class="skip" onclick={() => document.getElementById('content')?.focus()}>{t('common.skip')}</button>
-    <nav aria-label={t('nav.main')}>
+    <nav aria-label={t('nav.main')} onfocusout={(e) => {
+      if (menuOpen && e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) menuOpen = false;
+    }}>
       <div class="top"><div class="brand"><BrandMark /></div><Bell /></div>
       <button class="menu" bind:this={menuButton} aria-expanded={menuOpen} aria-controls="nav-links" onclick={() => (menuOpen = !menuOpen)}
         aria-label={pageLabel ? `${t('nav.menu')}: ${t(pageLabel)}` : t('nav.menu')}>

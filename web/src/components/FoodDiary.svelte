@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- One day's food, grouped by meal, with macros per entry, per meal and for the day. -->
 <script lang="ts">
-  import { scrollTable } from '../lib/focus';
+  import { focusOverflow } from '../lib/focus';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { num, originLabel } from '../lib/format';
   import { renderMarkdown } from '../lib/markdown';
@@ -131,7 +131,7 @@
     {#if !m.items.length}
       <p class="small muted">{t('food.nothingLogged')}</p>
     {:else if width == null || width > 460}
-      <div use:scrollTable class="table-wrap">
+      <div use:focusOverflow class="table-wrap">
         <table>
           <thead>
             <tr>

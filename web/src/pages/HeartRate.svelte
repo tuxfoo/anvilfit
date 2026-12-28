@@ -2,7 +2,7 @@
 <!-- Heart rate over a period: the last 24 h / 3 / 7 / 30 days, moved back and forth with the arrows.
      ?date=YYYY-MM-DD starts on that day (from Today's "See heart rate"). -->
 <script lang="ts">
-  import { scrollTable } from '../lib/focus';
+  import { focusOverflow } from '../lib/focus';
   import { latestOnly } from '../lib/latest';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -96,7 +96,7 @@
   {#if data.sessions.length}
     <div class="card">
       <h2>{t('heart.workoutsPeriod')}</h2>
-      <div use:scrollTable class="table-scroll"><table>
+      <div use:focusOverflow class="table-scroll"><table>
         <thead><tr><th>{t('heart.when')}</th><th>{t('heart.type')}</th><th class="num">{t('heart.minutes')}</th></tr></thead>
         <tbody>
           {#each [...data.sessions].reverse() as s}
@@ -113,7 +113,7 @@
   {#if data.sleeps.length}
     <div class="card">
       <h2>{t('heart.sleepPeriod')}</h2>
-      <div use:scrollTable class="table-scroll"><table>
+      <div use:focusOverflow class="table-scroll"><table>
         <thead><tr><th>{t('heart.night')}</th><th class="num">{t('heart.duration')}</th><th class="num">{t('heart.avgHr')}</th></tr></thead>
         <tbody>
           {#each [...data.sleeps].reverse() as s}
