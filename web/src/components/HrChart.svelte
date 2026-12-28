@@ -137,13 +137,13 @@
   <svg {width} {height} role="img" aria-label={summary} onpointermove={onMove} onpointerleave={() => (hover = null)} onclick={onClick} style:cursor={overBand ? 'pointer' : undefined}>
     <!-- bands -->
     {#each sleepBands as b}
-      <rect x={b.x0} y={m.t} width={Math.max(0, b.x1 - b.x0)} height={height - m.t - m.b} fill="var(--sleep-wash)" />
+      <rect x={b.x0} y={m.t} width={Math.max(0, b.x1 - b.x0)} height={height - m.t - m.b} fill="var(--sleep-wash)" stroke="var(--text-secondary)" stroke-dasharray="4 3" />
       {#if b.x1 - b.x0 > 90}
         <text x={b.x0 + 4} y={m.t + 12} class="band-label">{tr('heart.chart.sleepBand', { from: time(b.s.start, tz), to: time(b.s.end, tz) })}</text>
       {/if}
     {/each}
     {#each workoutBands as b}
-      <rect x={b.x0} y={m.t} width={Math.max(1, b.x1 - b.x0)} height={height - m.t - m.b} fill="var(--workout-wash)" />
+      <rect x={b.x0} y={m.t} width={Math.max(1, b.x1 - b.x0)} height={height - m.t - m.b} fill="var(--workout-wash)" stroke="var(--text-secondary)" />
       {#if b.x1 - b.x0 > 46}
         <text x={b.x0 + 3} y={m.t - 6} class="band-label">{exerciseLabel(b.s.type)}</text>
       {/if}
@@ -182,7 +182,7 @@
     {/if}
 
     {#each data.elevated as ev}
-      <circle cx={x(Date.parse(ev.time))} cy={y(ev.bpm)} r="5" fill="var(--status-warning)" stroke="var(--surface-1)" stroke-width="2" />
+      <circle cx={x(Date.parse(ev.time))} cy={y(ev.bpm)} r="5" fill="var(--status-warning)" stroke="var(--text-primary)" stroke-width="2" />
     {/each}
 
     {#if hover}
@@ -198,7 +198,7 @@
   {/if}
 
   <div class="legend small">
-    <span><i class="sw" style:background="var(--sleep-wash)"></i>{tr('heart.chart.sleep')}</span>
+    <span><i class="sw sleep" style:background="var(--sleep-wash)"></i>{tr('heart.chart.sleep')}</span>
     <span><i class="sw" style:background="var(--workout-wash)"></i>{tr('heart.chart.workout')}</span>
     <span><i class="dot" style:background="var(--status-warning)"></i>{tr('heart.chart.elevated')}</span>
     <span><i class="dash"></i>{tr('heart.chart.resting')}</span>
@@ -234,7 +234,7 @@
   svg { display: block; touch-action: pan-y; }
   .tick { font-size: 11px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
   .tick.major { font-weight: 600; }
-  .band-label { font-size: 11px; fill: var(--text-secondary); }
+  .band-label { font-size: 11px; fill: var(--text-primary); }
   .direct { font-size: 11px; fill: var(--text-secondary); }
   .tooltip {
     position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
@@ -243,7 +243,8 @@
   .strong { font-weight: 600; font-size: 0.95rem; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; color: var(--text-secondary); }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--text-secondary); }
+  .sw.sleep { border-style: dashed; }
+  .dot { border: 1px solid var(--text-primary); display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
   .dash { display: inline-block; width: 16px; border-top: 2px dashed var(--series-3); }
 </style>

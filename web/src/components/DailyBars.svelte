@@ -42,11 +42,12 @@
     {/if}
   </div>
   <details class="small" bind:open>
-    <summary>{t('period.showTable')}</summary>
+    <summary>{t('period.showTable')}<span class="sr-only"> · {title}</span></summary>
     {#if open}
-      <table>
+      <table aria-label={title}>
+        <thead class="sr-only"><tr><th scope="col">{t('period.choose')}</th><th scope="col">{title}</th>{#if hasTarget}<th scope="col">{t('energy.target')}</th>{/if}</tr></thead>
         <tbody>
-          {#each bars as b, i (i)}<tr><td>{b.label}</td><td class="num">{b.value != null ? format(b.value) : '—'}</td>{#if hasTarget}<td class="num muted">{b.target ? format(b.target) : ''}</td>{/if}</tr>{/each}
+          {#each bars as b, i (i)}<tr><th scope="row">{b.label}</th><td class="num">{b.value != null ? format(b.value) : '—'}</td>{#if hasTarget}<td class="num muted">{b.target ? format(b.target) : ''}</td>{/if}</tr>{/each}
         </tbody>
       </table>
     {/if}
@@ -64,5 +65,6 @@
   .target { stroke: var(--text-secondary); stroke-width: 2; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
   .tip { position: absolute; top: 0; transform: translateX(-50%); background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; pointer-events: none; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
   table { width: 100%; max-width: 360px; }
+  tbody th { font-weight: inherit; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
 </style>

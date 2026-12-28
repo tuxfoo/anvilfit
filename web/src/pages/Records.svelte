@@ -3,6 +3,7 @@
      with the efforts that held it before. A workout can be left out (a drive saved as a run), which
      brings back the record before it. -->
 <script lang="ts">
+  import { scrollTable } from '../lib/focus';
   import { onceWhileBusy } from '../lib/resilience';
   import { intlLocale, t, type MessageKey } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -135,7 +136,7 @@
   {#each bySport as g (g.sport)}
     <section class="card block">
       <h2>{sportName(g.sport)}</h2>
-      <div class="table-scroll"><table>
+      <div use:scrollTable class="table-scroll"><table>
         <thead><tr><th scope="col">{t('records.distance')}</th><th scope="col">{t('records.time')}</th><th scope="col">{g.sport === 'ride' ? t('records.speed') : t('records.pace')}</th><th scope="col">{t('records.date')}</th><th scope="col">{t('records.source')}</th><th scope="col"><span class="sr-only">{t('records.history')}</span></th></tr></thead>
         <tbody>
           {#each g.records as r (key(r))}

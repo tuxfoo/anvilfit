@@ -25,3 +25,15 @@ export function focusFirstField(node: HTMLElement) {
 export function focusOnOpen(node: HTMLElement) {
   node.focus();
 }
+
+/** Make scrollable tables usable with arrow keys without adding a tab stop when they fit. */
+export function scrollTable(node: HTMLElement) {
+  const observer = new ResizeObserver(() => {
+    if (node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight) node.tabIndex = 0;
+    else node.removeAttribute('tabindex');
+  });
+  observer.observe(node);
+  const table = node.querySelector('table');
+  if (table) observer.observe(table);
+  return { destroy: () => observer.disconnect() };
+}

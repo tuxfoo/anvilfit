@@ -59,19 +59,13 @@
 {/if}
 
 <style>
-  .hypno {
-    margin: 0;
-    --stage-awake: #84b9f3; --stage-rem: #519ced; --stage-light: #2370cd; --stage-asleep: #2370cd; --stage-deep: #0e3d7e;
-  }
-  @media (prefers-color-scheme: dark) {
-    .hypno { --stage-awake: #1757ac; --stage-rem: #2370cd; --stage-light: #338ced; --stage-asleep: #338ced; --stage-deep: #84b9f3; }
-  }
+  .hypno { margin: 0; }
   svg { width: 100%; height: auto; display: block; }
   .lbl, .axis { fill: var(--text-secondary); font-size: 11px; }
   .lane { stroke: var(--border); stroke-width: 1; }
   .tick { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 3; }
   .seg { cursor: default; }
   .seg:hover { stroke: var(--text-primary); stroke-width: 1.5; }
-  .awake { fill: var(--stage-awake); } .rem { fill: var(--stage-rem); } .light { fill: var(--stage-light); }
-  .asleep { fill: var(--stage-asleep); } .deep { fill: var(--stage-deep); }
+  .awake { fill: var(--zone-1); } .rem { fill: var(--zone-2); } .light { fill: var(--zone-3); }
+  .asleep { fill: var(--zone-3); } .deep { fill: var(--zone-5); }
 </style>

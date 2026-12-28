@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { scrollTable } from '../lib/focus';
   import { t } from '../lib/i18n.svelte';
   import { settingsDiff } from '../lib/settingsDiff';
   import { fromKg, toKg, weightUnit } from '../lib/format';
@@ -171,7 +172,7 @@
         {@const n = setCount(g.items.map((i) => i.key))}
         <details open={g.group === 'MACROS' || n > 0}>
           <summary>{g.label}{n ? t('settings.nutrition.setCount', { n }) : ''}</summary>
-          <div class="table-scroll"><table class="goals">
+          <div use:scrollTable class="table-scroll"><table class="goals">
             <thead><tr><th>{t('settings.nutrition.nutrient')}</th><th>{t('settings.nutrition.dailyGoal')}</th><th>{t('settings.nutrition.dailyLimit')}</th></tr></thead>
             <tbody>
               {#each g.items as item}

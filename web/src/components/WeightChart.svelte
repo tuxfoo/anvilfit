@@ -47,7 +47,7 @@
   <div class="legend small">
     <span><i class="dot"></i>{t('energy.weightChart.weighIn')}</span>
     <span><i class="ln"></i>{t('energy.weightChart.trend')}</span>
-    {#if goal != null}<span><i class="goal"></i>{t('energy.weightChart.goal')}</span>{/if}
+    {#if goal != null}<span><i class="goal"></i>{t('energy.weightChart.goal')} {weight(goalKg, units)}</span>{/if}
   </div>
   {#if !values.length}
     <p class="muted small">{t('energy.noWeighInsPeriod')}</p>

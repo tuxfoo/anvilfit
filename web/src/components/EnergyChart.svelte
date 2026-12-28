@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Daily intake (bars) against the calorie target and estimated expenditure (lines). One kcal axis. -->
 <script lang="ts">
+  import { scrollTable } from '../lib/focus';
   import { t } from '../lib/i18n.svelte';
   import { chartDate } from '../lib/trends';
   import { barPath, linear, niceTicks } from '../lib/chart';
@@ -51,14 +52,14 @@
   <div class="spread">
     <div class="legend small">
       <span><i class="sw" style:background="var(--series-1)"></i>{t('energy.chart.eaten')}</span>
-      <span><i class="ln" style:border-color="var(--series-2)"></i>{t('energy.chart.target')}</span>
+      <span><i class="ln target" style:border-color="var(--series-2)"></i>{t('energy.chart.target')}</span>
       <span><i class="ln" style:border-color="var(--series-3)"></i>{t('energy.chart.tdee')}</span>
     </div>
     <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? t('energy.chart.showChart') : t('energy.chart.showTable')}</button>
   </div>
 
   {#if showTable}
-    <div class="table-wrap">
+    <div use:scrollTable class="table-wrap">
       <table>
         <thead><tr><th>{t('energy.date')}</th><th class="num">{t('energy.eaten')}</th><th class="num">{t('energy.target')}</th><th class="num">{t('energy.tdee')}</th></tr></thead>
         <tbody>
@@ -87,7 +88,7 @@
       {/each}
       <line x1={m.l} x2={m.l + innerW} y1={height - m.b} y2={height - m.b} stroke="var(--axis)" />
       <path d={tdeePath} fill="none" stroke="var(--series-3)" stroke-width="2" stroke-linejoin="round" />
-      <path d={targetPath} fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round" />
+      <path stroke-dasharray="6 3" d={targetPath} fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round" />
       {#if lastTarget != null}<text x={m.l + innerW + 6} y={y(lastTarget) + 4} class="direct">{t('energy.target')}</text>{/if}
       {#if lastTdee != null}<text x={m.l + innerW + 6} y={y(lastTdee) + (lastTarget != null && Math.abs(y(lastTdee) - y(lastTarget)) < 12 ? -8 : 4)} class="direct">{t('energy.tdee')}</text>{/if}
     </svg>
@@ -111,6 +112,7 @@
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
   .ln { width: 16px; border-top: 2px solid; display: inline-block; }
+  .ln.target { border-top-style: dashed; }
   .tooltip { position: absolute; top: 40px; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
   .strong { font-weight: 600; }
   .table-wrap { max-height: 300px; overflow: auto; margin-top: 8px; }

@@ -67,13 +67,13 @@
     {/if}
     {#each dots as p, i (i)}
       <circle cx={x(p.t)} cy={y(p.v)} {r} class="dot s1" />
-      {#if p.v2 != null}<circle cx={x(p.t)} cy={y(p.v2)} {r} class="dot s2" />{/if}
+      {#if p.v2 != null}<rect x={x(p.t) - r} y={y(p.v2) - r} width={2 * r} height={2 * r} class="dot s2" />{/if}
     {/each}
     <!-- Keep hover independent of the marker list, including readings between samples. -->
     {#if hover !== null && points[hover]}
       {@const p = points[hover]}
       <circle cx={x(p.t)} cy={y(p.v)} {r} class="dot s1 on" />
-      {#if p.v2 != null}<circle cx={x(p.t)} cy={y(p.v2)} {r} class="dot s2 on" />{/if}
+      {#if p.v2 != null}<rect x={x(p.t) - r} y={y(p.v2) - r} width={2 * r} height={2 * r} class="dot s2 on" />{/if}
     {/if}
   </svg>
   {#if hover !== null && points[hover]}
@@ -90,6 +90,8 @@
   .tick { font-size: 11px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
   .s1l { stroke: var(--series-1); } .s2l { stroke: var(--series-2); }
+  .s2l { stroke-dasharray: 6 3; }
+  .sw.s1 { border-radius: 50%; }
   .dot { stroke: var(--surface-1); stroke-width: 2; }
   .s1 { fill: var(--series-1); background: var(--series-1); } .s2 { fill: var(--series-2); background: var(--series-2); }
   .dot.on { stroke: var(--text-primary); }
