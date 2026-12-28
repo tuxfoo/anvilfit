@@ -21,6 +21,10 @@ An admin can also assign existing members to you.
 **Members** lists everyone with a short summary. Open a member to see their shared pages.
 A banner shows whose data you're looking at.
 
+![The Members page: each member's tasks, workouts, food and steps for the last 7 days](images/web-members.png)
+
+<small>Screenshots are from a [demo server](demo-server.md) with made-up data.</small>
+
 Members choose what you see. If a page says a kind of data isn't shared, that's their choice, and the
 totals that would give it away are hidden too. Routes and progress photos have their own settings.
 
@@ -39,6 +43,8 @@ these alerts start off. You still hear about threads you’ve written in.
 | Take measurements or progress photos | **Check-ins** while viewing the member, or **Members** on the phone. Any day, any time; they're marked as entered by you and the member is notified |
 | Plan food | **Meal plans**: write one for the member, or give them a copy of a template |
 | Plan training | **Workouts** and **Exercises** |
+
+![Setting a task: who it's for, how it's ticked off, how often it repeats, and parts](images/web-coaching-tasks.png)
 
 You can edit or delete only your own check-ins and progress photos. Meal plans are shared work.
 Choose **Back to my data** to give someone a copy of one of your plans or programs.
