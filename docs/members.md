@@ -82,9 +82,10 @@ or workout count.
 
 On the web, go to **Account → Profile picture**, choose a PNG or JPEG, check the preview and select **Save**.
 On Android, choose a photo from your gallery. The app resizes it and uploads it as a JPEG.
-Use **Remove picture** to go back to initials. You, people in your groups, assigned coaches and members,
-people with whom you have a direct message conversation and admins can see your picture.
-If either of you blocks the other, your profile pictures are hidden from each other.
+Use **Remove picture** to go back to initials. You, people in your groups, your coaches (or, for a coach,
+their members) and admins can see your picture. When a coach stops being yours, they no longer see it,
+even in your old messages. If either of you blocks the other, your pictures and your conversation are
+hidden from both of you.
 
 ![A conversation with a coach](images/web-messages.png)
 
