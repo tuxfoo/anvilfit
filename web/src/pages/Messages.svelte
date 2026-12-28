@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Direct messages: a member with each of their coaches; a coach with each of their members. -->
 <script lang="ts">
+  import { selectConversation, focusConversation } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { latestOnly } from '../lib/latest';
   import { onceWhileBusy } from '../lib/resilience';
@@ -65,7 +66,7 @@
   <div class="layout" class:open={!!selected}>
     <ul class="list card" aria-label={t('messages.conversations')}>
       {#each list as c (c.id)}
-        <li><button class:active={selected?.id === c.id} onclick={() => go('messages', { c: c.id })}>
+        <li><button aria-current={selected?.id === c.id} onclick={(e) => selectConversation(e.currentTarget, () => go('messages', { c: c.id }))}>
           <span class="spread"><strong><Avatar id={c.with.id} picture={c.with.picture} name={name(c.with)} />{name(c.with)}</strong>{#if c.last}<span class="small muted">{relativeTime(c.last.createdAt)}</span>{/if}</span>
           <span class="small muted prev">{preview(c)}</span>
           {#if c.unread}<span class="unread" aria-label={t('messages.unreadCount', { count: c.unread })}>{num(c.unread)}</span>{/if}
@@ -75,7 +76,7 @@
     <section class="card chat">
       {#if selected}
         <div class="spread">
-          <h2><Avatar id={selected.with.id} picture={selected.with.picture} name={name(selected.with)} />{name(selected.with)}</h2>
+          {#key selected.id}<h2 tabindex="-1" use:focusConversation><Avatar id={selected.with.id} picture={selected.with.picture} name={name(selected.with)} />{name(selected.with)}</h2>{/key}
           <span class="acts">
             <button class="small-btn" onclick={() => reportDialog.open({ kind: 'user', id: selected!.with.id, label: name(selected!.with), person: selected!.with })}>{t('messages.report')}</button>
             <button class="small-btn danger" onclick={() => block(selected!.with)}>{t('messages.block')}</button>
@@ -101,8 +102,9 @@
   .layout { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; align-items: start; }
   .list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; }
   .list button { position: relative; display: grid; gap: 2px; width: 100%; text-align: left; border: 0; background: none; padding: 10px; border-radius: 8px; color: var(--text-primary); font: inherit; cursor: pointer; }
-  .list button:hover, .list button.active { background: var(--surface-2); }
+  .list button:hover, .list button[aria-current="true"] { background: var(--surface-2); }
   .prev { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 26px; }
+  .list button[aria-current="true"] strong { text-decoration: underline; }
   .unread { position: absolute; right: 10px; bottom: 10px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 0.7rem; font-weight: 700; display: grid; place-items: center; padding: 0 5px; }
   .chat h2 { margin: 0 0 8px; }
   .back { display: none; }

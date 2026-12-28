@@ -37,3 +37,34 @@ export function scrollTable(node: HTMLElement) {
   if (table) observer.observe(table);
   return { destroy: () => observer.disconnect() };
 }
+
+/** Selecting an already-open chat (including an automatically selected one) skips the list. */
+export function selectConversation(button: HTMLButtonElement, navigate: () => void) {
+  const heading = button.closest('.layout')?.querySelector<HTMLElement>('h2');
+  if (heading && button.getAttribute('aria-current') === 'true') heading.focus();
+  else navigate();
+}
+
+/** Remember the chosen row while a conversation replaces the list on narrow screens. */
+export function focusConversation(heading: HTMLElement) {
+  const opener = heading.closest('.layout')?.querySelector<HTMLButtonElement>('button[aria-current=true]');
+  if (lost() || opener === document.activeElement) heading.focus();
+  return {
+    destroy() {
+      requestAnimationFrame(() => { if (lost() && opener?.isConnected) opener.focus(); });
+    },
+  };
+}
+
+/** Escape dismisses the expanded reaction choices before the containing dialog. */
+export function reactionPicker(node: HTMLElement) {
+  function dismiss(e: KeyboardEvent) {
+    const trigger = node.querySelector<HTMLButtonElement>('button[aria-expanded=true]');
+    if (e.key !== 'Escape' || !trigger) return;
+    e.preventDefault();
+    trigger.focus();
+    trigger.click();
+  }
+  node.addEventListener('keydown', dismiss);
+  return { destroy: () => node.removeEventListener('keydown', dismiss) };
+}
