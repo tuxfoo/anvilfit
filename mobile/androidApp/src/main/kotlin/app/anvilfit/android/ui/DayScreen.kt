@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import kotlin.math.roundToLong
+import kotlin.math.roundToInt
 import app.anvilfit.android.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalResources
@@ -134,7 +136,7 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Tile(stringResource(R.string.day_steps), ctx.num(day.steps.toLong()))
                         if (day.distanceOnFootM > 0) Tile(stringResource(R.string.day_walked_ran), ctx.distance(day.distanceOnFootM, vm.unitsOf(id), 2))
-                        Tile(stringResource(R.string.day_eaten), stringResource(R.string.unit_kcal, ctx.num(day.intakeKcal.toLong())), if (day.intakeKcal > 0) stringResource(R.string.day_macros, day.proteinG.toInt(), day.carbsG.toInt(), day.fatG.toInt()) else null)
+                        Tile(stringResource(R.string.day_eaten), stringResource(R.string.unit_kcal, ctx.num(day.intakeKcal.roundToLong())), if (day.intakeKcal > 0) stringResource(R.string.day_macros, day.proteinG.roundToInt(), day.carbsG.roundToInt(), day.fatG.roundToInt()) else null)
                         Tile(stringResource(R.string.day_water), stringResource(R.string.unit_ml_text, ctx.num(day.waterMl.toLong())))
                         day.sleep?.let { night ->
                             val wakeDay = night.end.toJavaInstant().atZone(zone).toLocalDate()
@@ -167,7 +169,7 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
                             val title = ctx.exerciseName(w.type.name)
                             Line(
                                 title,
-                                listOfNotNull(app.anvilfit.core.activity.WorkoutTitle.shown(w.title, title), "${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm(((w.end - w.start).inWholeSeconds + 30) / 60), w.distanceM?.let { ctx.distance(it, vm.unitsOf(id), 2) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.toLong())) }).joinToString(" · "),
+                                listOfNotNull(app.anvilfit.core.activity.WorkoutTitle.shown(w.title, title), "${ctx.clock(zone, w.start)}–${ctx.clock(zone, w.end)}", ctx.hm(((w.end - w.start).inWholeSeconds + 30) / 60), w.distanceM?.let { ctx.distance(it, vm.unitsOf(id), 2) }, w.activeKcal?.let { ctx.getString(R.string.unit_kcal, ctx.num(it.roundToLong())) }).joinToString(" · "),
                                 del(w.id, w.origin, title),
                                 onOpen = { onWorkout(w.id) },
                             )
@@ -176,10 +178,10 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
                 }) {
                     if (day.meals.isNotEmpty()) Section(stringResource(R.string.day_food)) {
                         for (m in day.meals) {
-                            Text("${ctx.mealLabel(m.type)} · ${stringResource(R.string.unit_kcal, ctx.num(m.kcal.toLong()))}", style = MaterialTheme.typography.titleSmall)
+                            Text("${ctx.mealLabel(m.type)} · ${stringResource(R.string.unit_kcal, ctx.num(m.kcal.roundToLong()))}", style = MaterialTheme.typography.titleSmall)
                             for (f in m.items) {
                                 val name = f.name ?: stringResource(R.string.day_food)
-                                Line(name, "${ctx.clock(zone, f.time)} · ${stringResource(R.string.unit_kcal, ctx.num(f.kcal.toLong()))}", del(f.id, f.origin, name),
+                                Line(name, "${ctx.clock(zone, f.time)} · ${stringResource(R.string.unit_kcal, ctx.num(f.kcal.roundToLong()))}", del(f.id, f.origin, name),
                                     onOpen = { onFood(f.id) }, openLabel = stringResource(R.string.food_entry_open))
                             }
                         }

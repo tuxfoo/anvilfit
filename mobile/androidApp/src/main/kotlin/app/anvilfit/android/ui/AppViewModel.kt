@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import kotlin.math.roundToInt
 import androidx.core.net.toUri
 import app.anvilfit.core.tasks.Audience
 import app.anvilfit.core.tasks.AnnouncementInput
@@ -1255,7 +1256,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // until then worked out here from the latest weight.
         val acc = accounts.value.firstOrNull { it.id == id }
         val goal = if (acc?.waterGoalDate != null) acc.waterGoalMl else acc?.waterGoal?.targetMl(d.weightKg)
-        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.toInt(), d.workouts.size, goal, d.sleep?.asleepMin, d.fasts.firstOrNull { it.end == null }, acc?.fasting,
+        return Today(d.steps, d.waterMl.toInt(), d.intakeKcal.roundToInt(), d.workouts.size, goal, d.sleep?.asleepMin, d.fasts.firstOrNull { it.end == null }, acc?.fasting,
             d.proteinG, d.carbsG, d.fatG)
     }
 }
