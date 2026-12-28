@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.net
 
+import app.anvilfit.core.admin.*
+import kotlinx.serialization.json.put
 import app.anvilfit.core.tasks.Audience
 import app.anvilfit.core.tasks.AnnouncementInput
 import app.anvilfit.core.activity.EffortSource
@@ -353,6 +355,46 @@ class PortalApi(baseUrl: String, private val token: String? = null, private val 
     suspend fun picture(user: String, version: String) = image("/profile-pictures/${enc(user)}?v=${enc(version)}")
 
     suspend fun me(): Me = call("GET", "/me", Me.serializer())
+    suspend fun adminUsers(search: AccountSearch): AccountPageResult {
+        val query = "q=${enc(search.query.trim())}&role=${search.role?.name.orEmpty()}&status=${search.status.name.lowercase()}" +
+            "&limit=${AccountSearch.SIZE}&offset=${search.offset}"
+        return call("GET", "/admin/users/search?$query", AccountPageResult.serializer())
+    }
+
+    suspend fun adminStorage() = call("GET", "/admin/storage", MapSerializer(String.serializer(), Long.serializer()))
+    suspend fun adminRole(user: String, role: AdminRole) = call<Unit>("PUT", "/admin/users/${enc(user)}/role", null,
+        buildJsonObject { put("role", role.name) }.toString())
+    suspend fun adminDisabled(user: String, disabled: Boolean) = call<Unit>("PUT", "/admin/users/${enc(user)}/disabled", null,
+        buildJsonObject { put("disabled", disabled) }.toString())
+    suspend fun adminDelete(user: String) = call<Unit>("DELETE", "/admin/users/${enc(user)}", null)
+    suspend fun adminRemovePicture(user: String) = call<Unit>("DELETE", "/admin/users/${enc(user)}/picture", null)
+    suspend fun adminResetTwoFactor(user: String) = call<Unit>("DELETE", "/admin/users/${enc(user)}/two-factor", null)
+    suspend fun adminReset(user: String) = call("POST", "/admin/users/${enc(user)}/reset", ResetLink.serializer(), "{}")
+
+    suspend fun adminReports(closed: Boolean) = call("GET", "/admin/reports" + if (closed) "?status=closed" else "",
+        ListSerializer(AdminReport.serializer()))
+    suspend fun handleReport(id: String, action: ReportAction) = call<Unit>("POST", "/admin/reports/${enc(id)}", null,
+        buildJsonObject { put("action", action.name.lowercase()) }.toString())
+
+    suspend fun adminGroups() = call("GET", "/admin/groups", ListSerializer(AdminGroup.serializer()))
+    suspend fun adminCoaches() = call("GET", "/admin/users", ListSerializer(AdminUser.serializer())).filter { it.canCoach }
+    suspend fun assignments() = call("GET", "/admin/assignments", ListSerializer(CoachAssignment.serializer()))
+    suspend fun changeAssignments(action: AssignmentAction, change: AssignmentChange) =
+        call<Unit>("POST", "/admin/assignments/${action.name.lowercase()}", null, json.encodeToString(AssignmentChange.serializer(), change))
+
+    suspend fun invites() = call("GET", "/invites", ListSerializer(AdminInvite.serializer()))
+    suspend fun createInvite(input: InviteInput) = call("POST", "/invites", AdminInvite.serializer(),
+        json.encodeToString(InviteInput.serializer(), input))
+    suspend fun revokeInvite(id: String) = call<Unit>("DELETE", "/invites/${enc(id)}", null)
+    fun inviteUrl(token: String) = "$base/#/join?invite=${enc(token)}"
+    fun resetUrl(token: String) = "$base/#/reset?token=${enc(token)}"
+
+    suspend fun adminSettings() = call("GET", "/admin/settings", AdminSettings.serializer())
+    suspend fun updateAdminSettings(input: AdminSettings) = call<Unit>("PUT", "/admin/settings", null,
+        json.encodeToString(AdminSettings.serializer(), input))
+    suspend fun updateRules(text: String, askAgain: Boolean) = call<Unit>("PUT", "/admin/rules", null,
+        buildJsonObject { put("text", text.trim()); put("askAgain", askAgain) }.toString())
+
     suspend fun version(): ServerVersion = call("GET", "/version", ServerVersion.serializer())
 
     /** The member's tasks on [date] (yyyy-mm-dd). */
