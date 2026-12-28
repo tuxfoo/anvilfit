@@ -57,7 +57,7 @@
     <string name="admin_new_invite">New invite</string>
     <string name="admin_no_invites">No invites yet.</string>
     <string name="admin_creator">Created by %1$s</string>
-    <string name="admin_invite_usage">%1$d of %2$d uses · Expires %3$s</string>
+    <string name="admin_invite_usage">Uses · %1$d of %2$d · Expires %3$s</string>
     <string name="admin_revoke_confirm">Revoke this invite?\n%1$s</string>
     <string name="admin_view_link">View link</string>
     <string name="admin_revoke">Revoke</string>
