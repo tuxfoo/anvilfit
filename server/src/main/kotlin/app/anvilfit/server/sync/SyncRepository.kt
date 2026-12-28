@@ -9,6 +9,8 @@ import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.Rejection
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.core.sync.SyncRecord
+import app.anvilfit.server.COACH_WRITABLE
+import kotlinx.serialization.json.JsonPrimitive
 import app.anvilfit.server.db.toKotlin
 import app.anvilfit.server.db.toSql
 import app.anvilfit.server.db.transaction
@@ -77,36 +79,61 @@ class SyncRepository(private val ds: DataSource) {
         val stale = ArrayList<String>()
         val unchanged = ArrayList<String>()
         val now = kotlin.time.Clock.System.now()
-        for (ch in changes) {
-            if (ch.kind !in RecordKinds.ALL) {
-                rejected += Rejection(ch.id, "unknown kind '${ch.kind}'"); continue
+        // The actor comes from the authenticated route, never from the request body.
+        val coach = actor.takeIf { it.startsWith("coach:") }
+        for (raw in changes) {
+            if (coach != null && raw.kind !in COACH_WRITABLE) {
+                rejected += Rejection(raw.id, "coaches can add check-ins and progress photos only"); continue
             }
-            val id = runCatching { UUID.fromString(ch.id) }.getOrNull()
+            val input = when {
+                coach != null -> raw.copy(provenance = Provenance.anvilfit(), fromSource = false, userEdited = null)
+                actor == "import" -> raw
+                else -> raw.copy(userEdited = null)
+            }
+            if (input.fromSource && !input.provenance.isExternal) {
+                rejected += Rejection(input.id, "expected an external source"); continue
+            }
+            if (input.kind !in RecordKinds.ALL) {
+                rejected += Rejection(input.id, "unknown kind '${input.kind}'"); continue
+            }
+            val id = runCatching { UUID.fromString(input.id) }.getOrNull()
             if (id == null) {
-                rejected += Rejection(ch.id, "id must be a UUID"); continue
+                rejected += Rejection(input.id, "id must be a UUID"); continue
             }
-            val payloadError = if (ch.deleted) null else Payloads.validate(ch.kind, ch.payload)
+            val payloadError = if (input.deleted) null else Payloads.validate(input.kind, input.payload)
             if (payloadError != null) {
-                rejected += Rejection(ch.id, payloadError); continue
+                rejected += Rejection(input.id, payloadError); continue
             }
-            if (ch.endTime != null && ch.endTime!! < ch.startTime) {
-                rejected += Rejection(ch.id, "endTime before startTime"); continue
+            if (input.endTime != null && input.endTime!! < input.startTime) {
+                rejected += Rejection(input.id, "endTime before startTime"); continue
             }
             // Records are things that happened, so none can be from the future (plans, tasks and bookings aren't
             // records). A day's grace covers wrong clocks, apps that write local time as UTC or stamp the day's
             // entry at noon, dinner logged early, and day totals that end at midnight.
-            if (!ch.deleted && (ch.startTime < EARLIEST || ch.startTime > now + MAX_AHEAD || (ch.endTime ?: ch.startTime) > now + MAX_AHEAD * 2)) {
-                rejected += Rejection(ch.id, "time out of range"); continue
+            if (!input.deleted && (input.startTime < EARLIEST || input.startTime > now + MAX_AHEAD || (input.endTime ?: input.startTime) > now + MAX_AHEAD * 2)) {
+                rejected += Rejection(input.id, "time out of range"); continue
             }
-            if (ch.kind == RecordKinds.SLEEP_SESSION && !ch.deleted && (ch.endTime == null || ch.endTime == ch.startTime)) {
-                rejected += Rejection(ch.id, "sleep needs an end time"); continue
+            if (input.kind == RecordKinds.SLEEP_SESSION && !input.deleted && (input.endTime == null || input.endTime == input.startTime)) {
+                rejected += Rejection(input.id, "sleep needs an end time"); continue
             }
 
             val byId = c.findById(id)
             if (byId != null && byId.first != userId) {
-                rejected += Rejection(ch.id, "id already in use"); continue
+                rejected += Rejection(input.id, "id already in use"); continue
             }
-            val existing = byId?.second ?: ch.provenance.hcRecordId?.let { c.findByHc(userId, ch.provenance.origin, it) }
+            val existing = byId?.second ?: input.provenance.hcRecordId?.let { c.findByHc(userId, input.provenance.origin, it) }
+
+            // Authorize against the locked row. Even a restore cannot grant a coach write access.
+            val author = existing?.payload?.get(Payloads.ENTERED_BY) as? JsonPrimitive
+            if (coach != null && existing != null && author != JsonPrimitive(coach)) {
+                rejected += Rejection(input.id, "you can only change entries you made"); continue
+            }
+            val stamp = coach?.let(::JsonPrimitive) ?: author?.takeIf { it.isString && it.content.startsWith("coach:") }
+            val ch = when {
+                stamp != null -> input.copy(payload = JsonObject(input.payload + (Payloads.ENTERED_BY to stamp)))
+                Payloads.ENTERED_BY in input.payload -> input.copy(payload = JsonObject(input.payload - Payloads.ENTERED_BY))
+                else -> input
+            }
 
             if (existing == null) {
                 val fresh = keepWithheldRoute(ch, null)

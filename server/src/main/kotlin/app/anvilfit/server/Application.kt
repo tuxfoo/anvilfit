@@ -56,10 +56,7 @@ import app.anvilfit.server.notify.Notifications
 import app.anvilfit.server.notify.notificationCategory
 import app.anvilfit.server.notify.notificationText
 import app.anvilfit.server.notify.notificationUrl
-import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.Payloads
-import app.anvilfit.core.sync.PushResponse
-import app.anvilfit.core.sync.Rejection
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -2326,25 +2323,9 @@ fun Application.anvilfit(
                     // A coach entering data for an assigned member: check-ins and progress photos only,
                     // stamped as theirs; they can change or delete only what they entered.
                     val tag = Payloads.coachTag(p.userId.toString())
-                    val rejected = ArrayList<Rejection>()
-                    val allowed = req.changes.mapNotNull { ch ->
-                        val existing = queries.byId(subject, ch.id, includeDeleted = true)
-                        val reason = when {
-                            ch.kind !in COACH_WRITABLE -> "coaches can add check-ins and progress photos only"
-                            existing != null && existing.kind != ch.kind -> "kind can't change"
-                            existing != null && (existing.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content != tag ->
-                                "you can only change entries you made"
-                            else -> null
-                        }
-                        if (reason != null) { rejected += Rejection(ch.id, reason); null }
-                        else ch.copy(
-                            provenance = Provenance.anvilfit(),
-                            payload = JsonObject(ch.payload + (Payloads.ENTERED_BY to JsonPrimitive(tag))),
-                        )
-                    }
-                    val res = if (allowed.isEmpty()) PushResponse(emptyList(), emptyList()) else sync.push(subject, tag, allowed)
+                    val res = sync.push(subject, tag, req.changes)
                     tell("coach entries") { notifications.coachEntries(subject, p.userId, res.accepted) }
-                    call.respond(res.copy(rejected = res.rejected + rejected))
+                    call.respond(res)
                 }
             }
         }

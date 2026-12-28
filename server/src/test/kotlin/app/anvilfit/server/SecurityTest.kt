@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server
 
+import app.anvilfit.core.model.Provenance
+import app.anvilfit.core.sync.RecordKinds
+import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.server.sync.SyncRepository
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.time.Instant
 import app.anvilfit.server.auth.IssuedToken
 import app.anvilfit.server.db.Database
 import app.anvilfit.server.security.RateLimiter
@@ -362,4 +370,52 @@ class SecurityTest {
         assertNotNull(l.retryAfter("k"))
         l.clear("k"); assertNull(l.retryAfter("k"))
     }
+    private suspend fun HttpClient.syncOwner(): java.util.UUID {
+        assertTrue(register("sync@example.com").status.value in 200..299)
+        return pg.postgresDatabase.connection.use { c ->
+            c.createStatement().use { st ->
+                st.executeQuery("SELECT id FROM users").use { it.next(); it.getObject(1, java.util.UUID::class.java) }
+            }
+        }
+    }
+
+    private fun water() = SyncChange(
+        java.util.UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(),
+        Instant.parse("2025-01-01T12:00:00Z"), payload = buildJsonObject { put("volumeMl", 250) },
+    )
+
+    @Test
+    fun coachAuthorshipIsServerOwned() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val coach = "coach:${java.util.UUID.randomUUID()}"
+        val weight = water().copy(kind = RecordKinds.BODY_MEASUREMENT, payload = buildJsonObject {
+            put("type", "WEIGHT"); put("value", 81); put("enteredBy", coach)
+        })
+        for (actor in listOf("user:$owner", "import")) {
+            val change = weight.copy(id = java.util.UUID.randomUUID().toString())
+            val saved = repo.push(owner, actor, listOf(change)).accepted.single()
+            assertNull(saved.payload["enteredBy"])
+            assertEquals(1, repo.push(owner, coach, listOf(change.copy(deleted = true))).rejected.size)
+        }
+        val real = repo.push(owner, coach, listOf(weight.copy(fromSource = true, provenance = Provenance("fake", "hc")))).accepted.single()
+        assertEquals(Provenance.anvilfit(), real.provenance)
+        val edited = weight.copy(payload = buildJsonObject { put("type", "WEIGHT"); put("value", 82) })
+        val updated = repo.push(owner, "user:$owner", listOf(edited)).accepted.single()
+        assertEquals(JsonPrimitive(coach), updated.payload["enteredBy"])
+    }
+
+    @Test
+    fun syncCannotClearAnExternalEditOrSeedUndoOnLocalData() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        fun push(change: SyncChange) = repo.push(owner, "user:$owner", listOf(change))
+        val source = water().copy(provenance = Provenance("watch", "abc"), fromSource = true)
+        push(source)
+        val edit = source.copy(fromSource = false, userEdited = false, payload = buildJsonObject { put("volumeMl", 500) })
+        assertTrue(push(edit).accepted.single().userEdited)
+        assertEquals(listOf(source.id), push(source).unchanged)
+        assertEquals(1, push(water().copy(fromSource = true)).rejected.size)
+    }
+
 }
