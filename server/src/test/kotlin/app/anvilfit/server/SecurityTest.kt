@@ -97,6 +97,27 @@ class SecurityTest {
     }
 
     @Test
+    fun `a password reset or disable during the second step prevents issuing a stale session`() {
+        val accounts = app.anvilfit.server.auth.Accounts(pg.postgresDatabase, { true }, 1.hours)
+        val email = "member@example.org"
+        val admin = accounts.register("admin@example.org", "another password", "Admin")
+        val id = accounts.register(email, "original password", "Member")
+        val reset = accounts.issueReset(id, admin)
+        assertNull(accounts.login(email, "original password", "phone") {
+            accounts.resetPassword(reset.token, "replacement password")
+            true
+        })
+        kotlin.test.assertFailsWith<app.anvilfit.server.auth.AccountDisabledException> {
+            accounts.login(email, "replacement password", "phone") {
+                accounts.setDisabled(id, true)
+                true
+            }
+        }
+        accounts.setDisabled(id, false)
+        assertTrue(accounts.sessions(id, null).isEmpty())
+    }
+
+    @Test
     fun `every API route needs a sign-in except the few that can't`() = testApplication {
         var root: io.ktor.server.routing.RoutingNode? = null
         application {

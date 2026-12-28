@@ -264,37 +264,36 @@ class Accounts(
             false -> return null
             true -> {}
         }
-        return issueToken(row.first, label)
+        return issueToken(row.first, label, row.second)
     }
 
     /**
      * A new bearer token for [userId], once something else has proven who it is (a passkey).
      * Refuses disabled accounts.
      */
-    fun signInVerified(userId: UUID, label: String): IssuedToken {
-        val disabled = ds.connection.use { c ->
-            c.prepareStatement("SELECT disabled FROM users WHERE id = ?").use { st ->
-                st.setObject(1, userId); st.executeQuery().use { if (it.next()) it.getBoolean(1) else null }
-            }
-        } ?: throw AccountException("no such user")
-        if (disabled) throw AccountDisabledException()
-        return issueToken(userId, label)
-    }
+    fun signInVerified(userId: UUID, label: String): IssuedToken =
+        issueToken(userId, label, null) ?: throw AccountException("no such user")
 
-    private fun issueToken(userId: UUID, label: String): IssuedToken {
+    private fun issueToken(userId: UUID, label: String, verifiedHash: String?): IssuedToken? = ds.transaction { c ->
+        // Serialize issuance with password replacement and disablement, without holding a lock during bcrypt.
+        c.prepareStatement("SELECT password_hash, disabled FROM users WHERE id = ? FOR SHARE").use { st ->
+            st.setObject(1, userId)
+            st.executeQuery().use { rs ->
+                if (!rs.next() || (verifiedHash != null && rs.getString(1) != verifiedHash)) return@transaction null
+                if (rs.getBoolean(2)) throw AccountDisabledException()
+            }
+        }
         val bytes = ByteArray(32).also(random::nextBytes)
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         val expires = clock.now() + tokenLifetime
-        ds.connection.use { c ->
-            c.prepareStatement("INSERT INTO api_tokens (token_hash, user_id, label, expires_at) VALUES (?, ?, ?, ?)").use { st ->
-                st.setBytes(1, sha256(token))
-                st.setObject(2, userId)
-                st.setString(3, label.take(100))
-                st.setTimestamp(4, expires.toSql())
-                st.executeUpdate()
-            }
+        c.prepareStatement("INSERT INTO api_tokens (token_hash, user_id, label, expires_at) VALUES (?, ?, ?, ?)").use { st ->
+            st.setBytes(1, sha256(token))
+            st.setObject(2, userId)
+            st.setString(3, label.take(100))
+            st.setTimestamp(4, expires.toSql())
+            st.executeUpdate()
         }
-        return IssuedToken(token, expires)
+        IssuedToken(token, expires)
     }
 
     fun verify(token: String): UserPrincipal? = ds.connection.use { c ->
@@ -387,26 +386,29 @@ class Accounts(
         }
     }
 
-    fun checkPassword(userId: UUID, password: String): Boolean {
-        if (password.toByteArray().size > MAX_PASSWORD_BYTES) return false
+    fun checkPassword(userId: UUID, password: String): Boolean = verifiedPasswordHash(userId, password) != null
+
+    private fun verifiedPasswordHash(userId: UUID, password: String): String? {
+        if (password.toByteArray().size > MAX_PASSWORD_BYTES) return null
         val hash = ds.connection.use { c ->
             c.prepareStatement("SELECT password_hash FROM users WHERE id = ?").use { st ->
                 st.setObject(1, userId)
                 st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
             }
-        } ?: return false
-        return BCrypt.verifyer().verify(password.toCharArray(), hash).verified
+        } ?: return null
+        return hash.takeIf { BCrypt.verifyer().verify(password.toCharArray(), hash).verified }
     }
 
     /** Changes the password and signs out every other device (all tokens but [keepToken]). */
     fun changePassword(userId: UUID, current: String, new: String, keepToken: String?) {
-        if (!checkPassword(userId, current)) throw AccountException("current password is wrong", "current_password_wrong")
+        val oldHash = verifiedPasswordHash(userId, current) ?: throw AccountException("current password is wrong", "current_password_wrong")
         checkNewPassword(new)
         ds.transaction { c ->
-            c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ?").use { st ->
+            c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ? AND NOT disabled").use { st ->
                 st.setString(1, BCrypt.withDefaults().hashToString(12, new.toCharArray()))
                 st.setObject(2, userId)
-                st.executeUpdate()
+                st.setString(3, oldHash)
+                if (st.executeUpdate() != 1) throw AccountException("current password is wrong", "current_password_wrong")
             }
             c.prepareStatement("DELETE FROM api_tokens WHERE user_id = ? AND token_hash IS DISTINCT FROM ?").use { st ->
                 st.setObject(1, userId)
