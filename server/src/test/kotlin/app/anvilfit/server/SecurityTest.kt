@@ -429,6 +429,27 @@ class SecurityTest {
     }
 
     @Test
+    fun `in-flight attempts count immediately and cannot extend or refund a later window`() {
+        var now = 0L
+        val limiter = RateLimiter(1, 1.minutes) { now }
+        limiter.attempt("key") {
+            now = 59_000
+            val denied = kotlin.test.assertFailsWith<app.anvilfit.server.security.TooManyAttemptsException> {
+                limiter.consume("key")
+            }
+            assertEquals(1L, denied.retryAfterSeconds)
+            now = 60_000
+            limiter.consume("key")
+            true
+        }
+        assertEquals(60L, limiter.retryAfter("key"))
+        limiter.attempt("other") { true }
+        assertNull(limiter.retryAfter("other"))
+        limiter.attempt<Unit>("other") { null }
+        assertEquals(60L, limiter.retryAfter("other"))
+    }
+
+    @Test
     fun `the limiter counts within its window and forgets after`() {
         var now = 0L
         val l = RateLimiter(3, 10.minutes) { now }

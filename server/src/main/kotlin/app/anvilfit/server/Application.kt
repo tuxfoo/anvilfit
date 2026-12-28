@@ -693,8 +693,7 @@ fun Application.anvilfit(
                 val req = call.receive<RegisterRequest>()
                 if (config.demo && app.anvilfit.server.tools.DemoSeed.isShared(req.email)) throw AccountException("that address is kept for the demo's shared accounts")
                 val addr = call.clientAddress(config.trustProxy)
-                guard(signupsByAddress.retryAfter(addr))
-                signupsByAddress.hit(addr)
+                signupsByAddress.consume(addr)
                 val id = accounts.register(req.email, req.password, req.displayName, req.invite?.takeIf { it.isNotBlank() }?.let(invites::hook), req.acceptRules)
                 knownZone(req.timeZone)?.let { tz -> settingsRepo.put(id, settingsRepo.get(id).copy(timeZone = tz)) }
                 call.respond(HttpStatusCode.Created, RegisterResponse(id.toString()))
@@ -702,9 +701,8 @@ fun Application.anvilfit(
             // What an invite link offers, for the sign-up page.
             get("/auth/invite") {
                 val addr = call.clientAddress(config.trustProxy)
-                guard(tokenMissesByAddress.retryAfter(addr))
-                val preview = invites.preview(call.requireParam("token"))
-                    ?: run { tokenMissesByAddress.hit(addr); throw MissingException("this invite has expired or been used up: ask for a new one", "invite_invalid") }
+                val preview = tokenMissesByAddress.attempt(addr) { invites.preview(call.requireParam("token")) }
+                    ?: throw MissingException("this invite has expired or been used up: ask for a new one", "invite_invalid")
                 call.respond(preview)
             }
             // The nutrient list clients use for forms and totals (one source: core's NutrientCatalog).
@@ -730,14 +728,16 @@ fun Application.anvilfit(
                 val req = call.receive<LoginRequest>()
                 val addr = call.clientAddress(config.trustProxy)
                 val email = req.email.trim().lowercase()
-                guard(loginFailuresByAddress.retryAfter(addr), loginFailuresByAccount.retryAfter("$email|$addr"), loginFailuresByEmail.retryAfter(email))
+                fun checkLogin() = accounts.login(req.email, req.password, req.deviceLabel) { id ->
+                    if (!twoFactor.isEnabled(id)) true
+                    else req.code?.takeIf { it.isNotBlank() }?.let { code ->
+                        secondStepFailures.attempt(id.toString()) { twoFactor.check(id, code).takeIf { it } } ?: false
+                    }
+                }
                 val token = try {
-                    accounts.login(req.email, req.password, req.deviceLabel) { id ->
-                        if (!twoFactor.isEnabled(id)) true
-                        else req.code?.takeIf { it.isNotBlank() }?.let { code ->
-                            val key = id.toString()
-                            guard(secondStepFailures.retryAfter(key))
-                            twoFactor.check(id, code).also { ok -> if (!ok) secondStepFailures.hit(key) }
+                    loginFailuresByAddress.attempt(addr) {
+                        loginFailuresByAccount.attempt("$email|$addr") {
+                            loginFailuresByEmail.attempt(email, ::checkLogin)
                         }
                     }
                 } catch (e: app.anvilfit.server.auth.TwoFactorRequiredException) {
@@ -746,7 +746,6 @@ fun Application.anvilfit(
                     return@post
                 }
                 if (token == null) {
-                    loginFailuresByAddress.hit(addr); loginFailuresByAccount.hit("$email|$addr"); loginFailuresByEmail.hit(email)
                     call.respond(HttpStatusCode.Unauthorized, ErrorResponse("invalid email or password", "invalid_credentials"))
                 } else {
                     loginFailuresByAccount.clear("$email|$addr")
@@ -758,7 +757,7 @@ fun Application.anvilfit(
             // user verification on the device, so it stands in for both the password and a code.
             post("/auth/passkey/options") {
                 val addr = call.clientAddress(config.trustProxy)
-                guard(passkeyRequestsByAddress.retryAfter(addr)); passkeyRequestsByAddress.hit(addr)
+                passkeyRequestsByAddress.consume(addr)
                 call.respond(passkeys.authenticationOptions(call.relyingParty()))
             }
             post("/auth/passkey") {
@@ -776,8 +775,8 @@ fun Application.anvilfit(
                 val req = call.receive<app.anvilfit.server.email.ForgotRequest>()
                 val addr = call.clientAddress(config.trustProxy)
                 val key = req.email.trim().lowercase().take(254)
-                guard(forgotByAddress.retryAfter(addr), forgotByEmail.retryAfter(key))
-                forgotByAddress.hit(addr); forgotByEmail.hit(key)
+                forgotByAddress.consume(addr)
+                forgotByEmail.consume(key)
                 // Sent after answering: waiting for the mail server only when the account exists would
                 // tell anyone timing the answer which addresses have accounts.
                 val host = call.application
@@ -791,16 +790,17 @@ fun Application.anvilfit(
             post("/auth/verify-email") {
                 val req = call.receive<app.anvilfit.server.email.TokenRequest>()
                 val addr = call.clientAddress(config.trustProxy)
-                guard(tokenMissesByAddress.retryAfter(addr))
-                if (!mailer.confirm(req.token)) { tokenMissesByAddress.hit(addr); throw IllegalArgumentException("this link doesn't work any more: send a new one from your account page") }
+                tokenMissesByAddress.attempt(addr) { mailer.confirm(req.token).takeIf { it } }
+                    ?: throw IllegalArgumentException("this link doesn't work any more: send a new one from your account page")
                 call.respond(HttpStatusCode.NoContent)
             }
             post("/auth/reset") {
                 val req = call.receive<ResetRequest>()
                 val addr = call.clientAddress(config.trustProxy)
-                guard(tokenMissesByAddress.retryAfter(addr))
-                try { accounts.resetPassword(req.token, req.password) }
-                catch (e: app.anvilfit.server.auth.InvalidResetLinkException) { tokenMissesByAddress.hit(addr); throw e }
+                tokenMissesByAddress.attempt(addr) {
+                    try { accounts.resetPassword(req.token, req.password) }
+                    catch (_: app.anvilfit.server.auth.InvalidResetLinkException) { null }
+                } ?: throw app.anvilfit.server.auth.InvalidResetLinkException()
                 call.respond(HttpStatusCode.NoContent)
             }
 
