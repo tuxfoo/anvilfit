@@ -84,7 +84,13 @@
     "members": "Members",
     "coaching": "Coaching",
     "serverAdmin": "Server admin",
-    "portal": "Portal"
+    "portal": "Portal",
+    "menu": "Menu",
+    "sectionHealth": "Health",
+    "sectionLogging": "Logging",
+    "sectionPeople": "People",
+    "sectionYou": "You",
+    "sectionCoach": "Coaching"
   },
   "viewing": {
     "readOnly": "You're viewing a member's data, which is read-only. Go back to your own data to make changes.",
@@ -1727,7 +1733,7 @@
     "previewWho": "{members} · {who}",
     "pictureFrom": "Picture from {name}",
     "react": "React {emoji}",
-    "noneCoach": "No group chats yet. Turn one on for any of your groups on the Coaching page (Groups → Turn on chat).",
+    "noneCoach": "No group chats yet. Turn one on for any of your groups in <link>Coaching → Groups</link> (Turn on chat).",
     "noneMember": "No group chats yet. When your coach turns on a chat for a group you're in, it shows up here.",
     "commentOn": "Comment on {name}'s post",
     "noNameHint": "You show as “A member” here. <link>Add your name</link> so the group knows who you are."

@@ -61,24 +61,27 @@
   const publicPage = $derived(route.page === 'reset' || route.page === 'verify-email' || route.page === 'join'
     ? route.page : null);
 
-  const baseNav: { page: Page; label: MessageKey }[] = [
-    { page: 'today', label: 'nav.today' },
-    { page: 'records', label: 'nav.records' },
-    { page: 'heart', label: 'nav.heart' },
-    { page: 'sleep', label: 'nav.sleep' },
-    { page: 'mood', label: 'nav.mood' },
-    { page: 'vitals', label: 'nav.vitals' },
-    { page: 'energy', label: 'nav.energy' },
-    { page: 'log', label: 'nav.log' },
-    { page: 'meal-plans', label: 'nav.mealPlans' },
-    { page: 'exercises', label: 'nav.exercises' },
-    { page: 'workouts', label: 'nav.workouts' },
-    { page: 'checkins', label: 'nav.checkins' },
-    { page: 'messages', label: 'nav.messages' },
-    { page: 'groups', label: 'nav.groups' },
-    { page: 'schedule', label: 'nav.schedule' },
-    { page: 'settings', label: 'nav.settings' },
-    { page: 'account', label: 'nav.account' },
+  /** Menu sections, in order; '' is Today on its own at the top. */
+  type Section = '' | 'health' | 'logging' | 'people' | 'you' | 'coach';
+  type NavItem = { page: Page; label: MessageKey; section: Section };
+  const baseNav: NavItem[] = [
+    { page: 'today', label: 'nav.today', section: '' },
+    { page: 'records', label: 'nav.records', section: 'health' },
+    { page: 'heart', label: 'nav.heart', section: 'health' },
+    { page: 'sleep', label: 'nav.sleep', section: 'health' },
+    { page: 'mood', label: 'nav.mood', section: 'health' },
+    { page: 'vitals', label: 'nav.vitals', section: 'health' },
+    { page: 'energy', label: 'nav.energy', section: 'health' },
+    { page: 'log', label: 'nav.log', section: 'logging' },
+    { page: 'meal-plans', label: 'nav.mealPlans', section: 'logging' },
+    { page: 'exercises', label: 'nav.exercises', section: 'logging' },
+    { page: 'workouts', label: 'nav.workouts', section: 'logging' },
+    { page: 'checkins', label: 'nav.checkins', section: 'logging' },
+    { page: 'messages', label: 'nav.messages', section: 'people' },
+    { page: 'groups', label: 'nav.groups', section: 'people' },
+    { page: 'schedule', label: 'nav.schedule', section: 'people' },
+    { page: 'settings', label: 'nav.settings', section: 'you' },
+    { page: 'account', label: 'nav.account', section: 'you' },
   ];
   // While viewing a member: only their data pages. Staff also get Members and the admin/portal page.
   // Scheduling only where the server has it on.
@@ -86,16 +89,16 @@
   const nav = $derived(session.viewing
     ? own.filter((n) => !ownOnly.includes(n.page))
     : session.me?.isStaff
-      ? [...own, { page: 'members' as Page, label: 'nav.members' as MessageKey }, { page: 'coaching' as Page, label: 'nav.coaching' as MessageKey },
-         { page: 'admin' as Page, label: (session.me.isAdmin ? 'nav.serverAdmin' : 'nav.portal') as MessageKey }]
+      ? [...own, { page: 'members', label: 'nav.members', section: 'coach' }, { page: 'coaching', label: 'nav.coaching', section: 'coach' },
+         { page: 'admin', label: session.me.isAdmin ? 'nav.serverAdmin' : 'nav.portal', section: 'coach' }] satisfies NavItem[]
       : own);
-  // On phones the links are a sideways-scrolling row: keep the current page's link in view.
-  let links = $state<HTMLUListElement>();
-  $effect(() => {
-    void route.page;
-    const a = links?.querySelector<HTMLElement>('a[aria-current="page"]');
-    if (a && links && links.scrollWidth > links.clientWidth) links.scrollLeft = a.offsetLeft - (links.clientWidth - a.offsetWidth) / 2;
-  });
+  const sections = $derived([...new Set(nav.map((n) => n.section))].map((section) => ({ section, items: nav.filter((n) => n.section === section) })));
+  const SECTION_LABEL: Record<Exclude<Section, ''>, MessageKey> = {
+    health: 'nav.sectionHealth', logging: 'nav.sectionLogging', people: 'nav.sectionPeople', you: 'nav.sectionYou', coach: 'nav.sectionCoach',
+  };
+  // Phones: the menu is a button that opens the whole list; picking a page (or Escape) closes it.
+  let menuOpen = $state(false);
+  $effect(() => { void route.page; menuOpen = false; });
   // The tab title names the page (history, bookmarks, screen readers): "Sleep · Gym name".
   const pageLabel = $derived(session.me ? (route.page === 'goals' ? 'goals.title' as MessageKey : nav.find((n) => n.page === route.page)?.label) : undefined);
   $effect(() => {
@@ -106,7 +109,7 @@
   const coachFor = (tab: string) => { const id = session.viewing!.id; stopViewing(); go('coaching', { tab, to: `m:${id}` }); };
 </script>
 
-<svelte:window onhashchange={() => { if (session.me) clearDrafts(); }} />
+<svelte:window onhashchange={() => { if (session.me) clearDrafts(); }} onkeydown={(e) => { if (e.key === 'Escape' && menuOpen) menuOpen = false; }} />
 
 {#snippet lazy(module: PageModule, loading = false)}
   {#await module}
@@ -137,12 +140,23 @@
     <button class="skip" onclick={() => document.getElementById('content')?.focus()}>{t('common.skip')}</button>
     <nav aria-label={t('nav.main')}>
       <div class="top"><div class="brand"><BrandMark /></div><Bell /></div>
-      <ul bind:this={links}>
-        {#each nav as item}
-          <li><a href={`#/${item.page}`} aria-current={route.page === item.page ? 'page' : undefined}>{t(item.label)}</a></li>
+      <button class="menu" aria-expanded={menuOpen} aria-controls="nav-links" onclick={() => (menuOpen = !menuOpen)}
+        aria-label={pageLabel ? `${t('nav.menu')}: ${t(pageLabel)}` : t('nav.menu')}>
+        <span class="current">{pageLabel ? t(pageLabel) : t('nav.menu')}</span><span aria-hidden="true">{menuOpen ? '▴' : '▾'}</span>
+      </button>
+      <div id="nav-links" class="links" class:open={menuOpen}>
+        {#each sections as { section, items } (section)}
+          <div class="section">
+            {#if section}<h2 id={`nav-${section}`}>{t(SECTION_LABEL[section])}</h2>{/if}
+            <ul aria-labelledby={section ? `nav-${section}` : undefined}>
+              {#each items as item (item.page)}
+                <li><a href={`#/${item.page}`} aria-current={route.page === item.page ? 'page' : undefined}>{t(item.label)}</a></li>
+              {/each}
+            </ul>
+          </div>
         {/each}
-      </ul>
-      <div class="who small muted">
+      </div>
+      <div class="who small muted" class:open={menuOpen}>
         <span>{session.me.email}</span>
         <button onclick={signOut}>{t('common.signOut')}</button>
       </div>
@@ -198,41 +212,43 @@
   }
   .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
   .brand { padding: 0 8px; min-width: 0; }
+  .menu { display: none; }
+  .links { display: grid; gap: 10px; }
+  .section h2 { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); margin: 0 0 2px; padding: 0 10px; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   ul a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text-primary); text-decoration: none; }
   ul a:hover { background: var(--surface-2); }
   ul a[aria-current='page'] { background: var(--surface-2); font-weight: 600; }
   /* Shorter screens: tighter links so staff's longer menu still fits with Sign out showing. */
-  @media (min-width: 761px) and (max-height: 1000px) { ul a { padding: 5px 10px; } nav { gap: 10px; } }
+  @media (min-width: 761px) and (max-height: 1000px) { ul a { padding: 4px 10px; } nav { gap: 10px; } .links { gap: 4px; } .section h2 { margin: 0; } }
   .who { margin-top: auto; display: grid; gap: 6px; padding: 0 8px; word-break: break-all; }
   /* Wide and ultra-wide screens: the page stays a readable width, centred in the space beside the menu. */
   .shell main { padding: 24px; min-width: 0; width: 100%; max-width: 1400px; margin-inline: auto; box-sizing: border-box; }
 
-  /* Phones and narrow windows: brand, bell and sign out on one row, the links on a sideways-scrolling
-     row under it that fades at the edge so it reads as "more this way". */
+  /* Phones and narrow windows: brand, bell and a Menu button (naming the current page) on one row;
+     the button opens every page, grouped, with Sign out at the bottom. */
   @media (max-width: 760px) {
     .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
     nav {
-      position: sticky; height: auto; overflow: visible; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'top who' 'links links';
-      align-items: center; gap: 4px 8px; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 8px 4px; z-index: 10;
+      position: sticky; height: auto; overflow: visible; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: 'top menu' 'links links' 'who who';
+      align-items: center; gap: 4px 8px; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px; z-index: 10;
     }
     .top { grid-area: top; align-items: center; min-width: 0; }
-    ul {
-      grid-area: links; display: flex; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth;
-      mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
-    }
-    ul::-webkit-scrollbar { display: none; }
-    ul li:last-child { padding-right: 24px; }
-    ul a { white-space: nowrap; padding: 6px 10px; }
-    .who { grid-area: who; margin: 0; padding: 0; word-break: normal; }
-    .who span { display: none; }
+    .menu { grid-area: menu; display: inline-flex; gap: 6px; align-items: center; max-width: 45vw; }
+    .menu .current { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .links { grid-area: links; display: none; max-height: calc(100vh - 120px); overflow-y: auto; padding: 8px 0 4px; gap: 12px; }
+    .links.open { display: grid; }
+    .links ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .who { grid-area: who; display: none; margin: 0; padding: 8px 10px 4px; border-top: 1px solid var(--border); grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+    .who.open { display: grid; }
+    .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; }
     .who button { white-space: nowrap; }
     .brand { overflow: hidden; }
     .brand :global(.powered) { display: none; }
     .brand :global(img) { max-height: 32px; }
     .brand :global(.name) { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .shell main { padding: 16px; }
-    nav:focus-within ul { mask-image: none; }
   }
   @media (max-width: 760px) and (max-height: 30rem) {
     nav { position: static; }
