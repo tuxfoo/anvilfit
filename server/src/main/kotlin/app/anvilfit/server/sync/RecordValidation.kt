@@ -29,7 +29,9 @@ internal fun JsonElement.safeJson(): Boolean = when (this) {
     is JsonPrimitive -> when {
         isString -> content.safeText(multiline = true)
         content == "true" || content == "false" || content == "null" -> true
-        else -> content.length <= 64 && number.matches(content) && doubleOrNull?.isFinite() == true
+        // jsonb expands exponents to decimal notation. Bound the stored representation too.
+        else -> content.length <= 64 && number.matches(content) && doubleOrNull?.isFinite() == true &&
+            (!content.contains('e', ignoreCase = true) || content.toBigDecimal().toPlainString().length <= 64)
     }
 }
 

@@ -452,6 +452,7 @@ class SecurityTest {
             source.copy(payload = buildJsonObject { put("volumeMl", 200); put("extra", "abc\u202E") }),
             source.copy(payload = buildJsonObject { put("volumeMl", 200); put("a\u0001", 1) }),
             source.copy(payload = buildJsonObject { put("volumeMl", 200); put("extra", Double.POSITIVE_INFINITY) }),
+            source.copy(payload = kotlinx.serialization.json.Json.parseToJsonElement("""{"volumeMl":200,"extra":1e-999}""") as kotlinx.serialization.json.JsonObject),
         )
         for ((index, change) in invalid.withIndex()) {
             assertEquals(1, repo.push(owner, "user:$owner", listOf(change)).rejected.size, "case $index")
@@ -580,6 +581,21 @@ class SecurityTest {
                 second.createStatement().use { it.execute("SELECT id FROM records FOR UPDATE NOWAIT") }
             }
             c.rollback()
+        }
+    }
+
+    @Test
+    fun syncRequiresDepthCheckedEncoding() = testApplication {
+        val client = setup()
+        client.syncOwner()
+        val token = client.login("sync@example.com", "correct horse battery").body<IssuedToken>().token
+        for (type in listOf("application/problem+json", "application/json; charset=UTF-16LE")) {
+            val response = client.post("/api/v1/sync/changes") {
+                bearerAuth(token)
+                contentType(ContentType.parse(type))
+                setBody("""{"changes":[]}""".toByteArray(if ("UTF-16" in type) Charsets.UTF_16LE else Charsets.UTF_8))
+            }
+            assertEquals(HttpStatusCode.UnsupportedMediaType, response.status)
         }
     }
 }

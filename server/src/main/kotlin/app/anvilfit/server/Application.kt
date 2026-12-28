@@ -83,6 +83,7 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receive
+import io.ktor.server.request.contentType
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -2304,6 +2305,13 @@ fun Application.anvilfit(
                 }
                 post("/sync/changes") {
                     val p = call.principal<UserPrincipal>()!!
+                    // BodyLimit checks nesting on application/json bytes. Do not let content
+                    // negotiation select another JSON subtype or transcode after that check.
+                    val type = call.request.contentType()
+                    if (!type.match(ContentType.Application.Json) || !(type.parameter("charset") ?: "UTF-8").equals("UTF-8", true)) {
+                        call.respond(HttpStatusCode.UnsupportedMediaType, ErrorResponse("expected UTF-8 application/json"))
+                        return@post
+                    }
                     val req = call.receive<PushRequest>()
                     if (req.changes.size > SyncRepository.MAX_PAGE) {
                         call.respond(HttpStatusCode.BadRequest, ErrorResponse("at most ${SyncRepository.MAX_PAGE} changes per push"))
