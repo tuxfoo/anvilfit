@@ -174,18 +174,22 @@ class Moderation(private val ds: DataSource) {
     fun get(id: UUID): ReportView? = reports("WHERE r.id = ?", listOf(id)).firstOrNull()
 
     /** Marks a report (and any other open report on the same thing) handled. */
-    fun close(id: UUID, admin: UUID, status: String): Boolean = ds.connection.use { c ->
+    fun close(id: UUID, admin: UUID, status: String): Boolean = ds.connection.use { close(it, id, admin, status) }
+
+    internal fun close(c: java.sql.Connection, id: UUID, admin: UUID, status: String): Boolean =
+
         c.prepareStatement(
             """
             UPDATE content_reports SET status = ?, handled_by = ?, handled_at = now()
-            WHERE status = 'open' AND target_id = (SELECT target_id FROM content_reports WHERE id = ?)
+            WHERE status = 'open' AND target_id = (SELECT target_id FROM content_reports WHERE id = ? AND status = 'open')
             """.trimIndent(),
         ).use { st -> st.setString(1, status); st.setObject(2, admin); st.setObject(3, id); st.executeUpdate() > 0 }
-    }
 
     /** Deletes reported content: a comment or an announcement (marked deleted, like their authors' own deletes). */
-    fun removeContent(kind: String, target: UUID) = ds.connection.use { c ->
-        val table = when (kind) { "comment" -> "comments"; "announcement" -> "group_posts"; "chat" -> "group_chat"; else -> return@use }
+    fun removeContent(kind: String, target: UUID) = ds.connection.use { removeContent(it, kind, target) }
+
+    internal fun removeContent(c: java.sql.Connection, kind: String, target: UUID) {
+        val table = when (kind) { "comment" -> "comments"; "announcement" -> "group_posts"; "chat" -> "group_chat"; else -> return }
         // A group chat post takes its comments with it.
         val where = if (kind == "chat") "id = ? OR parent_id = ?" else "id = ? OR id = ?"
         c.prepareStatement("UPDATE $table SET deleted = TRUE WHERE $where").use { st -> st.setObject(1, target); st.setObject(2, target); st.executeUpdate() }

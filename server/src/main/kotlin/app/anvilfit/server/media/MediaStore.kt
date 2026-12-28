@@ -158,8 +158,6 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                 ? OR viewer = subject
                 OR EXISTS (SELECT FROM coach_access
                            WHERE (coach_id, member_id) IN ((viewer, subject), (subject, viewer)))
-                OR EXISTS (SELECT FROM conversations
-                           WHERE (coach_id, member_id) IN ((viewer, subject), (subject, viewer)))
                 OR EXISTS (SELECT FROM memberships a JOIN memberships b USING (group_id)
                            WHERE a.person = viewer AND b.person = subject)
             )

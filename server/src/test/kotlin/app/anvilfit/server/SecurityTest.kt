@@ -905,4 +905,65 @@ class SecurityTest {
         }
         assertEquals(1, Notifications(ds).list(coach).items.single().count)
     }
+
+    @Test
+    fun staleConversationProfile() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val assignments = CoachAssignments(ds)
+        assignments.assign(coach, member, coach)
+        Conversations(ds, Comments(ds)).getOrCreate(coach, member)
+        val media = app.anvilfit.server.media.MediaStore(ds)
+        val bytes = ByteArrayOutputStream()
+        javax.imageio.ImageIO.write(java.awt.image.BufferedImage(8, 8, 1), "png", bytes)
+        media.putImage(member, bytes.toByteArray().inputStream(), app.anvilfit.server.media.ImageKind.PROFILE)
+        assertNotNull(media.profile(member, coach))
+        assignments.unassign(coach, member)
+        assertNull(media.profile(member, coach))
+    }
+
+    @Test
+    fun announcementAudienceBoundaries() = testApplication {
+        val client = setup()
+        val author = client.person("author")
+        val member = client.person("member")
+        val other = client.person("other")
+        ds.connection.use { c -> c.createStatement().use { it.execute("UPDATE users SET role = 'coach' WHERE id = '$other'") } }
+        CoachAssignments(ds).assign(other, member, author)
+        val group = group(author, member)
+        val tasks = Tasks(ds)
+        val input = app.anvilfit.server.tasks.AnnouncementInput("private", groupIds = listOf("$group"))
+        val post = tasks.announce(author, input) { true }.first
+        val token = client.token("other")
+        assertTrue(client.get("/api/v1/announcements?member=$member") {
+            bearerAuth(token)
+        }.body<List<app.anvilfit.server.tasks.GroupPost>>().isEmpty())
+        tasks.updateGroup(author, group, GroupInput("Team", listOf("$member"), listOf("$author", "$other")), { true }, { true })
+        val id = UUID.fromString(post.id)
+        assertNull(tasks.editAnnouncement(other, id, input.copy(body = "forged")) { true })
+        assertFalse(tasks.deletePost(other, id))
+        tasks.leaveGroup(author, group)
+        assertNull(tasks.editAnnouncement(author, id, input.copy(groupIds = emptyList(), memberIds = listOf("$other"))) { true })
+    }
+
+    @Test
+    fun closedReportCannotBeReplayed() = testApplication {
+        val client = setup()
+        val admin = client.person("admin")
+        val member = client.person("member")
+        val id = group(admin, member)
+        val chat = GroupChat(ds)
+        val post = chat.add(chat.access(member, id)!!, member, ChatInput("hi"))
+        val mod = Moderation(ds)
+        val report = mod.report(admin, app.anvilfit.server.moderation.ReportInput("chat", "$post", "spam"),
+            { _, _ -> false }, { false }, { false }, { true })
+        mod.close(UUID.fromString(report.id), admin, "dismissed")
+        val token = client.token("admin")
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/admin/reports/${report.id}") {
+            bearerAuth(token); contentType(ContentType.Application.Json)
+            setBody(app.anvilfit.server.moderation.ReportAction("remove"))
+        }.status)
+        assertNotNull(chat.ref(post))
+    }
 }

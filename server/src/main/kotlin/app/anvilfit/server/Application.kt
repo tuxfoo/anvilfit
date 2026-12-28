@@ -4,6 +4,7 @@ package app.anvilfit.server
 import app.anvilfit.core.sync.PushRequest
 import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.server.moderation.view
+import app.anvilfit.server.db.transaction
 import app.anvilfit.server.admin.InstanceSettings
 import app.anvilfit.server.admin.InstanceSettingsRepository
 import app.anvilfit.server.admin.Branding
@@ -923,16 +924,19 @@ fun Application.anvilfit(
                         val action = call.receive<app.anvilfit.server.moderation.ReportAction>().action
                         val status = when (action) {
                             "dismiss" -> "dismissed"
-                            "remove" -> { moderation.removeContent(r.kind, UUID.fromString(r.targetId)); "removed" }
-                            "disable" -> {
-                                val author = r.author?.id?.let(UUID::fromString) ?: throw AccountException("the author's account no longer exists")
-                                if (author == p.userId) throw AccountException("you can't disable your own account")
-                                moderation.removeContent(r.kind, UUID.fromString(r.targetId))
-                                accounts.setDisabled(author, true); "disabled"
-                            }
+                            "remove" -> "removed"
+                            "disable" -> "disabled"
                             else -> throw IllegalArgumentException("unknown action")
                         }
-                        moderation.close(id, p.userId, status)
+                        dataSource.transaction { c ->
+                            if (!moderation.close(c, id, p.userId, status)) throw MissingException("no such open report")
+                            if (action == "disable") {
+                                val author = r.author?.id?.let(UUID::fromString) ?: throw AccountException("the author's account no longer exists")
+                                if (author == p.userId) throw AccountException("you can't disable your own account")
+                                accounts.setDisabled(c, author, true)
+                            }
+                            if (action != "dismiss") moderation.removeContent(c, r.kind, UUID.fromString(r.targetId))
+                        }
                         call.respond(moderation.list(open = true))
                     }
                     delete("/users/{id}/picture") {
@@ -1504,7 +1508,7 @@ fun Application.anvilfit(
                 // Announcements to my groups (members; a coach viewing a member sees theirs).
                 get("/announcements") {
                     val blocked = moderation.blockedEitherWay(call.principal<UserPrincipal>()!!.userId).map { it.toString() }.toSet()
-                    call.respond(tasks.announcementsFor(call.subjectId()).filter { it.author?.id !in blocked })
+                    call.respond(tasks.announcementsFor(call.subjectId(), reader = call.principal<UserPrincipal>()!!.userId).filter { it.author?.id !in blocked })
                 }
                 // ---- blocking and reporting ----
                 get("/blocks") { call.respond(blockedList(call.principal<UserPrincipal>()!!.userId)) }
