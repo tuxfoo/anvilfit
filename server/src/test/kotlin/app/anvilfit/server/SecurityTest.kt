@@ -774,9 +774,11 @@ class SecurityTest {
         bell.notify(listOf(member), NotificationType.GROUP_CHAT, member, coach, "group_chat", id, null, "chat:$id")
         bell.notify(listOf(member), NotificationType.ANNOUNCEMENT, member, coach, "announcement", UUID.fromString(post.id), null, "post")
         assertEquals(2, bell.list(member).unread)
+        assertTrue(bell.canDeliver(member, "chat:$id", coach))
         tasks.updateGroup(coach, id, GroupInput("Team"), { true })
         assertEquals(0, bell.list(member).unread)
         assertTrue(bell.list(member).items.isEmpty())
+        assertFalse(bell.canDeliver(member, "chat:$id", coach))
     }
 
     @Test

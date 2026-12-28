@@ -93,7 +93,7 @@ class Push(
     }
 
     /** Queues [message] for every device of each of [users]. */
-    fun send(users: Collection<UUID>, message: PushMessage) {
+    fun send(users: Collection<UUID>, message: PushMessage, allowed: (UUID) -> Boolean = { true }) {
         val now = Clock.System.now()
         val due = users.distinct().filter { u ->
             val key = "$u:${message.tag}"
@@ -105,7 +105,7 @@ class Push(
         val subs = subscriptionsOf(due)
         if (subs.isEmpty()) return
         val payload = json.encodeToString(PushMessage.serializer(), message).toByteArray()
-        for (s in subs) pool.execute { deliver(s, payload, message.tag) }
+        for (s in subs) pool.execute { deliver(s, payload, message.tag, allowed) }
     }
 
     /** Sends synchronously and reports per device (the "send a test" button). */
@@ -123,7 +123,7 @@ class Push(
         }
     }
 
-    private fun deliver(s: Sub, payload: ByteArray, tag: String?): Boolean = try {
+    private fun deliver(s: Sub, payload: ByteArray, tag: String?, allowed: (UUID) -> Boolean = { true }): Boolean = try {
         PushEndpoints.check(s.endpoint, allowPrivate)?.let { throw PushException(it) }
         val body = WebPushCrypto.encrypt(payload, WebPushCrypto.unb64(s.p256dh), WebPushCrypto.unb64(s.auth))
         val headers = buildMap {
@@ -135,12 +135,12 @@ class Push(
             tag?.let { put("Topic", it.replace(Regex("[^A-Za-z0-9_-]"), "").take(32)) }
         }
         // A shared browser may have changed hands while this job waited in the queue.
-        val current = ds.connection.use { c ->
-            c.prepareStatement("SELECT 1 FROM push_subscriptions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND NOT u.disabled").use { st ->
-                st.setObject(1, s.id); st.executeQuery().use { it.next() }
+        val owner = ds.connection.use { c ->
+            c.prepareStatement("SELECT s.user_id FROM push_subscriptions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND NOT u.disabled").use { st ->
+                st.setObject(1, s.id); st.executeQuery().use { if (it.next()) it.getObject(1, UUID::class.java) else null }
             }
         }
-        if (!current) false else when (val status = transport.send(s.endpoint, headers, body)) {
+        if (owner == null || !allowed(owner)) false else when (val status = transport.send(s.endpoint, headers, body)) {
             in 200..299 -> { mark(s.id); true }
             404, 410 -> { forget(s.id); false }
             else -> { log.info("push to {} failed: HTTP {}", hostOf(s.endpoint), status); false }

@@ -363,7 +363,9 @@ fun Application.anvilfit(
             val pushTo = recipients.filter { it in wanted }
             if (pushTo.isNotEmpty()) {
                 val facts = PushFacts(type, kind, actorName, memberName, mine = mine, own = actor == member, group = group)
-                push.send(pushTo, PushMessage(title, body, url, groupKey.take(64), facts))
+                push.send(pushTo, PushMessage(title, body, url, groupKey.take(64), facts)) { user ->
+                    notifications.canDeliver(user, groupKey, actor)
+                }
             }
             mailer.notify(recipients, category, groupKey, title, body, url)
         }
@@ -1474,9 +1476,9 @@ fun Application.anvilfit(
                     val p = call.principal<UserPrincipal>()!!
                     beforeWriting(p.userId)
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such comment")
+                    val input = call.receive<CommentInput>()
                     val member = call.subjectId()
                     call.requireCommentThread(member, id, p.userId)
-                    val input = call.receive<CommentInput>()
                     runCatching { checkPhotos(member, input.photos) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
                     val updated = comments.edit(member, id, p.userId, input) ?: throw MissingException("no such comment of yours")
                     call.respond(call.pictures().comments(listOf(updated)).single())

@@ -205,6 +205,17 @@ class Notifications(private val ds: DataSource, private val clock: Clock = Clock
         }
     }
 
+    /** A queued push can outlive its audience or be superseded by another actor. */
+    internal fun canDeliver(user: UUID, key: String, actor: UUID?): Boolean = ds.connection.use { c ->
+        c.prepareStatement("""
+            SELECT 1 FROM notifications n WHERE n.user_id = ? AND n.group_key = ? AND n.read_at IS NULL
+              AND n.actor_id IS NOT DISTINCT FROM ? AND $visible
+        """).use { st ->
+            st.setObject(1, user); st.setString(2, key); st.setObject(3, actor)
+            st.executeQuery().use { it.next() }
+        }
+    }
+
     fun list(user: UUID, limit: Int = 30): NotificationList = ds.connection.use { c ->
         val unread = c.prepareStatement("SELECT coalesce(sum(1), 0) FROM notifications n WHERE n.user_id = ? AND n.read_at IS NULL AND $visible").use { st ->
             st.setObject(1, user); st.executeQuery().use { it.next(); it.getInt(1) }
@@ -319,13 +330,13 @@ fun notificationCategory(type: String, kind: String?): String? = when (type) {
     else -> null
 }
 
+private val lineBreaks = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}]+")
+internal fun singleLine(text: String) = text.replace(lineBreaks, " ")
+
 /**
  * The English line for a notification (pushes and emails; the website and app word their own).
  * [mine]: the reader is the member it's about ("your workout" rather than "Sam's workout").
  */
-private val lineBreaks = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}]+")
-internal fun singleLine(text: String) = text.replace(lineBreaks, " ")
-
 fun notificationText(type: String, kind: String?, actor: String?, member: String?, mine: Boolean, group: String? = null): String {
     val who = actor ?: "Someone"
     val what = kindLabel(kind)
