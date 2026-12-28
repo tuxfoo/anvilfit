@@ -350,7 +350,7 @@
         <legend class="sr-only">{f.name || t('workouts.step')}</legend>
         <div class="spread">
           {#if f.exerciseId}
-            <a class="name" href={`#/exercises?id=${f.exerciseId}`} target="_blank" rel="noopener">{formatNumber(i + 1)}. {f.name}</a>
+            <a class="name standalone" href={`#/exercises?id=${f.exerciseId}`} target="_blank" rel="noopener">{formatNumber(i + 1)}. {f.name}</a>
           {:else}
             <label class="grow">{t('workouts.stepName')}<input bind:value={f.name} maxlength="120" required placeholder={t('workouts.stepHint')} /></label>
           {/if}
@@ -451,9 +451,10 @@
           {#if v.workout.description}<p class="desc">{v.workout.description}</p>{/if}
           <ol class="items">
             {#each v.workout.items as item}
+              {@const target = targetText(item.target, units)}
               <li>
-                {#if item.exerciseId}<a href={`#/exercises?id=${item.exerciseId}`}>{item.name}</a>{:else}{item.name}{/if}
-                {#if targetText(item.target, units)}<span class="small muted">{' · '}{targetText(item.target, units)}</span>{/if}
+                {#if item.exerciseId}<a class:standalone={!target && !item.note} href={`#/exercises?id=${item.exerciseId}`}>{item.name}</a>{:else}{item.name}{/if}
+                {#if target}<span class="small muted">{' · '}{target}</span>{/if}
                 {#if item.note}<span class="small muted">{' · '}{item.note}</span>{/if}
               </li>
             {/each}

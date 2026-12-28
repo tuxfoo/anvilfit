@@ -319,7 +319,7 @@
     {#if myEquipment.length}
       <label class="small ours"><input type="checkbox" bind:checked={doable} />{t('exercises.doable')}</label>
     {:else}
-      <a class="small" href="#/exercises?tab=equipment">{t('exercises.setEquipment')}</a>
+      <a class="small standalone" href="#/exercises?tab=equipment">{t('exercises.setEquipment')}</a>
     {/if}
   </div>
   {#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; search(); }}>{t('common.retry')}</button></p>{/if}
@@ -332,7 +332,7 @@
       <ul class="results">
         {#each results as s (s.id)}
           <li>
-            <a href={`#/exercises?id=${s.id}`}>
+            <a class="standalone" href={`#/exercises?id=${s.id}`}>
               <span class="name">{s.name}</span>
               {#if s.custom}<span class="badge">{t('exercises.ours')}</span>{/if}
               {#if !s.published}<span class="badge warn">{t('exercises.hidden')}</span>{/if}

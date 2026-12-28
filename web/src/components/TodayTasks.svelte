@@ -209,7 +209,7 @@
   {@const what = targetText(p.target, units())}
   {#if what || p.exerciseId || p.details}
     <span class="part-info small muted">
-      {[what, p.details ?? ''].filter(Boolean).join(' · ')}{#if p.exerciseId}{what || p.details ? ' · ' : ''}<a href={`#/exercises?id=${p.exerciseId}`}>{tr('workouts.howTo')}</a>{/if}
+      {[what, p.details ?? ''].filter(Boolean).join(' · ')}{#if p.exerciseId}{what || p.details ? ' · ' : ''}<a class:standalone={!what && !p.details} href={`#/exercises?id=${p.exerciseId}`}>{tr('workouts.howTo')}</a>{/if}
     </span>
     {#if closestText(p)}<span class="part-info small muted">{closestText(p)}</span>{/if}
   {/if}

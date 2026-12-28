@@ -155,7 +155,10 @@ main[data-readonly] .writes { display: none !important; }
     min-height: var(--target);
     min-width: var(--target);
   }
-  a[href] { display: inline-block; min-width: var(--target); min-height: var(--target); padding-block: 11px; max-width: 100%; }
+  /* Only standalone actions get extra padding. Prose links follow the line box. */
+  nav a[href], a.button, a.standalone, a.video-link {
+    display: inline-block; min-width: var(--target); min-height: var(--target); padding-block: 11px; max-width: 100%;
+  }
   input[type="file"]:not(label input) { min-height: var(--target); }
   summary { padding-block: 11px; }
 }

@@ -58,6 +58,15 @@ function preload() {
         .filter(el => el.checkVisibility({ visibilityProperty: true }))
         .map(el => el.matches('input[type=checkbox],input[type=radio],input[type=file]') ? el.closest('label') ?? el : el))
       for (const el of targets) {
+        // Inline links in running text share the surrounding line height.
+        if (el.matches('a[href]') && !el.matches('nav a, .button, .standalone, .video-link')) {
+          const inText = el.closest('p, label, .md, .markdown') || [...el.parentNode.childNodes]
+            .some(node => node !== el && node.textContent.trim())
+          if (inText) {
+            if (getComputedStyle(el).display !== 'inline') throw Error('Text link breaks flow ' + el.outerHTML.slice(0, 160))
+            continue
+          }
+        }
         const { width, height } = el.getBoundingClientRect()
         if (width < 44 || height < 44) throw Error('Small target ' + width + 'x' + height + ' ' + el.outerHTML.slice(0, 160))
       }

@@ -310,7 +310,7 @@
             {/each}
           </ul>
         {/if}
-        <a class="small" href={date === todayIn(tz()) ? '#/heart' : `#/heart?date=${date}`}>{t('today.seeHeart')}</a>
+        <a class="small standalone" href={date === todayIn(tz()) ? '#/heart' : `#/heart?date=${date}`}>{t('today.seeHeart')}</a>
       </div>
     </div>
   </section>
