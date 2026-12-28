@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import app.anvilfit.server.moderation.unblocked
 import java.sql.Connection
 import java.util.UUID
 import javax.sql.DataSource
@@ -74,15 +75,23 @@ class ChatException(message: String) : Exception(message)
  * delete any of them.
  */
 /**
- * Whether the user (all 3 placeholders) is in group `g`'s chat: one of its coaches, or a member of it that
+ * Whether the user is in group `g`'s chat: one of its coaches, or a member of it that
  * one of its coaches is assigned to.
  */
-private val IN_CHAT = """
-    (EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?) OR (
-        EXISTS (SELECT 1 FROM member_group_members m WHERE m.group_id = g.id AND m.member_id = ?)
+internal fun inChat(user: String) = """
+    EXISTS (SELECT 1 FROM users active WHERE active.id = $user AND NOT active.disabled)
+    AND (EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = $user) OR (
+        EXISTS (SELECT 1 FROM member_group_members m WHERE m.group_id = g.id AND m.member_id = $user)
         AND EXISTS (SELECT 1 FROM coach_access a JOIN group_coaches gc ON gc.coach_id = a.coach_id
-                    WHERE gc.group_id = g.id AND a.member_id = ?)))
+                    WHERE gc.group_id = g.id AND a.member_id = $user)))
 """.trimIndent()
+
+/** A reply is only visible if its parent is visible too. */
+internal fun visibleMessage(reader: String) = """
+    NOT x.deleted AND ${unblocked(reader, "x.author_id")}
+    AND (x.parent_id IS NULL OR EXISTS (SELECT 1 FROM group_chat parent WHERE parent.id = x.parent_id
+        AND NOT parent.deleted AND ${unblocked(reader, "parent.author_id")}))
+"""
 
 class GroupChat(private val ds: DataSource) {
     private val json = Json
@@ -96,11 +105,11 @@ class GroupChat(private val ds: DataSource) {
         prepareStatement(
             """
             SELECT g.name, EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?) AS is_coach
-            FROM member_groups g
-            WHERE g.id = ? AND g.chat_enabled AND $IN_CHAT
+            FROM member_groups g CROSS JOIN (SELECT ?::uuid AS id) viewer
+            WHERE g.id = ? AND g.chat_enabled AND ${inChat("viewer.id")}
             """.trimIndent(),
         ).use { st ->
-            st.setObject(1, user); st.setObject(2, group); st.setObject(3, user); st.setObject(4, user); st.setObject(5, user)
+            st.setObject(1, user); st.setObject(2, user); st.setObject(3, group)
             st.executeQuery().use { rs -> if (rs.next()) Access(group, coachesOf(group), rs.getBoolean(2), rs.getString(1)) else null }
         }
 
@@ -125,18 +134,17 @@ class GroupChat(private val ds: DataSource) {
     fun chatsFor(user: UUID): List<ChatSummary> = ds.connection.use { c ->
         c.prepareStatement(
             """
-            SELECT g.id, g.name, EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?),
+            SELECT g.id, g.name, EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = viewer.id),
                    (SELECT count(*) FROM member_group_members m WHERE m.group_id = g.id),
-                   (SELECT count(*) FROM group_chat x WHERE x.group_id = g.id AND NOT x.deleted AND x.author_id <> ?
-                        AND x.created_at > coalesce((SELECT read_at FROM group_chat_reads r WHERE r.group_id = g.id AND r.user_id = ?), '-infinity')
-                        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = ? AND b.blocked_id = x.author_id)),
-                   (SELECT max(x.created_at) FROM group_chat x WHERE x.group_id = g.id AND NOT x.deleted)
-            FROM member_groups g
-            WHERE g.chat_enabled AND $IN_CHAT
+                   (SELECT count(*) FROM group_chat x WHERE x.group_id = g.id AND ${visibleMessage("viewer.id")} AND x.author_id <> viewer.id
+                        AND x.created_at > coalesce((SELECT read_at FROM group_chat_reads r WHERE r.group_id = g.id AND r.user_id = viewer.id), '-infinity')),
+                   (SELECT max(x.created_at) FROM group_chat x WHERE x.group_id = g.id AND ${visibleMessage("viewer.id")})
+            FROM member_groups g CROSS JOIN (SELECT ?::uuid AS id) viewer
+            WHERE g.chat_enabled AND ${inChat("viewer.id")}
             ORDER BY 6 DESC NULLS LAST, lower(g.name)
             """.trimIndent(),
         ).use { st ->
-            for (i in 1..7) st.setObject(i, user)
+            st.setObject(1, user)
             st.executeQuery().use { rs ->
                 generateSequence {
                     if (!rs.next()) null else ChatSummary(
@@ -145,11 +153,11 @@ class GroupChat(private val ds: DataSource) {
                     )
                 }.toList()
             }
-        }.map { s -> s.copy(coaches = c.coachPeople(UUID.fromString(s.groupId))) }
+        }.map { s -> s.copy(coaches = c.coachPeople(UUID.fromString(s.groupId), user)) }
     }
 
-    private fun Connection.coachPeople(group: UUID): List<ChatPerson> {
-        val ids = coachesOf(group)
+    private fun Connection.coachPeople(group: UUID, reader: UUID): List<ChatPerson> {
+        val ids = coachesOf(group) - blockedEitherWay(reader)
         if (ids.isEmpty()) return emptyList()
         val names = prepareStatement("SELECT id, display_name, email FROM users WHERE id = ANY (?)").use { st ->
             st.setArray(1, createArrayOf("uuid", ids.toTypedArray()))
@@ -198,16 +206,18 @@ class GroupChat(private val ds: DataSource) {
         val body = checkBody(input)
         val id = UUID.randomUUID()
         ds.connection.use { c ->
-            if (parent != null) {
-                val ok = c.prepareStatement("SELECT 1 FROM group_chat WHERE id = ? AND group_id = ? AND parent_id IS NULL AND NOT deleted").use { st ->
-                    st.setObject(1, parent); st.setObject(2, a.group); st.executeQuery().use { it.next() }
-                }
-                if (!ok) throw ChatException("no such post")
-            }
-            c.prepareStatement("INSERT INTO group_chat (id, group_id, parent_id, author_id, body, photos, voice) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?)").use { st ->
-                st.setObject(1, id); st.setObject(2, a.group); st.setObject(3, parent); st.setObject(4, author); st.setString(5, body)
-                st.setString(6, json.encodeToString(ListSerializer(String.serializer()), input.photos)); st.setString(7, input.voice)
-                st.executeUpdate()
+            c.prepareStatement("""
+                INSERT INTO group_chat (id, group_id, parent_id, author_id, body, photos, voice)
+                SELECT ?, g.id, input.parent, input.author, ?, ?::jsonb, ?
+                FROM member_groups g CROSS JOIN (SELECT ?::uuid AS parent, ?::uuid AS author) input
+                WHERE g.id = ? AND g.chat_enabled AND ${inChat("input.author")}
+                  AND (input.parent IS NULL OR EXISTS (SELECT 1 FROM group_chat x WHERE x.id = input.parent
+                      AND x.group_id = g.id AND x.parent_id IS NULL AND ${visibleMessage("input.author")}))
+            """).use { st ->
+                st.setObject(1, id); st.setString(2, body)
+                st.setString(3, json.encodeToString(ListSerializer(String.serializer()), input.photos)); st.setString(4, input.voice)
+                st.setObject(5, parent); st.setObject(6, author); st.setObject(7, a.group)
+                if (st.executeUpdate() == 0) throw ChatException("no such chat or post")
             }
         }
         return id
@@ -216,9 +226,13 @@ class GroupChat(private val ds: DataSource) {
     /** The group, post and author of a message, if it exists. */
     data class Ref(val group: UUID, val parent: UUID?, val author: UUID, val body: String)
 
-    fun ref(id: UUID): Ref? = ds.connection.use { c ->
-        c.prepareStatement("SELECT group_id, parent_id, author_id, body FROM group_chat WHERE id = ? AND NOT deleted").use { st ->
-            st.setObject(1, id)
+    fun ref(id: UUID, reader: UUID? = null): Ref? = ds.connection.use { c ->
+        c.prepareStatement("""
+            SELECT x.group_id, x.parent_id, x.author_id, x.body
+            FROM group_chat x CROSS JOIN (SELECT ?::uuid AS id) viewer
+            WHERE x.id = ? AND ${visibleMessage("viewer.id")}
+        """).use { st ->
+            st.setObject(1, reader); st.setObject(2, id)
             st.executeQuery().use { rs -> if (rs.next()) Ref(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getObject(3, UUID::class.java), rs.getString(4)) else null }
         }
     }
@@ -227,7 +241,12 @@ class GroupChat(private val ds: DataSource) {
     fun edit(id: UUID, by: UUID, input: ChatInput): Boolean = ds.connection.use { c ->
         // Text may be emptied only on a message that keeps a picture.
         val body = checkBody(input.copy(photos = listOf("kept")))
-        c.prepareStatement("UPDATE group_chat SET body = ?, edited_at = now() WHERE id = ? AND author_id = ? AND NOT deleted AND (? <> '' OR photos <> '[]'::jsonb OR voice IS NOT NULL)").use { st ->
+        c.prepareStatement("""
+            UPDATE group_chat x SET body = ?, edited_at = now() FROM member_groups g
+            WHERE x.id = ? AND x.author_id = ? AND x.group_id = g.id AND g.chat_enabled
+              AND ${inChat("x.author_id")} AND ${visibleMessage("x.author_id")}
+              AND (? <> '' OR x.photos <> '[]'::jsonb OR x.voice IS NOT NULL)
+        """).use { st ->
             st.setString(1, body); st.setObject(2, id); st.setObject(3, by); st.setString(4, body)
             if (st.executeUpdate() > 0) return@use true
             if (body.isEmpty() && ref(id)?.author == by) throw ChatException("write something, or delete the message instead")
@@ -237,8 +256,9 @@ class GroupChat(private val ds: DataSource) {
 
     /** Deletes a message: its author, or the group's coach ([asCoach]). A post takes its comments with it. */
     fun delete(id: UUID, by: UUID, asCoach: Boolean): Boolean {
-        val r = ref(id) ?: return false
-        if (!asCoach && r.author != by) return false
+        val r = ref(id, by) ?: return false
+        val current = access(by, r.group) ?: return false
+        if (r.author != by && !(asCoach && current.isCoach)) return false
         return ds.connection.use { c ->
             c.prepareStatement("UPDATE group_chat SET deleted = TRUE WHERE (id = ? OR parent_id = ?) AND NOT deleted").use { st ->
                 st.setObject(1, id); st.setObject(2, id); st.executeUpdate() > 0
@@ -247,6 +267,8 @@ class GroupChat(private val ds: DataSource) {
     }
 
     fun react(id: UUID, user: UUID, emoji: String, on: Boolean) {
+        val target = ref(id, user) ?: throw ChatException("no such message")
+        if (access(user, target.group) == null) throw ChatException("no such message")
         if (emoji !in Reactions.ALLOWED) throw ChatException("that reaction isn't available")
         ds.connection.use { c ->
             if (on) c.prepareStatement("INSERT INTO group_chat_reactions (message_id, user_id, emoji) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").use { st ->

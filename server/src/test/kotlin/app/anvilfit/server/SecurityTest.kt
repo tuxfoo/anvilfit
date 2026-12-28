@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server
 
+import app.anvilfit.server.bookings.*
+import kotlin.time.Duration.Companion.hours
+import app.anvilfit.server.notify.*
+import app.anvilfit.server.push.*
+import java.util.UUID
+import app.anvilfit.server.coach.CoachAssignments
+import app.anvilfit.server.comments.*
+import app.anvilfit.server.groupchat.*
+import app.anvilfit.server.moderation.Moderation
+import app.anvilfit.server.tasks.Tasks
+import app.anvilfit.server.tasks.GroupInput
 import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
@@ -597,5 +608,420 @@ class SecurityTest {
             }
             assertEquals(HttpStatusCode.UnsupportedMediaType, response.status)
         }
+    }
+    private val ds get() = pg.postgresDatabase
+    private suspend fun HttpClient.person(name: String) =
+        UUID.fromString(post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(RegisterRequest("$name@example.com", "correct horse battery", "Fake", acceptRules = true))
+        }.body<RegisterResponse>().userId)
+    private suspend fun HttpClient.token(name: String) =
+        login("$name@example.com", "correct horse battery").body<IssuedToken>().token
+
+    private fun group(coach: UUID, vararg members: UUID): UUID {
+        val input = GroupInput("Team", members.map { it.toString() }, listOf(coach.toString()))
+        val id = UUID.fromString(Tasks(ds).createGroup(coach, input, { true }, { true }).id)
+        GroupChat(ds).setEnabled(coach, id, true)
+        return id
+    }
+
+    @Test
+    fun conversationRevocation() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val assignments = CoachAssignments(ds)
+        assignments.assign(coach, member, coach)
+        val token = client.token("member")
+        val comments = Comments(ds)
+        val id = Conversations(ds, comments).getOrCreate(coach, member)
+        val msg = comments.add(member, id, member, CommentInput("before"))
+        suspend fun read() = client.get("/api/v1/comments?record=$id") { bearerAuth(token) }.status
+        assertEquals(HttpStatusCode.OK, read())
+        assignments.unassign(coach, member)
+        assertEquals(HttpStatusCode.NotFound, read())
+        assignments.assign(coach, member, coach)
+        Moderation(ds).block(coach, member)
+        val blocked = client.get("/api/v1/comments?record=$id") { bearerAuth(token) }
+        assertEquals(HttpStatusCode.OK, blocked.status)
+        assertTrue(blocked.body<List<CommentView>>().isEmpty())
+        val coachToken = client.token("coach")
+        val reverse = client.get("/api/v1/comments?record=$id&member=$member") { bearerAuth(coachToken) }
+        assertEquals(HttpStatusCode.OK, reverse.status)
+        assertTrue(reverse.body<List<CommentView>>().isEmpty())
+        assertEquals(HttpStatusCode.NotFound, client.put("/api/v1/comments/${msg.id}") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(CommentInput("after"))
+        }.status)
+        assertTrue(client.get("/api/v1/messages") { bearerAuth(token) }.body<List<ConversationView>>().isEmpty())
+    }
+
+    @Test
+    fun blockedChatTargets() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val id = group(coach, member)
+        val chat = GroupChat(ds)
+        val post = chat.add(chat.access(coach, id)!!, coach, ChatInput("private"))
+        val reply = chat.add(chat.access(member, id)!!, member, ChatInput("reply"), post)
+        Moderation(ds).block(coach, member)
+        val token = client.token("member")
+        val path = "/api/v1/chats/$id"
+        for (target in listOf(post, reply)) {
+            assertEquals(HttpStatusCode.NotFound, client.put("$path/messages/$target/reactions") {
+                bearerAuth(token); contentType(ContentType.Application.Json); setBody(ChatReactionRequest("👍"))
+            }.status)
+        }
+        assertEquals(HttpStatusCode.NotFound, client.post("$path/posts/$post/comments") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(ChatInput("again"))
+        }.status)
+        val summary = chat.chatsFor(member).single()
+        assertEquals(0, summary.unread)
+        assertNull(summary.lastAt)
+        assertTrue(summary.coaches.isEmpty())
+    }
+
+    @Test
+    fun blockedThreadActivity() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        CoachAssignments(ds).assign(coach, member, coach)
+        val comments = Comments(ds)
+        val day = DayThreads(ds).getOrCreate(member, kotlinx.datetime.LocalDate(2026, 1, 1))
+        val msg = comments.add(member, day, coach, CommentInput("hello"))
+        val reactions = Reactions(ds)
+        reactions.set(member, day, coach, "👍", true)
+        Moderation(ds).block(coach, member)
+        assertTrue(comments.counts(member, listOf(day), member).isEmpty())
+        assertTrue(reactions.on(member, listOf(day), member).isEmpty())
+        val token = client.token("member")
+        assertEquals(HttpStatusCode.NotFound, client.put("/api/v1/reactions") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(ReactionRequest(msg.id, "👍"))
+        }.status)
+    }
+
+    @Test
+    fun blockedAttachmentsAndAnnouncements() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val other = client.person("other")
+        val id = group(coach, member, other)
+        val chat = GroupChat(ds)
+        val post = chat.add(chat.access(coach, id)!!, coach, ChatInput("post"))
+        val photo = UUID.randomUUID()
+        val voice = UUID.randomUUID()
+        chat.add(chat.access(other, id)!!, other, ChatInput("reply", voice = voice.toString()), post)
+        val tasks = Tasks(ds)
+        tasks.announce(coach, app.anvilfit.server.tasks.AnnouncementInput("text", groupIds = listOf("$id"), photos = listOf("$photo"))) { true }
+        val media = app.anvilfit.server.media.MediaStore(ds)
+        assertTrue(media.sharedWith(member, photo) && media.sharedWith(member, voice))
+        Moderation(ds).block(coach, member)
+        assertFalse(media.sharedWith(member, photo) || media.sharedWith(member, voice))
+        assertTrue(tasks.announcementsFor(member).isEmpty())
+    }
+
+    @Test
+    fun reactionsRequireRules() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = UUID.fromString(client.register("member@example.com").body<RegisterResponse>().userId)
+        val id = group(coach, member)
+        val chat = GroupChat(ds)
+        val post = chat.add(chat.access(coach, id)!!, coach, ChatInput("post"))
+        val token = client.token("member")
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/chats/$id/messages/$post/reactions") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(ChatReactionRequest("👍"))
+        }.status)
+        val day = DayThreads(ds).getOrCreate(member, kotlinx.datetime.LocalDate(2026, 1, 1))
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/reactions") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(ReactionRequest("$day", "👍"))
+        }.status)
+    }
+
+    @Test
+    fun notificationRevocation() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val assignments = CoachAssignments(ds)
+        assignments.assign(coach, member, coach)
+        val settings = app.anvilfit.server.settings.SettingsRepository(ds)
+        val bell = Notifications(ds)
+        val delivered = mutableListOf<UUID>()
+        bell.listener = { to, _, _, _, _, _ -> delivered.addAll(to) }
+        fun tell() = bell.notify(listOf(coach), NotificationType.COMMENT, member, member, "nutrition", UUID.randomUUID(), null, "food")
+        tell()
+        assertEquals(1, bell.list(coach).unread)
+        settings.put(member, settings.get(member).copy(hiddenFromCoaches = setOf("food")))
+        tell()
+        assertEquals(0, bell.list(coach).unread)
+        assertTrue(bell.list(coach).items.isEmpty())
+        settings.put(member, settings.get(member).copy(hiddenFromCoaches = emptySet()))
+        assignments.unassign(coach, member)
+        tell()
+        assignments.assign(coach, member, coach)
+        Moderation(ds).block(member, coach)
+        tell()
+        assertTrue(bell.list(coach).items.isEmpty())
+        assertEquals(listOf(coach), delivered)
+    }
+
+    @Test
+    fun groupBellRevocation() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val id = group(coach, member)
+        val tasks = Tasks(ds)
+        val post = tasks.announce(coach, app.anvilfit.server.tasks.AnnouncementInput("Hi", groupIds = listOf("$id"))) { true }.first
+        val bell = Notifications(ds)
+        bell.notify(listOf(member), NotificationType.GROUP_CHAT, member, coach, "group_chat", id, null, "chat:$id")
+        bell.notify(listOf(member), NotificationType.ANNOUNCEMENT, member, coach, "announcement", UUID.fromString(post.id), null, "post")
+        assertEquals(2, bell.list(member).unread)
+        assertTrue(bell.canDeliver(member, "chat:$id", coach))
+        tasks.updateGroup(coach, id, GroupInput("Team"), { true })
+        assertEquals(0, bell.list(member).unread)
+        assertTrue(bell.list(member).items.isEmpty())
+        assertFalse(bell.canDeliver(member, "chat:$id", coach))
+    }
+
+    @Test
+    fun singleLineNotifications() {
+        val text = notificationText(NotificationType.GROUP_CHAT, null, "A\r\nB", null, true, "X\u2028Y")
+        assertEquals("A B wrote in X Y", text)
+    }
+
+    @Test
+    fun pushReplacementSurvivesOldResponse() = testApplication {
+        val client = setup()
+        val first = client.person("coach")
+        val second = client.person("member")
+        val key = WebPushCrypto.raw(WebPushCrypto.newKeyPair().public as java.security.interfaces.ECPublicKey)
+        val sub = NewSubscription("https://example.com/test", SubscriptionKeys(WebPushCrypto.b64(key), WebPushCrypto.b64(ByteArray(16))))
+        lateinit var push: Push
+        push = Push(ds, Vapid.ephemeral("mailto:test@example.com"), PushTransport { _, _, _ ->
+            push.subscribe(second, sub)
+            410
+        }, allowPrivate = true)
+        push.subscribe(first, sub)
+        assertEquals(0, push.test(first))
+        assertEquals(sub.endpoint, push.list(second).single().endpoint)
+    }
+
+    @Test
+    fun queuedPushRevocation() = testApplication {
+        val user = setup().person("coach")
+        val key = WebPushCrypto.raw(WebPushCrypto.newKeyPair().public as java.security.interfaces.ECPublicKey)
+        val keys = SubscriptionKeys(WebPushCrypto.b64(key), WebPushCrypto.b64(ByteArray(16)))
+        val started = java.util.concurrent.CountDownLatch(2)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(2)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val push = Push(ds, Vapid.ephemeral("mailto:test@example.com"), PushTransport { endpoint, _, _ ->
+            if ("barrier" in endpoint) done.countDown() else {
+                calls.incrementAndGet()
+                started.countDown()
+                release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            }
+            200
+        }, allowPrivate = true)
+        repeat(4) { push.subscribe(user, NewSubscription("https://example.com/$it", keys)) }
+        push.send(listOf(user), PushMessage("test", "queued"))
+        try {
+            assertTrue(started.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            push.list(user).forEach { push.unsubscribe(user, it.endpoint) }
+            repeat(2) { push.subscribe(user, NewSubscription("https://example.com/barrier$it", keys)) }
+            push.send(listOf(user), PushMessage("test", "barrier"))
+        } finally { release.countDown() }
+        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(2, calls.get())
+    }
+
+    @Test
+    fun bookingAudienceRevocation() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val id = group(coach, member)
+        CoachAssignments(ds).assign(coach, member, coach)
+        val repo = Bookings(ds)
+        val now = kotlin.time.Clock.System.now()
+        val input = SessionInput("Class", startsAt = now + 1.hours, endsAt = now + 2.hours, groupId = "$id")
+        val session = UUID.fromString(repo.create(coach, input) { true }.single().id)
+        repo.book(member, session)
+        assertEquals(1, repo.calendarFor(member).size)
+        val bell = Notifications(ds)
+        bell.notify(listOf(member), NotificationType.BOOKING, member, coach, "session_moved", session, now, "move")
+        assertEquals(1, bell.list(member).unread)
+        Tasks(ds).updateGroup(coach, id, GroupInput("Team"), { true })
+        assertTrue(repo.calendarFor(member).isEmpty())
+        assertEquals(0, bell.list(member).unread)
+        assertNull(repo.one(member, session))
+        assertTrue(repo.forMember(member, now, now + 3.hours).isEmpty())
+        assertTrue(repo.forCoach(coach, now, now + 3.hours).single().attendees.orEmpty().isEmpty())
+        val open = UUID.fromString(repo.create(coach, input.copy(groupId = null)) { true }.single().id)
+        Moderation(ds).block(member, coach)
+        kotlin.test.assertFailsWith<BookingException> { repo.book(member, open) }
+    }
+
+    @Test
+    fun capacityEditWaitsForBookings() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val a = client.person("a")
+        val b = client.person("b")
+        val repo = Bookings(ds)
+        val now = kotlin.time.Clock.System.now()
+        val input = SessionInput("Class", startsAt = now + 1.hours, endsAt = now + 2.hours, capacity = 2)
+        val id = UUID.fromString(repo.create(coach, input) { true }.single().id)
+        ds.connection.use { c ->
+            c.autoCommit = false
+            c.createStatement().use { st ->
+                st.execute("SELECT id FROM bookable_sessions WHERE id = '$id' FOR UPDATE")
+                st.execute("INSERT INTO bookings (session_id, member_id) VALUES ('$id','$a'), ('$id','$b')")
+                val edit = java.util.concurrent.CompletableFuture.supplyAsync {
+                    runCatching { repo.update(coach, id, SessionEdit("Class", startsAt = input.startsAt, endsAt = input.endsAt, capacity = 1)) }
+                }
+                val deadline = System.nanoTime() + 10_000_000_000L
+                while (true) {
+                    st.execute("SELECT pg_stat_clear_snapshot()")
+                    if (st.executeQuery("SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))").use { it.next() }) break
+                    assertTrue(System.nanoTime() < deadline, "edit did not wait for the session")
+                    Thread.sleep(10)
+                }
+                c.commit()
+                assertTrue(edit.get(10, java.util.concurrent.TimeUnit.SECONDS).exceptionOrNull() is BookingException)
+            }
+        }
+        assertEquals(2, repo.one(coach, id)!!.capacity)
+    }
+
+    @Test
+    fun repeatedBookingIsSilent() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        CoachAssignments(ds).assign(coach, member, coach)
+        val now = kotlin.time.Clock.System.now()
+        val input = SessionInput("Class", startsAt = now + 1.hours, endsAt = now + 2.hours)
+        val id = Bookings(ds).create(coach, input) { true }.single().id
+        val token = client.token("member")
+        repeat(2) {
+            assertEquals(HttpStatusCode.OK, client.post("/api/v1/bookings/sessions/$id/book") { bearerAuth(token) }.status)
+        }
+        assertEquals(1, Notifications(ds).list(coach).items.single().count)
+    }
+
+    @Test
+    fun staleConversationProfile() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val assignments = CoachAssignments(ds)
+        assignments.assign(coach, member, coach)
+        Conversations(ds, Comments(ds)).getOrCreate(coach, member)
+        val media = app.anvilfit.server.media.MediaStore(ds)
+        val bytes = ByteArrayOutputStream()
+        javax.imageio.ImageIO.write(java.awt.image.BufferedImage(8, 8, 1), "png", bytes)
+        media.putImage(member, bytes.toByteArray().inputStream(), app.anvilfit.server.media.ImageKind.PROFILE)
+        assertNotNull(media.profile(member, coach))
+        assignments.unassign(coach, member)
+        assertNull(media.profile(member, coach))
+    }
+
+    @Test
+    fun announcementAudienceBoundaries() = testApplication {
+        val client = setup()
+        val author = client.person("author")
+        val member = client.person("member")
+        val other = client.person("other")
+        ds.connection.use { c -> c.createStatement().use { it.execute("UPDATE users SET role = 'coach' WHERE id = '$other'") } }
+        CoachAssignments(ds).assign(other, member, author)
+        val group = group(author, member)
+        val tasks = Tasks(ds)
+        val input = app.anvilfit.server.tasks.AnnouncementInput("private", groupIds = listOf("$group"))
+        val post = tasks.announce(author, input) { true }.first
+        val token = client.token("other")
+        assertTrue(client.get("/api/v1/announcements?member=$member") {
+            bearerAuth(token)
+        }.body<List<app.anvilfit.server.tasks.GroupPost>>().isEmpty())
+        tasks.updateGroup(author, group, GroupInput("Team", listOf("$member"), listOf("$author", "$other")), { true }, { true })
+        val id = UUID.fromString(post.id)
+        val edited = assertNotNull(tasks.editAnnouncement(other, id, input.copy(body = "updated")) { true })
+        assertEquals("updated", edited.first.body)
+        assertFalse(tasks.deletePost(other, id))
+        tasks.leaveGroup(author, group)
+        assertNull(tasks.editAnnouncement(other, id, input.copy(body = "no longer shared")) { true })
+        assertNull(tasks.editAnnouncement(author, id, input.copy(groupIds = emptyList(), memberIds = listOf("$other"))) { true })
+    }
+
+    @Test
+    fun closedReportCannotBeReplayed() = testApplication {
+        val client = setup()
+        val admin = client.person("admin")
+        val member = client.person("member")
+        val id = group(admin, member)
+        val chat = GroupChat(ds)
+        val post = chat.add(chat.access(member, id)!!, member, ChatInput("hi"))
+        val mod = Moderation(ds)
+        val report = mod.report(admin, app.anvilfit.server.moderation.ReportInput("chat", "$post", "spam"),
+            { _, _ -> false }, { false }, { false }, { true })
+        mod.close(UUID.fromString(report.id), admin, "dismissed")
+        val token = client.token("admin")
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/admin/reports/${report.id}") {
+            bearerAuth(token); contentType(ContentType.Application.Json)
+            setBody(app.anvilfit.server.moderation.ReportAction("remove"))
+        }.status)
+        assertNotNull(chat.ref(post))
+    }
+
+    @Test
+    fun directMessageDeletionIsAuthorOnly() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        CoachAssignments(ds).assign(coach, member, coach)
+        val comments = Comments(ds)
+        val id = Conversations(ds, comments).getOrCreate(coach, member)
+        val msg = comments.add(member, id, coach, CommentInput("from the coach"))
+        assertFalse(comments.delete(member, UUID.fromString(msg.id), member))
+        assertTrue(comments.delete(member, UUID.fromString(msg.id), coach))
+    }
+
+    @Test
+    fun staleChatAccessCannotWrite() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val group = group(coach, member)
+        val chat = GroupChat(ds)
+        val access = chat.access(member, group)!!
+        val post = chat.add(access, member, ChatInput("before"))
+        Tasks(ds).updateGroup(coach, group, GroupInput("Team"), { true })
+        kotlin.test.assertFailsWith<ChatException> { chat.add(access, member, ChatInput("after")) }
+        assertFalse(chat.edit(post, member, ChatInput("changed")))
+        assertFalse(chat.delete(post, member, false))
+        kotlin.test.assertFailsWith<ChatException> { chat.react(post, member, "👍", true) }
+    }
+
+    @Test
+    fun disabledRecipientsAndConversations() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        CoachAssignments(ds).assign(coach, member, coach)
+        val conv = Conversations(ds, Comments(ds))
+        val id = conv.getOrCreate(coach, member)
+        val bell = Notifications(ds)
+        var sent = false
+        bell.listener = { _, _, _, _, _, _ -> sent = true }
+        ds.connection.use { c -> c.createStatement().use { it.execute("UPDATE users SET disabled = true WHERE id = '$member'") } }
+        bell.notify(listOf(member), NotificationType.COMMENT, member, coach, "message", id, null, "comment:$id")
+        assertFalse(sent)
+        assertTrue(conv.list(coach, CoachAssignments(ds).membersOf(coach), true).isEmpty())
+        val chat = group(coach, member)
+        assertNull(GroupChat(ds).access(member, chat))
     }
 }

@@ -158,8 +158,6 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                 ? OR viewer = subject
                 OR EXISTS (SELECT FROM coach_access
                            WHERE (coach_id, member_id) IN ((viewer, subject), (subject, viewer)))
-                OR EXISTS (SELECT FROM conversations
-                           WHERE (coach_id, member_id) IN ((viewer, subject), (subject, viewer)))
                 OR EXISTS (SELECT FROM memberships a JOIN memberships b USING (group_id)
                            WHERE a.person = viewer AND b.person = subject)
             )
@@ -206,16 +204,15 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
               AND ${app.anvilfit.server.tasks.POST_REACHES}
             UNION ALL
             SELECT 1 FROM group_chat x JOIN member_groups g ON g.id = x.group_id
-            WHERE NOT x.deleted AND g.chat_enabled AND (x.photos @> jsonb_build_array(?::text) OR x.voice = ?::text)
-              AND (EXISTS (SELECT 1 FROM group_coaches gc WHERE gc.group_id = g.id AND gc.coach_id = ?) OR (
-                  EXISTS (SELECT 1 FROM member_group_members gm WHERE gm.group_id = g.id AND gm.member_id = ?)
-                  AND EXISTS (SELECT 1 FROM coach_access ca JOIN group_coaches gc ON gc.coach_id = ca.coach_id
-                              WHERE gc.group_id = g.id AND ca.member_id = ?)))
+            CROSS JOIN (SELECT ?::uuid AS id) viewer
+            WHERE g.chat_enabled AND (x.photos @> jsonb_build_array(?::text) OR x.voice = ?::text)
+              AND ${app.anvilfit.server.groupchat.inChat("viewer.id")}
+              AND ${app.anvilfit.server.groupchat.visibleMessage("viewer.id")}
             LIMIT 1
             """.trimIndent(),
         ).use { st ->
             val sid = id.toString()
-            listOf(sid, reader, reader, reader, sid, reader, reader, reader, sid, sid, reader, reader, reader).forEachIndexed { i, a -> st.setObject(i + 1, a) }
+            listOf(sid, reader, reader, reader, sid, reader, reader, reader, reader, sid, sid).forEachIndexed { i, a -> st.setObject(i + 1, a) }
             st.executeQuery().use { it.next() }
         }
     }

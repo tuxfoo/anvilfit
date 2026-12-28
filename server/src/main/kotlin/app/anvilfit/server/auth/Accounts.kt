@@ -461,7 +461,9 @@ class Accounts(
      * Disables or re-enables an account. Disabling signs it out everywhere and forgets its push devices;
      * its data stays. The last enabled admin can't be disabled.
      */
-    fun setDisabled(userId: UUID, disabled: Boolean) = ds.transaction { c ->
+    fun setDisabled(userId: UUID, disabled: Boolean) = ds.transaction { c -> setDisabled(c, userId, disabled) }
+
+    internal fun setDisabled(c: java.sql.Connection, userId: UUID, disabled: Boolean) {
         c.createStatement().use { it.execute("LOCK TABLE users IN EXCLUSIVE MODE") }
         val role = c.prepareStatement("SELECT role FROM users WHERE id = ?").use { st ->
             st.setObject(1, userId)

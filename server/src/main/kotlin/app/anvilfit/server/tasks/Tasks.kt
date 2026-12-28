@@ -256,8 +256,9 @@ internal const val TASK_REACHES = """
 """
 
 /** As [TASK_REACHES], for announcement `p`. */
-internal const val POST_REACHES = """
-    EXISTS (SELECT 1 FROM coach_access ca WHERE ca.member_id = ? AND (ca.coach_id = p.author_id OR ca.coach_id IN (
+internal val POST_REACHES = """
+    EXISTS (SELECT 1 FROM coach_access ca WHERE ca.member_id = ? AND ${app.anvilfit.server.moderation.unblocked("ca.member_id", "p.author_id")}
+        AND (ca.coach_id = p.author_id OR ca.coach_id IN (
         SELECT gc.coach_id FROM post_audience pa JOIN group_coaches gc ON gc.group_id = pa.group_id
         JOIN member_group_members gm ON gm.group_id = pa.group_id AND gm.member_id = ca.member_id WHERE pa.post_id = p.id)))
 """
@@ -272,6 +273,27 @@ private const val TASK_MANAGED = """
 private const val POST_MANAGED = """
     (p.author_id = ? OR EXISTS (SELECT 1 FROM post_audience pa JOIN group_coaches gc ON gc.group_id = pa.group_id
         WHERE pa.post_id = p.id AND gc.coach_id = ?))
+"""
+
+// Editing changes the text for the entire audience, including anyone hidden from a co-coach.
+private const val POST_WRITABLE = """
+    p.author_id = ? AND NOT EXISTS (
+        SELECT 1 FROM post_audience pa WHERE pa.post_id = p.id AND (
+            (pa.group_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM group_coaches gc
+                WHERE gc.group_id = pa.group_id AND gc.coach_id = p.author_id))
+            OR (pa.member_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM coach_access ca
+                WHERE ca.member_id = pa.member_id AND ca.coach_id = p.author_id))))
+"""
+
+// A co-coach may edit a post while both still coach a group it addresses.
+// setAudience replaces only recipients the editor manages, preserving hidden recipients.
+private const val POST_EDITABLE = """
+    ($POST_WRITABLE) OR EXISTS (
+        SELECT 1 FROM post_audience pa
+        JOIN group_coaches author ON author.group_id = pa.group_id
+        JOIN group_coaches editor ON editor.group_id = pa.group_id
+        WHERE pa.post_id = p.id AND author.coach_id = p.author_id
+          AND editor.coach_id = ? AND editor.coach_id <> p.author_id)
 """
 
 class Tasks(private val ds: DataSource) {
@@ -507,8 +529,9 @@ class Tasks(private val ds: DataSource) {
         val n = ds.connection.use { c ->
             c.autoCommit = false
             try {
-                val n = c.prepareStatement("UPDATE group_posts SET body = ?, photos = ?::jsonb, edited_at = now() WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_MANAGED)").use { st ->
-                    st.setString(1, body); st.setString(2, photosJson(input.photos)); st.setObject(3, id); st.setObject(4, coach); st.setObject(5, coach); st.executeUpdate()
+                val n = c.prepareStatement("UPDATE group_posts SET body = ?, photos = ?::jsonb, edited_at = now() WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_EDITABLE)").use { st ->
+                    st.setString(1, body); st.setString(2, photosJson(input.photos)); st.setObject(3, id)
+                    st.setObject(4, coach); st.setObject(5, coach); st.executeUpdate()
                 }
                 if (n > 0) c.setAudience("post_audience", "post_id", id, r, coach)
                 c.commit(); n
@@ -548,10 +571,10 @@ class Tasks(private val ds: DataSource) {
     fun announcementsBy(coach: UUID, limit: Int = 100): List<GroupPost> =
         posts("WHERE $POST_MANAGED AND NOT p.deleted ORDER BY p.created_at DESC LIMIT ?", listOf(coach, coach, limit), viewer = coach)
 
-    /** Deletes an announcement the coach manages (theirs, or one to a group they coach). */
+    /** Deletes an announcement by its author while they still manage its audience. */
     fun deletePost(coach: UUID, id: UUID): Boolean = ds.connection.use { c ->
-        c.prepareStatement("UPDATE group_posts SET deleted = TRUE WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_MANAGED)").use { st ->
-            st.setObject(1, id); st.setObject(2, coach); st.setObject(3, coach); st.executeUpdate() > 0
+        c.prepareStatement("UPDATE group_posts SET deleted = TRUE WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_WRITABLE)").use { st ->
+            st.setObject(1, id); st.setObject(2, coach); st.executeUpdate() > 0
         }
     }
 
@@ -559,14 +582,17 @@ class Tasks(private val ds: DataSource) {
      * Announcements to a member (by name or through their groups) from coaches still assigned to them,
      * newest first. Each says which of the member's groups it came through, and not who else got it.
      */
-    fun announcementsFor(member: UUID, limit: Int = 20): List<GroupPost> {
+    fun announcementsFor(member: UUID, limit: Int = 20, reader: UUID = member): List<GroupPost> {
+        val scope = if (reader == member) "" else "AND $POST_MANAGED"
+        val args = if (reader == member) listOf(member, member, member, limit)
+            else listOf(member, member, member, reader, reader, limit)
         val list = posts(
             """
             WHERE NOT p.deleted AND EXISTS (SELECT 1 FROM post_audience a WHERE a.post_id = p.id AND
                 (a.member_id = ? OR a.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
-              AND $POST_REACHES
+              AND $POST_REACHES $scope
             ORDER BY p.created_at DESC LIMIT ?
-            """.trimIndent(), listOf(member, member, member, limit),
+            """.trimIndent(), args,
         )
         val mine = ds.connection.use { c ->
             c.prepareStatement("SELECT group_id FROM member_group_members WHERE member_id = ?").use { st ->
