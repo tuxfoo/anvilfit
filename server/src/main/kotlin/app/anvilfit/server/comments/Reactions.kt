@@ -3,6 +3,7 @@ package app.anvilfit.server.comments
 
 import app.anvilfit.server.coach.PersonRef
 import kotlinx.serialization.Serializable
+import app.anvilfit.server.moderation.unblocked
 import java.util.UUID
 import javax.sql.DataSource
 
@@ -36,10 +37,15 @@ class Reactions(private val ds: DataSource) {
                 """
                 SELECT r.target_id, r.emoji, u.id, u.email, u.display_name
                 FROM reactions r JOIN users u ON u.id = r.user_id
-                WHERE r.member_id = ? AND r.target_id = ANY (?) ORDER BY r.created_at
+                WHERE r.member_id = ? AND r.target_id = ANY (?)
+                  AND ${unblocked("?", "r.user_id")}
+                  AND NOT EXISTS (SELECT 1 FROM comments c WHERE c.id = r.target_id AND c.member_id = r.member_id
+                      AND (c.deleted OR NOT ${unblocked("?", "c.author_id")}))
+                ORDER BY r.created_at
                 """.trimIndent(),
             ).use { st ->
                 st.setObject(1, member); st.setArray(2, c.createArrayOf("uuid", targets.toTypedArray()))
+                for (i in 3..6) st.setObject(i, reader)
                 st.executeQuery().use { rs ->
                     val rows = generateSequence {
                         if (!rs.next()) null else Triple(rs.getObject(1, UUID::class.java).toString(), rs.getString(2),

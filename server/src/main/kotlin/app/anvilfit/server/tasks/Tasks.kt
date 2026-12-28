@@ -256,8 +256,9 @@ internal const val TASK_REACHES = """
 """
 
 /** As [TASK_REACHES], for announcement `p`. */
-internal const val POST_REACHES = """
-    EXISTS (SELECT 1 FROM coach_access ca WHERE ca.member_id = ? AND (ca.coach_id = p.author_id OR ca.coach_id IN (
+internal val POST_REACHES = """
+    EXISTS (SELECT 1 FROM coach_access ca WHERE ca.member_id = ? AND ${app.anvilfit.server.moderation.unblocked("ca.member_id", "p.author_id")}
+        AND (ca.coach_id = p.author_id OR ca.coach_id IN (
         SELECT gc.coach_id FROM post_audience pa JOIN group_coaches gc ON gc.group_id = pa.group_id
         JOIN member_group_members gm ON gm.group_id = pa.group_id AND gm.member_id = ca.member_id WHERE pa.post_id = p.id)))
 """

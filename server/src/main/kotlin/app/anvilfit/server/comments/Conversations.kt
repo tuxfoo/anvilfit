@@ -30,10 +30,11 @@ class Conversations(private val ds: DataSource, private val comments: Comments) 
     }
 
     /** [reader]'s conversations with [people] (their coaches, or their members), newest message first. */
-    fun list(reader: UUID, people: List<PersonRef>, readerIsCoach: Boolean): List<ConversationView> = people.map { p ->
+    fun list(reader: UUID, people: List<PersonRef>, readerIsCoach: Boolean): List<ConversationView> = people.mapNotNull { p ->
         val other = UUID.fromString(p.id)
         val member = if (readerIsCoach) other else reader
         val id = if (readerIsCoach) getOrCreate(reader, other) else getOrCreate(other, reader)
+        if (id !in comments.readableThreads(reader, member, listOf(id), app.anvilfit.server.dashboard.RecordQueries(ds))) return@mapNotNull null
         val count = comments.counts(member, listOf(id), reader)[id.toString()]
         val last = if ((count?.total ?: 0) > 0) comments.list(member, id, reader).lastOrNull() else null
         ConversationView(id.toString(), p, member.toString(), count?.unread ?: 0, last)

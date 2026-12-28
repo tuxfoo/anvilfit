@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server
 
+import java.util.UUID
+import app.anvilfit.server.coach.CoachAssignments
+import app.anvilfit.server.comments.*
+import app.anvilfit.server.groupchat.*
+import app.anvilfit.server.moderation.Moderation
+import app.anvilfit.server.tasks.Tasks
+import app.anvilfit.server.tasks.GroupInput
 import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
@@ -597,5 +604,129 @@ class SecurityTest {
             }
             assertEquals(HttpStatusCode.UnsupportedMediaType, response.status)
         }
+    }
+    private val ds get() = pg.postgresDatabase
+    private suspend fun HttpClient.person(name: String) =
+        UUID.fromString(post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(RegisterRequest("$name@example.com", "correct horse battery", "Fake", acceptRules = true))
+        }.body<RegisterResponse>().userId)
+    private suspend fun HttpClient.token(name: String) =
+        login("$name@example.com", "correct horse battery").body<IssuedToken>().token
+
+    private fun group(coach: UUID, vararg members: UUID): UUID {
+        val input = GroupInput("Team", members.map { it.toString() }, listOf(coach.toString()))
+        val id = UUID.fromString(Tasks(ds).createGroup(coach, input, { true }, { true }).id)
+        GroupChat(ds).setEnabled(coach, id, true)
+        return id
+    }
+
+    @Test
+    fun conversationRevocation() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val assignments = CoachAssignments(ds)
+        assignments.assign(coach, member, coach)
+        val token = client.token("member")
+        val comments = Comments(ds)
+        val id = Conversations(ds, comments).getOrCreate(coach, member)
+        val msg = comments.add(member, id, member, CommentInput("before"))
+        suspend fun read() = client.get("/api/v1/comments?record=$id") { bearerAuth(token) }.status
+        assertEquals(HttpStatusCode.OK, read())
+        assignments.unassign(coach, member)
+        assertEquals(HttpStatusCode.NotFound, read())
+        assignments.assign(coach, member, coach)
+        Moderation(ds).block(coach, member)
+        assertEquals(HttpStatusCode.NotFound, read())
+        assertEquals(HttpStatusCode.NotFound, client.put("/api/v1/comments/${msg.id}") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(CommentInput("after"))
+        }.status)
+        assertTrue(client.get("/api/v1/messages") { bearerAuth(token) }.body<List<ConversationView>>().isEmpty())
+    }
+
+    @Test
+    fun blockedChatTargets() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val id = group(coach, member)
+        val chat = GroupChat(ds)
+        val post = chat.add(chat.access(coach, id)!!, coach, ChatInput("private"))
+        val reply = chat.add(chat.access(member, id)!!, member, ChatInput("reply"), post)
+        Moderation(ds).block(coach, member)
+        val token = client.token("member")
+        val path = "/api/v1/chats/$id"
+        for (target in listOf(post, reply)) {
+            assertEquals(HttpStatusCode.NotFound, client.put("$path/messages/$target/reactions") {
+                bearerAuth(token); contentType(ContentType.Application.Json); setBody(ChatReactionRequest("👍"))
+            }.status)
+        }
+        assertEquals(HttpStatusCode.NotFound, client.post("$path/posts/$post/comments") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(ChatInput("again"))
+        }.status)
+        val summary = chat.chatsFor(member).single()
+        assertEquals(0, summary.unread)
+        assertNull(summary.lastAt)
+        assertTrue(summary.coaches.isEmpty())
+    }
+
+    @Test
+    fun blockedThreadActivity() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        CoachAssignments(ds).assign(coach, member, coach)
+        val comments = Comments(ds)
+        val day = DayThreads(ds).getOrCreate(member, kotlinx.datetime.LocalDate(2026, 1, 1))
+        val msg = comments.add(member, day, coach, CommentInput("hello"))
+        val reactions = Reactions(ds)
+        reactions.set(member, day, coach, "👍", true)
+        Moderation(ds).block(coach, member)
+        assertTrue(comments.counts(member, listOf(day), member).isEmpty())
+        assertTrue(reactions.on(member, listOf(day), member).isEmpty())
+        val token = client.token("member")
+        assertEquals(HttpStatusCode.NotFound, client.put("/api/v1/reactions") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(ReactionRequest(msg.id, "👍"))
+        }.status)
+    }
+
+    @Test
+    fun blockedAttachmentsAndAnnouncements() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = client.person("member")
+        val other = client.person("other")
+        val id = group(coach, member, other)
+        val chat = GroupChat(ds)
+        val post = chat.add(chat.access(coach, id)!!, coach, ChatInput("post"))
+        val photo = UUID.randomUUID()
+        val voice = UUID.randomUUID()
+        chat.add(chat.access(other, id)!!, other, ChatInput("reply", voice = voice.toString()), post)
+        val tasks = Tasks(ds)
+        tasks.announce(coach, app.anvilfit.server.tasks.AnnouncementInput("text", groupIds = listOf("$id"), photos = listOf("$photo"))) { true }
+        val media = app.anvilfit.server.media.MediaStore(ds)
+        assertTrue(media.sharedWith(member, photo) && media.sharedWith(member, voice))
+        Moderation(ds).block(coach, member)
+        assertFalse(media.sharedWith(member, photo) || media.sharedWith(member, voice))
+        assertTrue(tasks.announcementsFor(member).isEmpty())
+    }
+
+    @Test
+    fun reactionsRequireRules() = testApplication {
+        val client = setup()
+        val coach = client.person("coach")
+        val member = UUID.fromString(client.register("member@example.com").body<RegisterResponse>().userId)
+        val id = group(coach, member)
+        val chat = GroupChat(ds)
+        val post = chat.add(chat.access(coach, id)!!, coach, ChatInput("post"))
+        val token = client.token("member")
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/chats/$id/messages/$post/reactions") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(ChatReactionRequest("👍"))
+        }.status)
+        val day = DayThreads(ds).getOrCreate(member, kotlinx.datetime.LocalDate(2026, 1, 1))
+        assertEquals(HttpStatusCode.Forbidden, client.put("/api/v1/reactions") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody(ReactionRequest("$day", "👍"))
+        }.status)
     }
 }

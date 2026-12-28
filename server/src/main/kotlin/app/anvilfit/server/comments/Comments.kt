@@ -9,6 +9,7 @@ import app.anvilfit.server.noonUtc
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import app.anvilfit.server.moderation.unblocked
 import java.sql.ResultSet
 import java.util.UUID
 import javax.sql.DataSource
@@ -70,8 +71,8 @@ class Comments(private val ds: DataSource) {
     private val json = Json
 
     fun list(member: UUID, recordId: UUID, reader: UUID): List<CommentView> = ds.connection.use { c ->
-        c.prepareStatement("$SELECT WHERE c.member_id = ? AND c.record_id = ? AND NOT c.deleted ORDER BY c.created_at").use { st ->
-            st.setObject(1, member); st.setObject(2, recordId)
+        c.prepareStatement("$SELECT WHERE c.member_id = ? AND c.record_id = ? AND NOT c.deleted AND ${unblocked("?", "c.author_id")} ORDER BY c.created_at").use { st ->
+            st.setObject(1, member); st.setObject(2, recordId); st.setObject(3, reader); st.setObject(4, reader)
             st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.toView(reader) else null }.toList() }
         }
     }
@@ -130,8 +131,8 @@ class Comments(private val ds: DataSource) {
     }
 
     fun get(member: UUID, id: UUID, reader: UUID): CommentView? = ds.connection.use { c ->
-        c.prepareStatement("$SELECT WHERE c.member_id = ? AND c.id = ? AND NOT c.deleted").use { st ->
-            st.setObject(1, member); st.setObject(2, id)
+        c.prepareStatement("$SELECT WHERE c.member_id = ? AND c.id = ? AND NOT c.deleted AND ${unblocked("?", "c.author_id")}").use { st ->
+            st.setObject(1, member); st.setObject(2, id); st.setObject(3, reader); st.setObject(4, reader)
             st.executeQuery().use { rs -> if (rs.next()) rs.toView(reader) else null }
         }
     }
@@ -161,17 +162,24 @@ class Comments(private val ds: DataSource) {
             c.prepareStatement(
                 """
                 SELECT q.id, conv.coach_id, conv.member_id, r.kind, r.start_time, r.payload ->> 'enteredBy' AS author,
-                       i.day AS task_day, t.personal, d.day AS member_day
+                       i.day AS task_day, t.personal, d.day AS member_day,
+                       EXISTS (SELECT 1 FROM coach_access ca JOIN users staff ON staff.id = ca.coach_id
+                           WHERE ca.coach_id = conv.coach_id AND ca.member_id = conv.member_id
+                           AND NOT staff.disabled AND staff.role <> 'member'
+                           AND ${unblocked("conv.coach_id", "conv.member_id")}) AS active_pair
                 FROM unnest(?::uuid[]) AS q(id)
                 LEFT JOIN conversations conv ON conv.id = q.id
                 LEFT JOIN records r ON r.id = q.id AND r.user_id = ? AND NOT r.deleted
                 LEFT JOIN task_instances i ON i.id = q.id AND i.member_id = ?
                 LEFT JOIN tasks t ON t.id = i.task_id
                 LEFT JOIN day_threads d ON d.id = q.id AND d.member_id = ?
+                JOIN users subject ON subject.id = ? AND NOT subject.disabled
+                WHERE ${unblocked("?", "subject.id")}
                 """.trimIndent(),
             ).use { st ->
                 st.setArray(1, c.createArrayOf("uuid", ids.distinct().toTypedArray()))
-                for (n in 2..4) st.setObject(n, member)
+                for (n in 2..5) st.setObject(n, member)
+                st.setObject(6, reader); st.setObject(7, reader)
                 st.executeQuery().use { rs ->
                     buildMap {
                         while (rs.next()) {
@@ -183,7 +191,7 @@ class Comments(private val ds: DataSource) {
                             val thread = when {
                                 // A client-supplied record id cannot override a private conversation.
                                 coach != null -> {
-                                    if (rs.getObject("member_id", UUID::class.java) != member || (reader != member && reader != coach)) continue
+                                    if (!rs.getBoolean("active_pair") || rs.getObject("member_id", UUID::class.java) != member || (reader != member && reader != coach)) continue
                                     CommentThread(id, "message", null, listOf(coach, member))
                                 }
                                 kind != null && kind in COMMENTABLE && view.canRead(kind, rs.getString("author")) ->
@@ -211,12 +219,13 @@ class Comments(private val ds: DataSource) {
                 SELECT c.record_id, count(*),
                        count(*) FILTER (WHERE c.author_id IS DISTINCT FROM ? AND c.created_at > coalesce(r.read_at, '-infinity'))
                 FROM comments c LEFT JOIN comment_reads r ON r.user_id = ? AND r.record_id = c.record_id
-                WHERE c.member_id = ? AND c.record_id = ANY (?) AND NOT c.deleted
+                WHERE c.member_id = ? AND c.record_id = ANY (?) AND NOT c.deleted AND ${unblocked("?", "c.author_id")}
                 GROUP BY c.record_id
                 """.trimIndent(),
             ).use { st ->
                 st.setObject(1, reader); st.setObject(2, reader); st.setObject(3, member)
                 st.setArray(4, c.createArrayOf("uuid", recordIds.toTypedArray()))
+                st.setObject(5, reader); st.setObject(6, reader)
                 st.executeQuery().use { rs ->
                     generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java).toString() to ThreadCount(rs.getInt(2), rs.getInt(3)) else null }.toMap()
                 }
@@ -238,7 +247,7 @@ class Comments(private val ds: DataSource) {
     fun inbox(reader: UUID, limit: Int = 50): List<InboxThread> = ds.connection.use { c ->
         c.prepareStatement(
             """
-            WITH visible AS (
+            WITH viewer AS (SELECT ?::uuid AS id), visible AS (
                 SELECT ?::uuid AS member_id, TRUE AS follows
                 UNION SELECT member_id, a.notify FROM coach_access a JOIN users u ON u.id = a.coach_id
                       WHERE a.coach_id = ? AND u.role <> 'member'
@@ -246,7 +255,7 @@ class Comments(private val ds: DataSource) {
                 SELECT c.member_id, c.record_id, count(*) AS n, max(c.created_at) AS latest
                 FROM comments c JOIN visible v ON v.member_id = c.member_id
                 LEFT JOIN comment_reads r ON r.user_id = ? AND r.record_id = c.record_id
-                WHERE NOT c.deleted AND c.author_id IS DISTINCT FROM ?
+                WHERE NOT c.deleted AND ${unblocked("(SELECT id FROM viewer)", "c.author_id")} AND c.author_id IS DISTINCT FROM ?
                   AND c.created_at > coalesce(r.read_at, '-infinity')
                   -- Members a shared coach isn't told about: only threads that coach has written in.
                   AND (v.follows OR EXISTS (SELECT 1 FROM comments mine WHERE mine.member_id = c.member_id AND mine.record_id = c.record_id AND mine.author_id = ? AND NOT mine.deleted))
@@ -255,15 +264,17 @@ class Comments(private val ds: DataSource) {
             SELECT u.member_id, u.record_id, u.n, m.email, m.display_name, rec.kind, rec.start_time,
                    coalesce(rec.payload ->> 'title', rec.payload ->> 'name', rec.payload ->> 'type'),
                    (SELECT c.id FROM comments c WHERE c.member_id = u.member_id AND c.record_id = u.record_id AND NOT c.deleted
+                    AND ${unblocked("(SELECT id FROM viewer)", "c.author_id")}
                     ORDER BY c.created_at DESC LIMIT 1)
             FROM unread u JOIN users m ON m.id = u.member_id
             JOIN records rec ON rec.user_id = u.member_id AND rec.id = u.record_id AND NOT rec.deleted
-            WHERE NOT EXISTS (SELECT 1 FROM conversations conv WHERE conv.id = u.record_id)
+            WHERE NOT m.disabled AND ${unblocked("(SELECT id FROM viewer)", "m.id")}
+              AND NOT EXISTS (SELECT 1 FROM conversations conv WHERE conv.id = u.record_id)
             ORDER BY u.latest DESC LIMIT ?
             """.trimIndent(),
         ).use { st ->
-            for (i in 1..5) st.setObject(i, reader)
-            st.setInt(6, limit)
+            for (i in 1..6) st.setObject(i, reader)
+            st.setInt(7, limit)
             st.executeQuery().use { rs ->
                 generateSequence {
                     if (!rs.next()) return@generateSequence null

@@ -1068,7 +1068,7 @@ fun Application.anvilfit(
                         settingsRepo.get(subject).let { s ->
                             val tag = Payloads.coachTag(p.userId.toString())
                             val view = queries.hiding(s.kindsHiddenFromCoaches(), tag)
-                            val blocked by lazy { moderation.blocked(p.userId) }
+                            val blocked by lazy { moderation.blockedEitherWay(p.userId) }
                             media.coachMayView(subject, id, tag, s.shareProgressPhotos, view.hidden) { thread, author ->
                                 (author == null || author !in blocked) && threadFor(p.userId, subject, thread, view) != null
                             }
@@ -1443,8 +1443,7 @@ fun Application.anvilfit(
                 get("/comments") {
                     val p = call.principal<UserPrincipal>()!!
                     val record = call.commentable(call.request.queryParameters["record"]).id
-                    val blocked = moderation.blocked(p.userId).map { it.toString() }.toSet()
-                    val list = comments.list(call.subjectId(), record, p.userId).filter { it.author?.id !in blocked }
+                    val list = comments.list(call.subjectId(), record, p.userId)
                     comments.markRead(p.userId, record)
                     tell("read") { notifications.markThreadRead(p.userId, record) }
                     call.respond(call.pictures().comments(list))
@@ -1504,7 +1503,7 @@ fun Application.anvilfit(
                 // Threads with comments I haven't read: mine and my members'.
                 // Announcements to my groups (members; a coach viewing a member sees theirs).
                 get("/announcements") {
-                    val blocked = moderation.blocked(call.principal<UserPrincipal>()!!.userId).map { it.toString() }.toSet()
+                    val blocked = moderation.blockedEitherWay(call.principal<UserPrincipal>()!!.userId).map { it.toString() }.toSet()
                     call.respond(tasks.announcementsFor(call.subjectId()).filter { it.author?.id !in blocked })
                 }
                 // ---- blocking and reporting ----
@@ -1563,7 +1562,7 @@ fun Application.anvilfit(
                     /** A message in this chat, by its id in the path. */
                     fun ApplicationCall.message(a: app.anvilfit.server.groupchat.GroupChat.Access, param: String): Pair<UUID, app.anvilfit.server.groupchat.GroupChat.Ref> {
                         val id = runCatching { UUID.fromString(parameters[param]) }.getOrNull() ?: throw MissingException("no such message")
-                        val r = groupChat.ref(id)?.takeIf { it.group == a.group } ?: throw MissingException("no such message")
+                        val r = groupChat.ref(id, principal<UserPrincipal>()!!.userId)?.takeIf { it.group == a.group } ?: throw MissingException("no such message")
                         return id to r
                     }
                     fun checkChatPhotos(author: UUID, photos: List<String>, voice: String? = null) {
@@ -1624,6 +1623,7 @@ fun Application.anvilfit(
                         val p = call.principal<UserPrincipal>()!!
                         val (id, _) = call.message(call.chat(), "msg")
                         val req = call.receive<app.anvilfit.server.groupchat.ChatReactionRequest>()
+                        if (req.on) beforeWriting(p.userId)
                         groupChat.react(id, p.userId, req.emoji, req.on)
                         call.respond(HttpStatusCode.NoContent)
                     }
@@ -1692,8 +1692,7 @@ fun Application.anvilfit(
                     val p = call.principal<UserPrincipal>()!!
                     val list = conversations.list(p.userId, coaching.coachesOf(p.userId), readerIsCoach = false) +
                         (if (p.isStaff) conversations.list(p.userId, coaching.membersOf(p.userId), readerIsCoach = true) else emptyList())
-                    val blocked = moderation.blocked(p.userId).map { it.toString() }.toSet()
-                    call.respond(call.pictures().conversations(list.filter { it.with.id !in blocked })
+                    call.respond(call.pictures().conversations(list)
                         .sortedWith(compareByDescending<app.anvilfit.server.comments.ConversationView> { it.last?.createdAt }.thenBy { it.with.displayName.lowercase() }))
                 }
                 // ---- push notifications to this user's devices ----
@@ -1724,6 +1723,7 @@ fun Application.anvilfit(
                     val p = call.principal<UserPrincipal>()!!
                     val member = call.subjectId()
                     val req = call.receive<ReactionRequest>()
+                    if (req.on) beforeWriting(p.userId)
                     val target = runCatching { UUID.fromString(req.targetId) }.getOrNull() ?: throw MissingException("no such entry")
                     // The thing reacted to: an entry or task day (owned by the member), or a comment (owned by its author).
                     val thread = runCatching { call.commentable(req.targetId) }.getOrNull()

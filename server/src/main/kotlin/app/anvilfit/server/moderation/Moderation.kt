@@ -79,6 +79,13 @@ class Moderation(private val ds: DataSource) {
         }
     }
 
+    fun blockedEitherWay(user: UUID): Set<UUID> = ds.connection.use { c ->
+        c.prepareStatement("SELECT blocked_id FROM user_blocks WHERE blocker_id = ? UNION SELECT blocker_id FROM user_blocks WHERE blocked_id = ?").use { st ->
+            st.setObject(1, user); st.setObject(2, user)
+            st.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java) else null }.toSet() }
+        }
+    }
+
     fun blockedPeople(user: UUID): List<PersonRef> = ds.connection.use { c ->
         c.prepareStatement(
             "SELECT u.id, u.email, u.display_name FROM user_blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? ORDER BY lower(u.display_name)",
@@ -209,3 +216,8 @@ class Moderation(private val ds: DataSource) {
         }
     }
 }
+
+/** SQL expressions supplied by the caller are column names or bind parameters. */
+internal fun unblocked(a: String, b: String) = """NOT EXISTS (
+    SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = $a AND ub.blocked_id = $b)
+        OR (ub.blocker_id = $b AND ub.blocked_id = $a))"""
