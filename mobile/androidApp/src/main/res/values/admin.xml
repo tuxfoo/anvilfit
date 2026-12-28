@@ -82,4 +82,21 @@
     <string name="admin_mute">Stop entry notifications</string>
     <string name="admin_unassign">Remove assignments</string>
     <string name="admin_muted">%1$s · Notifications off</string>
+    <string name="admin_registration">Open registration</string>
+    <string name="admin_registration_hint">Allow anyone to create an account without an invite.</string>
+    <string name="admin_bookings">Enable bookings</string>
+    <string name="admin_food">Look up food barcodes</string>
+    <string name="admin_food_hint">The server sends scanned barcodes to Open Food Facts.</string>
+    <string name="admin_quota">Photo storage per account (MB)</string>
+    <string name="admin_limit">Enter 0 for unlimited storage or up to 10,000,000 MB.</string>
+    <string name="admin_settings_confirm">Save these changes for everyone on %1$s?</string>
+    <string name="admin_changed">Server settings changed. Reopen this screen to review the latest settings.</string>
+    <string name="admin_default">This server uses the default rules.</string>
+    <string name="admin_markdown">Community rules (Markdown)</string>
+    <string name="admin_preview">Preview</string>
+    <string name="admin_ask">Ask everyone to agree again</string>
+    <string name="admin_ask_confirm">Publish these rules and require everyone to agree again?</string>
+    <string name="admin_publish">Publish these rules for everyone?</string>
+    <string name="admin_restore">Restore default rules</string>
+    <string name="admin_restore_confirm">Replace the current rules with the defaults?\n%1$s</string>
 </resources>
