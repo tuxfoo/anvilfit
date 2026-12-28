@@ -9,6 +9,8 @@ import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.Rejection
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.core.sync.SyncRecord
+import app.anvilfit.server.COACH_WRITABLE
+import kotlinx.serialization.json.JsonPrimitive
 import app.anvilfit.server.db.toKotlin
 import app.anvilfit.server.db.toSql
 import app.anvilfit.server.db.transaction
@@ -77,40 +79,85 @@ class SyncRepository(private val ds: DataSource) {
         val stale = ArrayList<String>()
         val unchanged = ArrayList<String>()
         val now = kotlin.time.Clock.System.now()
-        for (ch in changes) {
-            if (ch.kind !in RecordKinds.ALL) {
-                rejected += Rejection(ch.id, "unknown kind '${ch.kind}'"); continue
+        // The actor comes from the authenticated route, never from the request body.
+        val coach = actor.takeIf { it.startsWith("coach:") }
+        val seen = HashSet<UUID>()
+        for (raw in changes) {
+            if (coach != null && raw.kind !in COACH_WRITABLE) {
+                rejected += Rejection(raw.id, "coaches can add check-ins and progress photos only"); continue
             }
-            val id = runCatching { UUID.fromString(ch.id) }.getOrNull()
-            if (id == null) {
-                rejected += Rejection(ch.id, "id must be a UUID"); continue
+            val attributed = when {
+                coach != null -> raw.copy(provenance = Provenance.anvilfit(), fromSource = false, userEdited = null)
+                actor == "import" -> raw
+                else -> raw.copy(userEdited = null)
             }
-            val payloadError = if (ch.deleted) null else Payloads.validate(ch.kind, ch.payload)
-            if (payloadError != null) {
-                rejected += Rejection(ch.id, payloadError); continue
+            // PostgreSQL stores timestamps at microsecond precision. Compare replays at that precision too.
+            val input = attributed.copy(startTime = raw.startTime.roundMicros(), endTime = raw.endTime?.roundMicros())
+            if (input.fromSource && !input.provenance.isExternal) {
+                rejected += Rejection(input.id, "expected an external source"); continue
             }
-            if (ch.endTime != null && ch.endTime!! < ch.startTime) {
-                rejected += Rejection(ch.id, "endTime before startTime"); continue
+            if (input.kind !in RecordKinds.ALL) {
+                rejected += Rejection(input.id, "unknown kind '${input.kind}'"); continue
             }
-            // Records are things that happened, so none can be from the future (plans, tasks and bookings aren't
-            // records). A day's grace covers wrong clocks, apps that write local time as UTC or stamp the day's
-            // entry at noon, dinner logged early, and day totals that end at midnight.
-            if (!ch.deleted && (ch.startTime < EARLIEST || ch.startTime > now + MAX_AHEAD || (ch.endTime ?: ch.startTime) > now + MAX_AHEAD * 2)) {
-                rejected += Rejection(ch.id, "time out of range"); continue
+            val id = runCatching { UUID.fromString(input.id) }.getOrNull()
+            if (id == null || !id.toString().equals(input.id, ignoreCase = true)) {
+                rejected += Rejection(input.id, "id must be a UUID"); continue
             }
-            if (ch.kind == RecordKinds.SLEEP_SESSION && !ch.deleted && (ch.endTime == null || ch.endTime == ch.startTime)) {
-                rejected += Rejection(ch.id, "sleep needs an end time"); continue
+            val problem = input.recordProblem(now)
+            if (problem != null) {
+                rejected += Rejection(input.id, problem); continue
+            }
+            if (id in seen && actor != "import") {
+                rejected += Rejection(input.id, "duplicate record in batch"); continue
+            }
+            val byId = c.findById(userId, id)
+            if (byId == null && input.provenance.hcRecordId != null && c.idInUse(id)) {
+                rejected += Rejection(input.id, "id already in use"); continue
+            }
+            val existing = byId ?: input.provenance.hcRecordId?.let { c.findByHc(userId, input.provenance.origin, it) }
+
+            val target = existing?.let { UUID.fromString(it.id) } ?: id
+            if (target in seen && actor != "import") {
+                rejected += Rejection(input.id, "duplicate record in batch"); continue
+            }
+            if (input.baseVersion?.let { it < 0 || it > (existing?.version ?: 0L) } == true) {
+                rejected += Rejection(input.id, "invalid base version"); continue
+            }
+            if (existing == null && input.deleted && !input.fromSource) {
+                rejected += Rejection(input.id, "no such entry"); continue
+            }
+            // Authorize against the locked row. Even a restore cannot grant a coach write access.
+            val author = existing?.payload?.get(Payloads.ENTERED_BY) as? JsonPrimitive
+            if (coach != null && existing != null && author != JsonPrimitive(coach)) {
+                rejected += Rejection(input.id, "you can only change entries you made"); continue
+            }
+            // A coach-visible record would make its attachments readable. Never let a coach
+            // grant themselves access by copying a private record or comment's photo ID.
+            if (coach != null && !input.deleted) {
+                val previous = existing?.let { Payloads.photoIds(it.payload) }.orEmpty()
+                val added = Payloads.photoIds(input.payload) - previous.toSet()
+                if (added.any { !c.unattachedPhoto(userId, it) }) {
+                    rejected += Rejection(input.id, "expected a new photo for this member"); continue
+                }
+            }
+            val stamp = coach?.let(::JsonPrimitive) ?: author?.takeIf { it.isString && it.content.startsWith("coach:") }
+            val ch = when {
+                stamp != null -> input.copy(payload = JsonObject(input.payload + (Payloads.ENTERED_BY to stamp)))
+                Payloads.ENTERED_BY in input.payload -> input.copy(payload = JsonObject(input.payload - Payloads.ENTERED_BY))
+                else -> input
             }
 
-            val byId = c.findById(id)
-            if (byId != null && byId.first != userId) {
-                rejected += Rejection(ch.id, "id already in use"); continue
+            if (ch.payload !== input.payload && ch.payload.payloadProblem() != null) {
+                rejected += Rejection(ch.id, "invalid stamped payload"); continue
             }
-            val existing = byId?.second ?: ch.provenance.hcRecordId?.let { c.findByHc(userId, ch.provenance.origin, it) }
-
+            seen += id
+            seen += target
             if (existing == null) {
                 val fresh = keepWithheldRoute(ch, null)
                 val rec = c.insert(userId, id, fresh, actor, userEdited = !fresh.fromSource && fresh.provenance.isExternal && fresh.userEdited == true)
+                if (rec == null) {
+                    rejected += Rejection(ch.id, "id already in use"); continue
+                }
                 if (fresh.fromSource) c.keepSource(id, fresh)
                 accepted += rec
                 continue
@@ -133,7 +180,7 @@ class SyncRepository(private val ds: DataSource) {
             // Undo and the visible record can inherit different routes. Check both before writing either.
             val source = if (ch.fromSource) c.sourceChange(existingId, ch) else null
             val mergedError = listOfNotNull(source, change).firstNotNullOfOrNull {
-                if (it.deleted || it.payload === ch.payload) null else Payloads.validate(it.kind, it.payload)
+                if (it.payload === ch.payload) null else it.recordProblem(now)
             }
             if (mergedError != null) {
                 rejected += Rejection(ch.id, mergedError); continue
@@ -210,24 +257,51 @@ class SyncRepository(private val ds: DataSource) {
      * version and lets the source's later changes through again. Null if there's nothing to revert to.
      */
     fun revert(userId: UUID, actor: String, id: UUID): SyncRecord? = ds.transaction { c ->
-        c.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").use { st -> st.setString(1, userId.toString()); st.executeQuery().close() }
-        val (owner, existing) = c.findById(id) ?: return@transaction null
-        if (owner != userId || !existing.userEdited) return@transaction null
+        lockWriter(c, userId)
+        val existing = c.findById(userId, id) ?: return@transaction null
+        if (!existing.userEdited) return@transaction null
         val src = c.prepareStatement("SELECT source_version FROM records WHERE id = ?").use { st ->
             st.setObject(1, id); st.executeQuery().use { rs -> rs.next(); rs.getString(1) }
         }?.let { json.decodeFromString(SourceVersion.serializer(), it) } ?: return@transaction null
         val ch = SyncChange(existing.id, existing.kind, existing.provenance, src.startTime, src.endTime, src.payload, deleted = src.deleted)
+        if (ch.recordProblem(kotlin.time.Clock.System.now()) != null) return@transaction null
         c.update(id, ch, existing.version + 1, actor, userEdited = false)
     }
+
+    private fun Instant.roundMicros() =
+        Instant.fromEpochSeconds(epochSeconds, (nanosecondsOfSecond + 500) / 1000 * 1000)
 
     private fun SyncRecord.sameContent(ch: SyncChange) =
         startTime == ch.startTime && endTime == ch.endTime && payload == ch.payload && deleted == ch.deleted &&
             provenance.clientRecordId == ch.provenance.clientRecordId
 
-    private fun Connection.findById(id: UUID): Pair<UUID, SyncRecord>? =
-        prepareStatement("SELECT user_id, $COLUMNS FROM records WHERE id = ? FOR UPDATE").use { st ->
+    private fun Connection.unattachedPhoto(userId: UUID, id: String): Boolean {
+        val uuid = UUID.fromString(id)
+        if (uuid.toString() != id) return false
+        return prepareStatement(
+            """
+            SELECT 1 FROM media WHERE owner_id = ? AND id = ? AND purpose = 'photo'
+              AND NOT EXISTS (SELECT 1 FROM records WHERE user_id = ? AND payload -> 'photos' @> jsonb_build_array(?::text))
+              AND NOT EXISTS (SELECT 1 FROM comments WHERE member_id = ? AND photos @> jsonb_build_array(?::text))
+            """.trimIndent(),
+        ).use { st ->
+            st.setObject(1, userId); st.setObject(2, uuid)
+            st.setObject(3, userId); st.setString(4, id)
+            st.setObject(5, userId); st.setString(6, id)
+            st.executeQuery().use { it.next() }
+        }
+    }
+
+    private fun Connection.idInUse(id: UUID): Boolean =
+        prepareStatement("SELECT 1 FROM records WHERE id = ?").use { st ->
             st.setObject(1, id)
-            st.executeQuery().use { rs -> if (rs.next()) rs.getObject("user_id", UUID::class.java) to rs.toRecord() else null }
+            st.executeQuery().use { it.next() }
+        }
+
+    private fun Connection.findById(userId: UUID, id: UUID): SyncRecord? =
+        prepareStatement("SELECT $COLUMNS FROM records WHERE user_id = ? AND id = ? FOR UPDATE").use { st ->
+            st.setObject(1, userId); st.setObject(2, id)
+            st.executeQuery().use { rs -> if (rs.next()) rs.toRecord() else null }
         }
 
     private fun Connection.findByHc(userId: UUID, origin: String, hcId: String): SyncRecord? =
@@ -238,12 +312,13 @@ class SyncRepository(private val ds: DataSource) {
             st.executeQuery().use { rs -> if (rs.next()) rs.toRecord() else null }
         }
 
-    private fun Connection.insert(userId: UUID, id: UUID, ch: SyncChange, actor: String, userEdited: Boolean): SyncRecord =
+    private fun Connection.insert(userId: UUID, id: UUID, ch: SyncChange, actor: String, userEdited: Boolean): SyncRecord? =
         prepareStatement(
             """
             INSERT INTO records (id, user_id, kind, origin, hc_record_id, client_record_id, start_time, end_time,
                                  payload, deleted, version, updated_by, user_edited)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, 1, ?, ?)
+            ON CONFLICT (id) DO NOTHING
             RETURNING $COLUMNS
             """.trimIndent(),
         ).use { st ->
@@ -259,7 +334,7 @@ class SyncRepository(private val ds: DataSource) {
             st.setBoolean(10, ch.deleted)
             st.setString(11, actor)
             st.setBoolean(12, userEdited)
-            st.executeQuery().use { rs -> rs.next(); rs.toRecord() }
+            st.executeQuery().use { rs -> if (rs.next()) rs.toRecord() else null }
         }
 
     private fun Connection.update(id: UUID, ch: SyncChange, version: Long, actor: String, userEdited: Boolean): SyncRecord =

@@ -2,6 +2,7 @@
 package app.anvilfit.server
 
 import app.anvilfit.core.sync.PushRequest
+import app.anvilfit.core.sync.PushResponse
 import app.anvilfit.server.moderation.view
 import app.anvilfit.server.admin.InstanceSettings
 import app.anvilfit.server.admin.InstanceSettingsRepository
@@ -56,10 +57,7 @@ import app.anvilfit.server.notify.Notifications
 import app.anvilfit.server.notify.notificationCategory
 import app.anvilfit.server.notify.notificationText
 import app.anvilfit.server.notify.notificationUrl
-import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.Payloads
-import app.anvilfit.core.sync.PushResponse
-import app.anvilfit.core.sync.Rejection
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -85,6 +83,7 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receive
+import io.ktor.server.request.contentType
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -2306,6 +2305,13 @@ fun Application.anvilfit(
                 }
                 post("/sync/changes") {
                     val p = call.principal<UserPrincipal>()!!
+                    // BodyLimit checks nesting on application/json bytes. Do not let content
+                    // negotiation select another JSON subtype or transcode after that check.
+                    val type = call.request.contentType()
+                    if (!type.match(ContentType.Application.Json) || !(type.parameter("charset") ?: "UTF-8").equals("UTF-8", true)) {
+                        call.respond(HttpStatusCode.UnsupportedMediaType, ErrorResponse("expected UTF-8 application/json"))
+                        return@post
+                    }
                     val req = call.receive<PushRequest>()
                     if (req.changes.size > SyncRepository.MAX_PAGE) {
                         call.respond(HttpStatusCode.BadRequest, ErrorResponse("at most ${SyncRepository.MAX_PAGE} changes per push"))
@@ -2315,10 +2321,11 @@ fun Application.anvilfit(
                     if (subject == p.userId) {
                         val res = sync.push(p.userId, "user:${p.userId}", req.changes)
                         if (res.accepted.any { it.kind == RecordKinds.EXERCISE_SESSION }) refreshRecords(p.userId)
-                        if (res.accepted.any { it.version == 1L }) tell("member entries") {
+                        val created = res.newEntries()
+                        if (created.isNotEmpty()) tell("member entries") {
                             val mine = settingsRepo.get(p.userId)
                             val hidden = mine.kindsHiddenFromCoaches()
-                            notifications.memberEntries(p.userId, coachIds(p.userId), res.accepted.filter { it.kind !in hidden }, mine.shareProgressPhotos) { settingsRepo.get(it).mutedMemberKinds }
+                            notifications.memberEntries(p.userId, coachIds(p.userId), created.filter { it.kind !in hidden }, mine.shareProgressPhotos) { settingsRepo.get(it).mutedMemberKinds }
                         }
                         call.respond(res)
                         return@post
@@ -2326,30 +2333,16 @@ fun Application.anvilfit(
                     // A coach entering data for an assigned member: check-ins and progress photos only,
                     // stamped as theirs; they can change or delete only what they entered.
                     val tag = Payloads.coachTag(p.userId.toString())
-                    val rejected = ArrayList<Rejection>()
-                    val allowed = req.changes.mapNotNull { ch ->
-                        val existing = queries.byId(subject, ch.id, includeDeleted = true)
-                        val reason = when {
-                            ch.kind !in COACH_WRITABLE -> "coaches can add check-ins and progress photos only"
-                            existing != null && existing.kind != ch.kind -> "kind can't change"
-                            existing != null && (existing.payload[Payloads.ENTERED_BY] as? JsonPrimitive)?.content != tag ->
-                                "you can only change entries you made"
-                            else -> null
-                        }
-                        if (reason != null) { rejected += Rejection(ch.id, reason); null }
-                        else ch.copy(
-                            provenance = Provenance.anvilfit(),
-                            payload = JsonObject(ch.payload + (Payloads.ENTERED_BY to JsonPrimitive(tag))),
-                        )
-                    }
-                    val res = if (allowed.isEmpty()) PushResponse(emptyList(), emptyList()) else sync.push(subject, tag, allowed)
-                    tell("coach entries") { notifications.coachEntries(subject, p.userId, res.accepted) }
-                    call.respond(res.copy(rejected = res.rejected + rejected))
+                    val res = sync.push(subject, tag, req.changes)
+                    tell("coach entries") { notifications.coachEntries(subject, p.userId, res.newEntries()) }
+                    call.respond(res)
                 }
             }
         }
     }
 }
+
+internal fun PushResponse.newEntries() = accepted.filter { !it.deleted && it.version == 1L && it.id !in unchanged }
 
 /** What a coach may write into an assigned member's account. */
 internal val COACH_WRITABLE = setOf(RecordKinds.BODY_MEASUREMENT, RecordKinds.PROGRESS_PHOTO)

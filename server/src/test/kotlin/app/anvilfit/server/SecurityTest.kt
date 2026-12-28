@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server
 
+import app.anvilfit.core.model.Provenance
+import app.anvilfit.core.sync.RecordKinds
+import app.anvilfit.core.sync.SyncChange
+import app.anvilfit.server.sync.SyncRepository
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.time.Instant
 import app.anvilfit.server.auth.IssuedToken
 import app.anvilfit.server.db.Database
 import app.anvilfit.server.security.RateLimiter
@@ -361,5 +369,233 @@ class SecurityTest {
         repeat(2) { l.hit("k") }
         assertNotNull(l.retryAfter("k"))
         l.clear("k"); assertNull(l.retryAfter("k"))
+    }
+    private suspend fun HttpClient.syncOwner() =
+        java.util.UUID.fromString(register("sync@example.com").body<RegisterResponse>().userId)
+
+    private fun water() = SyncChange(
+        java.util.UUID.randomUUID().toString(), RecordKinds.HYDRATION, Provenance.anvilfit(),
+        Instant.parse("2025-01-01T12:00:00Z"), payload = buildJsonObject { put("volumeMl", 250) },
+    )
+
+    @Test
+    fun coachAuthorshipIsServerOwned() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val coach = "coach:${java.util.UUID.randomUUID()}"
+        val weight = water().copy(kind = RecordKinds.BODY_MEASUREMENT, payload = buildJsonObject {
+            put("type", "WEIGHT"); put("value", 81); put("enteredBy", coach)
+        })
+        for (actor in listOf("user:$owner", "import")) {
+            val change = weight.copy(id = java.util.UUID.randomUUID().toString())
+            val saved = repo.push(owner, actor, listOf(change)).accepted.single()
+            assertNull(saved.payload["enteredBy"])
+            assertEquals(1, repo.push(owner, coach, listOf(change.copy(deleted = true))).rejected.size)
+        }
+        val real = repo.push(owner, coach, listOf(weight.copy(fromSource = true, provenance = Provenance("fake", "hc")))).accepted.single()
+        assertEquals(Provenance.anvilfit(), real.provenance)
+        val edited = weight.copy(payload = buildJsonObject { put("type", "WEIGHT"); put("value", 82) })
+        val updated = repo.push(owner, "user:$owner", listOf(edited)).accepted.single()
+        assertEquals(JsonPrimitive(coach), updated.payload["enteredBy"])
+    }
+
+    @Test
+    fun syncCannotClearAnExternalEditOrSeedUndoOnLocalData() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        fun push(change: SyncChange) = repo.push(owner, "user:$owner", listOf(change))
+        val source = water().copy(provenance = Provenance("watch", "abc"), fromSource = true)
+        push(source)
+        val edit = source.copy(fromSource = false, userEdited = false, payload = buildJsonObject { put("volumeMl", 500) })
+        assertTrue(push(edit).accepted.single().userEdited)
+        assertEquals(listOf(source.id), push(source).unchanged)
+        assertEquals(1, push(water().copy(fromSource = true)).rejected.size)
+    }
+
+    @Test
+    fun oneWritePerRecordAndPlausibleVersions() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        fun push(vararg changes: SyncChange) = repo.push(owner, "user:$owner", changes.toList())
+        val first = water().copy(provenance = Provenance("tracker", "water-1"), fromSource = true)
+        val conflict = first.copy(payload = buildJsonObject { put("volumeMl", 600) })
+        val result = push(first, first, conflict.copy(id = first.id.uppercase()), conflict.copy(id = water().id))
+        assertEquals(1, result.accepted.size)
+        assertEquals(3, result.rejected.size)
+        for (base in listOf(-1L, 2L)) assertEquals(1, push(conflict.copy(baseVersion = base)).rejected.size)
+        assertEquals(1, push(water().copy(deleted = true)).rejected.size)
+        assertEquals(first.payload, repo.pull(owner, 0, 10).records.single().payload)
+    }
+
+    @Test
+    fun subMicrosecondReplayIsUnchanged() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val change = water().copy(startTime = Instant.parse("2025-01-01T12:00:00.123456789Z"))
+        fun push() = repo.push(owner, "user:$owner", listOf(change))
+        push()
+        val replay = push()
+        assertEquals(listOf(change.id), replay.unchanged)
+        assertTrue(replay.newEntries().isEmpty())
+    }
+    @Test
+    fun recordBoundsIncludeTombstonesAndUnknownFields() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val source = water().copy(fromSource = true, provenance = Provenance("watch", "water"))
+        val invalid = listOf(
+            source.copy(deleted = true, startTime = Instant.parse("1800-01-01T00:00:00Z")),
+            source.copy(deleted = true, payload = buildJsonObject { put("extra", "x".repeat(8 shl 20)) }),
+            source.copy(provenance = Provenance("watch\u200B", "abc")),
+            source.copy(provenance = Provenance("watch", "a".repeat(3000))),
+            source.copy(id = "1-1-1-1-1"),
+            source.copy(payload = buildJsonObject { put("volumeMl", 200); put("extra", "abc\u202E") }),
+            source.copy(payload = buildJsonObject { put("volumeMl", 200); put("a\u0001", 1) }),
+            source.copy(payload = buildJsonObject { put("volumeMl", 200); put("extra", Double.POSITIVE_INFINITY) }),
+            source.copy(payload = kotlinx.serialization.json.Json.parseToJsonElement("""{"volumeMl":200,"extra":1e-999}""") as kotlinx.serialization.json.JsonObject),
+        )
+        for ((index, change) in invalid.withIndex()) {
+            assertEquals(1, repo.push(owner, "user:$owner", listOf(change)).rejected.size, "case $index")
+        }
+        assertTrue(repo.pull(owner, 0, 10).records.isEmpty())
+    }
+
+    @Test
+    fun physicalValuesAndNestedTimesAreBounded() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val bad = listOf(
+            RecordKinds.HYDRATION to """{"volumeMl":-1}""",
+            RecordKinds.ACTIVE_CALORIES to """{"kcal":-4}""",
+            RecordKinds.DISTANCE to """{"meters":-2}""",
+            RecordKinds.BODY_MEASUREMENT to """{"type":"WEIGHT","value":-1}""",
+            RecordKinds.RESTING_HEART_RATE to """{"bpm":-2}""",
+            RecordKinds.HEART_RATE_SERIES to """{"samples":[{"t":"2800-01-01T00:00:00Z","bpm":90}]}""",
+            RecordKinds.EXERCISE_SESSION to """{"type":"RUNNING","distanceM":-1}""",
+            RecordKinds.EXERCISE_SESSION to """{"type":"RUNNING","route":[{"lat":91,"lon":0,"t":"2025-01-01T00:00:00Z"}]}""",
+        )
+        for ((kind, text) in bad) {
+            val change = water().copy(kind = kind, payload = kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)
+            assertEquals(1, repo.push(owner, "user:$owner", listOf(change)).rejected.size, text)
+        }
+    }
+
+    @Test
+    fun undoRechecksStoredSource() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val source = water().copy(fromSource = true, provenance = Provenance("watch", "water"))
+        repo.push(owner, "user:$owner", listOf(source))
+        val edit = source.copy(fromSource = false, payload = buildJsonObject { put("volumeMl", 500) })
+        repo.push(owner, "user:$owner", listOf(edit))
+        pg.postgresDatabase.connection.use { c ->
+            c.createStatement().use { it.execute("UPDATE records SET source_version = jsonb_set(source_version, '{payload,volumeMl}', '-1')") }
+        }
+        assertNull(repo.revert(owner, "user:$owner", java.util.UUID.fromString(source.id)))
+        assertEquals(edit.payload, repo.pull(owner, 0, 1).records.single().payload)
+    }
+
+    private fun exportZip(lines: List<String>, vararg extras: Pair<String, String>): ByteArray =
+        ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                val manifest = """{"exportedAt":"2025-01-01T00:00:00Z","recordCount":${lines.size}}"""
+                for ((name, text) in listOf("records.jsonl" to lines.joinToString("\n"), "manifest.json" to manifest) + extras) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(text.toByteArray())
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+
+    private fun exportLine(id: String = water().id, extra: String = "") =
+        """{"id":"$id","kind":"hydration","provenance":{"origin":"anvilfit"},"startTime":"2025-01-01T00:00:00Z","payload":{"volumeMl":250$extra},"version":1,"seq":1,"updatedAt":"2025-01-01T00:00:00Z","updatedBy":"import"}"""
+
+    @Test
+    fun importChecksBeforeRemapping() = testApplication {
+        val client = setup()
+        val owner = client.syncOwner()
+        val token = client.login("sync@example.com", "correct horse battery").body<IssuedToken>().token
+        val archives = listOf(
+            exportZip(listOf(exportLine("1-1-1-1-1"))),
+            exportZip(listOf(exportLine(extra = ""","photos":["invalid"]"""))),
+            exportZip(emptyList(), "settings.json" to """{"timeZone":"UTC","extra":"\u202e"}"""),
+            exportZip(emptyList(), "food-favourites.jsonl" to exportLine(extra = ""","name":"\u0000"""")),
+            exportZip(emptyList(), "safe\u202Etxt" to ""),
+        )
+        for ((index, zip) in archives.withIndex()) {
+            for (suffix in listOf("/preview", "?kinds=hydration,nutrition&settings=true")) {
+                val res = client.post("/api/v1/account/import$suffix") { bearerAuth(token); setBody(zip) }
+                assertEquals(HttpStatusCode.BadRequest, res.status, "archive $index $suffix")
+            }
+        }
+        assertTrue(SyncRepository(pg.postgresDatabase).pull(owner, 0, 1).records.isEmpty())
+    }
+
+    @Test
+    fun duplicateAcrossImportBatchesRollsBack() = testApplication {
+        val client = setup()
+        val owner = client.syncOwner()
+        val token = client.login("sync@example.com", "correct horse battery").body<IssuedToken>().token
+        val lines = List(SyncRepository.MAX_PAGE) { exportLine() }
+        val zip = exportZip(lines + lines.first().replace(":250", ":300"))
+        val res = client.post("/api/v1/account/import?kinds=hydration") { bearerAuth(token); setBody(zip) }
+        assertEquals(HttpStatusCode.BadRequest, res.status)
+        assertTrue(SyncRepository(pg.postgresDatabase).pull(owner, 0, 1).records.isEmpty())
+    }
+
+    @Test
+    fun coachCannotRelinkPrivatePhotos() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val media = app.anvilfit.server.media.MediaStore(pg.postgresDatabase)
+        val jpeg = ByteArrayOutputStream().also {
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(20, 20, 1), "jpeg", it)
+        }.toByteArray()
+        fun upload() = media.putImage(owner, jpeg.inputStream(), app.anvilfit.server.media.ImageKind.PHOTO).id
+        fun photo(id: String) = water().copy(kind = RecordKinds.PROGRESS_PHOTO, payload = buildJsonObject {
+            put("pose", "FRONT"); put("photos", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(id))))
+        })
+        val privateId = upload()
+        val coach = "coach:${java.util.UUID.randomUUID()}"
+        assertEquals(1, repo.push(owner, "user:$owner", listOf(photo(privateId))).accepted.size)
+        val own = photo(upload())
+        assertEquals(1, repo.push(owner, coach, listOf(own)).accepted.size)
+        assertEquals(1, repo.push(owner, coach, listOf(own)).unchanged.size)
+        assertEquals(1, repo.push(owner, coach, listOf(photo(privateId))).rejected.size)
+        assertEquals(1, repo.push(owner, coach, listOf(own.copy(payload = photo(privateId).payload))).rejected.size)
+    }
+
+    @Test
+    fun foreignDeletesDoNotLockAnotherAccount() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val entry = water()
+        repo.push(owner, "user:$owner", listOf(entry))
+        val other = java.util.UUID.randomUUID()
+        pg.postgresDatabase.connection.use { c ->
+            c.autoCommit = false
+            repo.lockWriter(c, other)
+            val result = repo.pushLocked(c, other, "user:$other", listOf(entry.copy(deleted = true)))
+            assertEquals(1, result.rejected.size)
+            pg.postgresDatabase.connection.use { second ->
+                second.createStatement().use { it.execute("SELECT id FROM records FOR UPDATE NOWAIT") }
+            }
+            c.rollback()
+        }
+    }
+
+    @Test
+    fun syncRequiresDepthCheckedEncoding() = testApplication {
+        val client = setup()
+        client.syncOwner()
+        val token = client.login("sync@example.com", "correct horse battery").body<IssuedToken>().token
+        for (type in listOf("application/problem+json", "application/json; charset=UTF-16LE")) {
+            val response = client.post("/api/v1/sync/changes") {
+                bearerAuth(token)
+                contentType(ContentType.parse(type))
+                setBody("""{"changes":[]}""".toByteArray(if ("UTF-16" in type) Charsets.UTF_16LE else Charsets.UTF_8))
+            }
+            assertEquals(HttpStatusCode.UnsupportedMediaType, response.status)
+        }
     }
 }

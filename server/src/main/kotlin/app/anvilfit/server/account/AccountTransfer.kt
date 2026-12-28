@@ -17,6 +17,9 @@ import app.anvilfit.server.security.MAX_JSON_DEPTH
 import app.anvilfit.server.security.jsonDepth
 import app.anvilfit.server.settings.SettingsRepository
 import app.anvilfit.server.sync.SyncRepository
+import app.anvilfit.server.sync.recordProblem
+import app.anvilfit.server.sync.safeJson
+import app.anvilfit.server.sync.safeText
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
@@ -256,10 +259,21 @@ class AccountTransfer(
         var batchChars = 0
         var favouriteCount = 0
 
+        // Track resolved IDs across the entire restore (including Health Connect aliases). A temporary
+        // index can spill to disk and disappears on commit or rollback. Preview never writes records.
+        c.createStatement().use { it.execute("CREATE TEMP TABLE restored_records (id uuid PRIMARY KEY) ON COMMIT DROP") }
+
         fun flush() {
             if (batch.isEmpty()) return
             val changes = withImportIds(c, userId, batch)
             val res = sync.pushLocked(c, userId, "import", changes)
+            if (res.accepted.isNotEmpty()) {
+                val ids = res.accepted.map { UUID.fromString(it.id) }.toTypedArray()
+                c.prepareStatement("INSERT INTO restored_records SELECT unnest(?) ON CONFLICT DO NOTHING").use { st ->
+                    st.setArray(1, c.createArrayOf("uuid", ids))
+                    if (st.executeUpdate() != ids.size) throw ImportException("repeated record in export")
+                }
+            }
             for (record in res.accepted) {
                 if (!record.deleted) referenced.addAll(Payloads.photoIds(record.payload))
                 if (referenced.size > MAX_ENTRIES) throw ImportException("too many photo references")
@@ -330,7 +344,11 @@ class AccountTransfer(
                 "manifest.json" -> manifest = parseManifest(stream)
                 "settings.json" -> {
                     val text = smallText(stream)
-                    val settings = try { json.decodeFromString(UserSettings.serializer(), text) }
+                    val settings = try {
+                        val fields = json.parseToJsonElement(text)
+                        if (!fields.safeJson()) throw ImportException("invalid settings text or number")
+                        json.decodeFromJsonElement(UserSettings.serializer(), fields)
+                    }
                     catch (_: IllegalArgumentException) { throw ImportException("settings.json is not valid") }
                     settings.validationError()?.let { throw ImportException("settings in the export are invalid: $it") }
                     onSettings(settings)
@@ -343,7 +361,10 @@ class AccountTransfer(
                         onRecord(r, chars)
                     }
                 }
-                "food-favourites.jsonl" -> forEachRecord(stream) { r, _ -> onFavourite(r) }
+                "food-favourites.jsonl" -> forEachRecord(stream) { r, _ ->
+                    if (r.kind != RecordKinds.NUTRITION || r.deleted) throw ImportException("expected a favourite food")
+                    onFavourite(r)
+                }
                 else -> photoId(name)?.let { id ->
                     if (!sawRecords) throw ImportException("photos must follow records.jsonl")
                     onPhoto(id, stream)
@@ -421,6 +442,7 @@ class AccountTransfer(
 
     private fun forEachRecord(stream: InputStream, block: (SyncRecord, Int) -> Unit) {
         val reader: BufferedReader = stream.bufferedReader()
+        val now = Clock.System.now()
         var line = 0
         while (true) {
             val text = reader.boundedLine(line + 1)?.removeSuffix("\r") ?: break
@@ -429,7 +451,14 @@ class AccountTransfer(
             checkDepth(text)
             val r = runCatching { json.decodeFromString(SyncRecord.serializer(), text) }
                 .getOrElse { throw ImportException("records.jsonl line $line is not valid") }
-            block(r, text.length)
+            // Validate before rewriting IDs. Otherwise malformed photo references can be silently
+            // dropped, and an arbitrary string can be turned into a valid record UUID.
+            val id = runCatching { UUID.fromString(r.id) }.getOrNull()
+            if (id == null || !id.toString().equals(r.id, ignoreCase = true) ||
+                SyncChange(r.id, r.kind, r.provenance, r.startTime, r.endTime, r.payload).recordProblem(now) != null) {
+                throw ImportException("invalid record at line $line")
+            }
+            block(r.copy(id = id.toString()), text.length)
         }
     }
 
@@ -461,7 +490,7 @@ class AccountTransfer(
                     if (name.length > 256) throw ImportException("ZIP entry name is too long")
                     val photo = photoId(name)
                     val key = if (photo == null) name else "photos/$photo.jpg"
-                    if (name.isEmpty() || name.any { it.isISOControl() } || "//" in name ||
+                    if (name.isEmpty() || !name.safeText() || "//" in name ||
                         name.startsWith('/') || '\\' in name || ':' in name ||
                         name.split('/').any { it == ".." || it == "." } || !names.add(key)) {
                         throw ImportException("invalid or repeated ZIP entry name")
