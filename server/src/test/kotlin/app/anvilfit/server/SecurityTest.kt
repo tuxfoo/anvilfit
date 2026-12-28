@@ -444,4 +444,59 @@ class SecurityTest {
         assertEquals(listOf(change.id), replay.unchanged)
         assertTrue(replay.newEntries().isEmpty())
     }
+    @Test
+    fun recordBoundsIncludeTombstonesAndUnknownFields() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val source = water().copy(fromSource = true, provenance = Provenance("watch", "water"))
+        val invalid = listOf(
+            source.copy(deleted = true, startTime = Instant.parse("1800-01-01T00:00:00Z")),
+            source.copy(deleted = true, payload = buildJsonObject { put("extra", "x".repeat(8 shl 20)) }),
+            source.copy(provenance = Provenance("watch\u200B", "abc")),
+            source.copy(provenance = Provenance("watch", "a".repeat(3000))),
+            source.copy(id = "1-1-1-1-1"),
+            source.copy(payload = buildJsonObject { put("volumeMl", 200); put("extra", "abc\u202E") }),
+            source.copy(payload = buildJsonObject { put("volumeMl", 200); put("a\u0001", 1) }),
+            source.copy(payload = buildJsonObject { put("volumeMl", 200); put("extra", Double.POSITIVE_INFINITY) }),
+        )
+        for ((index, change) in invalid.withIndex()) {
+            assertEquals(1, repo.push(owner, "user:$owner", listOf(change)).rejected.size, "case $index")
+        }
+        assertTrue(repo.pull(owner, 0, 10).records.isEmpty())
+    }
+
+    @Test
+    fun physicalValuesAndNestedTimesAreBounded() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val bad = listOf(
+            RecordKinds.HYDRATION to """{"volumeMl":-1}""",
+            RecordKinds.ACTIVE_CALORIES to """{"kcal":-4}""",
+            RecordKinds.DISTANCE to """{"meters":-2}""",
+            RecordKinds.BODY_MEASUREMENT to """{"type":"WEIGHT","value":-1}""",
+            RecordKinds.RESTING_HEART_RATE to """{"bpm":-2}""",
+            RecordKinds.HEART_RATE_SERIES to """{"samples":[{"t":"2800-01-01T00:00:00Z","bpm":90}]}""",
+            RecordKinds.EXERCISE_SESSION to """{"type":"RUNNING","distanceM":-1}""",
+            RecordKinds.EXERCISE_SESSION to """{"type":"RUNNING","route":[{"lat":91,"lon":0,"t":"2025-01-01T00:00:00Z"}]}""",
+        )
+        for ((kind, text) in bad) {
+            val change = water().copy(kind = kind, payload = kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)
+            assertEquals(1, repo.push(owner, "user:$owner", listOf(change)).rejected.size, text)
+        }
+    }
+
+    @Test
+    fun undoRechecksStoredSource() = testApplication {
+        val owner = setup().syncOwner()
+        val repo = SyncRepository(pg.postgresDatabase)
+        val source = water().copy(fromSource = true, provenance = Provenance("watch", "water"))
+        repo.push(owner, "user:$owner", listOf(source))
+        val edit = source.copy(fromSource = false, payload = buildJsonObject { put("volumeMl", 500) })
+        repo.push(owner, "user:$owner", listOf(edit))
+        pg.postgresDatabase.connection.use { c ->
+            c.createStatement().use { it.execute("UPDATE records SET source_version = jsonb_set(source_version, '{payload,volumeMl}', '-1')") }
+        }
+        assertNull(repo.revert(owner, "user:$owner", java.util.UUID.fromString(source.id)))
+        assertEquals(edit.payload, repo.pull(owner, 0, 1).records.single().payload)
+    }
 }

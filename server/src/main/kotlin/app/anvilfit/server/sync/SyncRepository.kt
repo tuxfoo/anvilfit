@@ -100,26 +100,13 @@ class SyncRepository(private val ds: DataSource) {
                 rejected += Rejection(input.id, "unknown kind '${input.kind}'"); continue
             }
             val id = runCatching { UUID.fromString(input.id) }.getOrNull()
-            if (id == null) {
+            if (id == null || !id.toString().equals(input.id, ignoreCase = true)) {
                 rejected += Rejection(input.id, "id must be a UUID"); continue
             }
-            val payloadError = if (input.deleted) null else Payloads.validate(input.kind, input.payload)
-            if (payloadError != null) {
-                rejected += Rejection(input.id, payloadError); continue
+            val problem = input.recordProblem(now)
+            if (problem != null) {
+                rejected += Rejection(input.id, problem); continue
             }
-            if (input.endTime != null && input.endTime!! < input.startTime) {
-                rejected += Rejection(input.id, "endTime before startTime"); continue
-            }
-            // Records are things that happened, so none can be from the future (plans, tasks and bookings aren't
-            // records). A day's grace covers wrong clocks, apps that write local time as UTC or stamp the day's
-            // entry at noon, dinner logged early, and day totals that end at midnight.
-            if (!input.deleted && (input.startTime < EARLIEST || input.startTime > now + MAX_AHEAD || (input.endTime ?: input.startTime) > now + MAX_AHEAD * 2)) {
-                rejected += Rejection(input.id, "time out of range"); continue
-            }
-            if (input.kind == RecordKinds.SLEEP_SESSION && !input.deleted && (input.endTime == null || input.endTime == input.startTime)) {
-                rejected += Rejection(input.id, "sleep needs an end time"); continue
-            }
-
             if (id in seen) {
                 rejected += Rejection(input.id, "duplicate record in batch"); continue
             }
@@ -151,6 +138,9 @@ class SyncRepository(private val ds: DataSource) {
                 else -> input
             }
 
+            if (ch.payload !== input.payload && ch.payload.payloadProblem() != null) {
+                rejected += Rejection(ch.id, "invalid stamped payload"); continue
+            }
             seen += id
             seen += target
             if (existing == null) {
@@ -178,7 +168,7 @@ class SyncRepository(private val ds: DataSource) {
             // Undo and the visible record can inherit different routes. Check both before writing either.
             val source = if (ch.fromSource) c.sourceChange(existingId, ch) else null
             val mergedError = listOfNotNull(source, change).firstNotNullOfOrNull {
-                if (it.deleted || it.payload === ch.payload) null else Payloads.validate(it.kind, it.payload)
+                if (it.payload === ch.payload) null else it.recordProblem(now)
             }
             if (mergedError != null) {
                 rejected += Rejection(ch.id, mergedError); continue
@@ -255,13 +245,14 @@ class SyncRepository(private val ds: DataSource) {
      * version and lets the source's later changes through again. Null if there's nothing to revert to.
      */
     fun revert(userId: UUID, actor: String, id: UUID): SyncRecord? = ds.transaction { c ->
-        c.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").use { st -> st.setString(1, userId.toString()); st.executeQuery().close() }
+        lockWriter(c, userId)
         val (owner, existing) = c.findById(id) ?: return@transaction null
         if (owner != userId || !existing.userEdited) return@transaction null
         val src = c.prepareStatement("SELECT source_version FROM records WHERE id = ?").use { st ->
             st.setObject(1, id); st.executeQuery().use { rs -> rs.next(); rs.getString(1) }
         }?.let { json.decodeFromString(SourceVersion.serializer(), it) } ?: return@transaction null
         val ch = SyncChange(existing.id, existing.kind, existing.provenance, src.startTime, src.endTime, src.payload, deleted = src.deleted)
+        if (ch.recordProblem(kotlin.time.Clock.System.now()) != null) return@transaction null
         c.update(id, ch, existing.version + 1, actor, userEdited = false)
     }
 
