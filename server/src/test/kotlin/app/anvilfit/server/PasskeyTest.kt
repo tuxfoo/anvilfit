@@ -2,6 +2,10 @@
 package app.anvilfit.server
 
 import app.anvilfit.server.auth.IssuedToken
+import app.anvilfit.server.auth.PasskeyException
+import app.anvilfit.server.auth.Passkeys
+import app.anvilfit.server.auth.RelyingParty
+import kotlin.time.Duration.Companion.minutes
 import app.anvilfit.server.auth.PasskeyOptions
 import app.anvilfit.server.auth.PasskeyView
 import app.anvilfit.server.auth.Totp
@@ -148,6 +152,39 @@ class PasskeyTest {
     private suspend fun HttpClient.passkeySignIn(device: Device): HttpResponse {
         val options = json("/api/v1/auth/passkey/options", buildJsonObject {}).body<PasskeyOptions>()
         return json("/api/v1/auth/passkey", PasskeySignIn(options.challengeId, device.get(options.publicKey), "test"))
+    }
+
+    @Test
+    fun `challenges retain the issuing origin and rp id and expire at the deadline`() {
+        var now = kotlin.time.Clock.System.now()
+        val keys = Passkeys(pg.postgresDatabase, object : kotlin.time.Clock {
+            override fun now() = now
+        })
+        val rp = RelyingParty(setOf(origin), "fit.example.org", "Test")
+        fun refused(challenge: String, party: RelyingParty) {
+            val failure = kotlin.test.assertFailsWith<PasskeyException> {
+                keys.authenticate(challenge, "{}", party)
+            }
+            assertEquals("this request has expired; try again", failure.message)
+        }
+        val challenge = keys.authenticationOptions(rp).challengeId
+        refused(challenge, rp.copy(origins = setOf("https://other.example.org")))
+        refused(challenge, rp)
+        refused(keys.authenticationOptions(rp).challengeId, rp.copy(id = "example.org"))
+        val expiring = keys.authenticationOptions(rp).challengeId
+        now += 5.minutes
+        refused(expiring, rp)
+    }
+
+    @Test
+    fun `passkey verification responses omit library exception names`() = testApplication {
+        val client = setup()
+        val token = client.signUp("member@example.org")
+        val phone = Device(origin)
+        assertEquals(HttpStatusCode.Created, client.addPasskey(token, phone).status)
+        val failure = client.passkeySignIn(phone.on("https://other.example.org"))
+        assertEquals(HttpStatusCode.BadRequest, failure.status)
+        assertEquals("the passkey couldn't be checked", failure.body<ErrorResponse>().error)
     }
 
     @Test

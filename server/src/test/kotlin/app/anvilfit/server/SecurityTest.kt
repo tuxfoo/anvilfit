@@ -34,6 +34,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
+import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
@@ -97,6 +98,51 @@ class SecurityTest {
     }
 
     @Test
+    fun `a password reset or disable during the second step prevents issuing a stale session`() {
+        val accounts = app.anvilfit.server.auth.Accounts(pg.postgresDatabase, { true }, 1.hours)
+        val email = "member@example.org"
+        val admin = accounts.register("admin@example.org", "another password", "Admin")
+        val id = accounts.register(email, "original password", "Member")
+        val reset = accounts.issueReset(id, admin)
+        assertNull(accounts.login(email, "original password", "phone") {
+            accounts.resetPassword(reset.token, "replacement password")
+            true
+        })
+        kotlin.test.assertFailsWith<app.anvilfit.server.auth.AccountDisabledException> {
+            accounts.login(email, "replacement password", "phone") {
+                accounts.setDisabled(id, true)
+                true
+            }
+        }
+        accounts.setDisabled(id, false)
+        assertTrue(accounts.sessions(id, null).isEmpty())
+    }
+
+    @Test
+    fun `reset rejects replaced and expired links and consumes any older outstanding links`() {
+        val accounts = app.anvilfit.server.auth.Accounts(pg.postgresDatabase, { true }, 1.hours)
+        val id = accounts.register("member@example.org", "original password", "Member")
+        fun rejected(token: String) = kotlin.test.assertFailsWith<app.anvilfit.server.auth.InvalidResetLinkException> {
+            accounts.resetPassword(token, "another password")
+        }
+        rejected(accounts.issueReset(id, id, 0.minutes).token)
+        val old = accounts.issueReset(id, id)
+        val current = accounts.issueReset(id, id)
+        rejected(old.token)
+        // Simulate overlapping issuances stored by an earlier version.
+        pg.postgresDatabase.connection.use { c ->
+            c.prepareStatement("INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, now() + interval '1 hour')").use { st ->
+                st.setBytes(1, java.security.MessageDigest.getInstance("SHA-256").digest(old.token.toByteArray()))
+                st.setObject(2, id)
+                st.executeUpdate()
+            }
+        }
+        accounts.resetPassword(current.token, "replacement password")
+        rejected(old.token)
+        rejected(current.token)
+    }
+
+    @Test
     fun `every API route needs a sign-in except the few that can't`() = testApplication {
         var root: io.ktor.server.routing.RoutingNode? = null
         application {
@@ -118,6 +164,64 @@ class SecurityTest {
             "auth/register POST", "auth/registration GET", "auth/reset POST", "auth/verify-email POST",
             "branding GET", "branding/logo GET", "calendar/{file} GET", "community-rules GET", "meta/nutrients GET",
         ), public)
+    }
+
+    @Test
+    fun `every admin handler refuses a demoted admin on their existing token`() = testApplication {
+        lateinit var root: io.ktor.server.routing.RoutingNode
+        application {
+            anvilfit(Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true), pg.postgresDatabase)
+            root = plugin(io.ktor.server.routing.RoutingRoot)
+        }
+        val http = createClient { install(ContentNegotiation) { json() } }
+        val accounts = app.anvilfit.server.auth.Accounts(pg.postgresDatabase, { true }, 1.hours)
+        val id = accounts.register("first@example.org", "first password", "First")
+        val token = accounts.login("first@example.org", "first password", "test")!!.token
+        val second = accounts.register("second@example.org", "second password", "Second")
+        accounts.setRole(second, app.anvilfit.server.auth.Role.ADMIN)
+        assertEquals(HttpStatusCode.OK, http.get("/api/v1/admin/users") { bearerAuth(token) }.status)
+        accounts.setRole(id, app.anvilfit.server.auth.Role.COACH)
+        val routes = root.getAllRoutes().filter { "/admin/" in it.toString() && it.selector is io.ktor.server.routing.HttpMethodRouteSelector }
+        assertTrue(routes.size >= 24)
+        for (route in routes) {
+            val suffix = route.toString().substringAfter("/admin/").substringBefore("/(method:").replace("{id}", id.toString())
+            val response = http.request("/api/v1/admin/$suffix") {
+                method = (route.selector as io.ktor.server.routing.HttpMethodRouteSelector).method
+                bearerAuth(token)
+            }
+            assertEquals(HttpStatusCode.Forbidden, response.status, route.toString())
+        }
+        kotlin.test.assertFailsWith<app.anvilfit.server.auth.AccountException> { accounts.delete(second) }
+        kotlin.test.assertFailsWith<app.anvilfit.server.auth.AccountException> { accounts.setDisabled(second, true) }
+    }
+
+    @Test
+    fun `profile and settings writes cannot assign identity fields or target a different account`() = testApplication {
+        val client = setup()
+        val admin = client.register("admin@example.org").body<RegisterResponse>().userId
+        client.register("member@example.org")
+        val token = client.login("member@example.org", "correct horse battery").body<IssuedToken>().token
+        val fields = buildJsonObject {
+            put("role", "ADMIN")
+            put("emailVerified", true)
+            put("userId", admin)
+        }
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/settings/changes") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("set", fields) })
+        }.status)
+        assertEquals(HttpStatusCode.NoContent, client.put("/api/v1/account/name") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { fields.forEach { (key, value) -> put(key, value) }; put("displayName", "Member") })
+        }.status)
+        val me = client.get("/api/v1/me") { bearerAuth(token) }.body<MeResponse>()
+        assertEquals("Member", me.displayName)
+        assertEquals(app.anvilfit.server.auth.Role.MEMBER, me.role)
+        assertFalse(client.get("/api/v1/account/email") { bearerAuth(token) }.body<app.anvilfit.server.email.EmailStatus>().verified)
+        val accounts = app.anvilfit.server.auth.Accounts(pg.postgresDatabase, { true }, 1.hours)
+        assertEquals("Fake", accounts.displayName(UUID.fromString(admin)))
     }
 
     @Test
@@ -193,6 +297,24 @@ class SecurityTest {
         assertEquals(HttpStatusCode.OK, client.login("fake.other@example.com", "correct horse battery").status)
         // A password longer than bcrypt reads can't match, and doesn't error.
         assertEquals(HttpStatusCode.Unauthorized, client.login("fake.other@example.com", "x".repeat(200)).status)
+    }
+
+    @Test
+    fun `only a completed password reset clears the account login delay`() = testApplication {
+        val client = setup()
+        val email = "Member@example.org"
+        val id = UUID.fromString(client.register(email).body<RegisterResponse>().userId)
+        val accounts = app.anvilfit.server.auth.Accounts(pg.postgresDatabase, { true }, 1.hours)
+        val link = accounts.issueReset(id, id)
+        repeat(10) { assertEquals(HttpStatusCode.Unauthorized, client.login(email, "wrong").status) }
+        suspend fun reset(token: String) = client.post("/api/v1/auth/reset") {
+            contentType(ContentType.Application.Json)
+            setBody(ResetRequest(token, "replacement password"))
+        }.status
+        assertEquals(HttpStatusCode.BadRequest, reset("invalid"))
+        assertEquals(HttpStatusCode.TooManyRequests, client.login(email, "correct horse battery").status)
+        assertEquals(HttpStatusCode.NoContent, reset(link.token))
+        assertEquals(HttpStatusCode.OK, client.login(email, "replacement password").status)
     }
 
     @Test
@@ -313,6 +435,22 @@ class SecurityTest {
     }
 
     @Test
+    fun `session identity and logout use the authenticated credential regardless of scheme case`() = testApplication {
+        val client = setup()
+        val email = "sessions@example.org"
+        client.register(email)
+        val token = client.login(email, "correct horse battery").body<IssuedToken>().token
+        val sessions = client.get("/api/v1/account/sessions") {
+            headers.append(HttpHeaders.Authorization, "bearer $token")
+        }.body<List<app.anvilfit.server.auth.SessionView>>()
+        assertTrue(sessions.single().current)
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/auth/logout") {
+            headers.append(HttpHeaders.Authorization, "bearer $token")
+        }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me") { bearerAuth(token) }.status)
+    }
+
+    @Test
     fun `members see where they are signed in and can sign devices out`() = testApplication {
         val client = setup()
         client.register("fake.sessions@example.com")
@@ -365,6 +503,42 @@ class SecurityTest {
             assertTrue(isPrivateAddress(InetAddress.getByName(a)), a)
         }
         for (a in listOf("1.1.1.1", "93.184.216.34", "2606:4700::1111", "64:ff9b::101:101", "2002:101:101::1")) assertFalse(isPrivateAddress(InetAddress.getByName(a)), a)
+    }
+
+    @Test
+    fun `in-flight attempts count immediately and cannot extend or refund a later window`() {
+        var now = 0L
+        val limiter = RateLimiter(1, 1.minutes) { now }
+        limiter.attempt("key") {
+            now = 59_000
+            val denied = kotlin.test.assertFailsWith<app.anvilfit.server.security.TooManyAttemptsException> {
+                limiter.consume("key")
+            }
+            assertEquals(1L, denied.retryAfterSeconds)
+            now = 60_000
+            limiter.consume("key")
+            true
+        }
+        assertEquals(60L, limiter.retryAfter("key"))
+        limiter.attempt("other") { true }
+        assertNull(limiter.retryAfter("other"))
+        limiter.attempt<Unit?>("other") { null }
+        assertEquals(60L, limiter.retryAfter("other"))
+    }
+
+    @Test
+    fun `only credential failures use the shared second step budget`() {
+        val limiter = RateLimiter(2, 1.minutes)
+        fun attempt(error: Exception) {
+            kotlin.test.assertFailsWith<Exception> {
+                limiter.attempt<Unit>("account", { it is app.anvilfit.server.auth.AccountException }) { throw error }
+            }
+        }
+        attempt(IllegalStateException())
+        attempt(app.anvilfit.server.auth.AccountException("wrong code"))
+        assertTrue(limiter.check("account") { true })
+        assertFalse(limiter.check("account") { false })
+        assertNotNull(limiter.retryAfter("account"))
     }
 
     @Test

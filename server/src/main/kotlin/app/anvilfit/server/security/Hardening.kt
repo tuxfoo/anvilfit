@@ -96,7 +96,7 @@ fun tileSource(template: String): String? {
  * password guessing and sign-up spam.
  */
 class RateLimiter(private val limit: Int, private val window: Duration, private val now: () -> Long = System::currentTimeMillis) {
-    private class Bucket(val start: Long, var count: Int)
+    private class Bucket(val start: Long, @Volatile var count: Int)
     private val buckets = ConcurrentHashMap<String, Bucket>()
 
     /** Seconds until [key] may try again, or null if it may now. */
@@ -104,6 +104,42 @@ class RateLimiter(private val limit: Int, private val window: Duration, private 
         val b = buckets[key] ?: return null
         val left = b.start + window.inWholeMilliseconds - now()
         return if (left > 0 && b.count >= limit) (left + 999) / 1000 else null
+    }
+
+    /** Reserve before starting work. Charge only a null result or a specified credential error. */
+    fun <T> attempt(key: String, countException: (Exception) -> Boolean = { false }, check: () -> T): T {
+        val slot = reserve(key)
+        var failed = false
+        try {
+            return check().also { failed = it == null }
+        } catch (e: Exception) {
+            failed = countException(e)
+            throw e
+        } finally {
+            if (!failed) buckets.computeIfPresent(key) { _, current ->
+                // Another window may have started while this check was running.
+                if (current === slot) current.count--
+                current.takeIf { it.count > 0 }
+            }
+        }
+    }
+
+    fun check(key: String, verify: () -> Boolean): Boolean =
+        attempt(key) { verify().takeIf { it } } ?: false
+
+    fun consume(key: String) { reserve(key) }
+
+    private fun reserve(key: String): Bucket {
+        val t = now()
+        val slot = buckets.compute(key) { _, b ->
+            when {
+                b == null || t - b.start >= window.inWholeMilliseconds -> Bucket(t, 1)
+                b.count >= limit -> throw TooManyAttemptsException((b.start + window.inWholeMilliseconds - t + 999) / 1000)
+                else -> b.apply { count++ }
+            }
+        }!!
+        if (buckets.size > 50_000) buckets.entries.removeIf { t - it.value.start >= window.inWholeMilliseconds }
+        return slot
     }
 
     /** Counts one attempt for [key]. */

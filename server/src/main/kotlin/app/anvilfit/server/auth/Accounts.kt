@@ -264,37 +264,36 @@ class Accounts(
             false -> return null
             true -> {}
         }
-        return issueToken(row.first, label)
+        return issueToken(row.first, label, row.second)
     }
 
     /**
      * A new bearer token for [userId], once something else has proven who it is (a passkey).
      * Refuses disabled accounts.
      */
-    fun signInVerified(userId: UUID, label: String): IssuedToken {
-        val disabled = ds.connection.use { c ->
-            c.prepareStatement("SELECT disabled FROM users WHERE id = ?").use { st ->
-                st.setObject(1, userId); st.executeQuery().use { if (it.next()) it.getBoolean(1) else null }
-            }
-        } ?: throw AccountException("no such user")
-        if (disabled) throw AccountDisabledException()
-        return issueToken(userId, label)
-    }
+    fun signInVerified(userId: UUID, label: String): IssuedToken =
+        issueToken(userId, label, null) ?: throw AccountException("no such user")
 
-    private fun issueToken(userId: UUID, label: String): IssuedToken {
+    private fun issueToken(userId: UUID, label: String, verifiedHash: String?): IssuedToken? = ds.transaction { c ->
+        // Serialize issuance with password replacement and disablement, without holding a lock during bcrypt.
+        c.prepareStatement("SELECT password_hash, disabled FROM users WHERE id = ? FOR SHARE").use { st ->
+            st.setObject(1, userId)
+            st.executeQuery().use { rs ->
+                if (!rs.next() || (verifiedHash != null && rs.getString(1) != verifiedHash)) return@transaction null
+                if (rs.getBoolean(2)) throw AccountDisabledException()
+            }
+        }
         val bytes = ByteArray(32).also(random::nextBytes)
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         val expires = clock.now() + tokenLifetime
-        ds.connection.use { c ->
-            c.prepareStatement("INSERT INTO api_tokens (token_hash, user_id, label, expires_at) VALUES (?, ?, ?, ?)").use { st ->
-                st.setBytes(1, sha256(token))
-                st.setObject(2, userId)
-                st.setString(3, label.take(100))
-                st.setTimestamp(4, expires.toSql())
-                st.executeUpdate()
-            }
+        c.prepareStatement("INSERT INTO api_tokens (token_hash, user_id, label, expires_at) VALUES (?, ?, ?, ?)").use { st ->
+            st.setBytes(1, sha256(token))
+            st.setObject(2, userId)
+            st.setString(3, label.take(100))
+            st.setTimestamp(4, expires.toSql())
+            st.executeUpdate()
         }
-        return IssuedToken(token, expires)
+        IssuedToken(token, expires)
     }
 
     fun verify(token: String): UserPrincipal? = ds.connection.use { c ->
@@ -387,26 +386,29 @@ class Accounts(
         }
     }
 
-    fun checkPassword(userId: UUID, password: String): Boolean {
-        if (password.toByteArray().size > MAX_PASSWORD_BYTES) return false
+    fun checkPassword(userId: UUID, password: String): Boolean = verifiedPasswordHash(userId, password) != null
+
+    private fun verifiedPasswordHash(userId: UUID, password: String): String? {
+        if (password.toByteArray().size > MAX_PASSWORD_BYTES) return null
         val hash = ds.connection.use { c ->
             c.prepareStatement("SELECT password_hash FROM users WHERE id = ?").use { st ->
                 st.setObject(1, userId)
                 st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
             }
-        } ?: return false
-        return BCrypt.verifyer().verify(password.toCharArray(), hash).verified
+        } ?: return null
+        return hash.takeIf { BCrypt.verifyer().verify(password.toCharArray(), hash).verified }
     }
 
     /** Changes the password and signs out every other device (all tokens but [keepToken]). */
     fun changePassword(userId: UUID, current: String, new: String, keepToken: String?) {
-        if (!checkPassword(userId, current)) throw AccountException("current password is wrong", "current_password_wrong")
+        val oldHash = verifiedPasswordHash(userId, current) ?: throw AccountException("current password is wrong", "current_password_wrong")
         checkNewPassword(new)
         ds.transaction { c ->
-            c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ?").use { st ->
+            c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ? AND NOT disabled").use { st ->
                 st.setString(1, BCrypt.withDefaults().hashToString(12, new.toCharArray()))
                 st.setObject(2, userId)
-                st.executeUpdate()
+                st.setString(3, oldHash)
+                if (st.executeUpdate() != 1) throw AccountException("current password is wrong", "current_password_wrong")
             }
             c.prepareStatement("DELETE FROM api_tokens WHERE user_id = ? AND token_hash IS DISTINCT FROM ?").use { st ->
                 st.setObject(1, userId)
@@ -480,7 +482,7 @@ class Accounts(
 
     /** A one-time password reset link for [userId], valid for a day. Earlier links stop working. */
     fun issueReset(userId: UUID, by: UUID, lifetime: kotlin.time.Duration = RESET_LIFETIME): ResetLink = ds.transaction { c ->
-        val disabled = c.prepareStatement("SELECT disabled FROM users WHERE id = ?").use { st ->
+        val disabled = c.prepareStatement("SELECT disabled FROM users WHERE id = ? FOR UPDATE").use { st ->
             st.setObject(1, userId)
             st.executeQuery().use { if (it.next()) it.getBoolean(1) else null }
         } ?: throw AccountException("no such user")
@@ -495,20 +497,34 @@ class Accounts(
         ResetLink(token, expires)
     }
 
-    /** Sets a new password with a reset link's token, and signs the account out everywhere. */
-    fun resetPassword(token: String, new: String) {
+    /** Signs out all sessions and returns the reset account's email for clearing login limits. */
+    fun resetPassword(token: String, new: String): String {
         checkNewPassword(new)
-        ds.transaction { c ->
-            val userId = c.prepareStatement(
-                "DELETE FROM password_resets r USING users u WHERE r.token_hash = ? AND r.user_id = u.id AND r.expires_at > ? AND NOT u.disabled RETURNING r.user_id",
+        return ds.transaction { c ->
+            // Take the user lock first, as in issueReset and changePassword. Recheck the
+            // link in a fresh statement in case it was replaced while we waited.
+            val hash = sha256(token)
+            val (userId, email) = c.prepareStatement(
+                "SELECT id, email FROM users WHERE NOT disabled AND id = (SELECT user_id FROM password_resets WHERE token_hash = ?) FOR UPDATE",
             ).use { st ->
-                st.setBytes(1, sha256(token)); st.setTimestamp(2, clock.now().toSql())
-                st.executeQuery().use { if (it.next()) it.getObject(1, UUID::class.java) else null }
+                st.setBytes(1, hash)
+                st.executeQuery().use { if (it.next()) it.getObject(1, UUID::class.java) to it.getString(2) else null }
             } ?: throw InvalidResetLinkException()
+            c.prepareStatement("DELETE FROM password_resets WHERE user_id = ? RETURNING token_hash, expires_at").use { st ->
+                st.setObject(1, userId)
+                st.executeQuery().use links@{ rs ->
+                    val now = clock.now()
+                    while (rs.next()) {
+                        if (hash.contentEquals(rs.getBytes(1)) && rs.getTimestamp(2).toKotlin() > now) return@links
+                    }
+                    throw InvalidResetLinkException() // rollback preserves any newer link
+                }
+            }
             c.prepareStatement("UPDATE users SET password_hash = ? WHERE id = ?").use { st ->
                 st.setString(1, BCrypt.withDefaults().hashToString(12, new.toCharArray())); st.setObject(2, userId); st.executeUpdate()
             }
             c.prepareStatement("DELETE FROM api_tokens WHERE user_id = ?").use { st -> st.setObject(1, userId); st.executeUpdate() }
+            email
         }
     }
 
