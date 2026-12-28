@@ -20,7 +20,7 @@
   <section class="card plan" aria-labelledby="plan-today">
     <div class="spread">
       <h2 id="plan-today">{t('mealPlans.todayTitle')}</h2>
-      <a class="small" href="#/meal-plans">{plan.name}</a>
+      <a class="small standalone" href="#/meal-plans">{plan.name}</a>
     </div>
     {#if plan.days > 1}<p class="small muted">{dayName(plan.weekdays, plan.dayIndex)}</p>{/if}
     {#each plan.day.meals as m}
@@ -35,7 +35,7 @@
       </div>
       <p class="small">{t('mealPlans.plannedVsEaten', { planned: num(plan.totals.kcal), eaten: num(eatenKcal) })}</p>
     {/if}
-    <a class="small" href={`#/log?date=${date}`}>{t('mealPlans.logFromPlan')}</a>
+    <a class="small standalone" href={`#/log?date=${date}`}>{t('mealPlans.logFromPlan')}</a>
   </section>
 {/if}
 

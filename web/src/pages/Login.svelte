@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { focusOverflow } from '../lib/focus';
   import Resource from '../components/Resource.svelte';
   import { browserName } from '../lib/device';
   import { passkeyError, passkeysAvailable, signInWithPasskey } from '../lib/passkeys';
@@ -104,12 +105,11 @@
   {#if forgotting}
   <form class="card" onsubmit={sendForgot}>
     <BrandMark size="login" />
-    {#if forgotSent}
-      <p role="status">{t('login.forgotSent', { email })}</p>
-    {:else}
+    <p role="status" class:sr-only={!forgotSent}>{forgotSent ? t('login.forgotSent', { email }) : ''}</p>
+    {#if !forgotSent}
       <p class="muted small">{t('login.forgotExplain')}</p>
-      <label>{t('login.email')} <input type="email" bind:value={email} required autocomplete="email" /></label>
-      {#if error}<p class="error small" role="alert">{error}</p>{/if}
+      <label>{t('login.email')} <input type="email" aria-describedby={error ? 'login-error' : undefined} bind:value={email} required autocomplete="email" /></label>
+      {#if error}<p class="error small" id="login-error" role="alert">{error}</p>{/if}
       <button class="primary" disabled={busy}>{t('login.forgotSend')}</button>
     {/if}
     <button type="button" onclick={() => { forgotting = false; forgotSent = false; error = ''; }}>{t('login.backToSignIn')}</button>
@@ -152,9 +152,9 @@
       </label>
       <p class="muted small">{t('login.lostPhone')}</p>
     {:else}
-      <label>{t('login.email')} <input type="email" bind:value={email} required autocomplete="email" readonly={!!(offer?.email && mode === 'register')} /></label>
+      <label>{t('login.email')} <input type="email" aria-describedby={error ? 'login-error' : undefined} bind:value={email} required autocomplete="email" readonly={!!(offer?.email && mode === 'register')} /></label>
       <label>{t('login.password')}
-        <input type="password" bind:value={password} required minlength={mode === 'register' ? 10 : undefined}
+        <input type="password" aria-describedby={error ? 'login-error' : undefined} bind:value={password} required minlength={mode === 'register' ? 10 : undefined}
           autocomplete={mode === 'signin' ? 'current-password' : 'new-password'} />
       </label>
     {/if}
@@ -162,7 +162,7 @@
       <label class="agree"><input type="checkbox" bind:checked={agreed} required /> {t('login.agree')}</label>
       {#if !rules}<Resource read={loadRules} apply={(r) => { rules = r; }} />{/if}
       {#if rules}
-        <details class="rules small"><summary>{t('login.readRules')}</summary><div class="md">{@html renderMarkdown(rules.text)}</div></details>
+        <details class="rules small"><summary>{t('login.readRules')}</summary><div class="md" role="region" aria-label={t('login.readRules')} use:focusOverflow>{@html renderMarkdown(rules.text)}</div></details>
       {/if}
     {/if}
     {#if error}<p class="error small" id="login-error" role="alert">{error}</p>{/if}

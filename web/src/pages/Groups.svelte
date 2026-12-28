@@ -2,6 +2,7 @@
 <!-- Group chats: for each group whose coach turned it on, its coaches and members post (with pictures),
      comment on posts and react. Members see each other's names only. -->
 <script lang="ts">
+  import { selectConversation, focusConversation, focusOnOpen, reactionPicker } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { keepDraft } from '../lib/recovery.svelte';
   import { poll, onceWhileBusy } from '../lib/resilience';
@@ -25,6 +26,8 @@
   let chats = $state.raw<ChatSummary[] | null>(null);
   let page = $state.raw<ChatPage | null>(null);
   let error = $state('');
+  let errorField = $state('');
+  const description = (field: string) => error && errorField === field ? 'group-error' : undefined;
   let busy = $state(false);
   const selectedId = $derived(route.params.get('g'));
   // A draft must stay with its group, even while a post is in flight.
@@ -107,7 +110,7 @@
     try {
       const more = await api.get<ChatPage>(`${base(selectedId)}?before=${encodeURIComponent(last.createdAt)}`);
       if (page === current) page = { ...page, posts: [...page.posts, ...more.posts], more: more.more };
-    } catch (e) { if (page === current) error = e instanceof Error ? e.message : t('groups.couldNotLoadChat'); }
+    } catch (e) { if (page === current) { errorField = ''; error = e instanceof Error ? e.message : t('groups.couldNotLoadChat'); } }
   });
   loadChats();
   $effect(() => {
@@ -122,9 +125,9 @@
     return !pageError && !listError;
   }));
 
-  async function act(fn: () => Promise<unknown>, sent?: () => void) {
+  async function act(fn: () => Promise<unknown>, sent?: () => void, field = '') {
     if (busy) return;
-    busy = true; error = '';
+    busy = true; error = ''; errorField = field;
     try {
       await fn();
       // A 401 on the refresh mustn't bring back a message that was sent.
@@ -139,14 +142,14 @@
     const id = selectedId;
     await act(() => api.post(`${base(id)}/posts`, draft), () => {
       drafts[id] = { body: '', photos: [], voice: null };
-    });
+    }, 'post');
   }
   async function reply(p: ChatMessage) {
     const body = replies[p.id]?.trim();
     if (!selectedId || !body) return;
     await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body }), () => {
       if (replies[p.id]?.trim() === body) replies[p.id] = '';
-    });
+    }, 'reply-' + p.id);
   }
   async function saveEdit() {
     if (!selectedId || !editing) return;
@@ -154,7 +157,7 @@
     const body = e.body;
     await act(() => api.put(`${base(selectedId)}/messages/${e.id}`, { body }), () => {
       if (editing === e && editing.body === body) editing = null;
-    });
+    }, 'edit-' + e.id);
   }
   async function remove(m: ChatMessage, isPost: boolean) {
     if (!selectedId) return;
@@ -191,7 +194,7 @@
   </div>
   {#if editing?.id === m.id}
     <div class="edit">
-      <textarea bind:value={editing.body} rows="3" maxlength={MAX_CHAT_BODY} aria-label={t('groups.editMessage')}></textarea>
+      <textarea use:focusOnOpen aria-describedby={description('edit-' + m.id)} bind:value={editing.body} rows="3" maxlength={MAX_CHAT_BODY} aria-label={t('groups.editMessage')}></textarea>
       <div class="row"><button class="primary small-btn" disabled={busy} onclick={saveEdit}>{t('common.save')}</button><button class="small-btn" onclick={() => (editing = null)}>{t('common.cancel')}</button></div>
     </div>
   {:else}
@@ -204,10 +207,13 @@
       <button type="button" class="chip" class:mine={r.mine} aria-pressed={r.mine} title={r.names.join(', ')} onclick={() => react(m, r.emoji)}
         aria-label={t(r.mine ? 'reactions.whoMine' : 'reactions.who', { emoji: r.emoji, count: r.count, names: r.names.join(', ') })}>{r.emoji} {num(r.count)}</button>
     {/each}
-    <span class="pick">
+    <span class="pick" use:reactionPicker>
       <button type="button" class="chip" aria-label={t('groups.addReaction')} aria-expanded={picking === m.id} onclick={() => (picking = picking === m.id ? null : m.id)}>+ 🙂</button>
       {#if picking === m.id}
-        <span class="menu" role="group" aria-label={t('groups.reactions')}>{#each REACTIONS as e}<button type="button" aria-label={t('groups.react', { emoji: e })} onclick={() => react(m, e)}>{e}</button>{/each}</span>
+        <span class="menu" role="group" aria-label={t('groups.reactions')}>{#each REACTIONS as e}<button type="button" aria-label={t('groups.react', { emoji: e })} onclick={(event) => {
+          event.currentTarget.closest('.pick')?.querySelector('button')?.focus();
+          react(m, e);
+        }}>{e}</button>{/each}</span>
       {/if}
     </span>
     {#if m.mine}<button class="link" onclick={() => (editing = { id: m.id, body: m.body })}>{t('common.edit')}</button>{/if}
@@ -221,7 +227,7 @@
 {#if listError || pageError}
   <p class="error" role="alert">{listError || pageError} <button onclick={() => { loadChats(); loadPage(true); }}>{t('common.retry')}</button></p>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" id="group-error" role="alert">{error}</p>{/if}
 
 {#if chats && !chats.length}
   <p class="muted">{#if session.me?.isStaff}<Trans key="groups.noneCoach">{#snippet link(s: string)}<a href="#/coaching?tab=groups">{s}</a>{/snippet}</Trans>{:else}{t('groups.noneMember')}{/if}</p>
@@ -229,7 +235,7 @@
   <div class="layout" class:open={!!selectedId}>
     <ul class="list card" aria-label={t('groups.groupChats')}>
       {#each chats as c (c.groupId)}
-        <li><button class:active={selectedId === c.groupId} onclick={() => go('groups', { g: c.groupId })}>
+        <li><button aria-current={selectedId === c.groupId} onclick={(e) => selectConversation(e.currentTarget, () => go('groups', { g: c.groupId }))}>
           <span class="spread"><strong>{c.name}</strong>{#if c.lastAt}<span class="small muted">{relativeTime(c.lastAt)}</span>{/if}</span>
           <span class="small muted">{preview(c)}</span>
           {#if c.unread}<span class="unread" aria-label={t('groups.newCount', { count: c.unread })}>{num(c.unread)}</span>{/if}
@@ -239,13 +245,13 @@
     <section class="feed">
       {#if page && draft && page.chat.groupId === selectedId}
         <div class="card top">
-          <div class="spread"><h2>{page.chat.name}</h2><button class="back" onclick={() => go('groups')}>{t('groups.allGroups')}</button></div>
+          <div class="spread">{#key selectedId}<h2 tabindex="-1" use:focusConversation>{page.chat.name}</h2>{/key}<button class="back" onclick={() => go('groups')}>{t('groups.allGroups')}</button></div>
           <p class="small muted">{t('groups.everyoneGroupCoachesCan')}</p>
           {#if session.me && !session.me.displayName && !page.chat.isCoach}
             <p class="banner small"><Trans key="groups.noNameHint">{#snippet link(s: string)}<a href="#/account">{s}</a>{/snippet}</Trans></p>
           {/if}
           <form class="compose" onsubmit={post}>
-            <textarea disabled={busy} bind:value={draft.body} rows="3" maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} aria-label={t('groups.newPost')}></textarea>
+            <textarea aria-describedby={description('post')} disabled={busy} bind:value={draft.body} rows="3" maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} aria-label={t('groups.newPost')}></textarea>
             <div class="spread">
               <span class="adds"><PhotoAttach bind:photos={draft.photos} disabled={busy} /><VoiceRecorder bind:voice={draft.voice} disabled={busy} /></span>
               <button class="primary" disabled={busy || (!draft.body.trim() && !draft.photos.length && !draft.voice)}>{t('groups.post')}</button>
@@ -264,7 +270,7 @@
               <ul class="comments">{#each p.comments.slice(-limit) as c (c.id)}<li>{@render message(c, false)}</li>{/each}</ul>
             {/if}
             <form class="reply" onsubmit={(e) => { e.preventDefault(); reply(p); }}>
-              <input bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder={t('groups.writeComment')} aria-label={t('groups.commentOn', { name: p.author.name })} />
+              <input aria-describedby={description('reply-' + p.id)} bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder={t('groups.writeComment')} aria-label={t('groups.commentOn', { name: p.author.name })} />
               <button disabled={busy || !replies[p.id]?.trim()}>{t('groups.reply')}</button>
             </form>
           </article>
@@ -282,7 +288,8 @@
   .layout { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; align-items: start; }
   .list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; }
   .list button { position: relative; display: grid; gap: 2px; width: 100%; text-align: left; border: 0; background: none; padding: 10px; border-radius: 8px; color: var(--text-primary); font: inherit; cursor: pointer; }
-  .list button:hover, .list button.active { background: var(--surface-2); }
+  .list button:hover, .list button[aria-current="true"] { background: var(--surface-2); }
+  .list button[aria-current="true"] strong { text-decoration: underline; }
   .unread { position: absolute; right: 10px; bottom: 10px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 0.7rem; font-weight: 700; display: grid; place-items: center; padding: 0 5px; }
   .feed { display: grid; gap: 12px; min-width: 0; }
   .top h2 { margin: 0; }
@@ -294,7 +301,7 @@
   .badge { font-size: 0.7rem; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-secondary); }
   .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .chip { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 2px 8px; font-size: 0.8rem; cursor: pointer; }
-  .chip.mine { border-color: var(--accent); background: var(--surface-2); }
+  .chip.mine { font-weight: 700; border-color: var(--accent-text); background: var(--surface-2); }
   .pick { position: relative; }
   .menu { position: absolute; z-index: 5; top: 110%; left: 0; display: flex; gap: 2px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 999px; padding: 2px 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); }
   .menu button { border: 0; background: none; font-size: 1.1rem; padding: 2px 4px; cursor: pointer; }

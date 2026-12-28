@@ -5,6 +5,7 @@
   Recovery codes are shown once.
 -->
 <script lang="ts">
+  import { accountStep } from '../lib/focus';
   import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
   import { t } from '../lib/i18n.svelte';
@@ -87,7 +88,7 @@
   {#if !status}
     {#if !error}<p class="muted small">{t('common.loading')}</p>{/if}
   {:else if step === 'codes'}
-    <p>{t('twoFactor.saveTheseRecoveryCodes')}</p>
+    <p tabindex="-1" use:accountStep>{t('twoFactor.saveTheseRecoveryCodes')}</p>
     <ol class="codes">{#each codes as c}<li><code>{c}</code></li>{/each}</ol>
     <div class="row">
       <button aria-live="polite" type="button" onclick={copyCodes}>{copied ? t('twoFactor.copied') : t('twoFactor.copy')}</button>
@@ -100,8 +101,8 @@
     {#if step === 'manage'}
       <form class="stack" onsubmit={manage}>
         <p class="small">{action === 'recovery' ? t('twoFactor.confirmRecovery') : t('twoFactor.confirmDisable')}</p>
-        <label>{t('twoFactor.password')} <input type="password" bind:value={password} required autocomplete="current-password" /></label>
-        <label>{t('twoFactor.code')} <input bind:value={code} required autocomplete="one-time-code" maxlength="20" spellcheck="false" /></label>
+        <label>{t('twoFactor.password')} <input use:accountStep aria-describedby={error ? 'twofactor-error' : undefined} type="password" bind:value={password} required autocomplete="current-password" /></label>
+        <label>{t('twoFactor.code')} <input aria-describedby={error ? 'twofactor-error' : undefined} bind:value={code} required autocomplete="one-time-code" maxlength="20" spellcheck="false" /></label>
         <div class="row">
           <button class={action === 'disable' ? 'danger' : 'primary'} disabled={busy}>{action === 'recovery' ? t('twoFactor.makeCodes') : t('twoFactor.turnOff')}</button>
           <button type="button" onclick={() => { reset(); step = 'idle'; }}>{t('common.cancel')}</button>
@@ -115,21 +116,21 @@
     {/if}
   {:else if step === 'password'}
     <form class="stack" onsubmit={begin}>
-      <label>{t('twoFactor.password2')} <input type="password" bind:value={password} required autocomplete="current-password" /></label>
+      <label>{t('twoFactor.password2')} <input use:accountStep aria-describedby={error ? 'twofactor-error' : undefined} type="password" bind:value={password} required autocomplete="current-password" /></label>
       <div class="row">
         <button class="primary" disabled={busy}>{t('twoFactor.next')}</button>
         <button type="button" onclick={() => { reset(); step = 'idle'; }}>{t('common.cancel')}</button>
       </div>
     </form>
   {:else if step === 'scan' && setup}
-    <p class="small">{t('twoFactor.scanAuthenticatorAppExample')}</p>
+    <p class="small" tabindex="-1" use:accountStep>{t('twoFactor.scanAuthenticatorAppExample')}</p>
     <div class="scan">
       <QrCode text={setup.uri} size={200} label={t('twoFactor.qrLabel')} />
       <div class="stack">
         <p class="small muted">{t('twoFactor.cantScanTypeKey')}</p>
         <code class="key">{grouped}</code>
         <form class="stack" onsubmit={confirm}>
-          <label>{t('twoFactor.codeFromApp')} <input bind:value={code} required autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{'{'}6{'}'}" /></label>
+          <label>{t('twoFactor.codeFromApp')} <input aria-describedby={error ? 'twofactor-error' : undefined} bind:value={code} required autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{'{'}6{'}'}" /></label>
           <div class="row">
             <button class="primary" disabled={busy}>{t('twoFactor.turn')}</button>
             <button type="button" onclick={() => { reset(); step = 'idle'; }}>{t('common.cancel')}</button>
@@ -141,8 +142,8 @@
     <p class="small">{t('twoFactor.offSigningAlsoNeeds')}</p>
     <button type="button" class="primary" onclick={() => { step = 'password'; }}>{t('twoFactor.turn')}</button>
   {/if}
-  {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-  {#if message}<p class="small" role="status">{message}</p>{/if}
+  {#if error}<p class="error small" role="alert" id="twofactor-error">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
+  <p class="small" role="status" class:sr-only={!message}>{message}</p>
 </section>
 
 <style>
@@ -154,5 +155,5 @@
   .key { font-size: 1rem; letter-spacing: 0.05em; user-select: all; max-width: 22ch; }
   .codes { columns: 2; padding-left: 1.5em; font-size: 1rem; }
   .codes li { margin: 2px 0; }
-  .warn { color: var(--warning, #b45309); }
+  .warn { color: var(--warning-text); }
 </style>

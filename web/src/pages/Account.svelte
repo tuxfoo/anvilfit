@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { accountStep } from '../lib/focus';
   import ProfilePicture from '../components/ProfilePicture.svelte';
   import { latestOnly } from '../lib/latest';
   import Resource from '../components/Resource.svelte';
@@ -22,18 +23,28 @@
 
   let coaches = $state<{ id: string; email: string; displayName: string }[] | null>(null);
   let sharingBusy = $state(false);
+  let settingError = $state('');
+  let failedSetting = $state<HTMLInputElement>();
+  let settingsSaved = $state(false);
   async function saveCheckbox(input: HTMLInputElement, change: SettingsChange) {
     if (!session.settings || sharingBusy) return;
     const previous = !input.checked;
-    sharingBusy = true; error = '';
-    try { await saveSettings(change); }
+    sharingBusy = true; failedSetting = undefined; settingsSaved = false;
+    try { await saveSettings(change); settingsSaved = true; }
     catch (e) {
       // The browser toggled the checkbox even though the saved settings didn't change.
       input.checked = previous;
-      error = e instanceof Error ? e.message : t('common.couldNotSave');
+      failedSetting = input;
+      settingError = e instanceof Error ? e.message : t('common.couldNotSave');
     }
     finally { sharingBusy = false; }
   }
+  $effect(() => {
+    const field = failedSetting;
+    if (!field) return;
+    field.setAttribute('aria-describedby', 'setting-error');
+    return () => field.removeAttribute('aria-describedby');
+  });
   const MEMBER_KINDS = $derived((['exercise_session', 'nutrition', 'body_measurement', 'progress_photo', 'mood'] as const).map((k) => [k, t(`account.memberKind.${k}`)] as const));
   // Which bell items are pushed to devices (staff also get their members' entries).
   const PUSH_KINDS = $derived([
@@ -180,9 +191,10 @@
     try { blocked = await api.del<typeof blocked>(`/blocks/${id}`); } catch (e) { error = e instanceof Error ? e.message : t('account.couldNotUnblock'); }
   });
 
+  let fileError = $state('');
   async function pick(e: Event) {
     file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
-    preview = null; result = null; error = '';
+    preview = null; result = null; fileError = error = '';
     if (!file) return;
     if (busy) return;
     busy = true;
@@ -190,7 +202,7 @@
       preview = await api.upload<ImportPreview>('/account/import/preview', file);
       chosen = Object.fromEntries(preview.categories.map((c) => [c.kind, true]));
       includeSettings = false;
-    } catch (err) { error = err instanceof Error ? err.message : t('account.couldNotRead'); }
+    } catch (err) { fileError = err instanceof Error ? err.message : t('account.couldNotRead'); }
     finally { busy = false; }
   }
 
@@ -227,6 +239,8 @@
 <Resource read={() => loadRules()} apply={(r) => { rules = r; }} />
 
 <h1>{t('account.account')}</h1>
+{#if failedSetting}<p class="error" id="setting-error" role="alert">{settingError}</p>{/if}
+<span class="sr-only" role="status">{settingsSaved ? t('settings.saved') : ''}</span>
 {#if devicesError}<p class="error" role="alert">{devicesError} <button onclick={() => { devicesError = ''; loadDevices(); }}>{t('common.retry')}</button></p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -240,12 +254,12 @@
   {/if}
   <h2>{t('account.yourName')}</h2>
   <form class="name-row" onsubmit={saveName}>
-    <label>{t('account.name')} <input bind:value={name} maxlength="60" autocomplete="name" placeholder={t('account.namePlaceholder')} /></label>
+    <label>{t('account.name')} <input bind:value={name} aria-describedby={nameError ? 'name-error' : undefined} maxlength="60" autocomplete="name" placeholder={t('account.namePlaceholder')} /></label>
     <button class="primary" disabled={nameBusy || name.trim() === (session.me?.displayName ?? '')}>{t('common.save')}</button>
   </form>
   <p class="small muted">{t('account.nameHint')}</p>
-  {#if nameError}<p class="error small" role="alert">{nameError}</p>{/if}
-  {#if nameMsg}<p class="small" role="status">{nameMsg}</p>{/if}
+  {#if nameError}<p class="error small" id="name-error" role="alert">{nameError}</p>{/if}
+  <p class="small" role="status" class:sr-only={!nameMsg}>{nameMsg}</p>
 </section>
 
 <section class="card section">
@@ -316,7 +330,7 @@
       {/if}
     </div>
   {/if}
-  {#if pushMsg}<p class="small" role="status">{pushMsg}</p>{/if}
+  <p class="small" role="status" class:sr-only={!pushMsg}>{pushMsg}</p>
   {#if devices.length && session.settings}
     <fieldset class="share">
       <legend class="small">{t('account.sendMyDevices')}</legend>
@@ -362,7 +376,8 @@
   <section class="card">
     <h2>{t('account.import')}</h2>
     <p class="muted small">{t('account.importAnvilfitExportYoull')}</p>
-    <input type="file" accept=".zip,application/zip" disabled={busy} onchange={pick} aria-label={t('account.exportFile')} />
+    <input type="file" accept=".zip,application/zip" disabled={busy} onchange={pick} aria-label={t('account.exportFile')} aria-describedby={fileError ? 'file-error' : undefined} />
+    {#if fileError}<p id="file-error" role="alert" class="error small">{fileError}</p>{/if}
 
     {#if preview}
       <div class="grid preview">
@@ -396,11 +411,11 @@
       </div>
     {/if}
 
-    {#if result}
-      <p role="status" class="small">
+    <p role="status" class="small" class:sr-only={!result}>
+      {#if result}
         {t('account.imported', { count: result.imported })}{result.unchanged ? t('account.alreadyHere', { count: result.unchanged }) : ''}{result.skipped ? t('account.skippedByChoice', { count: result.skipped }) : ''}{result.rejected ? t('account.rejected', { count: result.rejected }) : ''}{result.settingsImported ? t('account.settingsImported') : ''}{t('account.end')}
-      </p>
-    {/if}
+      {/if}
+    </p>
   </section>
 </div>
 
@@ -415,7 +430,7 @@
   </div>
   <p class="muted small">{t('account.browsersPhonesSignedAccount')}</p>
   {#if sessError}<p class="error small" role="alert">{sessError} <button onclick={() => { sessError = ''; loadSessions(); }}>{t('common.reload')}</button></p>{/if}
-  {#if sessMsg}<p class="small" role="status">{sessMsg}</p>{/if}
+  <p class="small" role="status" class:sr-only={!sessMsg}>{sessMsg}</p>
   <ul class="sessions">
     {#each allSessions ? sessions : sessions.slice(0, 8) as s (s.id)}
       <li>
@@ -441,7 +456,7 @@
       <label>{t('account.newPasswordAgain')} <input type="password" autocomplete="new-password" minlength="10" bind:value={pw.repeat} aria-invalid={pwError === t('account.passwordsDiffer')} aria-describedby={pwError ? 'account-error' : undefined} required /></label>
       <p class="muted small">{t('account.least10CharactersChanging')}</p>
       {#if pwError}<p class="error small" id="account-error" role="alert">{pwError}</p>{/if}
-      {#if pwMsg}<p class="small" role="status">{pwMsg}</p>{/if}
+      <p class="small" role="status" class:sr-only={!pwMsg}>{pwMsg}</p>
       <div><button class="primary" disabled={pwBusy}>{pwBusy ? t('account.changing') : t('account.changePassword')}</button></div>
     </form>
   </section>
@@ -455,16 +470,16 @@
       <button class="danger" onclick={() => (deleting = true)}>{t('account.deleteMyAccount')}</button>
     {:else}
       <form class="grid" onsubmit={deleteAccount}>
-        <div class="backup">
-          {#if exported}<p class="small" role="status">{t('account.copyDownloadedKeepSomewhere')}</p>
-          {:else}
+        <div class="backup" tabindex="-1" use:accountStep>
+          <p class="small" role="status" class:sr-only={!exported}>{exported ? t('account.copyDownloadedKeepSomewhere') : ''}</p>
+          {#if !exported}
             <p class="small"><Trans key="account.keepCopy">{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
             <button type="button" onclick={doExport} disabled={exporting}>{exporting ? t('account.preparing') : t('account.downloadCopy')}</button>
           {/if}
         </div>
         <label>{t('account.typeDeleteConfirm')} <input bind:value={delConfirm} required autocomplete="off" /></label>
-        <label>{t('account.password')} <input type="password" autocomplete="current-password" bind:value={delPassword} required /></label>
-        {#if delError}<p class="error small" role="alert">{delError}</p>{/if}
+        <label>{t('account.password')} <input type="password" autocomplete="current-password" bind:value={delPassword} aria-describedby={delError ? 'delete-error' : undefined} required /></label>
+        {#if delError}<p class="error small" id="delete-error" role="alert">{delError}</p>{/if}
         <div class="row">
           <button class="danger" disabled={delBusy || delConfirm.trim() !== 'DELETE' || !delPassword}>{delBusy ? t('account.deleting') : t('account.deleteEverything')}</button>
           <button type="button" onclick={() => { deleting = false; delPassword = ''; delConfirm = ''; delError = ''; }}>{t('common.cancel')}</button>

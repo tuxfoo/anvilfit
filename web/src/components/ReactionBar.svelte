@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Quick reactions on an entry or comment: existing ones as toggles, plus a picker. -->
 <script lang="ts">
+  import { reactionPicker } from '../lib/focus';
   import { num } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
   import { api, forMember } from '../lib/api';
@@ -37,7 +38,7 @@
     <button type="button" class="chip" class:mine={r.mine} aria-pressed={r.mine} title={names(r)} onclick={() => toggle(r.emoji)}
       aria-label={t(r.mine ? 'reactions.whoMine' : 'reactions.who', { emoji: r.emoji, count: r.count, names: names(r) })}>{r.emoji} {num(r.count)}</button>
   {/each}
-  <span class="pick">
+  <span class="pick" use:reactionPicker>
     <button type="button" class="chip add" bind:this={trigger} aria-label={t('reactions.add')} aria-expanded={picking} onclick={() => (picking = !picking)}>+ 🙂</button>
     {#if picking}
       <span class="menu" role="group" aria-label={t('reactions.group')}>
@@ -50,7 +51,7 @@
 <style>
   .bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .chip { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 1px 8px; font-size: 0.85rem; cursor: pointer; color: var(--text-primary); line-height: 1.5; }
-  .chip.mine { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); }
+  .chip.mine { font-weight: 700; border-color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); }
   .small .chip { font-size: 0.75rem; padding: 0 6px; }
   .add { color: var(--text-secondary); }
   .pick { position: relative; }

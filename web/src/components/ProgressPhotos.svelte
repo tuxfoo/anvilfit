@@ -151,7 +151,7 @@
     </div>
     {#if atFromPhoto && at === atFromPhoto}<p class="small muted">{t('progressPhotos.dateTimeFromPhoto')}</p>{/if}
     {#if error}<p class="error small" id="photos-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-    {#if saved}<p class="small" role="status">{saved}</p>{/if}
+    <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
     <div><button class="primary" disabled={busy || uploading != null}>{t('progressPhotos.savePhotos')}</button></div>
   </form>
 
@@ -215,7 +215,7 @@
   .slot { display: grid; gap: 6px; justify-items: start; }
   .add { width: 100px; height: 150px; border: 1px dashed var(--border); border-radius: 8px; display: grid; place-items: center; cursor: pointer; color: var(--text-secondary); }
   .add.busy { cursor: progress; }
-  .add:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .add:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .add input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .wrap { flex-wrap: wrap; gap: 12px; align-items: end; }
   .grow { flex: 1; min-width: 200px; }

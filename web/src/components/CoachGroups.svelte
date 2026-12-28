@@ -4,6 +4,7 @@
      assigned to them, edits or deletes it, runs its chat, and can leave. Admins see every group and can
      edit or delete any, with any member, without coaching it; they coach one only by adding themselves. -->
 <script lang="ts">
+  import { focusOnOpen } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { latestOnly } from '../lib/latest';
   import { onceWhileBusy } from '../lib/resilience';
@@ -101,7 +102,7 @@
   </div>
   {#if editing}
     <form class="edit" onsubmit={save}>
-      <label>{t('coachGroups.name')} <input bind:value={editing.name} maxlength="80" required placeholder={t('coachGroups.eG12Week')} /></label>
+      <label>{t('coachGroups.name')} <input use:focusOnOpen bind:value={editing.name} maxlength="80" required placeholder={t('coachGroups.eG12Week')} /></label>
       <fieldset>
         <legend class="small">{t('coachGroups.members')}</legend>
         {#if !pickable.length && !editing.others.length}

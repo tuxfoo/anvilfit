@@ -2,6 +2,7 @@
 <!-- Mood day by day: each day's average check-in on the five-face scale. Days without a check-in
      leave a gap. Hover a day for its check-ins; click to pick it. -->
 <script lang="ts">
+  import { focusOverflow } from '../lib/focus';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { linear } from '../lib/chart';
   import { num, addDays, time } from '../lib/format';
@@ -58,13 +59,13 @@
     <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? t('mood.trends.showChart') : t('mood.trends.showTable')}</button>
   </div>
   {#if showTable}
-    <div class="table-wrap">
+    <div use:focusOverflow class="table-wrap">
       <table>
         <thead><tr><th>{t('mood.day')}</th><th class="num">{t('mood.checkIns')}</th><th>{t('mood.average')}</th><th>{t('mood.moods')}</th></tr></thead>
         <tbody>
           {#each [...days].reverse() as d (d.date)}
             <tr>
-              <td>{#if onpick}<button class="entry" onclick={() => onpick(d.date)}>{fmtLong(d.date)}</button>{:else}{fmtLong(d.date)}{/if}</td>
+              <td>{#if onpick}<button class="entry" aria-pressed={selected === d.date} onclick={() => onpick(d.date)}>{fmtLong(d.date)}</button>{:else}{fmtLong(d.date)}{/if}</td>
               <td class="num">{num(d.count)}</td>
               <td>{moodOf(Math.round(d.avg)).face} {num(d.avg, 1)}</td>
               <td>{d.records.map((x) => moodOf(x.payload.mood).label).join(', ')}</td>
@@ -122,7 +123,8 @@
   .tick { font-size: 11px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
   .line { fill: none; stroke: var(--mood-line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .dot { fill: var(--mood-line); stroke: var(--surface-1); stroke-width: 2; }
-  .dot.on { stroke: var(--text-primary); }
+  .dot.on { stroke: var(--text-primary); stroke-width: 4; }
+  .entry[aria-pressed="true"] { font-weight: 700; }
   .sel { fill: var(--surface-2); stroke: var(--border); }
   .tooltip { position: absolute; top: 40px; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; box-shadow: 0 2px 8px rgba(0,0,0,.12); min-width: 170px; }
   .strong { font-weight: 600; }

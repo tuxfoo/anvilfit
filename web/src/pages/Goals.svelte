@@ -3,6 +3,7 @@
      floor; macros) that end with the calorie and macro targets they give, worked out on the server
      like Today's. It only fills in the ordinary settings, which stay editable by hand afterwards. -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { latestOnly } from '../lib/latest';
   import { intlLocale, t, type MessageKey } from '../lib/i18n.svelte';
   import { api, newId } from '../lib/api';
@@ -116,13 +117,19 @@
 
   const visible = $derived(STEPS.filter((s) => s !== 'pace' || aim !== 'keep'));
   const index = $derived(visible.indexOf(step));
+  let stepHeading = $state<HTMLHeadingElement>();
+  async function changeStep(target: Step) {
+    step = target;
+    await tick();
+    stepHeading?.focus();
+  }
   async function next() {
     if (blocker) return;
     if (step === 'aim' && !paces.some((p) => Math.abs(p - pace) < 0.01)) pace = paces[1];
-    step = visible[index + 1];
+    await changeStep(visible[index + 1]);
     if (step === 'review') await refresh();
   }
-  const back = () => { step = visible[Math.max(0, index - 1)]; };
+  const back = () => changeStep(visible[Math.max(0, index - 1)]);
 
   /** When the goal weight would be reached at this pace. */
   const reachBy = $derived.by(() => {
@@ -164,7 +171,7 @@
 </ol>
 
 <section class="card wizard">
-  <h2>{stepTitle(step)}</h2>
+  <h2 bind:this={stepHeading} tabindex="-1">{stepTitle(step)}</h2>
 
   {#if step === 'aim'}
     <div class="choices" role="radiogroup" aria-label={t('goals.step.aim')}>
@@ -277,7 +284,7 @@
   {/if}
 
   {#if error}<p class="error" role="alert">{error}{#if step === 'review'} <button type="button" onclick={refresh}>{t('common.reload')}</button>{/if}</p>{/if}
-  {#if blocker}<p class="small warn" id="goal-error" role="status">{t(blocker)}</p>{/if}
+  <p class="small warn" id="goal-error" role="status" class:sr-only={!blocker}>{blocker ? t(blocker) : ''}</p>
 
   <div class="nav">
     {#if index > 0}<button onclick={back} disabled={busy}>{t('goals.back')}</button>{:else}<button onclick={() => go('settings')}>{t('common.cancel')}</button>{/if}
@@ -295,14 +302,14 @@
   .progress li { counter-increment: s; font-size: 0.8rem; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
   .progress li::before { content: counter(s) '. '; }
   .progress li.done { color: var(--text-primary); }
-  .progress li.current { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .progress li.current { background: var(--accent); border-color: var(--accent-text); color: var(--accent-ink); font-weight: 600; }
   .wizard { max-width: 720px; display: grid; gap: 12px; }
   h2 { margin: 0; font-size: 1.2rem; }
   .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; }
   .choice { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; color: var(--text-primary); font-size: 1rem; }
-  .choice.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .choice.on { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent); }
   .choice input { position: absolute; opacity: 0; pointer-events: none; }
-  .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
   .radio { display: flex; gap: 8px; align-items: flex-start; font-size: 1rem; color: var(--text-primary); padding: 4px 0; }
   .radio input { margin-top: 4px; }
   .inline { display: flex; align-items: center; gap: 8px; }

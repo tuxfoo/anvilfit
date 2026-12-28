@@ -141,7 +141,7 @@
       if (!live) return;
       dayThread = t.id;
       // ?thread=1 (from a notification): scroll to it once it's there.
-      if (route.params.get('thread')) timer = setTimeout(() => dayCard?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+      if (route.params.get('thread')) timer = setTimeout(() => dayCard?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' }), 300);
     }).catch((e) => { if (live) error = e.message; });
     return () => { live = false; clearTimeout(timer); };
   });
@@ -310,7 +310,7 @@
             {/each}
           </ul>
         {/if}
-        <a class="small" href={date === todayIn(tz()) ? '#/heart' : `#/heart?date=${date}`}>{t('today.seeHeart')}</a>
+        <a class="small standalone" href={date === todayIn(tz()) ? '#/heart' : `#/heart?date=${date}`}>{t('today.seeHeart')}</a>
       </div>
     </div>
   </section>

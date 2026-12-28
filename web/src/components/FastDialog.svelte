@@ -134,5 +134,5 @@
   .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 12px; margin: 12px 0; }
   dt { font-size: 0.8rem; color: var(--text-secondary); }
   dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .ok { font-size: 0.8rem; font-weight: 500; color: var(--good, #2e7d32); margin-left: 4px; }
+  .ok { font-size: 0.8rem; font-weight: 500; color: var(--good-text); margin-left: 4px; }
 </style>

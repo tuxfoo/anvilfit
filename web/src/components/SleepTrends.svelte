@@ -2,6 +2,7 @@
 <!-- Sleep over many nights: time asleep per night split by stage (deep at the bottom), and when each
      night started and ended. Both share one hover; clicking a night opens it. -->
 <script lang="ts">
+  import { focusOverflow } from '../lib/focus';
   import Trans from './Trans.svelte';
   import { chartDate } from '../lib/trends';
   import { t } from '../lib/i18n.svelte';
@@ -11,6 +12,10 @@
 
   let { nights, pivot, tz, onopen, scores = new Map() }: { nights: Night[]; pivot: number; tz: string; onopen?: (n: Night) => void; scores?: Map<string, SleepScore> } = $props();
 
+  const patternId = $props.id();
+  // Use the same fills for the column segments and their legend swatches.
+  const patterns = { deep: '', light: 'M0 3H6', asleep: 'M3 0V6', rem: 'M0 6L6 0', awake: 'M0 0L6 6', none: 'M0 3H6M3 0V6' };
+  const paint = (key: keyof typeof patterns) => `url(#${patternId}-${key})`;
   let width = $state(800);
   let showTable = $state(false);
   const m = { l: 66, r: 30, t: 12, b: 26 }; // room for "10:00 PM" on the clock axis
@@ -61,16 +66,26 @@
 </script>
 
 <div class="trends" bind:clientWidth={width}>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <defs>
+      {#each Object.entries(patterns) as [key, d]}
+        <pattern id={`${patternId}-${key}`} width="6" height="6" patternUnits="userSpaceOnUse">
+          <rect width="6" height="6" class="st-{key}" />
+          {#if d}<path {d} stroke="var(--surface-1)" stroke-width="1.3" />{/if}
+        </pattern>
+      {/each}
+    </defs>
+  </svg>
   <div class="spread top">
     <div class="legend small" aria-label={t('sleep.legend')}>
-      {#each presentKeys as k (k)}<span><i class="sw st-{k}"></i>{label(k)}</span>{/each}
-      {#if anyUnstaged}<span><i class="sw st-none"></i>{t('sleep.trends.unstaged')}</span>{/if}
+      {#each presentKeys as k (k)}<span><svg class="sw" aria-hidden="true"><rect width="12" height="12" fill={paint(k)} /></svg>{label(k)}</span>{/each}
+      {#if anyUnstaged}<span><svg class="sw" aria-hidden="true"><rect width="12" height="12" fill={paint('none')} /></svg>{t('sleep.trends.unstaged')}</span>{/if}
     </div>
     <button class="small" onclick={() => (showTable = !showTable)}>{showTable ? t('sleep.trends.showCharts') : t('sleep.trends.showTable')}</button>
   </div>
 
   {#if showTable}
-    <div class="table-wrap">
+    <div use:focusOverflow class="table-wrap">
       <table>
         <thead><tr><th>{t('sleep.nightWokeUp')}</th><th class="num">{t('sleep.bedtime')}</th><th class="num">{t('sleep.woke')}</th><th class="num">{t('sleep.score')}</th><th class="num">{t('sleep.asleep')}</th><th class="num">{t('sleep.bed')}</th>
           {#each presentKeys as k (k)}<th class="num">{label(k)}</th>{/each}</tr></thead>
@@ -108,9 +123,9 @@
           {@const top = y1(below + s.min)}
           {@const base = y1(below)}
           {#if j === parts.length - 1}
-            <path d={barPath(left, top, barW, base - (j ? 1 : 0))} class="st-{s.key}" />
+            <path d={barPath(left, top, barW, base - (j ? 1 : 0))} fill={paint(s.key)} />
           {:else}
-            <rect x={left} y={top + 1} width={barW} height={Math.max(0, base - top - (j ? 2 : 1))} class="st-{s.key}" />
+            <rect x={left} y={top + 1} width={barW} height={Math.max(0, base - top - (j ? 2 : 1))} fill={paint(s.key)} />
           {/if}
         {/each}
         {#if i % labelEvery === 0}<text x={cx(i)} y={H1 - 8} text-anchor="middle" class="tick">{fmtDate(x.date)}</text>{/if}
@@ -142,7 +157,7 @@
         <div>{clockFromNoon(beds[hover], pivot)}–{clockFromNoon(wakes[hover], pivot)}{x.periods.length > 1 ? ` · ${t('sleep.extraNaps', { count: x.periods.length - 1 })}` : ''}</div>
         <div>{t('sleep.trends.asleepInBed', { asleep: duration(Math.round(x.asleepMin)), inBed: duration(Math.round(x.inBedMin)) })}</div>
         {#if scores.get(x.date)}{@const sc = scores.get(x.date)!}<div><Trans key="sleep.trends.score" values={{ score: sc.score, rating: scoreLabel(sc.score) }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></div>{/if}
-        {#each STACK.filter((k) => x.minutes[k]) as k (k)}<div><i class="sw st-{k}"></i> {label(k)} {duration(Math.round(x.minutes[k]!))}</div>{/each}
+        {#each STACK.filter((k) => x.minutes[k]) as k (k)}<div><svg class="sw" aria-hidden="true"><rect width="12" height="12" fill={paint(k)} /></svg> {label(k)} {duration(Math.round(x.minutes[k]!))}</div>{/each}
         {#if onopen}<div class="muted">{t('sleep.clickOpen')}</div>{/if}
       </div>
     {/if}
@@ -150,18 +165,12 @@
 </div>
 
 <style>
-  .trends {
-    position: relative; width: 100%;
-    /* The stage ramp from the night dialog: deeper sleep, stronger blue. */
-    --st-awake: #84b9f3; --st-rem: #519ced; --st-light: #2370cd; --st-deep: #0e3d7e; --st-none: #8a94a0; --st-sched: #2370cd;
-  }
-  @media (prefers-color-scheme: dark) {
-    .trends { --st-awake: #1757ac; --st-rem: #2370cd; --st-light: #338ced; --st-deep: #84b9f3; --st-none: #6b7480; --st-sched: #338ced; }
-  }
-  .st-awake { fill: var(--st-awake); background: var(--st-awake); } .st-rem { fill: var(--st-rem); background: var(--st-rem); }
-  .st-light, .st-asleep { fill: var(--st-light); background: var(--st-light); } .st-deep { fill: var(--st-deep); background: var(--st-deep); }
-  .st-none { fill: var(--st-none); background: var(--st-none); }
-  .sched { fill: var(--st-sched); }
+  .trends { position: relative; width: 100%; }
+  .st-awake { fill: var(--zone-1); }
+  .st-rem { fill: var(--zone-2); }
+  .st-light, .st-asleep, .sched { fill: var(--zone-3); }
+  .st-deep { fill: var(--zone-5); }
+  .st-none { fill: var(--hr-line); }
   h2 { font-size: 0.85rem; margin: 14px 0 4px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   svg { display: block; touch-action: pan-y; }
   .tick { font-size: 11px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }

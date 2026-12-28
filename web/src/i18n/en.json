@@ -1439,6 +1439,7 @@
     "asleep": "Asleep",
     "source": "Source",
     "noSleepLoggedDay": "No sleep logged for this day.",
+    "importSummary": "Files processed: {count}. Failed: {failed}.",
     "importingN": "Importing {n} of {count}…",
     "importing": "Importing…",
     "addedRoute": "Added the route to {name} ({when})",

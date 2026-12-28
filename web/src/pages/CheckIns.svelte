@@ -27,6 +27,7 @@
   let customVal = $state<number | null>(null);
   let records = $state<SyncRecord[]>([]);
   let error = $state('');
+  const measurementError = $derived(error === t('checkins.enterOne') ? 'measurement-error' : undefined);
   let saved = $state('');
   let busy = $state(false);
 
@@ -147,20 +148,20 @@
 {#if viewing}
   <p class="small"><Trans key="checkins.forMember" values={{ name: viewing.displayName || viewing.email }}>{#snippet strong(s: string)}<strong>{s}</strong>{/snippet}</Trans></p>
 {/if}
-<form class="card form" aria-describedby={error === t('checkins.enterOne') ? 'measurement-error' : undefined} oninput={checkIn.input} onsubmit={submit}>
+<form class="card form" aria-describedby={measurementError} oninput={checkIn.input} onsubmit={submit}>
   <label class="when">{t('checkins.dateTime')} <input type="datetime-local" bind:value={at} use:noFuture={tz()} required /></label>
   <fieldset>
     <legend>{t('checkins.body')}</legend>
     <div class="form-grid">
-      <label>{t('checkins.weightUnit', { unit: weightUnit(units()) })} <input type="number" step="0.1" min="20" max="700" bind:value={weightVal} /></label>
-      <label>{t('checkins.bodyFat')} <input type="number" step="0.1" min="2" max="75" bind:value={bodyFat} /></label>
+      <label>{t('checkins.weightUnit', { unit: weightUnit(units()) })} <input aria-describedby={measurementError} type="number" step="0.1" min="20" max="700" bind:value={weightVal} /></label>
+      <label>{t('checkins.bodyFat')} <input aria-describedby={measurementError} type="number" step="0.1" min="2" max="75" bind:value={bodyFat} /></label>
     </div>
   </fieldset>
   <fieldset>
     <legend>{t('checkins.tapeMeasurementsCm')}</legend>
     <div class="form-grid">
       {#each tape as [type, label]}
-        <label>{label} <input type="number" step="0.1" min="5" max="300" bind:value={tapeVals[type]} /></label>
+        <label>{label} <input aria-describedby={measurementError} type="number" step="0.1" min="5" max="300" bind:value={tapeVals[type]} /></label>
       {/each}
     </div>
   </fieldset>
@@ -168,11 +169,11 @@
     <legend>{t('checkins.custom')}</legend>
     <div class="form-grid">
       <label>{t('checkins.name')} <input bind:value={customName} placeholder={t('checkins.eGGripStrength')} /></label>
-      <label>{t('checkins.value')} <input type="number" step="any" bind:value={customVal} /></label>
+      <label>{t('checkins.value')} <input aria-describedby={measurementError} type="number" step="any" bind:value={customVal} /></label>
     </div>
   </fieldset>
   {#if error}<p class="error small" id="measurement-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-  {#if saved}<p class="small" role="status">{saved}</p>{/if}
+  <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
   <div><button class="primary" disabled={busy}>{t('checkins.saveCheck')}</button></div>
 </form>
 
@@ -226,7 +227,7 @@
   .trends h2 { margin: 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 3px 12px; font-size: 0.9rem; color: var(--text-primary); }
-  .chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); font-weight: 600; }
+  .chip[aria-pressed="true"] { border-color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); font-weight: 600; }
   .form { display: grid; gap: 14px; margin: 16px 0; }
   .when { max-width: 260px; }
   .history { display: grid; gap: 10px; }

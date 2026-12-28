@@ -61,7 +61,8 @@
   function reset() { editing = null; body = ''; photos = []; memberIds = []; groupIds = []; }
   function edit(a: Announcement) {
     editing = a; body = a.body; photos = a.photos ?? []; memberIds = a.members.map((m) => m.id); groupIds = a.groups.map((g) => g.id); saved = ''; error = '';
-    formEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    formEl?.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')?.focus({ preventScroll: true });
+    formEl?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   }
   const remove = onceWhileBusy(async (a: Announcement) => {
     if (!confirm(t('coachAnnouncements.confirmDelete'))) return;
@@ -79,7 +80,7 @@
       bind:value={body} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
     <PhotoAttach bind:photos />
     {#if error}<p class="error small" id="coachAnnouncements-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-    {#if saved}<p class="small" role="status">{saved}</p>{/if}
+    <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
     <div class="row">
       <button class="primary" disabled={busy}>{editing ? t('coachAnnouncements.saveChanges') : t('coachAnnouncements.post')}</button>
       {#if editing}<button type="button" onclick={reset}>{t('common.cancel')}</button>{/if}

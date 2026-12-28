@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { focusOverflow } from '../lib/focus';
   import { t } from '../lib/i18n.svelte';
   import { settingsDiff } from '../lib/settingsDiff';
   import { fromKg, toKg, weightUnit } from '../lib/format';
@@ -95,7 +96,7 @@
 
 <h1>{t('settings.title')}</h1>
 {#if !session.viewing}<LanguagePicker />{/if}
-<form class="grid" onsubmit={save} oninput={() => { dirty = true; message = ''; }} onchange={() => { dirty = true; message = ''; }}>
+<form class="grid" aria-describedby={error ? 'settings-error' : undefined} onsubmit={save} oninput={() => { dirty = true; message = ''; }} onchange={() => { dirty = true; message = ''; }}>
   <fieldset class="card">
     <legend>{t('settings.profile.title')}</legend>
     <label class="check"><input type="checkbox" bind:checked={hasProfile} /> {t('settings.profile.use')}</label>
@@ -171,7 +172,7 @@
         {@const n = setCount(g.items.map((i) => i.key))}
         <details open={g.group === 'MACROS' || n > 0}>
           <summary>{g.label}{n ? t('settings.nutrition.setCount', { n }) : ''}</summary>
-          <div class="table-scroll"><table class="goals">
+          <div use:focusOverflow class="table-scroll"><table class="goals">
             <thead><tr><th>{t('settings.nutrition.nutrient')}</th><th>{t('settings.nutrition.dailyGoal')}</th><th>{t('settings.nutrition.dailyLimit')}</th></tr></thead>
             <tbody>
               {#each g.items as item}
@@ -255,8 +256,8 @@
     <button type="button" class="small-btn" onclick={() => { s.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; dirty = true; }}>{t('settings.display.browserZone')}</button>
   </fieldset>
 
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if message}<p role="status">{message}</p>{/if}
+  {#if error}<p class="error" id="settings-error" role="alert">{error}</p>{/if}
+  <p role="status" class:sr-only={!message}>{message}</p>
   <div class="writes" class:dirty>
     <button class="primary">{t('settings.save')}</button>
     {#if dirty}<span class="small">{t('settings.unsaved')}</span>{/if}

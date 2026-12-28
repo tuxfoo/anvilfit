@@ -3,6 +3,7 @@
      in two minutes) with an optional timer, see how earlier attempts went, and talk about them. Coaches
      viewing a member see the coaches' tasks read-only (and can comment); a member's own tasks are theirs alone. -->
 <script lang="ts">
+  import { focusOverflow } from '../lib/focus';
   import { commentKey, drafts } from '../lib/recovery.svelte';
   import { onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
@@ -208,7 +209,7 @@
   {@const what = targetText(p.target, units())}
   {#if what || p.exerciseId || p.details}
     <span class="part-info small muted">
-      {[what, p.details ?? ''].filter(Boolean).join(' · ')}{#if p.exerciseId}{what || p.details ? ' · ' : ''}<a href={`#/exercises?id=${p.exerciseId}`}>{tr('workouts.howTo')}</a>{/if}
+      {[what, p.details ?? ''].filter(Boolean).join(' · ')}{#if p.exerciseId}{what || p.details ? ' · ' : ''}<a class:standalone={!what && !p.details} href={`#/exercises?id=${p.exerciseId}`}>{tr('workouts.howTo')}</a>{/if}
     </span>
     {#if closestText(p)}<span class="part-info small muted">{closestText(p)}</span>{/if}
   {/if}
@@ -270,7 +271,7 @@
         <div class="row">
           <button class="primary" disabled={ownBusy}>{ownEditing ? tr('tasks.today.saveChanges') : tr('tasks.today.add')}</button>
           {#if ownEditing}<button type="button" onclick={resetOwn}>{tr('common.cancel')}</button>{/if}
-          {#if ownMsg}<span class="small" role="status">{ownMsg}</span>{/if}
+          <span class="small" role="status" class:sr-only={!ownMsg}>{ownMsg}</span>
         </div>
         {#if own.length}
           <ul class="own-list">
@@ -351,7 +352,7 @@
             {@const bests = bestsOf(t, h)}
             {#if !h.length}<p class="small muted body">{tr('tasks.today.noResults')}</p>
             {:else}
-              <div class="table-scroll"><table class="history small body">
+              <div use:focusOverflow class="table-scroll"><table class="history small body">
                 <thead><tr><th scope="col">{tr('tasks.today.day')}</th>{#if parts.length}<th scope="col">{tr('tasks.today.part')}</th>{/if}<th scope="col" class="num">{tr('tasks.today.result')}</th></tr></thead>
                 <tbody>
                   {#each [...h].reverse().slice(0, 20) as r (r.day + r.part)}

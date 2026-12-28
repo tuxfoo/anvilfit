@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Passkeys: sign in with the phone's or computer's lock (fingerprint, face, PIN) instead of a password. -->
 <script lang="ts">
+  import { accountStep } from '../lib/focus';
   import { latestOnly } from '../lib/latest';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -73,7 +74,7 @@
       <p class="small muted">{t('passkeys.browserCantMakePasskeys')}</p>
     {:else if adding}
       <form class="stack" onsubmit={add}>
-        <label>{t('passkeys.password')} <input type="password" bind:value={password} required autocomplete="current-password" /></label>
+        <label>{t('passkeys.password')} <input use:accountStep aria-describedby={error ? 'passkeys-error' : undefined} type="password" bind:value={password} required autocomplete="current-password" /></label>
         <label>{t('passkeys.name')} <input bind:value={label} maxlength="60" placeholder={t('passkeys.eGMyPhone')} /></label>
         <div class="row">
           <button class="primary" disabled={busy}>{busy ? t('passkeys.waiting') : t('passkeys.add')}</button>
@@ -84,8 +85,8 @@
       <button type="button" class="primary" onclick={() => { adding = true; message = ''; }}>{t('passkeys.addPasskeyDevice')}</button>
     {/if}
   {/if}
-  {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-  {#if message}<p class="small" role="status">{message}</p>{/if}
+  {#if error}<p class="error small" role="alert" id="passkeys-error">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
+  <p class="small" role="status" class:sr-only={!message}>{message}</p>
 </section>
 
 <style>

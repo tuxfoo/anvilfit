@@ -2,6 +2,7 @@
 <!-- Scheduling: book your coaches' sessions and keep them in your calendar; coaches publish sessions
      (a class, or open one-to-one slots), see who booked, and move or cancel them. -->
 <script lang="ts">
+  import { focusOnOpen } from '../lib/focus';
   import Resource from '../components/Resource.svelte';
   import { onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
@@ -44,7 +45,7 @@
     catch (e) {
       error = e instanceof Error ? e.message : t('common.somethingWrong');
       // The message shows at the top; on a phone the button pressed is far below it.
-      await tick(); document.querySelector('.schedule-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      await tick(); document.querySelector('.schedule-error')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       return false;
     }
     finally { busy = false; }
@@ -154,7 +155,7 @@
   </div>
 {/if}
 {#if error}<p class="error schedule-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
-{#if notice}<p class="ok" role="status">{notice}</p>{/if}
+<p class="ok" role="status" class:sr-only={!notice}>{notice}</p>
 
 {#if tab === 'book'}
   <section class="card">
@@ -251,7 +252,7 @@
             {#if editing?.id === s.id}
               <form class="edit" onsubmit={(e) => { e.preventDefault(); saveEdit(); }}>
                 <div class="fields">
-                  <label>{t('schedule.sessionTitle')}<input required bind:value={editing.title} maxlength="120" /></label>
+                  <label>{t('schedule.sessionTitle')}<input required use:focusOnOpen bind:value={editing.title} maxlength="120" /></label>
                   <label>{t('schedule.place')}<input bind:value={editing.location} maxlength="200" /></label>
                   <label>{t('schedule.date')}<input type="date" required bind:value={editing.date} /></label>
                   <label>{t('schedule.from')}<input type="time" required bind:value={editing.start} /></label>
@@ -311,7 +312,7 @@
 <style>
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 12px 0 16px; }
   .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 14px; color: var(--text-secondary); font-weight: 500; }
-  .tabs button.active { color: var(--text-primary); border-bottom-color: var(--accent); }
+  .tabs button.active { color: var(--text-primary); border-bottom-color: var(--accent-text); }
   .card { margin-bottom: 12px; }
   .card h2 { margin: 0 0 8px; font-size: 1.1rem; }
   h3 { font-size: 0.85rem; margin: 14px 0 6px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -340,5 +341,5 @@
   .small-btn { padding: 4px 10px; font-size: 0.85rem; }
   .link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent-text); font: inherit; }
   .link.danger { color: var(--danger, #c0392b); }
-  .ok { color: var(--success, #2e7d32); }
+  .ok { color: var(--good-text); }
 </style>

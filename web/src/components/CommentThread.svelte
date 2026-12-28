@@ -2,6 +2,7 @@
 <!-- The comment thread on one entry (workout or food): the member and their coaches talk about it.
      Coaches viewing a member can comment too; comments are saved on the member's entry. -->
 <script lang="ts">
+  import { focusOnOpen } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { commentKey, keepDraft } from '../lib/recovery.svelte';
   import { latestOnly } from '../lib/latest';
@@ -40,6 +41,8 @@
   // Adding older rows must not reset local toggles in already mounted ReactionBars.
   const reactions = new SvelteMap<string, ReactionCount[]>();
   let loading = $state(true);
+  const errorId = $props.id();
+  let errorField = $state('');
   let error = $state('');
   let body = $state('');
   let photos = $state<string[]>([]);
@@ -121,9 +124,9 @@
     const files = [...(input.files ?? [])].slice(0, MAX_COMMENT_PHOTOS - photos.length);
     input.value = '';
     if (busy) return;
-    busy = true; error = '';
+    busy = true; error = ''; errorField = '';
     try { for (const f of files) photos = [...photos, (await uploadPhoto(f, memberId ? { memberId } : { asMember: !!viewing })).id]; }
-    catch (err) { error = err instanceof Error ? err.message : t('comments.couldNotUpload'); }
+    catch (err) { errorField = 'photo'; error = err instanceof Error ? err.message : t('comments.couldNotUpload'); }
     finally { busy = false; }
   }
 
@@ -131,27 +134,27 @@
     e.preventDefault();
     if (!body.trim() && !photos.length && !voice) return;
     if (busy) return;
-    busy = true; error = '';
+    busy = true; error = ''; errorField = '';
     try {
       await api.post(at('/comments'), { recordId, body, photos, voice });
       body = ''; photos = []; voice = null;
       await load();
-    } catch (err) { error = err instanceof Error ? err.message : t('comments.couldNotPost'); }
+    } catch (err) { errorField = 'new'; error = err instanceof Error ? err.message : t('comments.couldNotPost'); }
     finally { busy = false; }
   }
 
   async function saveEdit(c: Comment) {
     if (busy) return;
-    busy = true; error = '';
+    busy = true; error = ''; errorField = '';
     try { await api.put(at(`/comments/${c.id}`), { body: editBody, photos: c.photos }); editing = null; await load(); }
-    catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
+    catch (err) { errorField = 'edit'; error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
   async function remove(c: Comment) {
     if (!confirm(c.mine ? t('comments.confirmDeleteOwn') : t('comments.confirmDeleteOther', { name: c.author?.displayName || c.author?.email || t('comments.someone') }))) return;
     if (busy) return;
-    busy = true; error = '';
+    busy = true; error = ''; errorField = '';
     try { await api.del(at(`/comments/${c.id}`)); await load(); }
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
     finally { busy = false; }
@@ -185,7 +188,7 @@
           </span>
         </div>
         {#if editing === c.id}
-          <textarea bind:value={editBody} rows="3" maxlength="4000" aria-label={t('comments.editLabel')}></textarea>
+          <textarea use:focusOnOpen aria-describedby={error && errorField === 'edit' ? errorId : undefined} bind:value={editBody} rows="3" maxlength="4000" aria-label={t('comments.editLabel')}></textarea>
           <div class="row"><button type="button" onclick={() => (editing = null)}>{t('common.cancel')}</button><button type="button" class="primary" disabled={busy} onclick={() => saveEdit(c)}>{t('common.save')}</button></div>
         {:else}
           {#if c.body}<Markdown source={c.body} />{/if}
@@ -200,7 +203,7 @@
       <p class="small muted">{empty ?? (viewing ? t('comments.emptyViewing', { name: viewing.displayName || viewing.email }) : t('comments.empty'))}</p>
     {/each}
     <form class="new" onsubmit={send}>
-      <textarea bind:value={body} rows="2" maxlength="4000" placeholder={placeholder ?? (viewing ? t('comments.placeholderViewing') : t('comments.placeholder'))} aria-label={t('comments.newLabel')}></textarea>
+      <textarea aria-describedby={error && errorField === 'new' ? errorId : undefined} bind:value={body} rows="2" maxlength="4000" placeholder={placeholder ?? (viewing ? t('comments.placeholderViewing') : t('comments.placeholder'))} aria-label={t('comments.newLabel')}></textarea>
       {#if photos.length}
         <div class="photos">
           {#each photos as p (p)}
@@ -212,7 +215,7 @@
         <span class="adds">
         <label class="attach small" class:disabled={busy || photos.length >= MAX_COMMENT_PHOTOS}>
           {t('comments.addPhoto')}
-          <input type="file" accept="image/*" multiple onchange={addPhotos} disabled={busy || photos.length >= MAX_COMMENT_PHOTOS} />
+          <input aria-describedby={error && errorField === 'photo' ? errorId : undefined} type="file" accept="image/*" multiple onchange={addPhotos} disabled={busy || photos.length >= MAX_COMMENT_PHOTOS} />
         </label>
         <VoiceRecorder bind:voice disabled={busy} {memberId} asMember={!memberId && !!viewing} />
         </span>
@@ -220,7 +223,7 @@
       </div>
     </form>
   {/if}
-  {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
+  {#if error}<p class="error small" id={errorId} role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
 </section>
 
 <ReportDialog bind:this={reportDialog} onblocked={load} />
@@ -242,7 +245,7 @@
   .attach { position: relative; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
   .attach.disabled { opacity: 0.5; cursor: default; }
   .attach input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  .attach:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .attach:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .pending { position: relative; }
   .x { position: absolute; top: 2px; right: 2px; border: 0; border-radius: 50%; width: 20px; height: 20px; padding: 0; font-size: 0.7rem; background: rgba(0,0,0,0.6); color: #fff; cursor: pointer; }
 </style>

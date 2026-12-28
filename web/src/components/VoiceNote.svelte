@@ -31,6 +31,6 @@
 {/if}
 
 <style>
-  audio { display: block; width: 100%; max-width: 320px; height: 36px; }
+  audio { display: block; width: 100%; max-width: 320px; height: max(36px, var(--target)); }
   .ph { display: inline-block; padding: 8px 12px; background: var(--surface-2); border-radius: 18px; }
 </style>

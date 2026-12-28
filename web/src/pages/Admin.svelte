@@ -22,6 +22,7 @@
   const OSM = { tileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap contributors', maxZoom: 19 };
   let mapForm = $state<MapSettings | null>(null);
 
+  let mapError = $state('');
   let mapMessage = $state('');
 
   interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; foodLookup: boolean; bookings: boolean }
@@ -59,6 +60,7 @@
   });
   let storage = $state<Record<string, number>>({});
   let quota = $state<number | null>(null);
+  let quotaError = $state('');
   let quotaMessage = $state('');
   const mb = (b: number | undefined) => (b ? t('admin.megabytes', { value: num(b / 1_048_576, b < 10_485_760 ? 1 : 0) }) : '—');
   let error = $state('');
@@ -101,13 +103,13 @@
     e.preventDefault();
     if (!settings || !mapForm) return;
     if (busy) return;
-    busy = true; error = ''; mapMessage = '';
+    busy = true; mapError = ''; mapMessage = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, map: mapForm });
       mapForm = { ...settings.map };
       resetMapSettings();
       mapMessage = t('admin.mapSaved');
-    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
+    } catch (err) { mapError = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
@@ -115,11 +117,11 @@
     e.preventDefault();
     if (!settings || quota == null) return;
     if (busy) return;
-    busy = true; error = ''; quotaMessage = '';
+    busy = true; quotaError = ''; quotaMessage = '';
     try {
       settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota });
       quotaMessage = quota ? t('admin.quotaSaved', { count: quota }) : t('admin.quotaNone');
-    } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
+    } catch (err) { quotaError = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
 
@@ -294,7 +296,7 @@
         </fieldset>
       </form>
       {#if bError}<p class="error small" id="admin-error" role="alert">{bError}</p>{/if}
-      {#if bMessage}<p class="small" role="status">{bMessage}</p>{/if}
+      <p class="small" role="status" class:sr-only={!bMessage}>{bMessage}</p>
     </section>
 
     {#if session.me.isAdmin}
@@ -343,18 +345,19 @@
           <h2>{t('admin.photoStorage')}</h2>
           {#if settings}
             <form class="row quota" onsubmit={saveQuota}>
-              <label>{t('admin.perAccountMb0')} <input type="number" min="0" max="10000000" bind:value={quota} required /></label>
+              <label>{t('admin.perAccountMb0')} <input type="number" min="0" max="10000000" bind:value={quota} aria-describedby={quotaError ? 'quota-error' : undefined} required /></label>
               <button class="primary" disabled={busy}>{t('common.save')}</button>
             </form>
             <p class="small muted">{t('admin.storageHelp', { total: mb(Object.values(storage).reduce((a, b) => a + b, 0)) })}</p>
-            {#if quotaMessage}<p class="small" role="status">{quotaMessage}</p>{/if}
+            {#if quotaError}<p class="error small" id="quota-error" role="alert">{quotaError}</p>{/if}
+            <p class="small" role="status" class:sr-only={!quotaMessage}>{quotaMessage}</p>
           {/if}
         </section>
 
         <section class="card">
           <h2>{t('admin.maps')}</h2>
           {#if mapForm}
-            <form class="mapform" onsubmit={saveMap}>
+            <form class="mapform" aria-describedby={mapError ? 'map-error' : undefined} onsubmit={saveMap}>
               <label class="check"><input type="checkbox" bind:checked={mapForm.enabled} /> {t('admin.showMapTilesUnder')}</label>
               <label>{t('admin.tileUrl')} <input bind:value={mapForm.tileUrl} required disabled={!mapForm.enabled} /></label>
               <label>{t('admin.attribution')} <input bind:value={mapForm.attribution} required maxlength="200" disabled={!mapForm.enabled} /></label>
@@ -366,7 +369,8 @@
                 <button class="primary" disabled={busy}>{t('common.save')}</button>
                 <button type="button" disabled={busy} onclick={() => (mapForm = { ...mapForm!, ...OSM })}>{t('admin.useOpenstreetmap')}</button>
               </div>
-              {#if mapMessage}<p class="small" role="status">{mapMessage}</p>{/if}
+              {#if mapError}<p class="error small" id="map-error" role="alert">{mapError}</p>{/if}
+              <p class="small" role="status" class:sr-only={!mapMessage}>{mapMessage}</p>
             </form>
           {/if}
         </section>
@@ -439,7 +443,7 @@
         </div>
       {/if}
     </section>
-      {#if message}<p class="small" role="status">{message}</p>{/if}
+      <p class="small" role="status" class:sr-only={!message}>{message}</p>
       <CoachAssignments {coaches} bind:assignments />
       <InviteLinks {coaches} groups={adminGroups} />
     </div>
@@ -468,7 +472,7 @@
   .logo-actions p { margin: 0; }
   .logo-actions button { justify-self: start; }
   .filebtn { display: inline-block; justify-self: start; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; color: var(--text-primary); background: var(--surface-1); }
-  .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .filebtn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .accent { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .accent input[type='color'] { width: 48px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 6px; }

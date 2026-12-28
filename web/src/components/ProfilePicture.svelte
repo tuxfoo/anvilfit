@@ -7,6 +7,7 @@
   let { id, name, picture = $bindable(), admin = false }: { id: string; name: string; picture?: string | null; admin?: boolean } = $props();
   let selected = $state<File>();
   let busy = $state(false);
+  const errorId = $props.id();
   let error = $state('');
 
   async function change(file?: File) {
@@ -29,7 +30,7 @@
   <Avatar {id} {name} {picture} size={admin ? 36 : 72} preview={selected} />
   {#if !admin}
     <label>{t('picture.choose')}
-      <input type="file" accept="image/png,image/jpeg" disabled={busy} onchange={e => {
+      <input aria-describedby={error ? errorId : undefined} type="file" accept="image/png,image/jpeg" disabled={busy} onchange={e => {
         selected = e.currentTarget.files?.[0];
         e.currentTarget.value = '';
         error = '';
@@ -43,7 +44,7 @@
     <button class="danger" disabled={busy} onclick={() => change()}>{t('picture.remove')}</button>
   {/if}
 </div>
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" id={errorId} role="alert">{error}</p>{/if}
 
 <style>
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }

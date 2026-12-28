@@ -11,23 +11,9 @@ export function showDialog(dialog: HTMLDialogElement) {
   if (title) title.autofocus = true;
   dialog.showModal();
 
-  // Native modals make the background inert, but Firefox can still tab into
-  // browser chrome. Recheck the ends as fields appear or become disabled.
-  function wrapFocus(event: KeyboardEvent) {
-    if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
-    if ((event.target as Element).closest('dialog') !== dialog) return;
-    const controls = [...dialog.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], summary, [tabindex]')]
-      .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') && el.checkVisibility({ visibilityProperty: true }));
-    const first = controls[0], last = controls.at(-1);
-    if (!first || !last) return;
-    if (event.shiftKey ? event.target === first || event.target === title : event.target === last) {
-      event.preventDefault();
-      (event.shiftKey ? last : first).focus();
-    }
-  }
-  dialog.addEventListener('keydown', wrapFocus);
+  const trap = trapFocus(dialog);
   dialog.addEventListener('close', () => {
-    dialog.removeEventListener('keydown', wrapFocus);
+    trap.destroy();
     if (!parent?.isConnected || dialog.open) return;
     function fallback() {
       if (document.activeElement !== document.body) return;
@@ -56,4 +42,26 @@ export function showDialog(dialog: HTMLDialogElement) {
     document.addEventListener('focusin', stop);
     observer.observe(parent, { childList: true, subtree: true });
   }, { once: true });
+}
+
+export function trapFocus(dialog: HTMLElement) {
+  // Native modals make the background inert, but Firefox can still tab into
+  // browser chrome. Recheck the ends as fields appear or become disabled.
+  function wrapFocus(event: KeyboardEvent) {
+    if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+    if ((event.target as Element).closest('dialog, [role=dialog]') !== dialog) return;
+    const controls = [...dialog.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], summary, [tabindex]')]
+      .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') && el.checkVisibility({ visibilityProperty: true }));
+    const first = controls[0], last = controls.at(-1);
+    if (!first || !last) {
+      event.preventDefault();
+      return;
+    }
+    if (event.shiftKey ? event.target === first || event.target === dialog || (event.target as HTMLElement).tabIndex < 0 : event.target === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
+  dialog.addEventListener('keydown', wrapFocus);
+  return { destroy: () => dialog.removeEventListener('keydown', wrapFocus) };
 }

@@ -54,7 +54,7 @@
   <h2>{t('adminEmail.title')}</h2>
   <p class="small muted">{t('adminEmail.intro')}</p>
   {#if s && view}
-    <form onsubmit={save}>
+    <form onsubmit={save} aria-describedby={error ? 'email-settings-error' : undefined}>
       <label class="check"><input type="checkbox" bind:checked={s.enabled} /> {t('adminEmail.enabled')}</label>
       {#if s.enabled}
         <div class="form-grid">
@@ -86,8 +86,8 @@
       </div>
     </form>
   {/if}
-  {#if message}<p class="small" role="status">{message}</p>{/if}
-  {#if error}<p class="small error" role="alert">{error}{#if !view} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button>{/if}</p>{/if}
+  <p class="small" role="status" class:sr-only={!message}>{message}</p>
+  {#if error}<p class="small error" id="email-settings-error" role="alert">{error}{#if !view} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.retry')}</button>{/if}</p>{/if}
 </section>
 
 <style>

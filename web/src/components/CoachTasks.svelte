@@ -68,7 +68,8 @@
     groupIds = (t.groups ?? (t.group ? [t.group] : [])).map((g) => g.id);
     form = { title: t.title, details: t.details ?? '', auto: t.auto?.kind ?? '', steps: t.auto?.target ?? 10000 };
     fields = fieldsFrom(t);
-    formEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    formEl?.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')?.focus({ preventScroll: true });
+    formEl?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   }
   function cancelEdit() { editing = null; form = blank(); fields = blankFields(todayIn(tz())); memberIds = []; groupIds = []; }
   let formEl = $state<HTMLFormElement>();
@@ -107,7 +108,7 @@
       <RichEditor bind:value={form.details} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
     <PhotoAttach bind:photos={fields.photos} label={tr('coachTasks.addPicture')} />
     {#if error}<p class="error small" id="coachTasks-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{tr('common.reload')}</button></p>{/if}
-    {#if saved}<p class="small" role="status">{saved}</p>{/if}
+    <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
     <div class="row">
       <button class="primary" disabled={busy || !members.length}>{editing ? tr('coachTasks.saveChanges') : tr('coachTasks.setTask')}</button>
       {#if editing}<button type="button" onclick={cancelEdit}>{tr('common.cancel')}</button>{/if}

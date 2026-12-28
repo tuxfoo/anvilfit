@@ -160,13 +160,13 @@
   fieldset { border: 0; padding: 0; margin: 0; }
   .faces { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .face { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; color: var(--text-secondary); }
-  .face.on { border-color: var(--accent); background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
-  .face:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .face.on { border-color: var(--accent-text); background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+  .face:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
   .emoji { font-size: 1.8rem; line-height: 1; }
   .levels { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .levels legend { margin-bottom: 6px; color: var(--text-secondary); }
   .lvl, .chip { padding: 4px 10px; font-size: 0.85rem; border-radius: 999px; }
-  .lvl[aria-pressed='true'], .chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+  .lvl[aria-pressed='true'], .chip[aria-pressed='true'] { font-weight: 700; background: var(--accent); border-color: var(--accent-text); color: var(--accent-ink); }
   .addsym { display: inline-flex; gap: 4px; }
   .addsym input { width: 150px; padding: 4px 8px; }
   textarea { width: 100%; font: inherit; margin-top: 4px; }

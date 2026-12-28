@@ -101,7 +101,7 @@
       </select>
     </label>
     {#if error}<p class="error small" role="alert">{error} <button type="button" onclick={() => { error = ''; attempt++; }}>{t('common.reload')}</button></p>{/if}
-    {#if message}<p class="small" role="status">{message}</p>{/if}
+    <p class="small" role="status" class:sr-only={!message}>{message}</p>
 
     {#if coachId}
       <div class="panes">

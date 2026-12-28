@@ -50,14 +50,14 @@ async function toggleSharing(t, category, checked) {
   await t.wait(`$('${selector}:enabled')?.checked === ${checked}`)
 }
 
-async function checkDialog(t, opener) {
+async function checkDialog(t, opener, selector = 'dialog[open]') {
   await t.wait(`$('${opener}')`)
   await t.evaluate(`$('${opener}').focus()`)
   await t.key('\uE007') // Enter
-  await t.wait("$('dialog[open]')?.contains(document.activeElement)")
+  await t.wait(`$('${selector}')?.contains(document.activeElement)`)
   await t.settle()
   await t.evaluate('audit()')
-  await t.evaluate(`window.stops = [...$('dialog[open]').querySelectorAll('button,input,select,textarea,a[href],summary')]
+  await t.evaluate(`window.stops = [...$('${selector}').querySelectorAll('button,input,select,textarea,a[href],summary')]
     .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length)
     stops.at(-1).focus()`)
   await t.key('\uE004') // Tab
@@ -65,7 +65,7 @@ async function checkDialog(t, opener) {
   await t.key('\uE004', true)
   await t.wait('document.activeElement === stops.at(-1)')
   await t.key('\uE00C') // Escape
-  await t.wait(`!$('dialog[open]') && document.activeElement === $('${opener}')`)
+  await t.wait(`!$('${selector}') && document.activeElement === $('${opener}')`)
 }
 
 export const scenarios = {
@@ -100,7 +100,9 @@ export const scenarios = {
     await t.wait('!' + shown('nav .links'))
     await t.click('nav .menu')
     await t.wait(shown('nav .links'))
-    await t.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+    await t.evaluate("audit(); $('nav ul a').focus()")
+    await t.key('\uE00C')
+    await t.wait("document.activeElement === $('nav .menu')")
     await t.wait('!' + shown('nav .links'))
   },
   async records(t) {
@@ -123,14 +125,21 @@ export const scenarios = {
       assert.deepEqual(a.api.savedSettings.hiddenFromCoaches, ['food'])
     })
 
+    await b.evaluate("window.saveStatus = $('form [role=status]')")
     await b.fill('main input[max="240"]', '180')
     await b.click('form .writes .primary')
-    await b.wait("$('form [role=status]')")
+    await b.wait("saveStatus?.isConnected && saveStatus.textContent.trim() === 'Settings saved.'")
     assert.equal(b.api.savedSettings.maxHrOverride, 180)
     assert.deepEqual(b.api.savedSettings.hiddenFromCoaches, ['food'], 'Settings must preserve Food hidden in another tab')
 
     assert.deepEqual(b.api.lastSettingsChange, { set: { maxHrOverride: 180 }, merge: {} })
     await open(b, 'account')
+    const security = 'section[aria-labelledby=twofactor-h]'
+    await b.click(security + ' button.primary')
+    await b.wait(`document.activeElement === $('${security} input[type=password]')`)
+    await b.evaluate('audit()')
+    await b.click(security + ' form button[type=button]')
+    await b.wait("document.activeElement === $('#twofactor-h')")
     await b.wait(`$('input[accept="image/png,image/jpeg"]') && $('.avatar img')?.naturalWidth === 1`)
     await b.evaluate(`(async () => {
       const input = $('input[accept="image/png,image/jpeg"]')
@@ -159,10 +168,12 @@ export const scenarios = {
     await login(t)
     await open(t, 'groups')
     await t.click('.list button')
+    await t.wait("document.activeElement === $('main .layout h2') && !!$('main .layout h2')")
     await t.fill('.compose textarea', 'Sunrise walk')
     t.api.rejectPost = true
     await t.click('.compose .primary')
     await t.wait("$('main [role=alert]')?.innerText.includes('Please retry this post')")
+    await t.wait("document.getElementById($('.compose textarea').getAttribute('aria-describedby'))?.textContent.includes('Please retry this post')")
     assert.equal(await t.evaluate("$('.compose textarea').value"), 'Sunrise walk')
     assert.equal(t.api.postAttempts, 1)
     await t.click('.compose .primary', true)
@@ -231,14 +242,22 @@ export const scenarios = {
     await t.wait("$('.list .avatar img')?.naturalWidth === 1")
     await t.wait("$('.list .unread')?.innerText === '1'")
     await t.click('.list button')
+    await t.wait("document.activeElement === $('main .layout h2') && !!$('main .layout h2')")
     await t.wait("$('.thread')?.innerText.includes('Walk number 50') && !$('.list .unread')")
     await t.fill('.thread .new textarea', 'Meet at noon')
     await t.click('.thread .new .primary')
     await t.wait("$('.comment.mine')?.innerText.includes('Meet at noon')")
     await t.click('.comment.mine .acts button.link')
+    await t.wait("document.activeElement === $('.comment.mine textarea')")
     await t.fill('.comment.mine textarea', 'Meet at one')
     await t.click('.comment.mine .primary')
     await t.wait("$('.comment.mine')?.innerText.includes('Meet at one') && !$('.comment.mine textarea')")
+    await t.click('.comment.mine .add')
+    await t.evaluate('audit()')
+    await t.key('\uE004')
+    await t.wait("document.activeElement === $('.comment.mine .menu button')")
+    await t.key('\uE00C')
+    await t.wait("!$('.comment.mine .menu') && document.activeElement === $('.comment.mine .add')")
     await t.click('.comment.mine .add')
     await t.click('.comment.mine .menu button')
     const reacted = "$('.comment.mine [aria-pressed=true]')?.innerText.includes('👍 1')"
@@ -255,6 +274,12 @@ export const scenarios = {
     await checkDialog(t, 'main button.primary.writes')
     await t.click('.sleep-form .primary')
     await checkDialog(t, 'main button.entry')
+    await open(t, 'coaching')
+    await checkDialog(t, '.picker .add', '[role=dialog]')
+    await open(t, 'goals')
+    await t.click('.wizard button.primary')
+    await t.wait("document.activeElement === $('.wizard h2') && !!$('.wizard input[type=date]')")
+    await t.evaluate('audit()')
   },
   async recovery(t) {
     await login(t)
@@ -298,6 +323,11 @@ export const scenarios = {
     const sleep = t.api.writes.at(-1)
     assert.equal(sleep.kind, 'sleep_session')
     assert.equal(Date.parse(sleep.endTime) - Date.parse(sleep.startTime), 495 * 60000)
+    await open(t, 'sleep')
+    await t.wait("$('.trends svg[role=img]')")
+    await t.click('.trends button.small')
+    await t.wait("$('.trends table tbody button.entry')")
+    await checkDialog(t, '.trends table button.entry')
     await open(t, 'checkins')
     await t.fill('form input[max="700"]', '71.5')
     await t.click('form.form .primary')
@@ -324,8 +354,10 @@ export const scenarios = {
     await t.click('fieldset.share input[value=sleep]')
     await t.wait("$('main [role=alert]')?.innerText.includes('Settings unavailable')")
     assert.equal(await t.evaluate("$('fieldset.share input[value=sleep]').checked"), true, 'Failed opt-out must still show sharing on')
+    await t.wait("document.getElementById($('fieldset.share input[value=sleep]').getAttribute('aria-describedby'))?.textContent.includes('Settings unavailable')")
     await t.fill('.privacy select', '500')
     await t.wait("$('.privacy select:enabled') && $('.privacy ~ [role=alert]')?.innerText.includes('Settings unavailable')")
+    await t.wait("document.getElementById($('.privacy select').getAttribute('aria-describedby'))?.textContent.includes('Settings unavailable')")
     assert.equal(await t.evaluate("$('.privacy select').value"), '200', 'Failed change must show the saved radius')
     t.api.rejectSettings = false
     await toggleSharing(t, 'sleep', false)

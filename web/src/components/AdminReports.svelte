@@ -98,7 +98,7 @@
   ul { list-style: none; padding: 0; margin: 8px 0 0; }
   li { border-top: 1px solid var(--border); padding: 10px 0; display: grid; gap: 4px; }
   blockquote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--border); background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .badge { background: var(--accent); color: #fff; border-radius: 10px; padding: 0 8px; font-size: 0.8rem; vertical-align: middle; }
+  .badge { background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 0 8px; font-size: 0.8rem; vertical-align: middle; }
   .warn { color: var(--accent-text); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }

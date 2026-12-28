@@ -13,6 +13,7 @@
   let doable = $state(false);
   let results = $state<ExerciseSummary[]>([]);
   let searched = $state(false);
+  const errorId = $props.id();
   let error = $state('');
   let seq = 0;
   let attempt = $state(0);
@@ -44,11 +45,11 @@
     [e.primaryMuscles.map(muscleLabel).join(', '), e.equipment.length ? e.equipment.map(equipmentLabel).join(', ') : t('exercises.bodyweight')].filter(Boolean).join(' · ');
 </script>
 
-{#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
+{#if error}<p class="error" id={errorId} role="alert">{error} <button type="button" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
 
 <div class="picker">
   <div class="row">
-    <input type="search" bind:this={search} bind:value={q} maxlength="100" placeholder={t('workouts.findExercise')} aria-label={t('workouts.findExercise')} />
+    <input aria-describedby={error ? errorId : undefined} type="search" bind:this={search} bind:value={q} maxlength="100" placeholder={t('workouts.findExercise')} aria-label={t('workouts.findExercise')} />
     {#if hasEquipment}<label class="small"><input type="checkbox" bind:checked={doable} />{t('exercises.doable')}</label>{/if}
   </div>
   {#if results.length}
@@ -68,7 +69,7 @@
   .picker label { display: inline-flex; gap: 4px; align-items: center; }
   .results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
   .results li + li { border-top: 1px solid var(--border); }
-  .results button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 7px 10px; cursor: pointer; }
-  .results button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+  .results button { all: unset; min-height: var(--target); box-sizing: border-box; display: block; width: 100%; padding: 7px 10px; cursor: pointer; }
+  .results button:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
   .results button:hover, .results button:focus-visible { background: var(--surface-2); }
 </style>

@@ -2,6 +2,7 @@
 <!-- Asks a signed-in person to agree to the community rules (new to them, or changed since). It opens
      when the session says so, and again when the server refuses a comment for want of it. -->
 <script lang="ts">
+  import { focusOverflow } from '../lib/focus';
   import { showDialog } from '../lib/dialog';
   import { t } from '../lib/i18n.svelte';
   import { renderMarkdown } from '../lib/markdown';
@@ -42,7 +43,7 @@
 <dialog bind:this={dialog} aria-labelledby="rules-title" onclose={later}>
   <h2 tabindex="-1" id="rules-title">{rules?.changedAt && !rules.isDefault ? t('rules.changed') : t('rules.title')}</h2>
   <p class="small muted">{t('rules.before')}</p>
-  {#if rules}<div class="md rules">{@html renderMarkdown(rules.text)}</div>{/if}
+  {#if rules}<div class="md rules" role="region" aria-labelledby="rules-title" use:focusOverflow>{@html renderMarkdown(rules.text)}</div>{/if}
   {#if error}<p class="error small" role="alert">{error}{#if !rules} <button type="button" onclick={() => attempt++}>{t('common.retry')}</button>{/if}</p>{/if}
   <div class="row">
     <button type="button" onclick={() => dialog.close()}>{t('rules.notNow')}</button>

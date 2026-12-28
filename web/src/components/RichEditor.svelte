@@ -3,6 +3,7 @@
      (lib/markdown.ts), so the same text shows the same everywhere and can't carry scripts. Pasted
      formatting is kept only as far as that Markdown goes. -->
 <script lang="ts">
+  import { focusOnOpen } from '../lib/focus';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { htmlToMarkdown, renderMarkdown, videoFor } from '../lib/markdown';
@@ -121,11 +122,10 @@
   </div>
   {#if tool}
     <div class="tool">
-      <!-- svelte-ignore a11y_autofocus -->
-      <input type="url" bind:value={toolUrl} aria-invalid={!!toolError} aria-describedby={toolError ? uid : undefined} autofocus aria-label={tool === 'link' ? t('editor.linkAddress') : t('editor.videoLink')}
-        placeholder={tool === 'link' ? 'https://…' : 'https://www.youtube.com/watch?v=…'} onkeydown={(e) => { if (e.key === 'Escape') tool = null; else if (e.key === 'Enter') { e.preventDefault(); applyTool(); } }} />
+      <input type="url" bind:value={toolUrl} aria-invalid={!!toolError} aria-describedby={toolError ? uid : undefined} use:focusOnOpen aria-label={tool === 'link' ? t('editor.linkAddress') : t('editor.videoLink')}
+        placeholder={tool === 'link' ? 'https://…' : 'https://www.youtube.com/watch?v=…'} onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); tool = null; restore(); } else if (e.key === 'Enter') { e.preventDefault(); applyTool(); } }} />
       <button type="button" class="primary small-btn" onclick={applyTool}>{tool === 'link' ? t('editor.addLink') : t('editor.addVideo')}</button>
-      <button type="button" class="small-btn" onclick={() => (tool = null)}>{t('common.cancel')}</button>
+      <button type="button" class="small-btn" onclick={() => { tool = null; restore(); }}>{t('common.cancel')}</button>
       {#if toolError}<span class="small error" id={uid} role="alert">{toolError}</span>
       {:else if tool === 'video'}<span class="small muted">{t('editor.membersSeePlayButton')}</span>{/if}
     </div>
@@ -138,13 +138,13 @@
 
 <style>
   .editor { border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); overflow: hidden; }
-  .editor:focus-within { border-color: var(--accent); }
+  .editor:focus-within { border-color: var(--accent-text); }
   .editor.over { border-color: var(--danger); }
   .bar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
-  .bar button { border: 1px solid transparent; background: none; padding: 3px 9px; font-size: 0.85rem; border-radius: 6px; color: var(--text-primary); min-width: 32px; }
-  .bar button:focus-visible, .box:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+  .bar button { border: 1px solid transparent; background: none; padding: 3px 9px; font-size: 0.85rem; border-radius: 6px; color: var(--text-primary); min-width: max(32px, var(--target)); }
+  .bar button:focus-visible, .box:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
   .bar button:hover { background: var(--surface-1); }
-  .bar button.on { background: var(--surface-1); border-color: var(--border); }
+  .bar button.on { background: var(--surface-1); border-color: var(--accent-text); text-decoration: underline; }
   .sep { width: 1px; background: var(--border); margin: 3px 4px; }
   .tool { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px; border-bottom: 1px solid var(--border); }
   .tool input { flex: 1; min-width: 200px; }

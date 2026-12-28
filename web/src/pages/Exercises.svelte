@@ -196,7 +196,7 @@
     </button>
   </div>
 {/if}
-{#if notice}<p class="ok" role="status">{notice}</p>{/if}
+<p class="ok" role="status" class:sr-only={!notice}>{notice}</p>
 
 {#if tab === 'equipment' && !editing && !openId}
   <EquipmentEditor onsaved={() => search()} />
@@ -319,7 +319,7 @@
     {#if myEquipment.length}
       <label class="small ours"><input type="checkbox" bind:checked={doable} />{t('exercises.doable')}</label>
     {:else}
-      <a class="small" href="#/exercises?tab=equipment">{t('exercises.setEquipment')}</a>
+      <a class="small standalone" href="#/exercises?tab=equipment">{t('exercises.setEquipment')}</a>
     {/if}
   </div>
   {#if error}<p class="error" role="alert">{error} <button type="button" onclick={() => { error = ''; search(); }}>{t('common.retry')}</button></p>{/if}
@@ -332,7 +332,7 @@
       <ul class="results">
         {#each results as s (s.id)}
           <li>
-            <a href={`#/exercises?id=${s.id}`}>
+            <a class="standalone" href={`#/exercises?id=${s.id}`}>
               <span class="name">{s.name}</span>
               {#if s.custom}<span class="badge">{t('exercises.ours')}</span>{/if}
               {#if !s.published}<span class="badge warn">{t('exercises.hidden')}</span>{/if}
@@ -387,7 +387,7 @@
   .chips legend { padding: 0; margin-bottom: 4px; font-size: 0.9rem; }
   .chip { display: inline-flex !important; align-items: center; gap: 0; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer; font-size: 0.85rem; user-select: none; }
   .chip input { position: absolute; opacity: 0; pointer-events: none; }
-  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .chip:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .chip.on { font-weight: 700; background: var(--accent); border-color: var(--accent-text); color: var(--accent-ink); }
+  .chip:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   [aria-invalid='true'] { border-color: var(--danger); }
 </style>

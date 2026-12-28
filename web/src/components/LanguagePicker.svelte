@@ -7,6 +7,7 @@
   import { saveSettings, session } from '../lib/session.svelte';
 
   let { compact = false }: { compact?: boolean } = $props();
+  const errorId = $props.id();
   let error = $state('');
   const browser = bestLanguage(navigator.languages ?? [navigator.language]);
 
@@ -25,21 +26,22 @@
 {#if compact}
   {#if LANGUAGES.length > 1}
     <label class="compact small">{t('language.title')}
-      <select value={i18n.chosen ?? ''} onchange={(e) => choose(e.currentTarget.value)}>
+      <select aria-describedby={error ? errorId : undefined} value={i18n.chosen ?? ''} onchange={(e) => choose(e.currentTarget.value)}>
         <option value="">{t('language.browser', { name: languageName(browser) })}</option>
         {#each LANGUAGES as l (l)}<option value={l} lang={l}>{languageName(l)}</option>{/each}
       </select>
     </label>
+    {#if error}<p class="error small" id={errorId} role="alert">{error}</p>{/if}
   {/if}
 {:else}
   <section class="card">
     <h2>{t('language.title')}</h2>
     <p class="small muted">{t('language.about')}</p>
-    <select value={i18n.chosen ?? ''} onchange={(e) => choose(e.currentTarget.value)} aria-label={t('language.title')}>
+    <select aria-describedby={error ? errorId : undefined} value={i18n.chosen ?? ''} onchange={(e) => choose(e.currentTarget.value)} aria-label={t('language.title')}>
       <option value="">{t('language.browser', { name: languageName(browser) })}</option>
       {#each LANGUAGES as l (l)}<option value={l} lang={l}>{languageName(l)}</option>{/each}
     </select>
-    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if error}<p class="error small" id={errorId} role="alert">{error}</p>{/if}
     <p class="small muted">{t('language.help')}</p>
   </section>
 {/if}
