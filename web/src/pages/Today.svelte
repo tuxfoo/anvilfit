@@ -337,8 +337,13 @@
   /* One row: on a phone it scrolls sideways rather than wrapping into a ragged second line. */
   .periods { margin-bottom: 12px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .periods button { white-space: nowrap; flex-shrink: 0; }
-  /* Phones: the periods scroll sideways; the fade shows there are more. */
-  @media (max-width: 480px) { .periods { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; } }
+  /* Phones: all six periods in an even 3 × 2 grid, none hidden off the edge. */
+  @media (max-width: 480px) {
+    .periods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; overflow: visible; }
+    .periods button { white-space: normal; }
+    .periods button:nth-child(-n + 3) { border-bottom: 1px solid var(--border); }
+    .periods button:not(:nth-child(3n)) { border-right: 1px solid var(--border); }
+  }
   .day { gap: 16px; }
   .banner { margin-bottom: 16px; }
   .three-col { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
