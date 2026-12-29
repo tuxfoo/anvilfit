@@ -5,10 +5,10 @@ import app.anvilfit.core.model.ExerciseSession
 import app.anvilfit.core.model.HeartRateSample
 import app.anvilfit.core.model.RestingHeartRate
 import app.anvilfit.core.model.SleepSession
-import kotlinx.serialization.Serializable
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.serialization.Serializable
 
 @Serializable
 data class TimelinePoint(
@@ -117,7 +117,7 @@ object HrTimelineBuilder {
         val bucketMs = bucket.inWholeMilliseconds
         return points
             .groupBy { it.time.toEpochMilliseconds().floorDiv(bucketMs) }
-            .toSortedMap()
+            .entries.sortedBy { it.key }
             .map { (key, pts) ->
                 HrBucket(
                     start = Instant.fromEpochMilliseconds(key * bucketMs),

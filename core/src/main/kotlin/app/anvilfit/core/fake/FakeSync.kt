@@ -4,11 +4,11 @@ package app.anvilfit.core.fake
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
+import kotlin.uuid.Uuid
 import kotlinx.datetime.TimeZone
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.JsonObject
 import kotlinx.datetime.toLocalDateTime
-import java.util.UUID
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Turns a [FakeDataset] into the sync changes an Android client would push after a Health Connect
@@ -19,7 +19,7 @@ object FakeSync {
         val out = ArrayList<SyncChange>()
         var n = 0
         fun hcId(prefix: String) = "$prefix-${n++}"
-        fun id() = UUID.randomUUID().toString()
+        fun id() = Uuid.random().toString()
 
         // HC stores heart rate as series records; group the samples per origin per hour.
         data.heartRate

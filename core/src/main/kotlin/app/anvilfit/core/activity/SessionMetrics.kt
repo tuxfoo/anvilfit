@@ -86,7 +86,10 @@ object SessionMetrics {
             val slices = byOrigin.getOrPut(s.origin) { HashMap() }
             val total = (s.end - s.start).inWholeSeconds
             if (total <= 0) {
-                if (s.start >= from && s.start < to) slices.merge(s.start.epochSeconds.floorDiv(slice), s.value, Double::plus)
+                if (s.start >= from && s.start < to) {
+                    val i = s.start.epochSeconds.floorDiv(slice)
+                    slices[i] = (slices[i] ?: 0.0) + s.value
+                }
                 continue
             }
             val a = maxOf(s.start, from).epochSeconds
@@ -95,13 +98,13 @@ object SessionMetrics {
             var i = a.floorDiv(slice)
             while (i * slice < b) {
                 val overlap = minOf(b, (i + 1) * slice) - maxOf(a, i * slice)
-                if (overlap > 0) slices.merge(i, s.value * overlap.toDouble() / total, Double::plus)
+                if (overlap > 0) slices[i] = (slices[i] ?: 0.0) + s.value * overlap.toDouble() / total
                 i++
             }
         }
         if (byOrigin.size == 1) return byOrigin.values.single().values.sum()
         val best = HashMap<Long, Double>()
-        for (slices in byOrigin.values) for ((i, n) in slices) best.merge(i, n) { a, b -> maxOf(a, b) }
+        for (slices in byOrigin.values) for ((i, n) in slices) best[i] = maxOf(best[i] ?: n, n)
         return best.values.sum()
     }
 
@@ -129,7 +132,7 @@ object SessionMetrics {
         return app.anvilfit.core.routes.RouteImport.climb(session.route.mapNotNull { it.altitudeM })?.let(::round1)
     }
 
-    private fun round1(v: Double) = Math.round(v * 10) / 10.0
+    private fun round1(v: Double) = (v * 10).roundToLong() / 10.0
 
     /**
      * A session's active calories: its own value if set, otherwise the ACTIVE calorie intervals

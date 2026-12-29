@@ -4,7 +4,7 @@ package app.anvilfit.core.hr
 import app.anvilfit.core.model.ExerciseSession
 import app.anvilfit.core.model.HeartRateSample
 import app.anvilfit.core.model.StepsInterval
-import kotlinx.serialization.Serializable
+import app.anvilfit.core.routes.radians
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.max
@@ -15,6 +15,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.serialization.Serializable
 
 /** One value at a moment, as seconds from the workout's start. */
 @Serializable
@@ -227,8 +228,8 @@ object WorkoutAnalysis {
 
     /** Great-circle distance in metres. */
     fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2)
-        val h = sin((p2 - p1) / 2).pow(2) + cos(p1) * cos(p2) * sin(Math.toRadians(lon2 - lon1) / 2).pow(2)
+        val p1 = radians(lat1); val p2 = radians(lat2)
+        val h = sin((p2 - p1) / 2).pow(2) + cos(p1) * cos(p2) * sin(radians(lon2 - lon1) / 2).pow(2)
         return 2 * 6_371_008.8 * asin(sqrt(min(1.0, h)))
     }
 }

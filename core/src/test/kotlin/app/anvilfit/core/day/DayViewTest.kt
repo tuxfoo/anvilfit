@@ -9,16 +9,16 @@ import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.core.sync.SyncRecord
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 class DayViewTest {
     private val tz = TimeZone.UTC
@@ -63,7 +63,7 @@ class DayViewTest {
 
     @Test
     fun `fasts belong to the day they end, and a running one only to today`() {
-        fun fast(start: String, end: String?) = SyncChange(java.util.UUID.randomUUID().toString(), RecordKinds.FAST, Provenance.anvilfit(),
+        fun fast(start: String, end: String?) = SyncChange(kotlin.uuid.Uuid.random().toString(), RecordKinds.FAST, Provenance.anvilfit(),
             Instant.parse(start), end?.let(Instant::parse), buildJsonObject { put("goalHours", 16) }).toRecord()
         val done = fast("2026-11-03T20:00:00Z", "2026-11-04T12:00:00Z")
         val running = fast("2026-11-04T19:00:00Z", null)

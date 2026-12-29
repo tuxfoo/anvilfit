@@ -4,14 +4,15 @@ package app.anvilfit.core.food
 import app.anvilfit.core.model.MealType
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.SyncRecord
+import kotlin.math.roundToLong
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 
 /**
  * A packaged food as found by its barcode, with nutrients per 100 g (or 100 ml for drinks) keyed
@@ -67,9 +68,9 @@ data class FoodPhoto(val id: String, val credit: String)
  */
 fun FoodProduct.entryFor(amount: Double, mealType: MealType = MealType.UNKNOWN, servings: Double = 1.0): Payloads.Nutrition {
     val f = amount / 100.0 * servings
-    fun r(v: Double) = if (v >= 10) Math.round(v * 10) / 10.0 else Math.round(v * 100) / 100.0
+    fun r(v: Double) = if (v >= 10) (v * 10).roundToLong() / 10.0 else (v * 100).roundToLong() / 100.0
     val fields = buildJsonObject {
-        put("kcal", Math.round((per100["kcal"] ?: 0.0) * f).toDouble())
+        put("kcal", ((per100["kcal"] ?: 0.0) * f).roundToLong().toDouble())
         for ((k, v) in per100) if (k != "kcal") put(k, r(v * f))
         name?.let { put("name", it) }
         brand?.let { put("brand", it) }
@@ -81,7 +82,7 @@ fun FoodProduct.entryFor(amount: Double, mealType: MealType = MealType.UNKNOWN, 
     return Payloads.json.decodeFromJsonElement(Payloads.Nutrition.serializer(), fields)
 }
 
-private fun formatAmount(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else v.toString()
+private fun formatAmount(v: Double) = if (v == kotlin.math.floor(v)) v.toLong().toString() else v.toString()
 
 /**
  * Reads products from the Open Food Facts API (v2, `GET /api/v2/product/{barcode}`), whose data is
@@ -157,7 +158,7 @@ object OpenFoodFacts {
         // Many labels give salt rather than sodium (salt = sodium × 2.5).
         if ("sodiumMg" !in per100) num(n, "salt_100g")?.let { per100["sodiumMg"] = round(it / 2.5 * 1e3) }
         // A per-100 g value above 100 g of anything (or a nonsense energy) is a data error: drop it.
-        per100.entries.removeIf { (k, v) -> (k.endsWith("G") && v > 100) || (k == "kcal" && v > 900) }
+        per100.entries.removeAll { (k, v) -> (k.endsWith("G") && v > 100) || (k == "kcal" && v > 900) }
 
         val servingSize = str(p, "serving_size")?.take(100)
         val unit = when {
@@ -191,5 +192,5 @@ object OpenFoodFacts {
         return url.takeIf { host == "openfoodfacts.org" || host.endsWith(".openfoodfacts.org") }
     }
 
-    private fun round(v: Double) = Math.round(v * 1000) / 1000.0
+    private fun round(v: Double) = (v * 1000).roundToLong() / 1000.0
 }

@@ -8,10 +8,10 @@ package app.anvilfit.core.text
  */
 object Labels {
     /** Whether [s] has a character a label can't use. */
-    fun hasHidden(s: String): Boolean = s.any { it.isISOControl() || (Character.getType(it) == Character.FORMAT.toInt() && it != '‍') }
+    fun hasHidden(s: String): Boolean = s.any { it.isISOControl() || (it.category == CharCategory.FORMAT && it != '‍') }
 
     /** Whether [s] (already trimmed) is empty or shows nothing at all. */
-    fun isBlank(s: String): Boolean = s.all { it.isWhitespace() || Character.getType(it) == Character.FORMAT.toInt() }
+    fun isBlank(s: String): Boolean = s.all { it.isWhitespace() || it.category == CharCategory.FORMAT }
 
     /** Null if [s] is a usable label, else what's wrong with it. */
     fun problem(s: String): String? = when {

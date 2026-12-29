@@ -38,12 +38,12 @@ object RoutePrivacy {
     fun <P> zones(points: List<P>, radiusM: Int, seed: Long, lat: (P) -> Double, lon: (P) -> Double): List<Zone> {
         if (radiusM <= 0 || points.isEmpty()) return emptyList()
         val rnd = kotlin.random.Random(seed)
-        val angle = rnd.nextDouble(0.0, 2 * Math.PI)
+        val angle = rnd.nextDouble(0.0, 2 * kotlin.math.PI)
         val shift = radiusM * rnd.nextDouble(0.3, 0.6)
         val drawn = (radiusM + shift).toInt() + 1 // still covers everything hidden
         fun around(p: P): Zone {
             val la = lat(p) + (shift * cos(angle)) / 111_320.0
-            val lo = lon(p) + (shift * sin(angle)) / (111_320.0 * cos(Math.toRadians(lat(p))).coerceAtLeast(0.01))
+            val lo = lon(p) + (shift * sin(angle)) / (111_320.0 * cos(radians(lat(p))).coerceAtLeast(0.01))
             return Zone(la, lo, drawn)
         }
         val start = around(points.first())
@@ -55,8 +55,10 @@ object RoutePrivacy {
 
     fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val r = 6_371_000.0
-        val dLat = Math.toRadians(lat2 - lat1); val dLon = Math.toRadians(lon2 - lon1)
-        val a = sin(dLat / 2).pow(2) + cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
+        val dLat = radians(lat2 - lat1); val dLon = radians(lon2 - lon1)
+        val a = sin(dLat / 2).pow(2) + cos(radians(lat1)) * cos(radians(lat2)) * sin(dLon / 2).pow(2)
         return 2 * r * asin(sqrt(a))
     }
 }
+
+internal fun radians(degrees: Double) = degrees * (kotlin.math.PI / 180.0)

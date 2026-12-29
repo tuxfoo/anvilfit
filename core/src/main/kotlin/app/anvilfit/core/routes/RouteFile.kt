@@ -46,9 +46,9 @@ object RouteFiles {
     fun detect(fileName: String?, bytes: ByteArray): RouteFormat {
         val ext = fileName?.substringAfterLast('.', "")?.lowercase()
         RouteFormat.entries.firstOrNull { it.ext == ext || (ext == "json" && it == RouteFormat.GEOJSON) }?.let { return it }
-        if (bytes.size >= 12 && String(bytes, 8, 4, Charsets.US_ASCII) == ".FIT") return RouteFormat.FIT
+        if (bytes.size >= 12 && bytes.decodeToString(8, 12) == ".FIT") return RouteFormat.FIT
         if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) return RouteFormat.KMZ
-        val head = String(bytes, 0, minOf(bytes.size, 2048), Charsets.UTF_8)
+        val head = bytes.decodeToString(endIndex = minOf(bytes.size, 2048))
         return when {
             "<gpx" in head -> RouteFormat.GPX
             "<TrainingCenterDatabase" in head -> RouteFormat.TCX

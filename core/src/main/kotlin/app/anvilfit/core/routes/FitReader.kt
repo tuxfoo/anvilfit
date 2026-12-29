@@ -54,7 +54,7 @@ internal object FitReader {
     fun read(b: ByteArray): ParsedRoute {
         if (b.size < 12) throw RouteParseException("not a FIT file")
         val headerSize = b[0].toInt() and 0xFF
-        if (String(b, 8, 4, Charsets.US_ASCII) != ".FIT" || headerSize < 12) throw RouteParseException("not a FIT file")
+        if (b.decodeToString(8, 12) != ".FIT" || headerSize < 12) throw RouteParseException("not a FIT file")
         val bodyLength = le32(b, 4)
         if (bodyLength > b.size - headerSize) throw RouteParseException("incomplete FIT file")
         val end = headerSize + bodyLength.toInt()

@@ -8,6 +8,7 @@ import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.model.RoutePoint
 import app.anvilfit.core.model.StepsInterval
 import kotlin.math.abs
+import kotlin.math.roundToLong
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -36,7 +37,7 @@ class WorkoutAnalysisTest {
         assertEquals(170, d.maxHr)
         assertEquals(121, d.hrSamples)
 
-        assertEquals(listOf(1000.0, 1000.0), d.splitsKm.take(2).map { Math.round(it.distanceM / 10) * 10.0 })
+        assertEquals(listOf(1000.0, 1000.0), d.splitsKm.take(2).map { (it.distanceM / 10).roundToLong() * 10.0 })
         assertEquals(3, d.splitsKm.size, "two full kilometres and the last 0.5 km")
         assertTrue(abs(d.splitsKm[0].seconds - 240) <= 5, "4:00 per km, was ${d.splitsKm[0].seconds}")
         assertTrue(abs(d.speed[60].v - 4.17) < 0.05)

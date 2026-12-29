@@ -7,6 +7,7 @@ import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.time.Duration
@@ -104,7 +105,7 @@ object RouteImport {
         val total = cum.last()
         return pts.mapIndexed { i, p ->
             val f = if (total > 0) cum[i] / total else i.toDouble() / max(1, pts.size - 1)
-            p.copy(t = Instant.fromEpochSeconds(Math.round((start + duration * f).toEpochMilliseconds() / 1000.0)))
+            p.copy(t = Instant.fromEpochSeconds(((start + duration * f).toEpochMilliseconds() / 1000.0).roundToLong()))
         }
     }
 
@@ -127,8 +128,8 @@ object RouteImport {
     /** Great-circle distance in metres. */
     fun metres(a: RawPoint, b: RawPoint): Double {
         val r = 6_371_008.8
-        val p1 = Math.toRadians(a.lat); val p2 = Math.toRadians(b.lat)
-        val dp = p2 - p1; val dl = Math.toRadians(b.lon - a.lon)
+        val p1 = radians(a.lat); val p2 = radians(b.lat)
+        val dp = p2 - p1; val dl = radians(b.lon - a.lon)
         val h = sin(dp / 2).pow(2) + cos(p1) * cos(p2) * sin(dl / 2).pow(2)
         return 2 * r * asin(sqrt(minOf(1.0, h)))
     }
@@ -139,6 +140,6 @@ object RouteImport {
         return (0 until max - 1).map { pts[(it * step).toInt()] } + pts.last()
     }
 
-    private fun round6(v: Double) = Math.round(v * 1e6) / 1e6
-    private fun round1(v: Double) = Math.round(v * 10) / 10.0
+    private fun round6(v: Double) = (v * 1e6).roundToLong() / 1e6
+    private fun round1(v: Double) = (v * 10).roundToLong() / 10.0
 }

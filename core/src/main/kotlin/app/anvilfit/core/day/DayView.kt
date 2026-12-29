@@ -9,14 +9,15 @@ import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncRecord
+import kotlin.math.roundToLong
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Instant
 
 /**
  * One day from whatever records a client has (the phone's offline copy, say): totals and the day's
@@ -107,7 +108,7 @@ data class DayView(
             val distances = kind(RecordKinds.DISTANCE).mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }
             val distance = SessionMetrics.distanceBetween(start, end, distances, sessions).onFootM
             val workouts = kind(RecordKinds.EXERCISE_SESSION).filter(::inDay).mapNotNull { r ->
-                runCatching { Payloads.session(r) }.getOrNull()?.let { s -> Workout(r.id, s.type, s.title, s.start, s.end, SessionMetrics.distance(s, distances)?.let { Math.round(it).toDouble() }, s.activeKcal, r.provenance.origin) }
+                runCatching { Payloads.session(r) }.getOrNull()?.let { s -> Workout(r.id, s.type, s.title, s.start, s.end, SessionMetrics.distance(s, distances)?.let { it.roundToLong().toDouble() }, s.activeKcal, r.provenance.origin) }
             }.sortedBy { it.start }
 
             val meals = food.groupBy { it.second.mealType }.map { (type, items) ->

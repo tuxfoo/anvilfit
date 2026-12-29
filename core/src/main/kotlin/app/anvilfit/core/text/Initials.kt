@@ -6,14 +6,8 @@ package app.anvilfit.core.text
  * "Sam (demo coach)" is "SD", not "S(". Supplementary Unicode characters stay intact.
  */
 fun initials(name: String): String = name.trim().splitToSequence(Regex("\\s+"))
-    .mapNotNull { word ->
-        var i = 0
-        var found: String? = null
-        while (i < word.length && found == null) {
-            val cp = word.codePointAt(i)
-            if (Character.isLetterOrDigit(cp)) found = String(Character.toChars(cp))
-            i += Character.charCount(cp)
-        }
-        found
-    }.take(2)
+    .mapNotNull { word -> letterOrDigit.find(word)?.value }
+    .take(2)
     .joinToString("").uppercase().ifEmpty { "?" }
+
+private val letterOrDigit = Regex("""[\p{L}\p{Nd}]""")
