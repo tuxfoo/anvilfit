@@ -19,6 +19,8 @@ import app.anvilfit.core.sync.SharePolicy
 import app.anvilfit.android.net.ApiException
 import app.anvilfit.android.net.PortalApi
 import app.anvilfit.android.net.readRouteChunks
+import app.anvilfit.core.media.Attachments
+import app.anvilfit.core.media.StoredFile
 import app.anvilfit.android.net.TWO_FACTOR_REQUIRED
 import app.anvilfit.android.sync.SyncWorker
 import app.anvilfit.core.day.DayView
@@ -553,7 +555,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { apiFor(id).deleteCoachTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun saveCoachTask(id: String, editing: String?, task: app.anvilfit.core.tasks.OwnTask, audience: Audience, picked: List<String>): String? =
         runCatching {
-            val photos = attachmentIds(id, task.photos, picked)
+            val photos = attachmentIds(id, task.photos, picked, task.details, task.files)
             apiFor(id).saveCoachTask(editing, task.copy(photos = photos), audience)
         }.exceptionOrNull()?.let(::sendError)
 
@@ -570,9 +572,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun coachAnnouncements(id: String) = runCatching { apiFor(id).coachAnnouncements() }
     suspend fun coachGroups(id: String) = runCatching { apiFor(id).coachGroups() }
     /** Null when it was sent (or deleted), else what went wrong. */
-    suspend fun announce(id: String, editing: String?, body: String, audience: Audience, photos: List<String>, picked: List<String>): String? =
+    suspend fun announce(id: String, editing: String?, body: String, audience: Audience, photos: List<String>, picked: List<String>, files: List<StoredFile>): String? =
         runCatching {
-            val input = AnnouncementInput(body, attachmentIds(id, photos, picked))
+            val input = AnnouncementInput(body, attachmentIds(id, photos, picked, body, files), files)
             apiFor(id).announce(editing, input, audience)
         }.exceptionOrNull()?.let(::sendError)
     suspend fun deleteAnnouncement(id: String, announcement: String): String? =
@@ -604,10 +606,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { apiFor(id).editMessage(member?.takeUnless { it == meId(id) }, m, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun deleteMessage(id: String, member: String?, message: String): String? =
         runCatching { apiFor(id).deleteMessage(member?.takeUnless { it == meId(id) }, message) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
-    suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? = runCatching {
+    suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null, files: List<StoredFile>): String? = runCatching {
         val me = meId(id)
         val member = c.memberId.takeIf { it != me }
-        apiFor(id).send(c, me, body, uploadPictures(id, pictures, member), uploadVoice(id, voice, member))
+        apiFor(id).send(c, me, body, uploadPictures(id, pictures, member), uploadVoice(id, voice, member), files)
     }.exceptionOrNull()?.let(::sendError)
 
     /** Mood over [from]..[to] (the website's Mood page, worked out by core): by day, the averages and the comparisons. */
@@ -727,9 +729,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             buf.toByteArray()
         } ?: throw java.io.FileNotFoundException(uri.toString())
     }
-    /** Existing media IDs stay on the record. Only the new picker URIs need to be uploaded. */
-    private suspend fun attachmentIds(id: String, retained: List<String>, picked: List<String>): List<String> {
-        require(retained.size + picked.size <= MAX_PICTURES) { str(R.string.error_save) }
+    suspend fun uploadInlinePicture(id: String, uri: android.net.Uri): String =
+        apiFor(id).uploadPhoto(readPicture(uri, 2048)).id
+
+    suspend fun uploadAttachment(id: String, uri: android.net.Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val resolver = a.contentResolver
+        val column = android.provider.OpenableColumns.DISPLAY_NAME
+        val raw = runCatching {
+            resolver.query(uri, arrayOf(column), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+        val name = Attachments.filename(raw) ?: throw AppError(R.string.file_type)
+        val chunks = try {
+            val input = resolver.openInputStream(uri) ?: throw AppError(R.string.file_read)
+            input.use { it.readRouteChunks(Attachments.MAX_BYTES) }
+        } catch (_: Exception) {
+            ensureActive()
+            throw AppError(R.string.file_read)
+        } ?: throw ApiException(413, "", "file_too_large", mapOf("limit" to "25"))
+        apiFor(id).uploadFile(name, chunks)
+    }
+
+    fun fileReader(id: String, member: String? = null): FileReader = { file, out ->
+        apiFor(id).downloadFile(file, member?.takeUnless { it == meId(id) }, out)
+    }
+
+    /** Existing media IDs stay on the record. Only new picker URIs need uploading. */
+    private suspend fun attachmentIds(id: String, retained: List<String>, picked: List<String>, text: String?, files: List<StoredFile>): List<String> {
+        if (!retained.containsAll(app.anvilfit.core.text.CoachText.inlinePhotoIds(text))) throw AppError(R.string.inline_missing)
+        require(retained.size + picked.size + files.size <= MAX_PICTURES) { str(R.string.error_save) }
         return retained + uploadPictures(id, picked.map { it.toUri() })
     }
 
@@ -861,15 +888,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val count = api.commentCount(record, member)
         DayThread(record, if (count.total > 0) api.comments(record, member) else emptyList(), coached = true, count.unread, member)
     }
-    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null, member: String? = null): String? =
-        runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures, member), uploadVoice(id, voice, member), member) }.exceptionOrNull()?.let(::sendError)
+    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null, member: String? = null, files: List<StoredFile>): String? =
+        runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures, member), uploadVoice(id, voice, member), member, files) }.exceptionOrNull()?.let(::sendError)
 
     suspend fun chats(id: String): Result<List<app.anvilfit.android.net.ChatRow>> = runCatching { apiFor(id).chats() }
     suspend fun chat(id: String, chat: String, before: kotlin.time.Instant? = null): Result<app.anvilfit.android.net.ChatPageRow> = runCatching { apiFor(id).chat(chat, before) }
     /** Writes a post, or a comment on [post]; an error to show, or null. */
-    suspend fun writeInChat(id: String, chat: String, post: String?, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null): String? = runCatching {
-        // Pictures and voice notes go with posts (stored in the writer's own account); comments are text.
-        if (post == null) apiFor(id).post(chat, body, uploadPictures(id, pictures), uploadVoice(id, voice)) else apiFor(id).comment(chat, post, body)
+    suspend fun writeInChat(id: String, chat: String, post: String?, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null, files: List<StoredFile>): String? = runCatching {
+        if (post == null) apiFor(id).post(chat, body, uploadPictures(id, pictures), uploadVoice(id, voice), files)
+        else apiFor(id).comment(chat, post, body, uploadPictures(id, pictures), files)
     }.exceptionOrNull()?.let(::sendError)
     suspend fun react(id: String, chat: String, message: String, emoji: String, on: Boolean): String? =
         runCatching { apiFor(id).react(chat, message, emoji, on) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
@@ -901,7 +928,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun ownTasks(id: String) = runCatching { apiFor(id).ownTasks() }
     suspend fun saveOwnTask(id: String, task: String?, t: app.anvilfit.core.tasks.OwnTask, picked: List<String>): String? =
         runCatching {
-            apiFor(id).saveOwnTask(task, t.copy(photos = attachmentIds(id, t.photos, picked)))
+            apiFor(id).saveOwnTask(task, t.copy(photos = attachmentIds(id, t.photos, picked, t.details, t.files)))
         }.exceptionOrNull()?.let(::sendError)
     suspend fun deleteOwnTask(id: String, task: String): String? =
         runCatching { apiFor(id).deleteOwnTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }

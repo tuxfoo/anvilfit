@@ -90,6 +90,7 @@
     <string name="admin_quota">Storage for members (MB)</string>
     <string name="admin_quota_coaches">Storage for coaches (MB; empty = same as members)</string>
     <string name="admin_quota_admins">Storage for admins (MB; empty = same as coaches)</string>
+    <string name="admin_file_limit">Maximum size per file (1–25 MB)</string>
     <string name="admin_limit">Enter 0 for unlimited storage or up to 10,000,000 MB. Photos, voice notes and attachments count.</string>
     <string name="admin_settings_confirm">Save these changes for everyone on %1$s?</string>
     <string name="admin_changed">Server settings changed. Reopen this screen to review the latest settings.</string>

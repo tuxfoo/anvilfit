@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,6 +19,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
 import app.anvilfit.core.tasks.Audience
+import app.anvilfit.core.media.StoredFile
 import app.anvilfit.core.text.CoachText
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -76,17 +80,16 @@ internal fun AudiencePicker(vm: AppViewModel, id: String, initial: Audience, ena
 }
 
 @Composable
-internal fun PictureAttachments(vm: AppViewModel, id: String, retained: List<String>, picked: List<String>, busy: Boolean,
-    onRetain: (List<String>) -> Unit, onPick: (List<String>) -> Unit) {
+internal fun PictureAttachments(vm: AppViewModel, id: String, retained: List<String>, picked: List<String>, files: List<StoredFile>, busy: Boolean, onFiles: (List<StoredFile>) -> Unit,
+    onRemove: (String) -> Unit, onPick: (List<String>) -> Unit) {
     if (retained.isNotEmpty()) Photos(retained, { m, thumb -> vm.photo(id, m, thumb) },
         fullLabel = stringResource(R.string.messages_picture), deleteLabel = stringResource(R.string.common_remove),
-        canDelete = { !busy }, onDelete = { onRetain(retained - it) })
+        canDelete = { !busy }, onDelete = onRemove)
+    FileChips(files, vm.fileReader(id)) { if (!busy) onFiles(files - it) }
     PickedPictures(picked) { if (!busy) onPick(it) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        AddPicturesButton(picked, !busy && retained.size + picked.size < MAX_PICTURES) {
-            onPick(it.take(MAX_PICTURES - retained.size))
-        }
-        Text(stringResource(R.string.coach_pictures, retained.size + picked.size, MAX_PICTURES))
+        AttachmentButtons(vm, id, !busy, picked, files, onPick, onFiles, retained.size)
+        Text(stringResource(R.string.coach_pictures, retained.size + picked.size + files.size, MAX_PICTURES))
     }
 }
 
@@ -104,19 +107,41 @@ internal fun Tick(label: String, on: Boolean, enabled: Boolean, onChange: (Boole
 /** Edit the same Markdown that members read, keeping the selection when a formatting button is pressed. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CoachTextField(text: String, label: Int, enabled: Boolean, onChange: (String) -> Unit) {
+internal fun CoachTextField(
+    vm: AppViewModel, id: String, text: String, label: Int, enabled: Boolean, canInsert: Boolean,
+    onChange: (String, String?) -> Unit,
+) {
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(text))
+    }
+    // Removing an attachment can also remove one or more lines outside this field.
+    LaunchedEffect(text) {
+        if (field.text != text) field = TextFieldValue(text, TextRange(field.selection.start.coerceAtMost(text.length)))
     }
     var formatting by rememberSaveable { mutableStateOf(false) }
     fun change(next: TextFieldValue) {
         if (next.text.length <= 10_000) {
             field = next
-            if (next.text != text) onChange(next.text)
+            if (next.text != text) onChange(next.text, null)
         }
     }
     OutlinedTextField(field, ::change, Modifier.fillMaxWidth(), enabled = enabled,
         label = { Text(stringResource(label)) }, minLines = 3, maxLines = 10)
+    val upload = rememberUpload()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null && enabled && canInsert) upload {
+            val cursor = field.selection.min
+            val trial = CoachText.insertPhoto(field.text, cursor, "0".repeat(36))
+            if (trial.text.length > 10_000) throw app.anvilfit.android.AppError(R.string.inline_too_long)
+            val photo = vm.uploadInlinePicture(id, uri)
+            val edit = CoachText.insertPhoto(field.text, cursor, photo)
+            field = TextFieldValue(edit.text, TextRange(edit.start))
+            onChange(edit.text, photo)
+        }
+    }
+    TextButton(enabled = enabled && canInsert, onClick = {
+        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }) { Text(stringResource(R.string.insert_photo)) }
     TextButton(onClick = { formatting = !formatting }) { Text(stringResource(R.string.coach_format)) }
     if (formatting) {
         FlowRow {
@@ -134,6 +159,6 @@ internal fun CoachTextField(text: String, label: Int, enabled: Boolean, onChange
             option(R.string.coach_link, "[", "](https://)")
         }
         Hint(stringResource(R.string.coach_video_hint))
-        if (text.isNotBlank()) RichText(text)
+        if (text.isNotBlank()) RichText(text) { media, thumb -> vm.photo(id, media, thumb) }
     }
 }

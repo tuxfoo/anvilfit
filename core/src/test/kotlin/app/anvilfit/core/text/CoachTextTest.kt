@@ -31,6 +31,19 @@ class CoachTextTest {
         assertEquals("https://example.test/w/clip", lines.last().spans.single().url)
     }
 
+    @Test fun insertAndRemovePictures() {
+        val id = "0b8f3c1e-2d4a-4b6c-8e9f-0a1b2c3d4e5f"
+        val line = "![](photo:$id)"
+        val edit = CoachText.insertPhoto("AB", 1, id)
+        assertEquals("A\n$line\nB", edit.text)
+        assertEquals(edit.text.indexOf('B'), edit.start)
+        assertEquals(edit.start, edit.end)
+        assertEquals(edit, CoachText.insertPhoto("A\nB", 1, id))
+        assertEquals("$line\n", CoachText.insertPhoto("", 0, id).text)
+        assertEquals(listOf(id), CoachText.inlinePhotoIds(edit.text))
+        assertEquals("A\nB\nkeep $line", CoachText.removePhoto("${edit.text}\n ![alt](photo:$id) \nkeep $line", id))
+    }
+
     @Test fun picturesInTheText() {
         val id = "0b8f3c1e-2d4a-4b6c-8e9f-0a1b2c3d4e5f"
         val text = "Form check:\n![Squat depth](photo:$id)\nSee ![x](photo:$id) inline\n![x](photo:../etc)\n![again](photo:$id)"

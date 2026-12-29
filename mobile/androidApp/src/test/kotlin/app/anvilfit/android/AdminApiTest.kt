@@ -15,7 +15,7 @@ class AdminApiTest {
         val requests = CopyOnWriteArrayList<Pair<String, String>>()
         val user = """{"id":"u","email":"u@example.org","displayName":"U","role":"COACH","createdAt":"now","twoFactor":true}"""
         val invite = """{"id":"i","token":"a+b","role":"MEMBER","maxUses":1,"uses":0,"expiresAt":"later","revoked":false,"usable":true}"""
-        val settings = """{"registrationOpen":false,"bookings":true,"foodLookup":false,"photoQuotaMb":50,"map":{"tileUrl":"test"}}"""
+        val settings = """{"registrationOpen":false,"bookings":true,"foodLookup":false,"photoQuotaMb":50,"fileLimitMb":7,"map":{"tileUrl":"test"}}"""
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/api/v1/") { exchange ->
             val uri = exchange.requestURI
@@ -62,6 +62,7 @@ class AdminApiTest {
             assertEquals(created, api.invites().single())
             api.revokeInvite(created.id)
             val updated = api.adminSettings().copy(bookings = false)
+            assertEquals(7, updated.fileLimitMb)
             api.updateAdminSettings(updated)
             api.updateRules(" Gym ", true)
             assertEquals(listOf(

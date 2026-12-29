@@ -41,7 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Pictures to send with a message or post: up to 4, kept as Uri strings (so they survive rotation). */
-const val MAX_PICTURES = 4
+const val MAX_PICTURES = app.anvilfit.core.media.Attachments.MAX
 
 /**
  * An "Add pictures" button (the system photo picker, no storage permission) for a message box.

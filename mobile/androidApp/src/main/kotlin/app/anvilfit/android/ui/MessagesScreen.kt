@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Coach–member messages (from the server): the conversations, then one of them, read and written
- * as text. Pictures show (tap for full size) and voice notes play here; up to 4 pictures can go with a
+ * as text. Pictures show (tap for full size) and voice notes play here; up to 4 pictures and files can go with a
  * message, and a voice note recorded here.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -163,7 +163,9 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
 
 private fun preview(res: android.content.res.Resources, c: ConversationRow): String {
     val m = c.last ?: return ""
-    val text = plain(m.body).ifEmpty { res.getString(if (m.voice != null) R.string.messages_voice else R.string.messages_photo) }
+    val text = plain(m.body).ifEmpty {
+        m.files.firstOrNull()?.name ?: res.getString(if (m.voice != null) R.string.messages_voice else R.string.messages_photo)
+    }
     return if (m.mine) res.getString(R.string.messages_you, text) else text
 }
 
@@ -178,6 +180,7 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
     var messages by remember(c.id) { mutableStateOf<List<MessageRow>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var text by rememberSaveable(c.id) { mutableStateOf("") }
+    var files by rememberFiles(c.id)
     var pictures by rememberSaveable(c.id) { mutableStateOf(listOf<String>()) }
     val voice = rememberVoiceRecorder()
     var sending by remember { mutableStateOf(false) }
@@ -203,25 +206,26 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
                 list == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
                 list.isEmpty() && error == null -> Text(stringResource(R.string.messages_empty), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 else -> LazyColumn(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(list, key = { it.id }) { m -> Bubble(m, zone, avatars = avatars, voice = { vm.messageMedia(account, c, it) }, menu = menus(m)) { id, thumb -> vm.messagePhoto(account, c, id, thumb) } }
+                    items(list, key = { it.id }) { m -> Bubble(m, zone, vm.fileReader(account, c.memberId), avatars = avatars, voice = { vm.messageMedia(account, c, it) }, menu = menus(m)) { id, thumb -> vm.messagePhoto(account, c, id, thumb) } }
                 }
             }
         }
+        FileChips(files, vm.fileReader(account)) { if (!sending) files = files - it }
         PickedPictures(pictures) { pictures = it }
         VoiceRecorderBar(voice)
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AddPicturesButton(pictures, !sending) { pictures = it }
+            AttachmentButtons(vm, account, !sending, pictures, files, { pictures = it }, { files = it })
             RecordVoiceButton(voice, !sending)
             OutlinedTextField(
                 text, { text = it.take(4000) }, modifier = Modifier.weight(1f),
                 placeholder = { Text(stringResource(R.string.messages_write, c.with.name)) }, maxLines = 5,
             )
-            IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || voice.ready != null) && !sending && !voice.recording, onClick = {
+            IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || files.isNotEmpty() || voice.ready != null) && !sending && !voice.recording, onClick = {
                 sending = true
                 scope.launch {
-                    val e = vm.sendMessage(account, c, text.trim(), pictures.map { it.toUri() }, voice.ready)
+                    val e = vm.sendMessage(account, c, text.trim(), pictures.map { it.toUri() }, voice.ready, files)
                     sending = false
-                    if (e != null) error = e else { text = ""; pictures = emptyList(); voice.sent(); tick++ }
+                    if (e != null) error = e else { text = ""; pictures = emptyList(); files = emptyList(); voice.sent(); tick++ }
                 }
             }) {
                 if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -233,7 +237,7 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
 
 @Composable
 internal fun Bubble(
-    m: MessageRow, zone: java.time.ZoneId, avatars: Avatars, voice: suspend (String) -> ByteArray? = { null },
+    m: MessageRow, zone: java.time.ZoneId, read: FileReader, avatars: Avatars, voice: suspend (String) -> ByteArray? = { null },
     /** What can be done about the message (see rememberMessageMenus). */
     menu: (@Composable () -> Unit)? = null,
     photo: suspend (String, Boolean) -> android.graphics.Bitmap?,
@@ -255,6 +259,7 @@ internal fun Bubble(
             val body = plain(m.body)
             if (body.isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium,
                 color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+            FileChips(m.files, read)
             if (m.photos.isNotEmpty()) Photos(m.photos, photo, fullLabel = stringResource(R.string.messages_picture))
             m.voice?.let { v ->
                 val who = m.author?.name?.ifBlank { null }

@@ -34,6 +34,8 @@ private fun Resources.serverText(e: ApiException): String? {
         "too_many_attempts" -> p["minutes"]?.toIntOrNull()?.let { getQuantityString(R.plurals.server_too_many_attempts, it, it) }
         "too_many_posts" -> p["minutes"]?.toIntOrNull()?.let { getQuantityString(R.plurals.server_too_many_posts, it, it) }
         "server_error" -> getString(R.string.server_server_error)
+        "file_too_large" -> getString(R.string.file_large, p["limit"] ?: "25")
+        "file_type" -> getString(R.string.file_type)
         "storage_full" -> p["quota"]?.let { getString(R.string.server_storage_full, it) }
         "invite_invalid" -> getString(R.string.server_invite_invalid)
         "invalid_email" -> getString(R.string.server_invalid_email)

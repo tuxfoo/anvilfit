@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
+import app.anvilfit.core.text.CoachText
 import app.anvilfit.android.errorText
 import app.anvilfit.core.tasks.AutoCheck
 import app.anvilfit.core.tasks.TaskPart
@@ -108,8 +109,10 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     val draft = remember(draftJson) { Json.decodeFromString(OwnTask.serializer(), draftJson) }
                     var picked by rememberSaveable(task) { mutableStateOf(emptyList<String>()) }
                     fun change(t: OwnTask) { if (!busy) draftJson = Json.encodeToString(OwnTask.serializer(), t) }
-                    PictureAttachments(vm, id, draft.photos, picked, busy, { change(draft.copy(photos = it)) }, { picked = it })
-                    TaskForm(draft, busy, error, ::change) { done ->
+                    PictureAttachments(vm, id, draft.photos, picked, draft.files, busy, { change(draft.copy(files = it)) }, { photo ->
+                        change(draft.copy(photos = draft.photos - photo, details = CoachText.removePhoto(draft.details.orEmpty(), photo).ifEmpty { null }))
+                    }, { picked = it })
+                    TaskForm(vm, id, picked.size, draft, busy, error, ::change) { done ->
                         busy = true; error = null
                         scope.launch {
                             error = vm.saveOwnTask(id, task.ifEmpty { null }, done, picked)
@@ -129,6 +132,7 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 for (t in list.orEmpty()) Card(Modifier.fillMaxWidth().opens(R.string.own_change, enabled = !busy) { open(t.id, OwnTask.from(t)) }) {
                     Column(Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp)) {
                         Text(t.title, style = MaterialTheme.typography.titleMedium)
+                        FileChips(t.files, vm.fileReader(id))
                         Text(
                             res.repeatLabel(t) + (t.until?.let { " · " + stringResource(R.string.own_until, res.dateText(LocalDate.parse(it), "dMMMy")) } ?: ""),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -159,12 +163,14 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TaskForm(t: OwnTask, busy: Boolean, error: String?, onChange: (OwnTask) -> Unit, coach: Boolean = false, hasAudience: Boolean = true, onSave: (OwnTask) -> Unit) {
+internal fun TaskForm(vm: AppViewModel, id: String, pickedCount: Int, t: OwnTask, busy: Boolean, error: String?, onChange: (OwnTask) -> Unit, coach: Boolean = false, hasAudience: Boolean = true, onSave: (OwnTask) -> Unit) {
     val res = LocalResources.current
     @Composable fun label(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
     OutlinedTextField(t.title, { onChange(t.copy(title = it.take(120))) }, label = { Text(stringResource(R.string.own_task)) }, placeholder = { Text(stringResource(R.string.own_task_example)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    if (coach) CoachTextField(t.details.orEmpty(), R.string.own_notes, !busy) { onChange(t.copy(details = it.ifEmpty { null })) }
-    else OutlinedTextField(t.details.orEmpty(), { onChange(t.copy(details = it.take(2000).ifEmpty { null })) }, label = { Text(stringResource(R.string.own_notes)) }, maxLines = 5, modifier = Modifier.fillMaxWidth())
+    CoachTextField(vm, id, t.details.orEmpty(), R.string.own_notes, !busy,
+        t.photos.size + pickedCount + t.files.size < MAX_PICTURES) { text, inserted ->
+        onChange(t.copy(details = text.ifEmpty { null }, photos = t.photos + listOfNotNull(inserted)))
+    }
 
     label(stringResource(R.string.own_repeat))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

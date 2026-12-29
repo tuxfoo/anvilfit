@@ -155,6 +155,7 @@ class ServerTest {
         assertEquals("hello", download.bodyAsText())
         assertEquals("attachment; filename*=UTF-8''hi%20%C3%A9.txt", download.headers["Content-Disposition"])
         assertEquals("nosniff", download.headers["X-Content-Type-Options"])
+        assertEquals("default-src 'none'; sandbox", download.headers["Content-Security-Policy"])
         assertEquals("private, no-store", download.headers["Cache-Control"])
         assertTrue(download.headers["Content-Type"]!!.startsWith("text/plain"))
         client.delete("/api/v1/admin/assignments?coachId=$coachId&memberId=$memberId") { bearerAuth(admin) }

@@ -93,7 +93,7 @@ internal fun rememberMessageMenus(
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val report = rememberReport(vm, account, onBlocked)
     editing?.let { e -> messages?.firstOrNull { it.id == e } }?.let { m ->
-        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, save = { body -> vm.editMessage(account, member, m, body).also { if (it == null) onChanged() } }) { editing = null }
+        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.files.isNotEmpty() || m.voice != null, save = { body -> vm.editMessage(account, member, m, body).also { if (it == null) onChanged() } }) { editing = null }
     }
     deleting?.let { m ->
         AlertDialog(

@@ -20,6 +20,18 @@ object CoachText {
 
     data class Edit(val text: String, val start: Int, val end: Int)
 
+    /** Keep the surrounding prose and leave the cursor on the line after the picture. */
+    fun insertPhoto(text: String, cursor: Int, id: String): Edit {
+        val prefix = if (cursor > 0 && text[cursor - 1] != '\n') "\n" else ""
+        val line = "$prefix![](photo:$id)"
+        val suffix = if (text.getOrNull(cursor) == '\n') "" else "\n"
+        val next = cursor + line.length + 1
+        return Edit(text.substring(0, cursor) + line + suffix + text.substring(cursor), next, next)
+    }
+
+    fun removePhoto(text: String, id: String): String =
+        text.lines().filterNot { photoLine.matchEntire(it)?.groupValues?.get(2) == id }.joinToString("\n")
+
     /** Block markers begin a new line. Inline markers surround the selection or the cursor. */
     fun format(text: String, start: Int, end: Int, prefix: String, suffix: String): Edit {
         val before = if (suffix.isEmpty() && start > 0 && text[start - 1] != '\n') "\n$prefix" else prefix

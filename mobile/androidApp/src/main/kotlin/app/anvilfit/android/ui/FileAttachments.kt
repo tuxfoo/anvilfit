@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.android.ui
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.core.content.FileProvider
+import app.anvilfit.android.R
+import app.anvilfit.android.errorText
+import app.anvilfit.core.media.Attachments
+import app.anvilfit.core.media.StoredFile
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+
+internal typealias FileReader = suspend (StoredFile, java.io.OutputStream) -> Unit
+
+@Composable
+internal fun rememberFiles(key: String, initial: List<StoredFile> = emptyList()) =
+    rememberSaveable(key, stateSaver = Saver<List<StoredFile>, String>(
+        save = { Json.encodeToString(it) }, restore = { Json.decodeFromString(it) }
+    )) { mutableStateOf(initial) }
+
+/** Keep the composer unchanged until the picker upload has either succeeded or failed. */
+@Composable
+internal fun rememberUpload(): (suspend () -> Unit) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    if (busy) Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
+    error?.let {
+        AlertDialog(onDismissRequest = { error = null }, text = { Text(it) },
+            confirmButton = { TextButton(onClick = { error = null }) { Text(stringResource(android.R.string.ok)) } })
+    }
+    return { send ->
+        busy = true
+        scope.launch {
+            try { send() } catch (e: Exception) { error = context.errorText(e, R.string.error_save) }
+            finally { busy = false }
+        }
+    }
+}
+
+@Composable
+internal fun AttachFile(vm: AppViewModel, account: String, enabled: Boolean, onAdd: (StoredFile) -> Unit) {
+    val upload = rememberUpload()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (enabled && uri != null) upload { onAdd(vm.uploadAttachment(account, uri)) }
+    }
+    IconButton(enabled = enabled, onClick = { picker.launch(arrayOf("*/*")) }) {
+        Icon(Icons.Outlined.AttachFile, stringResource(R.string.attach_file))
+    }
+}
+
+@Composable
+internal fun FileChips(files: List<StoredFile>, read: FileReader, remove: ((StoredFile) -> Unit)? = null) {
+    for (file in files) key(file.id) {
+        var show by rememberSaveable { mutableStateOf(false) }
+        val icon = when {
+            file.type.startsWith("audio/") -> Icons.Outlined.AudioFile
+            file.type.startsWith("video/") -> Icons.Outlined.VideoFile
+            file.type == "application/pdf" -> Icons.Outlined.PictureAsPdf
+            file.type == "text/csv" || "spreadsheet" in file.type -> Icons.Outlined.TableChart
+            else -> Icons.Outlined.Description
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AssistChip(onClick = { show = true }, modifier = Modifier.weight(1f, fill = false),
+                leadingIcon = { Icon(icon, null) }, label = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(file.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(" · ${Attachments.size(file.size)}")
+                    }
+                })
+            if (remove != null) IconButton(onClick = { remove(file) }) {
+                Icon(Icons.Outlined.Close, stringResource(R.string.common_remove))
+            }
+        }
+        if (show) FileActions(file, read) { show = false }
+    }
+}
+
+@Composable
+private fun FileActions(file: StoredFile, read: FileReader, close: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<Int?>(null) }
+    fun download(destination: android.net.Uri?) {
+        busy = true
+        scope.launch {
+            try {
+                val cached = withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "attachments").apply { mkdirs() }
+                    // Leave viewers time to read the granted URI, then prune old copies on the next download.
+                    val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+                    dir.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
+                    val name = requireNotNull(Attachments.filename(file.name))
+                    val tmp = File.createTempFile("file-", "." + name.substringAfterLast('.'), dir)
+                    try {
+                        tmp.outputStream().use { read(file, it) }
+                        if (destination != null) {
+                            val out = requireNotNull(context.contentResolver.openOutputStream(destination, "wt"))
+                            out.use { tmp.inputStream().use { input -> input.copyTo(it) } }
+                        }
+                        tmp
+                    } catch (e: Exception) {
+                        tmp.delete()
+                        throw e
+                    } finally {
+                        if (destination != null) tmp.delete()
+                    }
+                }
+                if (destination == null) {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.photos", cached, file.name)
+                    context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, file.type)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                }
+                close()
+            } catch (_: android.content.ActivityNotFoundException) {
+                error = R.string.file_no_viewer
+            } catch (_: Exception) {
+                error = if (destination == null) R.string.file_download else R.string.error_write_file
+            } finally { busy = false }
+        }
+    }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(file.type)) { it?.let(::download) }
+    AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text(file.name) },
+        text = { if (busy) CircularProgressIndicator() else error?.let { Text(stringResource(it)) } },
+        confirmButton = { TextButton(enabled = !busy, onClick = { download(null) }) { Text(stringResource(R.string.file_open)) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = { save.launch(file.name) }) { Text(stringResource(R.string.common_save)) } })
+}
+
+@Composable
+internal fun AttachmentButtons(
+    vm: AppViewModel, account: String, enabled: Boolean, pictures: List<String>, files: List<StoredFile>,
+    onPictures: (List<String>) -> Unit, onFiles: (List<StoredFile>) -> Unit, retained: Int = 0,
+) {
+    val limit = Attachments.remaining(retained, files.size)
+    val canAdd = enabled && pictures.size < limit
+    AddPicturesButton(pictures, canAdd) { onPictures(it.take(limit)) }
+    AttachFile(vm, account, canAdd) { onFiles(files + it) }
+}

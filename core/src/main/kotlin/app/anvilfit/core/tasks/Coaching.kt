@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.tasks
 
+import app.anvilfit.core.media.StoredFile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -23,7 +24,7 @@ data class Audience(val memberIds: List<String> = emptyList(), val groupIds: Lis
 }
 
 @Serializable
-data class AnnouncementInput(val body: String, val photos: List<String>)
+data class AnnouncementInput(val body: String, val photos: List<String>, val files: List<StoredFile> = emptyList())
 
 @Serializable
 data class TaskProgress(
