@@ -49,6 +49,12 @@ these alerts start off. You still hear about threads you’ve written in.
 You can edit or delete only your own check-ins and progress photos. Meal plans are shared work.
 Choose **Back to my data** to give someone a copy of one of your plans or programs.
 
+Tasks, announcements, messages and comments share the same formatting bar: bold, italic, lists and
+links, and **Picture in text** to put a picture where the cursor is (you can paste a screenshot too).
+**Attach picture** and **Attach file** add pictures, documents (PDF, Office, OpenDocument, text, CSV),
+audio or video under the post, four in all. Files count toward your storage, which your admin can set
+separately for coaches. See [Format text and add pictures](members.md#format-text-and-add-pictures).
+
 ## Groups
 
 As a coach you must include yourself when creating a group. Admins can manage every group without
