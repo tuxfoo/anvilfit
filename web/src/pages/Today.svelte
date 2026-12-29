@@ -48,7 +48,8 @@
   let error = $state('');
   let quickKcal = $state<number | null>(null);
   let quickName = $state('');
-  keepDraft('quickFood', () => quickName || quickKcal != null ? { quickName, quickKcal } : undefined, (fields) => {
+  $effect(() => { void date; quickName = ''; quickKcal = null; });
+  keepDraft(() => 'quickFood:' + date, () => quickName || quickKcal != null ? { quickName, quickKcal } : undefined, (fields) => {
     ({ quickName, quickKcal } = fields);
   });
   let WorkoutDialog = $state<typeof Workout>();

@@ -2,6 +2,7 @@
 <!-- Invite links: people sign up with them even when sign-ups are closed. Coaches invite members to
      themselves (optionally into a group); admins also pick the coach, or invite coaches. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { latestOnly } from '../lib/latest';
   import { onDestroy } from 'svelte';
   import { onceWhileBusy } from '../lib/resilience';
@@ -84,6 +85,10 @@
   const status = (i: Invite) => i.revoked ? t('invites.revoked') : i.uses >= i.maxUses ? t('invites.usedUp') : Date.parse(i.expiresAt) <= Date.now() ? t('invites.expired') : t('invites.expires', { date: new Date(i.expiresAt).toLocaleDateString(intlLocale()) });
   const live = $derived((list ?? []).filter((i) => i.usable));
   const old = $derived((list ?? []).filter((i) => !i.usable));
+
+  keepDraft('InviteLinks', () => form.email || form.note || form.groupId || form.maxUses !== 1 || form.days !== 14 ? { form } : undefined, (draft) => {
+    ({ form } = draft);
+  });
 </script>
 
 <section class="card">

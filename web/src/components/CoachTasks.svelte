@@ -95,7 +95,7 @@
   const shape = (t: Task) => t.parts?.length ? tr('coachTasks.parts', { count: t.parts.length }) : t.measure ? tr('coachTasks.recordsResult') : '';
 
   const hasWork = () => editing || form.title || form.details || fields.parts.length || fields.photos.length || fields.files.length
-    || fields.measure.kind || fields.until || fields.repeat !== 'ONCE' || form.auto;
+    || fields.measure.kind || fields.until || fields.repeat !== 'ONCE' || fields.date !== todayIn(tz()) || form.auto;
   keepDraft('task:' + JSON.stringify(untrack(() => preset)), () => hasWork() ? { form, fields, memberIds, groupIds, editing } : undefined, (draft) => {
     ({ form, fields, memberIds, groupIds, editing } = draft);
   });

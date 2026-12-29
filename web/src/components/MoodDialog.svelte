@@ -81,9 +81,13 @@
   keepDialog('moodDialog', () => dialog, () => ({ record, editing, form, custom, at }), (fields) => {
     ({ record, editing, form, custom, at } = fields);
   }, open);
+  function discard() {
+    const changed = editing && form.note !== (record?.payload.note ?? '');
+    return !changed || confirm(t('common.discardDraft'));
+  }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="mood-title">
+<dialog oncancel={(e) => { if (!discard()) e.preventDefault(); }} bind:this={dialog} aria-labelledby="mood-title">
   <DraftNotice dialog="moodDialog" />
   <div class="spread">
     <h2 tabindex="-1" id="mood-title">{editing ? (record ? t('mood.dialog.change') : t('mood.dialog.howNow')) : readOnly ? t('mood.dialog.theyFelt') : t('mood.dialog.youFelt')}</h2>
@@ -92,7 +96,7 @@
         <button class="small-btn" onclick={startEdit}>{t('common.edit')}</button>
         <button class="small-btn danger" disabled={busy} onclick={remove}>{t('common.delete')}</button>
       {/if}
-      <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
+      <button type="button" class="icon" aria-label={t('common.close')} onclick={() => { if (discard()) dialog.close(); }}>✕</button>
     </div>
   </div>
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
@@ -132,7 +136,7 @@
         <textarea bind:value={form.note} rows="2" maxlength="2000" placeholder={t('mood.anythingExplainsBadNight')}></textarea></label>
       <div class="row">
         <button class="primary" disabled={busy}>{t('common.save')}</button>
-        <button type="button" onclick={() => (record ? (editing = false) : dialog.close())}>{t('common.cancel')}</button>
+        <button type="button" onclick={() => { if (discard()) { if (record) editing = false; else dialog.close(); } }}>{t('common.cancel')}</button>
       </div>
     </form>
   {:else if record}

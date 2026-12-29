@@ -211,8 +211,9 @@
     catch (err) { error = err instanceof Error ? err.message : tr('common.couldNotDelete'); }
   });
 
+  const initialDate = untrack(() => date);
   const hasWork = () => ownEditing || ownTitle || ownDetails || ownFields.parts.length || ownFields.photos.length
-    || ownFields.files.length || ownFields.measure.kind || ownFields.until || ownFields.repeat !== 'ONCE';
+    || ownFields.files.length || ownFields.measure.kind || ownFields.until || ownFields.repeat !== 'ONCE' || ownFields.date !== initialDate;
   keepDraft('TodayTasks', () => hasWork() || Object.values(typed).some(Boolean) ? { ownOpen, ownTitle, ownDetails, ownFields, ownEditing, typed, editingResult } : undefined, (draft) => {
     ({ ownOpen, ownTitle, ownDetails, ownFields, ownEditing, typed, editingResult } = draft);
     if (ownOpen) loadOwn();

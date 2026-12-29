@@ -76,9 +76,13 @@
   keepDialog('fastDialog', () => dialog, () => ({ record, editing, form }), (fields) => {
     ({ record, editing, form } = fields);
   }, open);
+  function discard() {
+    const changed = editing && form.note !== (record?.payload.note ?? '');
+    return !changed || confirm(t('common.discardDraft'));
+  }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="fast-title">
+<dialog oncancel={(e) => { if (!discard()) e.preventDefault(); }} bind:this={dialog} aria-labelledby="fast-title">
   <DraftNotice dialog="fastDialog" />
   {#if record}
     <div class="spread">
@@ -88,7 +92,7 @@
           <button class="small-btn" onclick={startEdit}>{t('common.edit')}</button>
           <button class="small-btn danger" disabled={busy} onclick={remove}>{t('common.delete')}</button>
         {/if}
-        <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
+        <button type="button" class="icon" aria-label={t('common.close')} onclick={() => { if (discard()) dialog.close(); }}>✕</button>
       </div>
     </div>
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
@@ -106,7 +110,7 @@
         <p id="fastdialog-time" aria-live="polite" class="small {problem ? 'error' : 'muted'}">{problem || (form.end ? hm((Date.parse(zonedToIso(form.end, tz)) - Date.parse(zonedToIso(form.start, tz))) / 3_600_000) : t('fasting.dialog.stillGoing'))}</p>
         <div class="row">
           <button class="primary" disabled={busy || !!problem}>{t('common.save')}</button>
-          <button type="button" onclick={() => (editing = false)}>{t('common.cancel')}</button>
+          <button type="button" onclick={() => { if (discard()) editing = false; }}>{t('common.cancel')}</button>
         </div>
       </form>
     {:else}
