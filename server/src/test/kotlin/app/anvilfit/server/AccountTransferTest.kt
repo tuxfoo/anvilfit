@@ -117,6 +117,10 @@ class AccountTransferTest {
         }.body<app.anvilfit.server.media.StoredFile>()
         val export = client.get("/api/v1/account/export") { bearerAuth(source) }
         assertEquals(HttpStatusCode.OK, export.status)
+        assertTrue(export.headers["Content-Disposition"]!!.startsWith("attachment;"))
+        assertEquals("nosniff", export.headers["X-Content-Type-Options"])
+        assertEquals("default-src 'none'; sandbox", export.headers["Content-Security-Policy"])
+        assertEquals("private, no-store", export.headers["Cache-Control"])
         val zip = export.bodyAsBytes()
 
         val preview = client.post("/api/v1/account/import/preview") { bearerAuth(source); setBody(zip) }.body<ImportPreview>()

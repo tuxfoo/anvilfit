@@ -142,7 +142,14 @@ class ServerTest {
         assertTrue(upload(ByteArray(1048576) { 65 }).bodyAsText().contains("storage_full"))
         val path = "/api/v1/media/files/${file.id}"
         suspend fun read() = client.get("$path?member=$memberId") { bearerAuth(coach) }
-        assertEquals(HttpStatusCode.NotFound, read().status)
+        val missing = read()
+        assertEquals(HttpStatusCode.NotFound, missing.status)
+        for (error in listOf(missing, client.get(path), client.get("/api/v1/account/export"))) {
+            assertEquals("attachment", error.headers["Content-Disposition"])
+            assertEquals("nosniff", error.headers["X-Content-Type-Options"])
+            assertEquals("default-src 'none'; sandbox", error.headers["Content-Security-Policy"])
+            assertEquals("private, no-store", error.headers["Cache-Control"])
+        }
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${file.id}") { bearerAuth(member) }.status)
         val conv = client.get("/api/v1/messages") { bearerAuth(member) }.body<List<ConversationView>>().single()
         suspend fun send(f: app.anvilfit.server.media.StoredFile) = client.post("/api/v1/comments") {

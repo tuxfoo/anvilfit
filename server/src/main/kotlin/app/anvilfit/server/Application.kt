@@ -1133,9 +1133,6 @@ fun Application.anvilfit(
                     } ?: throw MissingException("no such file")
                     val encoded = java.net.URLEncoder.encode(name, Charsets.UTF_8).replace("+", "%20").replace("*", "%2A")
                     call.response.header(HttpHeaders.ContentDisposition, "attachment; filename*=UTF-8''$encoded")
-                    call.response.header(HttpHeaders.CacheControl, "private, no-store")
-                    call.response.header("X-Content-Type-Options", "nosniff")
-                    call.response.header("Content-Security-Policy", "default-src 'none'; sandbox")
                     call.respondBytes(file.bytes, ContentType.parse(file.contentType))
                 }
                 get("/media/{id}") {
