@@ -1,16 +1,27 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- A small rich-text editor: bold, italic, headings, lists, links and videos. What it saves is Markdown
-     (lib/markdown.ts), so the same text shows the same everywhere and can't carry scripts. Pasted
-     formatting is kept only as far as that Markdown goes. -->
+<!-- A small rich-text editor: bold, italic, headings, lists, links, videos and (with [photos]) pictures in the text.
+     What it saves is Markdown (lib/markdown.ts), so the same text shows the same everywhere and can't carry
+     scripts. Pasted formatting is kept only as far as that Markdown goes. A picture pasted, dropped or chosen is
+     uploaded like any other and added to [photos]; taking it out of the text takes it out of [photos] too. -->
 <script lang="ts">
   import { focusOnOpen } from '../lib/focus';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
-  import { htmlToMarkdown, renderMarkdown, videoFor } from '../lib/markdown';
+  import { htmlToMarkdown, inlinePhotoIds, photoMarkdown, renderMarkdown, videoFor } from '../lib/markdown';
+  import { photoUrl, uploadPhoto } from '../lib/media';
+  import { ApiError } from '../lib/api';
 
-  let { value = $bindable(''), label, placeholder = '', maxlength = 10000, rows = 6, required = false, errorId }: {
+  let { value = $bindable(''), label, placeholder = '', maxlength = 10000, rows = 6, required = false, errorId,
+    photos = $bindable(), maxPhotos = 4, memberId, asMember = false }: {
     value?: string; label: string; placeholder?: string; maxlength?: number; rows?: number; required?: boolean; errorId?: string;
+    /** The post's pictures; given, pictures can go in the text too. */
+    photos?: string[]; maxPhotos?: number; memberId?: string; asMember?: boolean;
   } = $props();
+  let pictureInput = $state<HTMLInputElement>();
+  let uploading = $state(0);
+  let pictureError = $state('');
+  /** Pictures in the text when it was last read, so one taken out can leave [photos] too. */
+  let inText: string[] = [];
 
   let box: HTMLDivElement;
   let saved: Range | null = null;
@@ -22,14 +33,56 @@
   /** The Markdown the box last produced: when value changes to something else, the box is reloaded. */
   let last = '';
 
-  const load = (md: string) => { box.innerHTML = renderMarkdown(md, { editor: true }); last = md; };
+  const load = (md: string) => { box.innerHTML = renderMarkdown(md, { editor: true }); last = md; inText = inlinePhotoIds(md); showChips(); };
+  /** Chips show the picture itself (fetched with the sign-in). */
+  function showChips() {
+    for (const chip of box.querySelectorAll<HTMLElement>('.photo-chip[data-photo]')) {
+      const img = chip.querySelector('img');
+      if (!img || img.src) continue;
+      photoUrl(chip.dataset.photo!, true, memberId).then((u) => { img.src = u; }, () => { img.alt = t('photos.notAvailable'); });
+    }
+  }
   onMount(() => { load(value); });
   $effect(() => { if (value !== last && box) load(value); });
 
   function sync() {
     last = htmlToMarkdown(box);
     value = last;
+    if (photos) {
+      const now = inlinePhotoIds(last);
+      const removed = inText.filter((id) => !now.includes(id));
+      photos = [...photos.filter((id) => !removed.includes(id)), ...now.filter((id) => !photos!.includes(id))];
+      inText = now;
+    }
     refresh();
+  }
+
+  async function addPictures(files: File[]) {
+    const images = files.filter((f) => f.type.startsWith('image/'));
+    if (!images.length || !photos) return;
+    pictureError = '';
+    const room = maxPhotos - photos.length;
+    if (images.length > room) pictureError = t('editor.tooManyPictures', { count: maxPhotos });
+    for (const file of images.slice(0, Math.max(0, room))) {
+      uploading++;
+      try {
+        const stored = await uploadPhoto(file, { asMember, memberId });
+        restore();
+        document.execCommand('insertHTML', false, `${renderMarkdown(photoMarkdown(stored.id), { editor: true })}<p><br></p>`);
+        keep(); sync(); showChips();
+      } catch (e) {
+        pictureError = e instanceof ApiError && e.code === 'storage_full' ? t('editor.storageFull') : e instanceof Error ? e.message : t('editor.pictureFailed');
+      } finally { uploading--; }
+    }
+  }
+  function onDrop(e: DragEvent) {
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (!photos || !files.some((f) => f.type.startsWith('image/'))) return;
+    e.preventDefault();
+    // Put it where it was dropped.
+    const at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    if (at && box.contains(at.startContainer)) saved = at;
+    void addPictures(files);
   }
   function refresh() {
     try {
@@ -85,6 +138,8 @@
     const data = e.clipboardData;
     if (!data) return;
     e.preventDefault();
+    const pasted = [...data.files].filter((f) => f.type.startsWith('image/'));
+    if (pasted.length && photos) { keep(); void addPictures(pasted); return; }
     const text = data.getData('text/plain');
     if (videoFor(text) && !text.trim().includes('\n')) { insertVideo(text.trim()); sync(); return; }
     const html = data.getData('text/html');
@@ -119,7 +174,15 @@
     <span class="sep" aria-hidden="true"></span>
     <button type="button" class:on={tool === 'link'} aria-expanded={tool === 'link'} title={t('editor.linkCtrlK')} onmousedown={(e) => e.preventDefault()} onclick={() => openTool('link')}>{t('editor.link')}</button>
     <button type="button" class:on={tool === 'video'} aria-expanded={tool === 'video'} title={t('editor.videoFromYoutubeVimeo')} onmousedown={(e) => e.preventDefault()} onclick={() => openTool('video')}>{t('editor.nbspVideo')}</button>
+    {#if photos}
+      <button type="button" title={t('editor.pictureHint')} disabled={photos.length >= maxPhotos} onmousedown={(e) => e.preventDefault()} onclick={() => { keep(); pictureInput?.click(); }}>{t('editor.picture')}</button>
+      <input bind:this={pictureInput} type="file" accept="image/*" multiple hidden tabindex="-1" aria-hidden="true"
+        onchange={(e) => { const input = e.currentTarget; void addPictures([...(input.files ?? [])]); input.value = ''; }} />
+    {/if}
   </div>
+  {#if uploading || pictureError}
+    <p class="tool small" role="status">{#if uploading}{t('editor.uploadingPicture')}{/if}{#if pictureError}<span class="error" role="alert">{pictureError}</span>{/if}</p>
+  {/if}
   {#if tool}
     <div class="tool">
       <input type="url" bind:value={toolUrl} aria-invalid={!!toolError} aria-describedby={toolError ? uid : undefined} use:focusOnOpen aria-label={tool === 'link' ? t('editor.linkAddress') : t('editor.videoLink')}
@@ -132,7 +195,7 @@
   {/if}
   <div bind:this={box} class="box md" contenteditable="true" role="textbox" aria-multiline="true" aria-required={required} aria-invalid={over || !!errorId} aria-describedby={errorId ?? uid + "-count"} aria-label={label} tabindex="0"
     data-placeholder={placeholder} style:min-height={`${rows * 1.5}em`}
-    oninput={sync} onkeyup={() => { keep(); refresh(); }} onmouseup={() => { keep(); refresh(); }} onblur={keep} onfocus={onFocus} onpaste={onPaste} onkeydown={onKey}></div>
+    oninput={sync} onkeyup={() => { keep(); refresh(); }} onmouseup={() => { keep(); refresh(); }} onblur={keep} onfocus={onFocus} onpaste={onPaste} ondrop={onDrop} onkeydown={onKey}></div>
   <div class="foot small muted"><span id={uid + "-count"} class:error={over}>{#if over}<span role="alert">{t('common.overLimit')} </span>{/if}{value.length.toLocaleString(intlLocale())} / {maxlength.toLocaleString(intlLocale())}</span></div>
 </div>
 
@@ -156,5 +219,7 @@
   .box :global(ul), .box :global(ol) { margin: 0.3em 0; padding-left: 1.4em; }
   .box :global(.video-chip) { display: block; margin: 6px 0; padding: 10px 12px; border-radius: 8px; background: #111; color: #fff; font-size: 0.85rem; user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .box :global(.video-chip span) { opacity: 0.7; }
+  .box :global(.photo-chip) { display: block; margin: 6px 0; user-select: none; }
+  .box :global(.photo-chip img) { display: block; max-width: min(100%, 320px); max-height: 240px; border-radius: 8px; background: var(--surface-2); min-height: 48px; min-width: 48px; }
   .foot { display: flex; justify-content: flex-end; padding: 2px 8px 4px; }
 </style>

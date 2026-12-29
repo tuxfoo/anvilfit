@@ -506,6 +506,7 @@ class Tasks(private val ds: DataSource) {
     /** An announcement to any mix of members and groups; returns it and everyone it reaches (to tell them). */
     fun announce(coach: UUID, input: AnnouncementInput, mayAdd: (UUID) -> Boolean): Pair<GroupPost, List<UUID>> {
         val body = checkBody(input.body)
+        checkInline(body, input.photos)
         val r = resolve(coach, input.memberIds, input.groupIds, mayAdd)
         val id = UUID.randomUUID()
         ds.connection.use { c ->
@@ -524,6 +525,7 @@ class Tasks(private val ds: DataSource) {
     /** Changes an announcement's text and audience; returns it and members it reaches now but didn't before. */
     fun editAnnouncement(coach: UUID, id: UUID, input: AnnouncementInput, mayAdd: (UUID) -> Boolean): Pair<GroupPost, List<UUID>>? {
         val body = checkBody(input.body)
+        checkInline(body, input.photos)
         val r = resolve(coach, input.memberIds, input.groupIds, mayAdd)
         val before = recipientsOf(id)
         val n = ds.connection.use { c ->
@@ -642,6 +644,7 @@ class Tasks(private val ds: DataSource) {
         if (app.anvilfit.core.text.Labels.isBlank(title) || title.length > 120) throw TaskException("title is required (120 characters max)")
         if (app.anvilfit.core.text.Labels.hasHidden(title)) throw TaskException("the title has characters it can't use")
         if ((t.details?.length ?: 0) > 10_000) throw TaskException("details are too long (10,000 characters max)")
+        checkInline(t.details, t.photos)
         t.auto?.validationError()?.let { throw TaskException(it) }
         val start = runCatching { LocalDate.parse(t.date) }.getOrNull() ?: throw TaskException("bad date")
         val until = t.until?.let { runCatching { LocalDate.parse(it) }.getOrNull() ?: throw TaskException("bad end date") }
@@ -1060,6 +1063,11 @@ class Tasks(private val ds: DataSource) {
 
     private fun java.sql.Connection.setPhotos(task: UUID, photos: List<String>) =
         prepareStatement("UPDATE tasks SET photos = ?::jsonb WHERE id = ?").use { st -> st.setString(1, photosJson(photos)); st.setObject(2, task); st.executeUpdate() }
+
+    /** Pictures shown in [text] must be the post's own (so the usual visibility checks cover them). */
+    private fun checkInline(text: String?, photos: List<String>) {
+        if (app.anvilfit.core.text.CoachText.inlinePhotoIds(text).any { it !in photos }) throw TaskException("a picture in the text isn't one of its pictures")
+    }
 
     private fun photosJson(photos: List<String>): String {
         if (photos.size > MAX_PHOTOS) throw TaskException("$MAX_PHOTOS pictures at most")

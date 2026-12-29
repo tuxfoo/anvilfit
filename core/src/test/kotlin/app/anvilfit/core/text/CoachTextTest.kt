@@ -30,4 +30,16 @@ class CoachTextTest {
         assertTrue(lines[1].spans.all { it.url == null })
         assertEquals("https://example.test/w/clip", lines.last().spans.single().url)
     }
+
+    @Test fun picturesInTheText() {
+        val id = "0b8f3c1e-2d4a-4b6c-8e9f-0a1b2c3d4e5f"
+        val text = "Form check:\n![Squat depth](photo:$id)\nSee ![x](photo:$id) inline\n![x](photo:../etc)\n![again](photo:$id)"
+        val lines = CoachText.lines(text)
+        assertEquals(id, lines[1].photo)
+        assertEquals("Squat depth", lines[1].spans.single().text)
+        assertTrue(lines.filterIndexed { i, _ -> i != 1 && i != 4 }.all { it.photo == null }, "only a whole line, only a real id")
+        assertEquals(listOf(id), CoachText.inlinePhotoIds(text))
+        assertEquals(listOf("other"), CoachText.galleryPhotos(listOf(id, "other"), text))
+        assertEquals(emptyList(), CoachText.inlinePhotoIds(null))
+    }
 }

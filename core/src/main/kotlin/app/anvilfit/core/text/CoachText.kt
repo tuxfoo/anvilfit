@@ -5,7 +5,18 @@ package app.anvilfit.core.text
 object CoachText {
     enum class Style { PLAIN, BOLD, ITALIC, CODE, LINK }
     data class Span(val text: String, val style: Style = Style.PLAIN, val url: String? = null)
-    data class Line(val spans: List<Span>, val heading: Boolean = false)
+    /** [photo]: a picture of the post's own shown here (the whole line); [spans] then hold its alt text. */
+    data class Line(val spans: List<Span>, val heading: Boolean = false, val photo: String? = null)
+
+    /** ![alt](photo:<uuid>) on a line of its own: one of the post's photos, shown in the text. */
+    private val photoLine = Regex("^\\s*!\\[([^\\]\\n]{0,200})]\\(photo:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\)\\s*$")
+
+    /** The photos the text shows itself, in order, each once. They must be among the post's photos. */
+    fun inlinePhotoIds(source: String?): List<String> =
+        source.orEmpty().lines().mapNotNull { photoLine.find(it)?.groupValues?.get(2) }.distinct()
+
+    /** The post's photos the text doesn't already show (for the row of pictures under it). */
+    fun galleryPhotos(photos: List<String>, source: String?): List<String> = inlinePhotoIds(source).let { inline -> photos.filter { it !in inline } }
 
     data class Edit(val text: String, val start: Int, val end: Int)
 
@@ -23,6 +34,7 @@ object CoachText {
     )
 
     fun lines(source: String): List<Line> = source.lines().filter { it.isNotBlank() }.map { raw ->
+        photoLine.find(raw)?.let { m -> return@map Line(listOf(Span(m.groupValues[1].trim())), photo = m.groupValues[2]) }
         val title = heading.containsMatchIn(raw)
         val text = if (title) raw.replaceFirst(heading, "") else raw.replaceFirst(bullet, "• ")
         val spans = buildList {

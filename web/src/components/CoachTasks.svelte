@@ -105,7 +105,7 @@
     </div>
     <TaskFields bind:form={fields} allowParts />
     <div class="details"><span class="lbl">{tr('coachTasks.detailsOptional')}</span>
-      <RichEditor bind:value={form.details} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
+      <RichEditor bind:value={form.details} bind:photos={fields.photos} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
     <PhotoAttach bind:photos={fields.photos} label={tr('coachTasks.addPicture')} />
     {#if error}<p class="error small" id="coachTasks-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{tr('common.reload')}</button></p>{/if}
     <p class="small" role="status" class:sr-only={!saved}>{saved}</p>

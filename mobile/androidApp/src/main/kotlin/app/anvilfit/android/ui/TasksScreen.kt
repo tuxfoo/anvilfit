@@ -249,8 +249,9 @@ private fun TaskCard(
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            task.details?.takeIf { it.isNotBlank() }?.let { RichText(it) }
-            if (task.photos.isNotEmpty()) Photos(task.photos, photo, fullLabel = stringResource(if (task.personal) R.string.messages_picture else R.string.tasks_picture_from_coach))
+            task.details?.takeIf { it.isNotBlank() }?.let { RichText(it, photo) }
+            val gallery = CoachText.galleryPhotos(task.photos, task.details)
+            if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(if (task.personal) R.string.messages_picture else R.string.tasks_picture_from_coach))
 
             when {
                 t.notShared -> Unit
@@ -374,6 +375,18 @@ internal fun ClosestWeight(ex: String, targetKg: Double?, settings: app.anvilfit
 // A completed load can return null when the picture is unavailable.
 private data class LoadedPhoto(val bitmap: Bitmap?)
 
+/** One of the post's pictures where the text puts it: as wide as the text, never taller than most of a screen. */
+@Composable
+private fun InlinePhoto(id: String, alt: String, load: suspend (String, Boolean) -> Bitmap?) {
+    val loaded by produceState<LoadedPhoto?>(null, id) { value = LoadedPhoto(load(id, false)) }
+    val label = alt.ifBlank { stringResource(R.string.messages_picture) }
+    Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().heightIn(min = 48.dp, max = 360.dp).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.CenterStart) {
+        loaded?.bitmap?.let { Image(it.asImageBitmap(), label, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart) }
+            ?: if (loaded == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Text(stringResource(R.string.food_photo_failed), color = MaterialTheme.colorScheme.error)
+    }
+}
+
 /** The coach's pictures as thumbnails; a tap shows the full picture. */
 @Composable
 internal fun Photos(
@@ -419,14 +432,19 @@ internal fun Photos(
     }
 }
 
-/** A coach's text (markdown) as paragraphs and bullets; a line that is only a link becomes a button. */
+/**
+ * A coach's text (markdown) as paragraphs and bullets; a line that is only a link becomes a button. With [photo],
+ * the post's pictures that the text shows itself appear in place (without it, they stay in the row of pictures).
+ */
 @Composable
-internal fun RichText(md: String) {
+internal fun RichText(md: String, photo: (suspend (String, Boolean) -> Bitmap?)? = null) {
     val uri = LocalUriHandler.current
     val lines = remember(md) { CoachText.lines(md) }
     for (line in lines) {
         val url = line.spans.singleOrNull()?.takeIf { it.text == it.url }?.url
-        if (url != null) TextButton(onClick = { runCatching { uri.openUri(url) } }) {
+        if (line.photo != null) {
+            if (photo != null) InlinePhoto(line.photo!!, line.spans.firstOrNull()?.text.orEmpty(), photo)
+        } else if (url != null) TextButton(onClick = { runCatching { uri.openUri(url) } }) {
             Text(stringResource(if (Regex("youtu|vimeo|/videos/watch/|/w/").containsMatchIn(url)) R.string.tasks_watch_video else R.string.tasks_open_link))
         } else {
             val linkColor = MaterialTheme.colorScheme.primary

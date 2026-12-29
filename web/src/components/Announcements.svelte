@@ -9,6 +9,7 @@
   import { go } from '../lib/router.svelte';
   import ReportDialog from './ReportDialog.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
+  import { galleryPhotos } from '../lib/markdown';
 
   interface Post { id: string; group: { id: string; name: string } | null; author: PersonRef | null; body: string; createdAt: string; photos?: string[] }
   let posts = $state<Post[]>([]);
@@ -28,7 +29,7 @@
       <article>
         <div class="small muted">{p.author?.displayName || p.author?.email || t('announcements.coach')} · {p.group?.name ?? t('announcements.toYou')} · {relativeTime(p.createdAt)}</div>
         <Markdown source={p.body} />
-        <PhotoGallery photos={p.photos ?? []} alt={t('announcements.picture')} size={120} />
+        <PhotoGallery photos={galleryPhotos(p.photos, p.body)} alt={t('announcements.picture')} size={120} />
         {#if !session.viewing && p.author}
           <div class="acts">
             <button class="link small" onclick={() => go('messages', { to: p.author!.id })}>{t('announcements.reply')}</button>

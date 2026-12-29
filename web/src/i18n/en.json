@@ -2444,7 +2444,13 @@
     "videoLink": "Video link",
     "addLink": "Add link",
     "addVideo": "Add video",
-    "toolbar": "{label}: formatting"
+    "toolbar": "{label}: formatting",
+    "picture": "+ Picture",
+    "pictureHint": "Add a picture to the text (or paste or drop one in)",
+    "uploadingPicture": "Adding the picture…",
+    "pictureFailed": "The picture couldn't be added.",
+    "storageFull": "Your storage is full: delete some photos, or ask your server's admin for more space.",
+    "tooManyPictures": "Up to {count} pictures a post."
   },
   "messages": {
     "unreadCount": {

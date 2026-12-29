@@ -26,6 +26,7 @@
   import { equipmentLabel, type ExerciseView } from '../lib/exercises';
   import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
+  import { galleryPhotos } from '../lib/markdown';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
 
   let { date }: { date: string } = $props();
@@ -312,7 +313,7 @@
             {#if t.task.auto}· {t.auto ? tr('tasks.today.doneAuto') : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{tr('tasks.today.soFar', { count: t.progress })}{/if}{/if}
           </div>
           {#if t.task.details}<div class="md small"><Markdown source={t.task.details} /></div>{/if}
-          <PhotoGallery photos={t.task.photos ?? []} alt={tr('tasks.today.picture')} size={88} />
+          <PhotoGallery photos={galleryPhotos(t.task.photos, t.task.details)} alt={tr('tasks.today.picture')} size={88} />
 
           {#if t.task.measure && !parts.length}
             <div class="body">{@render resultEntry(t, '', t.task.measure)}</div>
