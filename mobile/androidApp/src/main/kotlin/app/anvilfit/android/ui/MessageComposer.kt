@@ -54,7 +54,10 @@ internal fun MessageComposer(
         max, member) { next, added ->
         text = next
         // Deleting a picture from a new message also cancels sending it.
-        inline = (inline + listOfNotNull(added)).filter { it in CoachText.inlinePhotoIds(next) }
+        if (added != null || inline.isNotEmpty()) {
+            val referenced = CoachText.inlinePhotoIds(next)
+            inline = (inline + listOfNotNull(added)).filter { it in referenced }
+        }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         AttachmentButtons(vm, account, !busy, pictures, files, { pictures = it }, { files = it }, inline.size)

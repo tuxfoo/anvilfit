@@ -2,6 +2,8 @@
 package app.anvilfit.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -202,7 +204,7 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
                 }
             }
         }
-        Column(Modifier.padding(horizontal = 8.dp)) {
+        Column(Modifier.padding(horizontal = 8.dp).verticalScroll(rememberScrollState())) {
             MessageComposer(vm, account, draft, stringResource(R.string.messages_write, c.with.name), sending, c.memberId) {
                 sending = true
                 scope.launch {

@@ -1866,7 +1866,7 @@
         <item quantity="other">%d parts</item>
     </plurals>
     <string name="format_address">Web address (http:// or https://)</string>
-    <string name="format_limit">Text including formatting can be up to %1$d characters.</string>
+    <string name="format_limit">Character limit including formatting: %1$d.</string>
     <string name="coach_format">Formatting and preview</string>
     <string name="coach_bold">Bold</string>
     <string name="coach_italic">Italic</string>

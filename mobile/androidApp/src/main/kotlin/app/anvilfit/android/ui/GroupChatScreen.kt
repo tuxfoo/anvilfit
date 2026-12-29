@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.anvilfit.core.text.CoachText
+import app.anvilfit.core.text.MarkdownEditor
 import app.anvilfit.android.R
 import app.anvilfit.android.errorText
 import app.anvilfit.android.net.ChatMessageRow
@@ -346,17 +347,23 @@ private fun Post(
                 }
             }
             if (replying) {
+                val body = remember(reply) { MarkdownEditor("").typed(reply, reply.length) }
+                val tooLong = body.length > MAX_CHAT_BODY
                 var files by rememberFiles(p.id)
                 var pictures by rememberSaveable(p.id) { mutableStateOf(emptyList<String>()) }
                 FileChips(files, vm.fileReader(account)) { if (!busy) files = files - it }
                 PickedPictures(pictures) { if (!busy) pictures = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AttachmentButtons(vm, account, !busy, pictures, files, { pictures = it }, { files = it })
-                    OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) }, singleLine = true)
-                    IconButton(enabled = (reply.isNotBlank() || files.isNotEmpty() || pictures.isNotEmpty()) && !busy, onClick = { onComment(app.anvilfit.core.text.MarkdownEditor("").typed(reply, reply.length), pictures, files) { reply = ""; replying = false } }) {
+                    OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy,
+                        modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) },
+                        singleLine = true, isError = tooLong)
+                    IconButton(enabled = (reply.isNotBlank() || files.isNotEmpty() || pictures.isNotEmpty()) && !busy && !tooLong,
+                        onClick = { onComment(body, pictures, files) { reply = ""; replying = false } }) {
                         Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_comment))
                     }
                 }
+                if (tooLong) Text(stringResource(R.string.format_limit, MAX_CHAT_BODY), color = MaterialTheme.colorScheme.error)
             }
         }
     }
