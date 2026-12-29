@@ -287,7 +287,8 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     }
 
     editing?.let { e -> shown?.firstNotNullOfOrNull { p -> if (p.id == e) p else p.comments.firstOrNull { it.id == e } } }?.let { m ->
-        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.files.isNotEmpty() || m.voice != null, max = MAX_CHAT_BODY, save = { newBody ->
+        EditMessageDialog(vm, account, m.id, m.body, m.photos, m.files.size, m.voice != null,
+            group = true, reply = shown?.none { it.id == m.id } == true, max = MAX_CHAT_BODY, save = { newBody, _ ->
             vm.editChatMessage(account, c.groupId, m, newBody).also { failed ->
                 if (failed == null) {
                     // Keep a confirmed edit even if the first page cannot be fetched again.

@@ -40,7 +40,7 @@ internal fun CoachTextField(
 internal fun FormattingField(
     vm: AppViewModel, id: String, text: String, label: String, enabled: Boolean, canInsert: Boolean,
     max: Int, member: String? = null, coach: Boolean = false, autofocus: Boolean = false,
-    fixedPhotos: List<String>? = null, onChange: (String, String?) -> Unit,
+    fixedPhotos: List<String>? = null, plain: Boolean = false, onChange: (String, String?) -> Unit,
 ) {
     val editor = remember(text) { MarkdownEditor(text) }
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -74,9 +74,10 @@ internal fun FormattingField(
             if (md != text) onChange(md, null)
         }
     }, Modifier.fillMaxWidth().focusRequester(focus), enabled = enabled, isError = tooLong,
-        label = { Text(label) }, minLines = if (coach) 3 else 1, maxLines = if (coach || autofocus) 10 else 5)
+        label = { Text(label) }, singleLine = plain, minLines = if (coach) 3 else 1, maxLines = if (coach || autofocus) 10 else 5)
     if (tooLong) Text(stringResource(R.string.format_limit, max), color = MaterialTheme.colorScheme.error)
 
+    if (plain) return
     val upload = rememberUpload()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null && enabled && canInsert && fixedPhotos == null) upload {
