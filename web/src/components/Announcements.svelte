@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Recent announcements from coaches to the member's groups. Replies go to the coach privately. -->
 <script lang="ts">
+  import FileChip from './FileChip.svelte';
+  import type { StoredFile } from '../lib/attachments';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import Markdown from './Markdown.svelte';
@@ -10,7 +12,7 @@
   import ReportDialog from './ReportDialog.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
 
-  interface Post { id: string; group: { id: string; name: string } | null; author: PersonRef | null; body: string; createdAt: string; photos?: string[] }
+  interface Post { id: string; group: { id: string; name: string } | null; author: PersonRef | null; body: string; createdAt: string; photos?: string[]; files?: StoredFile[] }
   let posts = $state<Post[]>([]);
   const DAYS = 14;
   let error = $state('');
@@ -28,6 +30,7 @@
       <article>
         <div class="small muted">{p.author?.displayName || p.author?.email || t('announcements.coach')} · {p.group?.name ?? t('announcements.toYou')} · {relativeTime(p.createdAt)}</div>
         <Markdown source={p.body} />
+        {#each p.files ?? [] as file (file.id)}<FileChip {file} />{/each}
         <PhotoGallery photos={p.photos ?? []} alt={t('announcements.picture')} size={120} />
         {#if !session.viewing && p.author}
           <div class="acts">

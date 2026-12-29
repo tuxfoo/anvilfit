@@ -98,6 +98,20 @@ hidden from both of you.
 - On **Schedule** you book sessions and cancel them. Subscribe to your private calendar address to have
   bookings appear in your calendar app. Anyone with that address can see them, so keep it private. Create a new address to retire the old one.
 
+## Attach a file on the web
+
+Choose **Attach file** beside the picture control in Messages, record and day comments,
+tasks and their comments, announcements, and Social posts and replies. You can mix up to
+four pictures and files. Each file uses your storage and can be up to 25 MB, or less if
+your admin has set a lower limit.
+
+- Documents can be PDF, UTF-8 TXT or CSV, DOCX, XLSX, PPTX, ODT, ODS or ODP.
+- Audio can be MP3, M4A, AAC, OGG or Opus. Video can be MP4 or WebM.
+
+Use **Download** to save a copy or **Load player** for audio and video your browser supports.
+Check the filename and any personal information in the file before posting. Recipients can
+keep downloaded copies even after you delete the post.
+
 ## Keep your account safe
 
 On **Account**, add a passkey (sign in with your screen lock) or turn on two-step sign-in. In the Android app,
@@ -113,12 +127,13 @@ ask your admin for a reset link.
 
 ## Take your data with you
 
-**Account → Export → Download export** creates a ZIP. Keep it private. Photos and voice notes
+**Account → Export → Download export** creates a ZIP. Keep it private. Photos, files and voice notes
 inside are unencrypted. The [export](export-format.md) omits sign-in details and bookings.
 
 On the other server, use **Account → Import** (up to 1 GB). Choose record types and dates.
 Preview sends the whole ZIP to that server. Importing settings also restores the profile picture if present.
-Only record photos linked to imported records are restored, up to your storage limit.
+You can restore files you uploaded as private downloads under **Account → Import → Show imported files**.
+This does not recreate the conversations. Only photos linked to imported records are restored.
 If space runs out, free some and import the same ZIP again to restore the missing photos. Importing settings replaces
 your preferences, including coach sharing. Repeat imports use the same record IDs. Comments,
 voice notes, meal plans, workout templates and programs are for reading only.

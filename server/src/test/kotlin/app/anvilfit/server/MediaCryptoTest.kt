@@ -94,6 +94,17 @@ class MediaCryptoTest {
         assertContentEquals(oldBytes, store.getOwned(oldId, owner)!!.bytes)
         assertEquals(0, store.encryptExisting())
 
+        val usage = store.usage(owner)
+        val data = "private notes".toByteArray()
+        val file = store.putFile(owner, "notes.txt", data.inputStream(), 25, 0)
+        val fileId = UUID.fromString(file.id)
+        val (ciphertext, protected) = raw(fileId)
+        assertTrue(protected)
+        assertFalse(ciphertext.contentEquals(data))
+        assertContentEquals(data, store.file(fileId, owner)!!.second.bytes)
+        assertEquals(usage + ciphertext.size, store.usage(owner))
+        assertEquals(store.usage(owner), store.usageByOwner()[owner.toString()])
+
         val picture = store.putImage(owner, jpeg().inputStream(), ImageKind.PROFILE)
         val (blob, encrypted) = raw(UUID.fromString(picture.id))
         assertTrue(encrypted)
@@ -102,6 +113,7 @@ class MediaCryptoTest {
             c.prepareStatement("DELETE FROM users WHERE id = ?").use { it.setObject(1, owner); it.executeUpdate() }
         }
         assertEquals(null, store.profile(owner))
+        assertEquals(null, store.file(fileId))
     }
 
     @Test

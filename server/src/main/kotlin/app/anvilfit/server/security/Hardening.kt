@@ -247,7 +247,7 @@ fun bodyLimitFor(call: ApplicationCall): Long? {
     if (method == "GET" || method == "HEAD" || method == "DELETE" || method == "OPTIONS") return 0
     return when {
         // These read a stream and enforce their own, larger limits.
-        path == "/api/v1/me/picture" || path == "/api/v1/media" || path == "/api/v1/branding/logo" || path == "/api/v1/import/route" ||
+        path == "/api/v1/me/picture" || path == "/api/v1/media" || path == "/api/v1/media/files" || path == "/api/v1/branding/logo" || path == "/api/v1/import/route" ||
             path == "/api/v1/account/import" || path == "/api/v1/account/import/preview" -> null
         // Batches of records from the phone (it sends smaller batches if this is too little).
         path == "/api/v1/sync/changes" -> 32L * 1_048_576

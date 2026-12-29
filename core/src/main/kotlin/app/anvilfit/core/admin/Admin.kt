@@ -93,6 +93,8 @@ data class AdminSettings(
     val map: JsonObject,
     /** Coaches' and admins' storage in MB; null = the same as the role below (coaches: members), 0 = no limit. */
     val coachQuotaMb: Int? = null, val adminQuotaMb: Int? = null,
+    /** The largest attachment in MB (1–25); carried so a save from the phone keeps the website's choice. */
+    val fileLimitMb: Int = 25,
 ) {
     fun withQuota(value: String) = quota(value)?.let { copy(photoQuotaMb = it) }
 

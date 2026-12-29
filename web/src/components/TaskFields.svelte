@@ -8,10 +8,10 @@
   export interface MeasureForm { kind: '' | MeasureKind; unit: string; better: 'higher' | 'lower'; timer: number | null }
   /** exerciseId and target come from a workout and are kept as they are. */
   export interface PartForm { id: string; title: string; measure: MeasureForm; details?: string | null; exerciseId?: string | null; target?: ExerciseTarget | null }
-  export interface TaskFieldsForm { repeat: Repeat; weekdays: number[]; date: string; until: string; measure: MeasureForm; parts: PartForm[]; photos: string[] }
+  export interface TaskFieldsForm { repeat: Repeat; weekdays: number[]; date: string; until: string; measure: MeasureForm; parts: PartForm[]; photos: string[]; files: import('../lib/attachments').StoredFile[] }
 
   export const blankMeasure = (): MeasureForm => ({ kind: '', unit: '', better: 'higher', timer: null });
-  export const blankFields = (date: string): TaskFieldsForm => ({ repeat: 'ONCE', weekdays: [], date, until: '', measure: blankMeasure(), parts: [], photos: [] });
+  export const blankFields = (date: string): TaskFieldsForm => ({ repeat: 'ONCE', weekdays: [], date, until: '', measure: blankMeasure(), parts: [], photos: [], files: [] });
 
   const toForm = (m?: Measure | null): MeasureForm =>
     m ? { kind: m.kind, unit: m.unit ?? '', better: m.better, timer: m.timerSeconds ?? null } : blankMeasure();
@@ -22,7 +22,7 @@
     return {
       repeat: t.repeat, weekdays: t.weekdays ?? [], date: t.date, until: t.until ?? '', measure: toForm(t.measure),
       parts: (t.parts ?? []).map((p) => ({ id: p.id, title: p.title, measure: toForm(p.measure), details: p.details, exerciseId: p.exerciseId, target: p.target })),
-      photos: t.photos ?? [],
+      photos: t.photos ?? [], files: t.files ?? [],
     };
   }
   /** The fields as the API takes them. */
@@ -32,7 +32,7 @@
       weekdays: f.repeat === 'DAYS' ? f.weekdays : [],
       measure: f.parts.length ? null : toMeasure(f.measure),
       parts: f.parts.map((p): TaskPart => ({ id: p.id, title: p.title, measure: toMeasure(p.measure), details: p.details ?? null, exerciseId: p.exerciseId ?? null, target: p.target ?? null })),
-      photos: f.photos,
+      photos: f.photos, files: f.files,
     };
   }
 </script>

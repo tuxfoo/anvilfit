@@ -192,14 +192,10 @@ object VoiceNotes {
 
     private class Track(var number: Long = -1, var type: Long = -1, var codec: String? = null, var private: ByteArray? = null)
 
-    /**
-     * WebM / Matroska with one Opus track. The containers we need are read as a flat run of
-     * elements (browsers write a live recording's segment and clusters with no size, so their
-     * ends aren't known ahead), the rest skipped by size.
-     */
-    private fun readWebm(raw: ByteArray): VoiceClip {
+    /** Read only the bounded EBML header for attachments, which may also contain video. */
+    internal fun webmHeader(raw: ByteArray): Pair<String?, Int> {
         val header = element(raw, 0)
-        if (header.size < 0 || header.data + header.size > raw.size) throw MediaException("the recording is damaged")
+        if (header.id != EBML || header.size !in 0..65536 || header.data + header.size > raw.size) throw MediaException("the recording is damaged")
         var docType: String? = null
         var p = header.data
         val headerEnd = (header.data + header.size).toInt()
@@ -209,6 +205,16 @@ object VoiceNotes {
             if (e.id == DOC_TYPE) docType = String(raw, e.data, e.size.toInt(), StandardCharsets.US_ASCII).trimEnd('\u0000')
             p = (e.data + e.size).toInt()
         }
+        return docType to headerEnd
+    }
+
+    /**
+     * WebM / Matroska with one Opus track. The containers we need are read as a flat run of
+     * elements (browsers write a live recording's segment and clusters with no size, so their
+     * ends aren't known ahead), the rest skipped by size.
+     */
+    private fun readWebm(raw: ByteArray): VoiceClip {
+        val (docType, headerEnd) = webmHeader(raw)
         if (docType != "webm" && docType != "matroska") throw MediaException("a voice note must be Opus audio (WebM or Ogg)")
 
         val tracks = ArrayList<Track>()

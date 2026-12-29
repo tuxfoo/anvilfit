@@ -15,7 +15,7 @@ description: How AnvilFit protects data, and what it leaves to you.
   The limit per email across all addresses is 100 in an hour. You can retry when the window ends.
   Wrong two-step codes and failed password checks in account settings share a limit of 10 per account
   per hour. These counters reset when the server restarts.
-- **Docker encrypts stored photos and voice notes** with a separate key. It also protects authenticator
+- **Docker encrypts stored photos, file attachments and voice notes** with a separate key. It also protects authenticator
   secrets and the SMTP password. Outside Docker, set `ANVILFIT_MEDIA_KEY_FILE` to enable encryption. The server
   strips photo metadata, including GPS and camera details.
 - **Coaches** need a direct or group assignment to open a member’s records. Members control sharing
@@ -25,6 +25,13 @@ description: How AnvilFit protects data, and what it leaves to you.
   (it writes only to its keys volume and /tmp), as set in `docker-compose.yml`.
 - **Uploads are limited in size,** and photos, voice notes and route files are checked and rebuilt or parsed before use.
   The storage quota (if you set one) is checked as each file is stored, so uploads sent together can't exceed it.
+- **File attachments** must match an allowed extension and content signature. The server checks
+  UTF-8 text for NULs and markup, bounds archive expansion and checks Office and OpenDocument
+  package entries. It uses generated IDs for storage and cleans filenames for download.
+  Authenticated downloads check the current audience and use a fixed MIME type, attachment
+  disposition, `nosniff` and private no-store caching. The web app only plays audio and video inline.
+  Files retain their contents and metadata. Filenames and post metadata remain readable in the
+  database. Format checks don't scan for malware. Only open downloads you trust.
 - **Posting is limited** to 120 posts, comments, messages and edits per account in 10 minutes, and 20 reports
   an hour, so one account can't flood a group with messages and notifications. Like the sign-in limits, these
   reset when the server restarts.
@@ -34,7 +41,7 @@ description: How AnvilFit protects data, and what it leaves to you.
 
 ## What it doesn't do
 
-- **Health data in the database isn't encrypted,** apart from photos and voice notes. Whoever runs the server, or gets
+- **Health data in the database isn't encrypted,** apart from photos, file attachments and voice notes. Whoever runs the server, or gets
   hold of the machine or a backup, can read it. Use an encrypted disk and protect your backups.
 - **It isn't end-to-end encrypted.** Only use a server run by someone you trust.
 - **It doesn't do HTTPS itself.** [Put a proxy in front](install.md#4-put-it-on-https).

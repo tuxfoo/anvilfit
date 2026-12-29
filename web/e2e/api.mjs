@@ -46,7 +46,7 @@ export function stub() {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     const raw = Buffer.concat(chunks)
-    const body = raw.length && path !== '/me/picture' && JSON.parse(raw.toString())
+    const body = raw.length && path !== '/me/picture' && path !== '/media/files' && JSON.parse(raw.toString())
     if (process.env.TRACE) console.log(req.method, req.url)
     if (route === 'GET /branding') return { name: 'Oak Club' }
     if (route === 'GET /auth/registration') return { open: true, firstUser: false }
@@ -57,6 +57,23 @@ export function stub() {
       return { token: 'test-token' }
     }
     assert.ok(signedIn && req.headers.authorization === 'Bearer test-token', 'Unauthenticated ' + route)
+    if (route === 'POST /media/files') {
+      assert.equal(query.get('name'), 'session notes.txt')
+      assert.equal(raw.toString(), 'Walk together')
+      if (handle.rejectFile) {
+        handle.rejectFile = false
+        res.statusCode = 413
+        return { code: 'file_too_large', params: { limit: '5' } }
+      }
+      handle.attachment = raw
+      res.statusCode = 201
+      return { id: 'notes', name: query.get('name'), type: 'text/plain', size: raw.length }
+    }
+    if (route === 'GET /media/files/notes') {
+      assert.equal(query.get('member'), member.id)
+      res.setHeader('Content-Type', 'text/plain')
+      return handle.attachment
+    }
     if (route === 'PUT /me/picture') { pictures.set('kit', raw); author.picture = 'kit-2'; return { id: author.picture } }
     if (route === 'DELETE /me/picture') { pictures.delete('kit'); author.picture = null; res.statusCode = 204; return }
     if (route.startsWith('GET /profile-pictures/')) {
@@ -128,7 +145,7 @@ export function stub() {
         posts.unshift(post('post-' + posts.length, body.body))
         return posts[0]
       case 'POST /chats/oak/posts/post-0/comments':
-        posts[0].comments.push(post('reply-' + posts[0].comments.length, body.body))
+        posts[0].comments.push({ ...post('reply-' + posts[0].comments.length, body.body), files: body.files })
         return posts[0].comments.at(-1)
       case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) }]
       case 'GET /comments':

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server.groupchat
 
+import app.anvilfit.server.media.StoredFile
 import app.anvilfit.server.comments.Reactions
 import app.anvilfit.server.db.toKotlin
 import kotlinx.serialization.Serializable
@@ -34,6 +35,7 @@ data class ChatMessage(
     val createdAt: Instant,
     /** A voice note (media id). */
     val voice: String? = null,
+    val files: List<StoredFile> = emptyList(),
     val editedAt: Instant? = null,
     val reactions: List<ChatReaction> = emptyList(),
     /** On a post: its comments, oldest first. */
@@ -58,7 +60,7 @@ data class ChatSummary(
 data class ChatPage(val chat: ChatSummary, val posts: List<ChatMessage>, val more: Boolean)
 
 @Serializable
-data class ChatInput(val body: String, val photos: List<String> = emptyList(), val voice: String? = null)
+data class ChatInput(val body: String, val photos: List<String> = emptyList(), val voice: String? = null, val files: List<StoredFile> = emptyList())
 
 @Serializable
 data class ChatEnable(val enabled: Boolean)
@@ -207,8 +209,8 @@ class GroupChat(private val ds: DataSource) {
         val id = UUID.randomUUID()
         ds.connection.use { c ->
             c.prepareStatement("""
-                INSERT INTO group_chat (id, group_id, parent_id, author_id, body, photos, voice)
-                SELECT ?, g.id, input.parent, input.author, ?, ?::jsonb, ?
+                INSERT INTO group_chat (id, group_id, parent_id, author_id, body, photos, voice, files)
+                SELECT ?, g.id, input.parent, input.author, ?, ?::jsonb, ?, ?::jsonb
                 FROM member_groups g CROSS JOIN (SELECT ?::uuid AS parent, ?::uuid AS author) input
                 WHERE g.id = ? AND g.chat_enabled AND ${inChat("input.author")}
                   AND (input.parent IS NULL OR EXISTS (SELECT 1 FROM group_chat x WHERE x.id = input.parent
@@ -216,7 +218,8 @@ class GroupChat(private val ds: DataSource) {
             """).use { st ->
                 st.setObject(1, id); st.setString(2, body)
                 st.setString(3, json.encodeToString(ListSerializer(String.serializer()), input.photos)); st.setString(4, input.voice)
-                st.setObject(5, parent); st.setObject(6, author); st.setObject(7, a.group)
+                st.setString(5, json.encodeToString(input.files))
+                st.setObject(6, parent); st.setObject(7, author); st.setObject(8, a.group)
                 if (st.executeUpdate() == 0) throw ChatException("no such chat or post")
             }
         }
@@ -245,7 +248,7 @@ class GroupChat(private val ds: DataSource) {
             UPDATE group_chat x SET body = ?, edited_at = now() FROM member_groups g
             WHERE x.id = ? AND x.author_id = ? AND x.group_id = g.id AND g.chat_enabled
               AND ${inChat("x.author_id")} AND ${visibleMessage("x.author_id")}
-              AND (? <> '' OR x.photos <> '[]'::jsonb OR x.voice IS NOT NULL)
+              AND (? <> '' OR x.photos <> '[]'::jsonb OR x.files <> '[]'::jsonb OR x.voice IS NOT NULL)
         """).use { st ->
             st.setString(1, body); st.setObject(2, id); st.setObject(3, by); st.setString(4, body)
             if (st.executeUpdate() > 0) return@use true
@@ -308,7 +311,7 @@ class GroupChat(private val ds: DataSource) {
 
     private fun checkBody(input: ChatInput): String {
         val body = input.body.trim()
-        if (body.isEmpty() && input.photos.isEmpty() && input.voice == null) throw ChatException("write something or add a photo")
+        if (body.isEmpty() && input.photos.isEmpty() && input.files.isEmpty() && input.voice == null) throw ChatException("write something or add a photo")
         if (body.length > MAX_BODY) throw ChatException("that's too long (5,000 characters max)")
         if (input.photos.size > MAX_PHOTOS) throw ChatException("4 photos at most")
         return body
@@ -323,7 +326,7 @@ class GroupChat(private val ds: DataSource) {
     private fun Connection.messages(where: String, args: List<Any>, reader: UUID, coaches: List<UUID>): List<ChatMessage> =
         prepareStatement(
             """
-            SELECT m.id, u.id, u.display_name, m.body, m.photos, m.created_at, m.edited_at, m.voice, u.email
+            SELECT m.id, u.id, u.display_name, m.body, m.photos, m.created_at, m.edited_at, m.voice, u.email, m.files
             FROM group_chat m JOIN users u ON u.id = m.author_id
             WHERE $where
             """.trimIndent(),
@@ -342,6 +345,7 @@ class GroupChat(private val ds: DataSource) {
                             createdAt = rs.getTimestamp(6).toKotlin(),
                             editedAt = rs.getTimestamp(7)?.toKotlin(),
                             voice = rs.getString(8),
+                            files = json.decodeFromString(rs.getString("files")),
                         )
                     }
                 }.toList()

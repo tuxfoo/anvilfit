@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.server.tasks
 
+import app.anvilfit.server.media.StoredFile
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.server.coach.PersonRef
 import app.anvilfit.server.db.toKotlin
@@ -121,6 +122,7 @@ data class NewTask(
     val parts: List<TaskPart> = emptyList(),
     /** Pictures (media ids of the creator's photos), e.g. how an exercise should look. */
     val photos: List<String> = emptyList(),
+    val files: List<StoredFile> = emptyList(),
 )
 
 @Serializable
@@ -145,6 +147,7 @@ data class TaskView(
     /** A member's own task: only they see it. */
     val personal: Boolean = false,
     val photos: List<String> = emptyList(),
+    val files: List<StoredFile> = emptyList(),
 )
 
 /** One task on one day for one member. [id] is also the id of its comment thread. */
@@ -208,11 +211,11 @@ data class TaskProgress(
 data class DoneRequest(val done: Boolean)
 
 @Serializable
-data class PostInput(val body: String, val photos: List<String> = emptyList())
+data class PostInput(val body: String, val photos: List<String> = emptyList(), val files: List<StoredFile> = emptyList())
 
 /** A new or changed announcement: its text (Markdown) and who it's for. */
 @Serializable
-data class AnnouncementInput(val body: String, val memberIds: List<String> = emptyList(), val groupIds: List<String> = emptyList(), val photos: List<String> = emptyList())
+data class AnnouncementInput(val body: String, val memberIds: List<String> = emptyList(), val groupIds: List<String> = emptyList(), val photos: List<String> = emptyList(), val files: List<StoredFile> = emptyList())
 
 /**
  * An announcement from a coach to members and/or groups. For a member reading it, [group] is the group
@@ -230,6 +233,7 @@ data class GroupPost(
     val groups: List<GroupRef> = emptyList(),
     /** Pictures (media ids of the author's photos). */
     val photos: List<String> = emptyList(),
+    val files: List<StoredFile> = emptyList(),
 )
 
 /** Who an announcement or task is for, checked: named members, groups, and everyone they add up to. */
@@ -511,8 +515,9 @@ class Tasks(private val ds: DataSource) {
         ds.connection.use { c ->
             c.autoCommit = false
             try {
-                c.prepareStatement("INSERT INTO group_posts (id, group_id, author_id, body, photos) VALUES (?, NULL, ?, ?, ?::jsonb)").use { st ->
-                    st.setObject(1, id); st.setObject(2, coach); st.setString(3, body); st.setString(4, photosJson(input.photos)); st.executeUpdate()
+                c.prepareStatement("INSERT INTO group_posts (id, group_id, author_id, body, photos, files) VALUES (?, NULL, ?, ?, ?::jsonb, ?::jsonb)").use { st ->
+                    st.setObject(1, id); st.setObject(2, coach); st.setString(3, body); st.setString(4, photosJson(input.photos))
+                    st.setString(5, json.encodeToString(input.files)); st.executeUpdate()
                 }
                 c.setAudience("post_audience", "post_id", id, r)
                 c.commit()
@@ -529,9 +534,9 @@ class Tasks(private val ds: DataSource) {
         val n = ds.connection.use { c ->
             c.autoCommit = false
             try {
-                val n = c.prepareStatement("UPDATE group_posts SET body = ?, photos = ?::jsonb, edited_at = now() WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_EDITABLE)").use { st ->
-                    st.setString(1, body); st.setString(2, photosJson(input.photos)); st.setObject(3, id)
-                    st.setObject(4, coach); st.setObject(5, coach); st.executeUpdate()
+                val n = c.prepareStatement("UPDATE group_posts SET body = ?, photos = ?::jsonb, files = ?::jsonb, edited_at = now() WHERE id = ? AND NOT deleted AND id IN (SELECT p.id FROM group_posts p WHERE $POST_EDITABLE)").use { st ->
+                    st.setString(1, body); st.setString(2, photosJson(input.photos)); st.setString(3, json.encodeToString(input.files))
+                    st.setObject(4, id); st.setObject(5, coach); st.setObject(6, coach); st.executeUpdate()
                 }
                 if (n > 0) c.setAudience("post_audience", "post_id", id, r, coach)
                 c.commit(); n
@@ -556,7 +561,7 @@ class Tasks(private val ds: DataSource) {
     /** Posts to a coach's own group (older clients); returns the post and its members (to tell them). */
     fun post(coach: UUID, groupId: UUID, input: PostInput, mayAdd: (UUID) -> Boolean): Pair<GroupPost, List<UUID>>? {
         if (groupsOf(coach).none { it.id == groupId.toString() }) return null
-        return announce(coach, AnnouncementInput(input.body, groupIds = listOf(groupId.toString()), photos = input.photos), mayAdd)
+        return announce(coach, AnnouncementInput(input.body, groupIds = listOf(groupId.toString()), photos = input.photos, files = input.files), mayAdd)
     }
 
     fun postsOf(coach: UUID, groupId: UUID): List<GroupPost> = posts(
@@ -609,7 +614,7 @@ class Tasks(private val ds: DataSource) {
     private fun posts(where: String, args: List<Any>, viewer: UUID? = null): List<GroupPost> = ds.connection.use { c ->
         val rows = c.prepareStatement(
             """
-            SELECT p.id, u.id, u.email, u.display_name, p.body, p.created_at, p.edited_at, p.photos
+            SELECT p.id, u.id, u.email, u.display_name, p.body, p.created_at, p.edited_at, p.photos, p.files
             FROM group_posts p LEFT JOIN users u ON u.id = p.author_id
             $where
             """.trimIndent(),
@@ -622,6 +627,7 @@ class Tasks(private val ds: DataSource) {
                         rs.getObject(2, UUID::class.java)?.let { PersonRef(it.toString(), rs.getString(3), rs.getString(4)) },
                         rs.getString(5), rs.getTimestamp(6).toKotlin(), rs.getTimestamp(7)?.toKotlin(),
                         photos = json.decodeFromString(ListSerializer(String.serializer()), rs.getString(8)),
+                        files = json.decodeFromString(rs.getString("files")),
                     )
                 }.toList()
             }
@@ -710,7 +716,7 @@ class Tasks(private val ds: DataSource) {
                     st.executeUpdate()
                 }
                 c.setAudience("task_audience", "task_id", id, r)
-                c.setPhotos(id, t.photos)
+                c.setAttachments(id, t.photos, t.files)
                 c.commit()
             } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
         }
@@ -738,7 +744,7 @@ class Tasks(private val ds: DataSource) {
                     st.setObject(10, id); st.setBoolean(11, own); st.setObject(12, coach); if (!own) st.setObject(13, coach)
                     st.executeUpdate()
                 }
-                if (n > 0) c.setPhotos(id, t.photos)
+                if (n > 0) c.setAttachments(id, t.photos, t.files)
                 if (n > 0 && r != null) c.setAudience("task_audience", "task_id", id, r, coach)
                 c.commit(); n
             } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
@@ -767,6 +773,23 @@ class Tasks(private val ds: DataSource) {
             st.setObject(1, id); st.setBoolean(2, own); st.setObject(3, coach); if (!own) st.setObject(4, coach); st.executeUpdate() > 0
         }
     }
+
+    /** Co-coaches may keep files already on a task or announcement when editing its text. */
+    fun managedFiles(coach: UUID, task: UUID? = null, post: UUID? = null, file: UUID? = null): List<StoredFile> =
+        ds.connection.use { c ->
+            c.prepareStatement("""
+                SELECT t.files FROM tasks t WHERE NOT t.deleted AND NOT t.personal AND $TASK_MANAGED
+                  AND (t.id = ? OR t.files @> jsonb_build_array(jsonb_build_object('id', ?::uuid)))
+                UNION ALL
+                SELECT p.files FROM group_posts p WHERE NOT p.deleted AND $POST_MANAGED
+                  AND (p.id = ? OR p.files @> jsonb_build_array(jsonb_build_object('id', ?::uuid)))
+            """).use { st ->
+                listOf(coach, coach, task, file, coach, coach, post, file).forEachIndexed { i, id -> st.setObject(i + 1, id) }
+                st.executeQuery().use { rs ->
+                    buildList { while (rs.next()) addAll(json.decodeFromString<List<StoredFile>>(rs.getString(1))) }
+                }
+            }
+        }
 
     /** Tasks a coach manages: those they set and those for a group they coach (live ones, newest first). */
     fun createdBy(coach: UUID): List<TaskView> = query("WHERE $TASK_MANAGED AND NOT t.personal AND NOT t.deleted ORDER BY t.created_at DESC", coach, coach, viewer = coach)
@@ -1023,7 +1046,7 @@ class Tasks(private val ds: DataSource) {
     private fun query(where: String, vararg args: Any, viewer: UUID? = null): List<TaskView> = ds.connection.use { c ->
         c.prepareStatement(
             """
-            SELECT t.id, t.title, t.details, t.start_date, t.repeat, t.until_date, t.auto, t.weekdays, t.measure, t.parts, t.personal, t.photos,
+            SELECT t.id, t.title, t.details, t.start_date, t.repeat, t.until_date, t.auto, t.weekdays, t.measure, t.parts, t.personal, t.photos, t.files,
                    cb.id AS cb_id, cb.email AS cb_email, cb.display_name AS cb_name
             FROM tasks t LEFT JOIN users cb ON cb.id = t.created_by
             $where
@@ -1056,10 +1079,14 @@ class Tasks(private val ds: DataSource) {
         parts = getString("parts")?.let { json.decodeFromString(ListSerializer(TaskPart.serializer()), it) } ?: emptyList(),
         personal = getBoolean("personal"),
         photos = json.decodeFromString(ListSerializer(String.serializer()), getString("photos")),
+        files = json.decodeFromString(getString("files")),
     )
 
-    private fun java.sql.Connection.setPhotos(task: UUID, photos: List<String>) =
-        prepareStatement("UPDATE tasks SET photos = ?::jsonb WHERE id = ?").use { st -> st.setString(1, photosJson(photos)); st.setObject(2, task); st.executeUpdate() }
+    private fun java.sql.Connection.setAttachments(task: UUID, photos: List<String>, files: List<StoredFile>) =
+        prepareStatement("UPDATE tasks SET photos = ?::jsonb, files = ?::jsonb WHERE id = ?").use { st ->
+            st.setString(1, photosJson(photos)); st.setString(2, json.encodeToString(files))
+            st.setObject(3, task); st.executeUpdate()
+        }
 
     private fun photosJson(photos: List<String>): String {
         if (photos.size > MAX_PHOTOS) throw TaskException("$MAX_PHOTOS pictures at most")

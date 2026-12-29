@@ -20,7 +20,7 @@ import kotlinx.serialization.Serializable
 
 open class MediaException(message: String) : Exception(message)
 
-/** The account's photo and voice-note storage is full (answered as 413). */
+/** The account's media storage is full (answered as 413). */
 class StorageFullException(message: String, val quotaMb: Long) : MediaException(message)
 
 @Serializable
@@ -130,6 +130,85 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         return StoredVoice(id.toString(), ms)
     }
 
+    fun putFile(owner: UUID, name: String, input: InputStream, limitMb: Int, quotaBytes: Long): StoredFile {
+        val raw = Attachments.read(input, limitMb)
+        return ds.transaction { c -> storeFile(c, owner, name, raw, quotaBytes) }
+    }
+
+    internal fun storeFile(c: Connection, owner: UUID, name: String, raw: ByteArray, quotaBytes: Long, source: UUID? = null): StoredFile {
+        val id = UUID.randomUUID()
+        val file = Attachments.validate(id, name, raw)
+        val stored = crypto?.encrypt(id, "full", raw) ?: raw
+        c.checkQuota(owner, quotaBytes, stored.size.toLong())
+        c.prepareStatement("""
+            INSERT INTO media (id, owner_id, content_type, width, height, bytes, purpose, file_name, file_size, encrypted, imported_from)
+            VALUES (?, ?, ?, 0, 0, ?, 'file', ?, ?, ?, ?)
+        """).use { st ->
+            st.setObject(1, id); st.setObject(2, owner); st.setString(3, file.type); st.setBytes(4, stored)
+            st.setString(5, file.name); st.setInt(6, file.size); st.setBoolean(7, crypto != null); st.setObject(8, source)
+            st.executeUpdate()
+        }
+        return file
+    }
+
+    fun files(owner: UUID, ids: List<UUID>? = null, importedOnly: Boolean = false): List<StoredFile> = ds.connection.use { c ->
+        val filter = when {
+            ids != null -> "AND id = ANY (?)"
+            importedOnly -> "AND imported_from IS NOT NULL"
+            else -> ""
+        }
+        c.prepareStatement("SELECT id, file_name, content_type, file_size FROM media WHERE purpose = 'file' AND owner_id = ? $filter ORDER BY created_at").use { st ->
+            st.setObject(1, owner)
+            if (ids != null) st.setArray(2, c.createArrayOf("uuid", ids.toTypedArray()))
+            st.executeQuery().use { rs ->
+                buildList { while (rs.next()) add(StoredFile(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4))) }
+            }
+        }
+    }
+
+    fun deleteImported(owner: UUID, id: UUID): Boolean = ds.connection.use { c ->
+        c.prepareStatement("DELETE FROM media WHERE owner_id = ? AND id = ? AND imported_from IS NOT NULL AND NOT file_in_use(id)").use { st ->
+            st.setObject(1, owner); st.setObject(2, id); st.executeUpdate() > 0
+        }
+    }
+
+    fun checkFiles(owner: UUID, files: List<StoredFile>, photos: List<String>, retained: List<StoredFile> = emptyList()) {
+        if (files.isEmpty()) return
+        require(files.size + photos.size <= 4) { "4 attachments at most" }
+        require(files.distinctBy { it.id }.size == files.size) { "duplicate file" }
+        val added = files - retained.toSet()
+        if (added.isEmpty()) return
+        val ids = added.map { UUID.fromString(it.id) }
+        require(this.files(owner, ids).toSet() == added.toSet()) { "unknown file" }
+    }
+
+    /** File ids cannot be fetched through the image, thumbnail or branding routes. */
+    fun file(id: UUID, owner: UUID? = null, sharedReader: UUID? = null): Pair<String, MediaBytes>? = ds.connection.use { c ->
+        c.prepareStatement("SELECT id, file_name, content_type, bytes, encrypted FROM media WHERE purpose = 'file' AND id = ?" +
+            when {
+                owner != null -> " AND owner_id = ?"
+                sharedReader != null -> " AND ${app.anvilfit.server.moderation.unblocked("?", "owner_id")}"
+                else -> ""
+            }).use { st ->
+            st.setObject(1, id)
+            if (owner != null) st.setObject(2, owner)
+            else if (sharedReader != null) { st.setObject(2, sharedReader); st.setObject(3, sharedReader) }
+            st.executeQuery().use { rs -> readMedia(rs, false)?.let { rs.getString("file_name") to it } }
+        }
+    }
+
+    fun fileThreads(subject: UUID, id: UUID): List<Pair<UUID, UUID?>> = ds.connection.use { c ->
+        c.prepareStatement("""
+            SELECT DISTINCT record_id, author_id FROM comments WHERE member_id = ? AND NOT deleted
+            AND files @> jsonb_build_array(jsonb_build_object('id', ?::uuid))
+        """).use { st ->
+            st.setObject(1, subject); st.setObject(2, id)
+            st.executeQuery().use { rs ->
+                buildList { while (rs.next()) add(rs.getObject(1, UUID::class.java) to rs.getObject(2, UUID::class.java)) }
+            }
+        }
+    }
+
     fun removeProfile(owner: UUID) {
         ds.connection.use { c ->
             c.prepareStatement("DELETE FROM media WHERE owner_id = ? AND purpose = 'profile'").use {
@@ -188,24 +267,26 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
      * for them (by name or through a group, from a coach still assigned to them), or a message in a group
      * chat they're in. The author sees their own through ownership.
      */
-    fun sharedWith(reader: UUID, id: UUID): Boolean = ds.connection.use { c ->
+    fun sharedWith(reader: UUID, id: UUID, file: Boolean = false): Boolean = ds.connection.use { c ->
+        fun contains(alias: String) = if (file) "$alias.files @> jsonb_build_array(jsonb_build_object('id', ?::text))"
+            else "$alias.photos @> jsonb_build_array(?::text)"
         c.prepareStatement(
             """
             SELECT 1 FROM tasks t
-            WHERE NOT t.deleted AND t.photos @> jsonb_build_array(?::text)
+            WHERE NOT t.deleted AND ${contains("t")}
               AND EXISTS (SELECT 1 FROM task_audience a WHERE a.task_id = t.id AND
                   (a.member_id = ? OR a.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
               AND (t.personal OR ${app.anvilfit.server.tasks.TASK_REACHES})
             UNION ALL
             SELECT 1 FROM group_posts p
-            WHERE NOT p.deleted AND p.photos @> jsonb_build_array(?::text)
+            WHERE NOT p.deleted AND ${contains("p")}
               AND EXISTS (SELECT 1 FROM post_audience a WHERE a.post_id = p.id AND
                   (a.member_id = ? OR a.group_id IN (SELECT group_id FROM member_group_members WHERE member_id = ?)))
               AND ${app.anvilfit.server.tasks.POST_REACHES}
             UNION ALL
             SELECT 1 FROM group_chat x JOIN member_groups g ON g.id = x.group_id
             CROSS JOIN (SELECT ?::uuid AS id) viewer
-            WHERE g.chat_enabled AND (x.photos @> jsonb_build_array(?::text) OR x.voice = ?::text)
+            WHERE g.chat_enabled AND (${contains("x")} OR x.voice = ?::text)
               AND ${app.anvilfit.server.groupchat.inChat("viewer.id")}
               AND ${app.anvilfit.server.groupchat.visibleMessage("viewer.id")}
             LIMIT 1
@@ -259,7 +340,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         return threads.any { (thread, author) -> canRead(thread, author) }
     }
 
-    /** Bytes of photos (both sizes) and voice notes [owner] has stored. */
+    /** Bytes of photos (both sizes), files and voice notes [owner] has stored. */
     fun usage(owner: UUID): Long = ds.connection.use { it.usage(owner) }
 
     /**
@@ -274,19 +355,19 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
             st.executeQuery().use { it.next() }
         }
         if (usage(owner) + adding > quotaBytes) {
-            throw StorageFullException("storage is full (${quotaBytes / 1_048_576} MB). Delete some photos or voice notes, or ask your server's admin for more space.", quotaBytes / 1_048_576)
+            throw StorageFullException("storage is full (${quotaBytes / 1_048_576} MB). Delete some photos, files or voice notes, or ask your server's admin for more space.", quotaBytes / 1_048_576)
         }
     }
 
     private fun Connection.usage(owner: UUID): Long =
-        prepareStatement("SELECT coalesce(sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)), 0) FROM media WHERE owner_id = ? AND purpose IN ('photo', 'voice')").use { st ->
+        prepareStatement("SELECT coalesce(sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)), 0) FROM media WHERE owner_id = ? AND purpose IN ('photo', 'voice', 'file')").use { st ->
             st.setObject(1, owner); st.executeQuery().use { it.next(); it.getLong(1) }
         }
 
-    /** Photo storage per account, for admins. */
+    /** Media storage per account, for admins. */
     fun usageByOwner(): Map<String, Long> = ds.connection.use { c ->
         c.createStatement().use { st ->
-            st.executeQuery("SELECT owner_id, sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)) FROM media WHERE purpose IN ('photo', 'voice') AND owner_id IS NOT NULL GROUP BY owner_id").use { rs ->
+            st.executeQuery("SELECT owner_id, sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)) FROM media WHERE purpose IN ('photo', 'voice', 'file') AND owner_id IS NOT NULL GROUP BY owner_id").use { rs ->
                 generateSequence { if (rs.next()) rs.getObject(1, UUID::class.java).toString() to rs.getLong(2) else null }.toMap()
             }
         }
@@ -336,7 +417,11 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
      * (uploaded for an entry that was never saved, removed from an entry, or whose entry was deleted).
      */
     fun deleteUnusedPhotos(graceHours: Int = 24): Int = ds.connection.use { c ->
-        c.prepareStatement(
+        val abandoned = c.prepareStatement("""
+            DELETE FROM media WHERE purpose = 'file' AND imported_from IS NULL
+            AND created_at < now() - make_interval(hours => ?) AND NOT file_in_use(id)
+        """).use { st -> st.setInt(1, graceHours); st.executeUpdate() }
+        abandoned + c.prepareStatement(
             """
             DELETE FROM media m
             WHERE m.purpose IN ('photo', 'voice') AND m.created_at < now() - make_interval(hours => ?)
@@ -357,7 +442,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
 
     private fun fetch(id: UUID, owner: UUID?, thumb: Boolean): MediaBytes? = ds.connection.use { c ->
         c.prepareStatement(
-            "SELECT id, content_type, bytes, thumb, encrypted FROM media WHERE id = ? AND purpose <> 'profile'" + if (owner != null) " AND owner_id = ?" else "",
+            "SELECT id, content_type, bytes, thumb, encrypted FROM media WHERE id = ? AND purpose NOT IN ('profile', 'file')" + if (owner != null) " AND owner_id = ?" else "",
         ).use { st ->
             st.setObject(1, id)
             if (owner != null) st.setObject(2, owner)
@@ -386,17 +471,27 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         var total = 0
         while (true) {
             val rows = ds.connection.use { c ->
-                c.prepareStatement("SELECT id, bytes, thumb FROM media WHERE NOT encrypted LIMIT ?").use { st ->
+                c.prepareStatement("SELECT id, bytes, thumb FROM media WHERE NOT encrypted AND purpose <> 'file' LIMIT ?").use { st ->
                     st.setInt(1, batch)
                     st.executeQuery().use { rs ->
                         generateSequence { if (rs.next()) Triple(rs.getObject(1, UUID::class.java), rs.getBytes(2), rs.getBytes(3)) else null }.toList()
                     }
                 }
             }
-            if (rows.isEmpty()) return total
+            // Large files are encrypted one at a time to keep migration memory bounded.
+            val next = rows.ifEmpty {
+                ds.connection.use { c ->
+                    c.createStatement().use { st ->
+                        st.executeQuery("SELECT id, bytes FROM media WHERE NOT encrypted AND purpose = 'file' LIMIT 1").use { rs ->
+                            if (!rs.next()) return total
+                            listOf(Triple(rs.getObject(1, UUID::class.java), rs.getBytes(2), null))
+                        }
+                    }
+                }
+            }
             ds.connection.use { c ->
                 c.prepareStatement("UPDATE media SET bytes = ?, thumb = ?, encrypted = TRUE WHERE id = ? AND NOT encrypted").use { st ->
-                    for ((id, bytes, thumb) in rows) {
+                    for ((id, bytes, thumb) in next) {
                         st.setBytes(1, crypto.encrypt(id, "full", bytes))
                         st.setBytes(2, thumb?.let { crypto.encrypt(id, "thumb", it) })
                         st.setObject(3, id)
@@ -405,7 +500,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                     st.executeBatch()
                 }
             }
-            total += rows.size
+            total += next.size
         }
     }
 

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.anvilfit.server
+
+import app.anvilfit.server.media.*
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.test.*
+
+class AttachmentsTest {
+    private val id = UUID.randomUUID()
+    private fun check(ext: String, data: ByteArray, type: String) {
+        val file = Attachments.validate(id, "../dir\\a\u202E\r\nb.$ext", data)
+        assertEquals("ab.$ext", file.name)
+        assertEquals(type, file.type)
+        assertEquals(data.size, file.size)
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "x.$ext", "<html><script>alert(1)</script>".toByteArray()) }
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "x.$ext", "MZ\u0000binary".toByteArray()) }
+    }
+
+    @Test fun signatures() {
+        check("txt", "ātāhua".toByteArray(), "text/plain")
+        check("csv", "a,b".toByteArray(), "text/csv")
+        check("pdf", "%PDF-1.7\n%%EOF".toByteArray(), "application/pdf")
+        check("mp3", "ID3\u0004".toByteArray() + ByteArray(6), "audio/mpeg")
+        check("mp3", byteArrayOf(-1, -5, -112) + ByteArray(8), "audio/mpeg")
+        check("aac", byteArrayOf(-1, -15, 80) + ByteArray(4), "audio/aac")
+        for (ext in listOf("m4a", "mp4")) check(ext, byteArrayOf(0, 0, 0, 16) + "ftypisom0000".toByteArray(),
+            if (ext == "m4a") "audio/mp4" else "video/mp4")
+        for (ext in listOf("ogg", "opus", "webm")) {
+            val video = ext == "webm"
+            val fixture = if (video) "tone.webm" else "tone.ogg"
+            check(ext, javaClass.getResourceAsStream("/voice/$fixture")!!.readBytes(), if (video) "video/webm" else "audio/ogg")
+        }
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.pdf", "%PDF-1.7\n<html><script>alert(1)</script>%%EOF".toByteArray()) }
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.webm", byteArrayOf(26, 69, -33, -93) + "webm".toByteArray()) }
+        for (bad in listOf("<svg/>".toByteArray(), byteArrayOf(-1), byteArrayOf(0))) {
+            assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.txt", bad) }
+        }
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.exe", "text".toByteArray()) }
+        assertFailsWith<FileTooLarge> { Attachments.read(ByteArray(1048577).inputStream(), 1) }
+    }
+
+    private fun zip(vararg entries: Pair<String, String>) = ByteArrayOutputStream().apply {
+        ZipOutputStream(this).use { z ->
+            for ((name, text) in entries) {
+                z.putNextEntry(ZipEntry(name))
+                z.write(text.toByteArray())
+                z.closeEntry()
+            }
+        }
+    }.toByteArray()
+
+    @Test fun documents() {
+        for ((ext, kind) in mapOf("odt" to "text", "ods" to "spreadsheet", "odp" to "presentation")) {
+            val type = "application/vnd.oasis.opendocument.$kind"
+            check(ext, zip("mimetype" to type, "content.xml" to "<doc/>"), type)
+            assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.$ext", zip("mimetype" to "wrong", "content.xml" to "")) }
+        }
+        for ((ext, kind, part) in listOf(Triple("docx", "wordprocessingml.document", "word/document.xml"),
+            Triple("xlsx", "spreadsheetml.sheet", "xl/workbook.xml"), Triple("pptx", "presentationml.presentation", "ppt/presentation.xml"))) {
+            val type = "application/vnd.openxmlformats-officedocument.$kind"
+            val xml = """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/$part" ContentType="$type.main+xml"/></Types>"""
+            check(ext, zip("[Content_Types].xml" to xml, part to "<doc/>"), type)
+            assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.$ext", zip("[Content_Types].xml" to xml, "other" to "")) }
+        }
+    }
+}

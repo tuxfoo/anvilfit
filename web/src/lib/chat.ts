@@ -5,7 +5,7 @@
 export interface ChatPerson { picture?: string | null; id: string; name: string; coach: boolean }
 export interface ChatReaction { emoji: string; count: number; mine: boolean; names: string[] }
 export interface ChatMessage {
-  id: string; author: ChatPerson; mine: boolean; body: string; photos: string[];
+  id: string; author: ChatPerson; mine: boolean; body: string; photos: string[]; files?: import('./attachments').StoredFile[];
   createdAt: string; editedAt?: string | null; reactions: ChatReaction[]; comments: ChatMessage[];
   /** A voice note (media id). */
   voice?: string | null;

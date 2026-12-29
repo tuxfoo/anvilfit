@@ -112,6 +112,9 @@ class AccountTransferTest {
             return response.bodyAsBytes()
         }
         assertTrue(!picture(source).toString(Charsets.ISO_8859_1).contains("Exif"))
+        val original = client.post("/api/v1/media/files?name=plan.txt") {
+            bearerAuth(source); setBody("weekly plan".toByteArray())
+        }.body<app.anvilfit.server.media.StoredFile>()
         val export = client.get("/api/v1/account/export") { bearerAuth(source) }
         assertEquals(HttpStatusCode.OK, export.status)
         val zip = export.bodyAsBytes()
@@ -133,6 +136,11 @@ class AccountTransferTest {
             bearerAuth(target); setBody(zip)
         }.body<ImportResult>()
         assertTrue(result.settingsImported)
+        assertEquals(1L, result.filesImported)
+        val importedFile = client.get("/api/v1/account/files") { bearerAuth(target) }.body<List<app.anvilfit.server.media.StoredFile>>().single()
+        assertNotEquals(original.id, importedFile.id)
+        assertEquals(original.copy(id = importedFile.id), importedFile)
+        assertEquals("weekly plan", client.get("/api/v1/media/files/${importedFile.id}") { bearerAuth(target) }.bodyAsBytes().decodeToString())
         val restored = ImageIO.read(picture(target).inputStream())
         assertEquals(20, restored.width)
         assertEquals(20, restored.height)
@@ -144,6 +152,7 @@ class AccountTransferTest {
 
         // Importing the same file again changes nothing.
         val again = client.post("/api/v1/account/import?kinds=$kinds&since=$since") { bearerAuth(target); setBody(zip) }.body<ImportResult>()
+        assertEquals(0L, again.filesImported)
         assertEquals(0, again.imported)
         assertEquals(result.imported, again.unchanged)
 

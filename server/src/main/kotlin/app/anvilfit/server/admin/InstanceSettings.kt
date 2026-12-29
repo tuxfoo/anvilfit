@@ -32,6 +32,8 @@ data class InstanceSettings(
     val email: app.anvilfit.server.email.EmailSettings = app.anvilfit.server.email.EmailSettings(),
     /** Coaches publish sessions and members book them (with calendar files and feeds). Admins only. */
     val bookings: Boolean = true,
+    /** The largest file that can be attached, in MB (1–25). Admins only. */
+    val fileLimitMb: Int = 25,
 ) {
     /** The storage limit in MB for an account with [role]; 0 = no limit. */
     fun quotaMbFor(role: app.anvilfit.server.auth.Role): Int = when (role) {

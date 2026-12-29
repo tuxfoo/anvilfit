@@ -24,7 +24,7 @@ export interface Task {
   members?: PersonRef[]; groups?: GroupRef[];
   weekdays?: number[]; measure?: Measure | null; parts?: TaskPart[]; personal?: boolean;
   /** Picture media ids. */
-  photos?: string[];
+  photos?: string[]; files?: import('./attachments').StoredFile[];
 }
 export interface TaskDay {
   id: string; task: Task; day: string; done: boolean; notShared?: boolean; auto: boolean; doneAt?: string | null; progress?: number | null; streak?: number | null;
@@ -108,7 +108,7 @@ export const autoLabel = (a: AutoCheck | null) =>
 export interface Announcement {
   id: string; author: PersonRef | null; body: string; createdAt: string; editedAt?: string | null;
   group: GroupRef | null; members: PersonRef[]; groups: GroupRef[];
-  photos?: string[];
+  photos?: string[]; files?: import('./attachments').StoredFile[];
 }
 
 /** "12-week program, Sam and 2 others" for a list of who something is for. */

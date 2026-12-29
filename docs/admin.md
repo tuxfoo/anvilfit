@@ -62,6 +62,7 @@ Reports keep a copy of the text, even after removal.
   leave coaches or admins empty for the same as the role below, or enter 0 for no limit. Uploads count against
   the account they're stored in, so a coach's photo for a member uses the member's space. Cleanup runs hourly
   for unused files over 24 hours old.
+- Under **Storage**, also set the largest file that can be attached, from 1 to 25 MB (default 25 MB).
 
 You're responsible for the health data on your server. Depending on where you are, data protection law (such as
 the GDPR) may ask you to tell members what you keep and why.

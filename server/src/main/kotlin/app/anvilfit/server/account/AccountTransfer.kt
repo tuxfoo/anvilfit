@@ -9,6 +9,7 @@ import app.anvilfit.server.db.transaction
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.server.media.ImageKind
 import app.anvilfit.server.media.MediaException
+import app.anvilfit.server.media.Attachments
 import app.anvilfit.server.media.MediaStore
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -71,6 +72,7 @@ data class ImportPreview(
     val categories: List<ImportCategory>,
     val hasSettings: Boolean,
     val photos: Long = 0,
+    val files: Long = 0,
 )
 
 @Serializable
@@ -80,12 +82,14 @@ data class ImportOptions(
     /** Only records starting on or after this date (in the importing account's time zone). Null = all history. */
     val since: LocalDate? = null,
     val includeSettings: Boolean = false,
+    val includeFiles: Boolean = true,
 )
 
 @Serializable
 data class ImportResult(
     val imported: Long, val unchanged: Long, val skipped: Long, val rejected: Long, val settingsImported: Boolean,
     val photosImported: Long = 0,
+    val filesImported: Long = 0,
 )
 
 class ImportException(message: String) : Exception(message)
@@ -189,6 +193,20 @@ class AccountTransfer(
                 zip.write(bytes)
                 zip.closeEntry()
             }
+            for (file in media.files(userId)) {
+                val bytes = media.file(UUID.fromString(file.id), userId)?.second?.bytes ?: continue
+                zip.putNextEntry(ZipEntry("files/${file.id}.name"))
+                zip.write(file.name.toByteArray())
+                zip.closeEntry()
+                // Highly compressible text must round-trip through the import ratio guard.
+                zip.putNextEntry(ZipEntry("files/${file.id}.${file.name.substringAfterLast('.')}").apply {
+                    method = ZipEntry.STORED
+                    size = bytes.size.toLong()
+                    crc = java.util.zip.CRC32().apply { update(bytes) }.value
+                })
+                zip.write(bytes)
+                zip.closeEntry()
+            }
             // Voice notes in this account (in comments; not imported, like the comments).
             media.forEachVoice(userId) { id, bytes ->
                 zip.putNextEntry(ZipEntry("voice/$id.webm"))
@@ -207,9 +225,11 @@ class AccountTransfer(
         val stats = LinkedHashMap<String, Triple<Long, Instant, Instant>>()
         var hasSettings = false
         var photos = 0L
+        var files = 0L
         val manifest = readExport(input,
             onSettings = { hasSettings = true },
             onPhoto = { _, _ -> photos++ },
+            onFile = { _, _, _ -> files++ },
             onRecord = { r, _ ->
                 val s = stats[r.kind]
                 stats[r.kind] = if (s == null) Triple(1L, r.startTime, r.startTime)
@@ -220,11 +240,11 @@ class AccountTransfer(
             exportedAt = manifest.exportedAt,
             categories = stats.map { (kind, s) -> ImportCategory(kind, labelFor(kind), s.first, s.second, s.third) },
             hasSettings = hasSettings,
-            photos = photos,
+            photos = photos, files = files,
         )
     }
 
-    fun import(userId: UUID, input: InputStream, options: ImportOptions, quotaBytes: Long): ImportResult {
+    fun import(userId: UUID, input: InputStream, options: ImportOptions, quotaBytes: Long, fileLimitMb: Int = 25): ImportResult {
         val unknown = options.kinds - RecordKinds.ALL
         if (unknown.isNotEmpty()) throw ImportException("unknown categories: $unknown")
         // Finish receiving the bounded upload before occupying a database connection or writer lock.
@@ -238,7 +258,7 @@ class AccountTransfer(
                 val since = options.since?.atStartOfDayIn(TimeZone.of(settings.get(userId).timeZone))
                 ds.transaction { c ->
                     sync.lockWriter(c, userId)
-                    restore(c, userId, Channels.newInputStream(channel), options, since, quotaBytes)
+                    restore(c, userId, Channels.newInputStream(channel), options, since, quotaBytes, fileLimitMb)
                 }
             }
         } finally {
@@ -246,13 +266,14 @@ class AccountTransfer(
         }
     }
 
-    private fun restore(c: Connection, userId: UUID, input: InputStream, options: ImportOptions, since: Instant?, quotaBytes: Long): ImportResult {
+    private fun restore(c: Connection, userId: UUID, input: InputStream, options: ImportOptions, since: Instant?, quotaBytes: Long, fileLimitMb: Int): ImportResult {
         var imported = 0L
         var unchanged = 0L
         var skipped = 0L
         var rejected = 0L
         var settingsImported = false
         var photosImported = 0L
+        var filesImported = 0L
         // Unchanged records can still need a missing photo after an earlier quota rejection.
         val referenced = HashSet<String>()
         val batch = ArrayList<SyncRecord>()
@@ -313,6 +334,18 @@ class AccountTransfer(
                     catch (_: MediaException) { rejected++ }
                 }
             },
+            onFile = { source, name, stream ->
+                if (options.includeFiles) {
+                    val exists = c.prepareStatement("SELECT FROM media WHERE owner_id = ? AND purpose = 'file' AND (id = ? OR imported_from = ?)").use { st ->
+                        st.setObject(1, userId); st.setObject(2, source); st.setObject(3, source)
+                        st.executeQuery().use { it.next() }
+                    }
+                    if (!exists) try {
+                        media.storeFile(c, userId, name, Attachments.read(stream, fileLimitMb), quotaBytes, source)
+                        filesImported++
+                    } catch (_: MediaException) { rejected++ }
+                }
+            },
             onPhoto = { original, stream ->
                 flush()
                 val id = importMediaId(userId, original, media.owned(c, userId, listOf(original), ImageKind.PHOTO.purpose))
@@ -323,7 +356,7 @@ class AccountTransfer(
             },
         )
         flush()
-        return ImportResult(imported, unchanged, skipped, rejected, settingsImported, photosImported)
+        return ImportResult(imported, unchanged, skipped, rejected, settingsImported, photosImported, filesImported)
     }
 
     /** Preview and restore enforce the same format, even for categories that aren't selected. */
@@ -334,10 +367,13 @@ class AccountTransfer(
         onFavourite: (SyncRecord) -> Unit = {},
         onProfile: (InputStream) -> Unit = {},
         onPhoto: (UUID, InputStream) -> Unit,
+        onFile: (UUID, String, InputStream) -> Unit,
     ): ExportManifest {
         var manifest: ExportManifest? = null
         var count = 0L
         var sawRecords = false
+        val fileEntry = Regex("""files/([0-9a-f-]{36})[.]([a-z0-9]+)""")
+        var pending: Pair<UUID, String>? = null
         readZip(input) { name, stream ->
             when (name) {
                 "profile.jpg" -> onProfile(stream)
@@ -365,12 +401,26 @@ class AccountTransfer(
                     if (r.kind != RecordKinds.NUTRITION || r.deleted) throw ImportException("expected a favourite food")
                     onFavourite(r)
                 }
-                else -> photoId(name)?.let { id ->
+                else -> if (name.startsWith("files/")) {
+                    val match = fileEntry.matchEntire(name) ?: throw ImportException("invalid file entry")
+                    val id = runCatching { UUID.fromString(match.groupValues[1]) }.getOrNull() ?: throw ImportException("invalid file id")
+                    if (name.endsWith(".name")) {
+                        val data = stream.readNBytes(1025)
+                        if (data.size > 1024 || pending != null) throw ImportException("invalid file name")
+                        pending = id to data.decodeToString()
+                    } else {
+                        val (source, filename) = pending ?: throw ImportException("missing file name")
+                        if (source != id || !filename.endsWith("." + match.groupValues[2])) throw ImportException("wrong file name")
+                        onFile(id, filename, stream)
+                        pending = null
+                    }
+                } else photoId(name)?.let { id ->
                     if (!sawRecords) throw ImportException("photos must follow records.jsonl")
                     onPhoto(id, stream)
                 }
             }
         }
+        if (pending != null) throw ImportException("missing file data")
         val m = manifest ?: throw ImportException("not an AnvilFit export (manifest.json missing)")
         if (!sawRecords || m.recordCount != count) throw ImportException("records.jsonl does not match the manifest")
         return m

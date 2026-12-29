@@ -10,6 +10,7 @@ import app.anvilfit.server.admin.InstanceSettingsRepository
 import app.anvilfit.server.admin.Branding
 import app.anvilfit.server.admin.toPublic
 import app.anvilfit.server.auth.Role
+import app.anvilfit.server.media.StoredFile
 import app.anvilfit.server.media.ImageKind
 import app.anvilfit.server.media.MediaException
 import app.anvilfit.server.media.PictureVersions
@@ -397,10 +398,13 @@ fun Application.anvilfit(
         val known = (coaching.coachesOf(user) + coaching.membersOf(user)).map { it.id }.toSet()
         return moderation.blockedPeople(user).map { if (it.id in known) it else it.copy(email = "", displayName = app.anvilfit.server.groupchat.GroupChat.name(it.displayName)) }
     }
-    /** Pictures attached to a task or announcement must be the author's own uploads. */
-    fun ownPhotos(owner: UUID, photos: List<String>) {
+    /** A co-coach may keep an existing attachment. New uploads must be the writer's own. */
+    fun checkAttachments(owner: UUID, photos: List<String>, files: List<StoredFile>,
+                         task: UUID? = null, post: UUID? = null) {
+        val kept = if (files.isNotEmpty() && (task != null || post != null)) tasks.managedFiles(owner, task, post) else emptyList()
+        media.checkFiles(owner, files, photos, kept)
         val ids = photos.map { runCatching { UUID.fromString(it) }.getOrNull() ?: throw IllegalArgumentException("bad photo id") }
-        if (media.owned(owner, ids).size != ids.toSet().size) throw IllegalArgumentException("unknown photo")
+        if (media.owned(owner, ids, "photo").size != ids.toSet().size) throw IllegalArgumentException("unknown photo")
     }
     fun requireRules(user: UUID) { if (!rulesCurrent(user)) throw app.anvilfit.server.moderation.RulesNotAcceptedException() }
     /** Steps and workouts on a member's local day, for tasks that check themselves. */
@@ -603,6 +607,12 @@ fun Application.anvilfit(
         exception<RouteParseException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "could not read the file")) }
         exception<PushException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad subscription")) }
         exception<RouteImportConflict> { call, e -> call.respond(HttpStatusCode.Conflict, ErrorResponse(e.message ?: "already imported")) }
+        exception<app.anvilfit.server.media.UnsupportedFile> { call, e ->
+            call.respond(HttpStatusCode.UnsupportedMediaType, ErrorResponse(e.message!!, "file_type"))
+        }
+        exception<app.anvilfit.server.media.FileTooLarge> { call, e ->
+            call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(e.message!!, "file_too_large", mapOf("limit" to instance.get().fileLimitMb.toString())))
+        }
         exception<MediaException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad image")) }
         exception<app.anvilfit.server.media.StorageFullException> { call, e ->
             call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(e.message ?: "storage is full", "storage_full", mapOf("quota" to e.quotaMb.toString())))
@@ -850,10 +860,11 @@ fun Application.anvilfit(
                         // Only the admin-only settings; branding has its own endpoints (coaches can change it too).
                         val s = call.receive<InstanceSettings>()
                         s.map.validationError()?.let { throw IllegalArgumentException(it) }
+                        require(s.fileLimitMb in 1..25) { "file limit must be 1–25 MB" }
                         require(listOfNotNull(s.photoQuotaMb, s.coachQuotaMb, s.adminQuotaMb).all { it in 0..10_000_000 }) { "storage must be 0 (no limit) to 10,000,000 MB" }
                         call.respond(instance.update(p.userId) {
                             it.copy(registrationOpen = s.registrationOpen, map = s.map, photoQuotaMb = s.photoQuotaMb, coachQuotaMb = s.coachQuotaMb,
-                                adminQuotaMb = s.adminQuotaMb, foodLookup = s.foodLookup, bookings = s.bookings)
+                                adminQuotaMb = s.adminQuotaMb, fileLimitMb = s.fileLimitMb, foodLookup = s.foodLookup, bookings = s.bookings)
                         })
                     }
                     // Replace the community rules (null text: the default). askAgain makes everyone agree again
@@ -1086,6 +1097,45 @@ fun Application.anvilfit(
                         call.receiveChannel().toInputStream().use { media.putVoice(call.subjectId(), it, quotaBytes = quota * 1_048_576L) }
                     }
                     call.respond(HttpStatusCode.Created, stored)
+                }
+                post("/media/files") {
+                    val owner = call.principal<UserPrincipal>()!!.userId
+                    val settings = instance.get()
+                    val quota = quotaMbOf(owner) * 1_048_576L
+                    if (quota > 0 && media.usage(owner) >= quota) throw app.anvilfit.server.media.StorageFullException("storage is full", quota / 1_048_576)
+                    val name = call.requireParam("name")
+                    val stored = withContext(Dispatchers.IO) {
+                        call.receiveChannel().toInputStream().use { media.putFile(owner, name, it, settings.fileLimitMb, quota) }
+                    }
+                    call.respond(HttpStatusCode.Created, stored)
+                }
+                get("/account/files") {
+                    call.respond(media.files(call.principal<UserPrincipal>()!!.userId, importedOnly = true))
+                }
+                delete("/account/files/{id}") {
+                    if (!media.deleteImported(call.principal<UserPrincipal>()!!.userId, UUID.fromString(call.parameters["id"])))
+                        throw MissingException("no such unused imported file")
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                get("/media/files/{id}") {
+                    val principal = call.principal<UserPrincipal>()!!
+                    val reader = principal.userId
+                    val subject = call.subjectId()
+                    val id = UUID.fromString(call.parameters["id"])
+                    val blocked by lazy { moderation.blockedEitherWay(reader) }
+                    val view by lazy { call.recordsView().first }
+                    val (name, file) = media.file(id, reader) ?: run {
+                        val visible = media.fileThreads(subject, id).any { (thread, author) ->
+                            (author == null || author !in blocked) && threadFor(reader, subject, thread, view) != null
+                        } || media.sharedWith(reader, id, file = true) ||
+                            (principal.isStaff && tasks.managedFiles(reader, file = id).isNotEmpty())
+                        if (visible) media.file(id, sharedReader = reader) else null
+                    } ?: throw MissingException("no such file")
+                    val encoded = java.net.URLEncoder.encode(name, Charsets.UTF_8).replace("+", "%20").replace("*", "%2A")
+                    call.response.header(HttpHeaders.ContentDisposition, "attachment; filename*=UTF-8''$encoded")
+                    call.response.header(HttpHeaders.CacheControl, "private, no-store")
+                    call.response.header("X-Content-Type-Options", "nosniff")
+                    call.respondBytes(file.bytes, ContentType.parse(file.contentType))
                 }
                 get("/media/{id}") {
                     val p = call.principal<UserPrincipal>()!!
@@ -1487,7 +1537,8 @@ fun Application.anvilfit(
                     // Blocking works both ways for writing: no messages to or from, no comments on the other's entries.
                     val others = rec.participants?.filter { it != p.userId } ?: listOf(member).filter { it != p.userId }
                     if (others.any { moderation.eitherBlocked(p.userId, it) }) throw ForbiddenException("you can't write to someone who blocked you or whom you blocked")
-                    val input = CommentInput(req.body, req.photos, req.voice)
+                    val input = CommentInput(req.body, req.photos, req.voice, req.files)
+                    media.checkFiles(p.userId, input.files, input.photos)
                     runCatching { checkPhotos(member, input.photos, input.voice) }.onFailure { if (it is IllegalArgumentException) throw CommentException("bad photo id") else throw it }
                     val added = comments.add(member, rec.id, p.userId, input)
                     tell("comment") {
@@ -1617,6 +1668,7 @@ fun Application.anvilfit(
                         val a = call.chat()
                         val input = call.receive<app.anvilfit.server.groupchat.ChatInput>()
                         checkChatPhotos(p.userId, input.photos, input.voice)
+                        media.checkFiles(p.userId, input.files, input.photos)
                         val id = groupChat.add(a, p.userId, input)
                         tellChat(a.group, groupChat.people(a), p.userId)
                         call.respond(HttpStatusCode.Created, mapOf("id" to id.toString()))
@@ -1629,6 +1681,7 @@ fun Application.anvilfit(
                         if (r.parent != null) throw app.anvilfit.server.groupchat.ChatException("reply to the post, not to a comment")
                         val input = call.receive<app.anvilfit.server.groupchat.ChatInput>()
                         checkChatPhotos(p.userId, input.photos, input.voice)
+                        media.checkFiles(p.userId, input.files, input.photos)
                         val id = groupChat.add(a, p.userId, input, parent = post)
                         // The post's author and the others in its thread, while they're still in the chat.
                         val inChat = groupChat.people(a).toSet()
@@ -1693,12 +1746,12 @@ fun Application.anvilfit(
                 post("/tasks/mine") {
                     val p = call.principal<UserPrincipal>()!!
                     if (tasks.ownTasks(p.userId).size >= 100) throw TaskException("100 tasks of your own at most")
-                    call.respond(HttpStatusCode.Created, tasks.createOwn(p.userId, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos) }))
+                    call.respond(HttpStatusCode.Created, tasks.createOwn(p.userId, call.receive<NewTask>().also { checkAttachments(p.userId, it.photos, it.files) }))
                 }
                 put("/tasks/mine/{id}") {
                     val p = call.principal<UserPrincipal>()!!
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
-                    call.respond(tasks.update(p.userId, id, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos) }, own = true)?.first ?: throw MissingException("no such task of yours"))
+                    call.respond(tasks.update(p.userId, id, call.receive<NewTask>().also { checkAttachments(p.userId, it.photos, it.files) }, own = true)?.first ?: throw MissingException("no such task of yours"))
                 }
                 delete("/tasks/mine/{id}") {
                     val p = call.principal<UserPrincipal>()!!
@@ -1896,7 +1949,7 @@ fun Application.anvilfit(
                         val p = call.requireStaff()
                         beforeWriting(p.userId)
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
-                        val (post, members) = tasks.post(p.userId, id, call.receive<PostInput>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
+                        val (post, members) = tasks.post(p.userId, id, call.receive<PostInput>().also { checkAttachments(p.userId, it.photos, it.files) }) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such group of yours")
                         tellAnnouncement(p.userId, post, members)
                         call.respond(HttpStatusCode.Created, post)
@@ -1906,7 +1959,7 @@ fun Application.anvilfit(
                     post("/announcements") {
                         val p = call.requireStaff()
                         beforeWriting(p.userId)
-                        val (post, members) = tasks.announce(p.userId, call.receive<AnnouncementInput>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
+                        val (post, members) = tasks.announce(p.userId, call.receive<AnnouncementInput>().also { checkAttachments(p.userId, it.photos, it.files) }) { coaching.isAssigned(p.userId, it) }
                         tellAnnouncement(p.userId, post, members)
                         call.respond(HttpStatusCode.Created, post)
                     }
@@ -1914,7 +1967,7 @@ fun Application.anvilfit(
                         val p = call.requireStaff()
                         beforeWriting(p.userId)
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such announcement")
-                        val (post, added) = tasks.editAnnouncement(p.userId, id, call.receive<AnnouncementInput>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
+                        val (post, added) = tasks.editAnnouncement(p.userId, id, call.receive<AnnouncementInput>().also { checkAttachments(p.userId, it.photos, it.files, post = id) }) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such announcement of yours")
                         tellAnnouncement(p.userId, post, added)
                         call.respond(post)
@@ -1935,7 +1988,7 @@ fun Application.anvilfit(
                     put("/tasks/{id}") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
-                        val (task, added) = tasks.update(p.userId, id, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos) }, mayAdd = { coaching.isAssigned(p.userId, it) })
+                        val (task, added) = tasks.update(p.userId, id, call.receive<NewTask>().also { checkAttachments(p.userId, it.photos, it.files, task = id) }, mayAdd = { coaching.isAssigned(p.userId, it) })
                             ?: throw MissingException("no such task of yours")
                         tell("task") {
                             for (m in added) notifications.notify(listOf(m), NotificationType.TASK, m, p.userId, "task", UUID.fromString(task.id),
@@ -1945,7 +1998,7 @@ fun Application.anvilfit(
                     }
                     post("/tasks") {
                         val p = call.requireStaff()
-                        val (task, recipients) = tasks.create(p.userId, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos) }) { coaching.isAssigned(p.userId, it) }
+                        val (task, recipients) = tasks.create(p.userId, call.receive<NewTask>().also { checkAttachments(p.userId, it.photos, it.files) }) { coaching.isAssigned(p.userId, it) }
                         tell("task") {
                             for (m in recipients) notifications.notify(listOf(m), NotificationType.TASK, m, p.userId, "task", UUID.fromString(task.id),
                                 noonUtc(LocalDate.parse(task.date)), "task:${p.userId}:${Clock.System.now().toString().take(10)}")
@@ -2328,9 +2381,10 @@ fun Application.anvilfit(
                         kinds = call.requireParam("kinds").split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
                         since = q["since"]?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
                         includeSettings = q["settings"]?.toBooleanStrictOrNull() ?: false,
+                        includeFiles = q["files"]?.toBooleanStrictOrNull() ?: true,
                     )
                     val body = call.receiveChannel().toInputStream()
-                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options, quotaMbOf(p.userId) * 1_048_576L) })
+                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options, quotaMbOf(p.userId) * 1_048_576L, instance.get().fileLimitMb) })
                     refreshRecords(p.userId)
                 }
                 post("/sync/changes") {

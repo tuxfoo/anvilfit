@@ -25,7 +25,7 @@
   let mapError = $state('');
   let mapMessage = $state('');
 
-  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; coachQuotaMb?: number | null; adminQuotaMb?: number | null; foodLookup: boolean; bookings: boolean }
+  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; coachQuotaMb?: number | null; adminQuotaMb?: number | null; fileLimitMb: number; foodLookup: boolean; bookings: boolean }
   interface UserSummary { picture?: string | null; id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean; twoFactor?: boolean }
 
   const ROLES: Role[] = ['MEMBER', 'COACH', 'ADMIN'];
@@ -59,6 +59,7 @@
     return () => { ++tseq; clearTimeout(tTimer); };
   });
   let storage = $state<Record<string, number>>({});
+  let fileLimit = $state(25);
   let quota = $state<number | null>(null);
   let coachQuota = $state<number | null>(null);
   let adminQuota = $state<number | null>(null);
@@ -98,6 +99,7 @@
       quota = settings!.photoQuotaMb;
       coachQuota = settings!.coachQuotaMb ?? null;
       adminQuota = settings!.adminQuotaMb ?? null;
+      fileLimit = settings!.fileLimitMb ?? 25;
       storage = await api.get<Record<string, number>>('/admin/storage');
     } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotLoad'); }
   }
@@ -125,7 +127,7 @@
     try {
       // An empty field (null, or undefined from the number input) means "the same as the role below".
       const orNull = (v: number | null | undefined) => (v == null || Number.isNaN(v) ? null : v);
-      settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota, coachQuotaMb: orNull(coachQuota), adminQuotaMb: orNull(adminQuota) });
+      settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota, coachQuotaMb: orNull(coachQuota), adminQuotaMb: orNull(adminQuota), fileLimitMb: fileLimit });
       quotaMessage = quota ? t('admin.quotaSaved', { count: quota }) : t('admin.quotaNone');
     } catch (err) { quotaError = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
@@ -351,6 +353,7 @@
           <h2>{t('admin.photoStorage')}</h2>
           {#if settings}
             <form class="row quota" onsubmit={saveQuota}>
+              <label>{t('files.limit')} <input type="number" min="1" max="25" required bind:value={fileLimit} aria-describedby={quotaError ? 'quota-error' : undefined} /></label>
               <label>{t('admin.perAccountMb0')} <input type="number" min="0" max="10000000" bind:value={quota} aria-describedby={quotaError ? 'quota-error' : undefined} required /></label>
               <label>{t('admin.perCoachMb')} <input type="number" min="0" max="10000000" bind:value={coachQuota} placeholder={t('admin.sameAsMembers')} aria-describedby={quotaError ? 'quota-error' : undefined} /></label>
               <label>{t('admin.perAdminMb')} <input type="number" min="0" max="10000000" bind:value={adminQuota} placeholder={t('admin.sameAsCoaches')} aria-describedby={quotaError ? 'quota-error' : undefined} /></label>

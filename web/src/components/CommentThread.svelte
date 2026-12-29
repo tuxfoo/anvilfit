@@ -2,6 +2,9 @@
 <!-- The comment thread on one entry (workout or food): the member and their coaches talk about it.
      Coaches viewing a member can comment too; comments are saved on the member's entry. -->
 <script lang="ts">
+  import FileChip from './FileChip.svelte';
+  import type { StoredFile } from '../lib/attachments';
+  import FileAttach from './FileAttach.svelte';
   import { focusOnOpen } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { commentKey, keepDraft } from '../lib/recovery.svelte';
@@ -20,6 +23,8 @@
   import VoiceRecorder from './VoiceRecorder.svelte';
   import ReactionBar, { type ReactionCount } from './ReactionBar.svelte';
   import ReportDialog from './ReportDialog.svelte';
+
+  let uploading = $state(false);
 
   let { recordId, onchange, onread, memberId, title = t('comments.title'), placeholder, empty, reactToThread = true, senderOnly = false }: {
     recordId: string; onchange?: () => void; onread?: (last?: Comment) => void;
@@ -45,6 +50,7 @@
   let errorField = $state('');
   let error = $state('');
   let body = $state('');
+  let files = $state<StoredFile[]>([]);
   let photos = $state<string[]>([]);
   let voice = $state<string | null>(null);
   let busy = $state(false);
@@ -54,9 +60,9 @@
   keepDraft(() => commentKey(recordId, memberId), () => {
     // Native dialogs can stay mounted after Cancel.
     if (section.closest('dialog')?.open === false) return;
-    if (body || photos.length || voice || editing) return { body, photos, voice, editing, editBody };
+    if (body || files.length || photos.length || voice || editing) return { body, photos, files, voice, editing, editBody };
   }, (fields) => {
-    ({ body, photos, voice, editing, editBody } = fields);
+    ({ body, photos, files, voice, editing, editBody } = fields);
   });
 
   const viewing = $derived(session.viewing);
@@ -113,7 +119,7 @@
   const threadId = $derived(recordId);
   $effect(() => {
     void threadId;
-    body = ''; photos = []; voice = null; editing = null; editBody = '';
+    body = ''; photos = []; files = []; voice = null; editing = null; editBody = '';
     loading = true; comments = []; reactions.clear(); error = '';
     limit = batch;
     untrack(() => load(true));
@@ -121,23 +127,24 @@
 
   async function addPhotos(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
-    const files = [...(input.files ?? [])].slice(0, MAX_COMMENT_PHOTOS - photos.length);
+    const selected = [...(input.files ?? [])].slice(0, MAX_COMMENT_PHOTOS - photos.length - files.length);
     input.value = '';
     if (busy) return;
     busy = true; error = ''; errorField = '';
-    try { for (const f of files) photos = [...photos, (await uploadPhoto(f, memberId ? { memberId } : { asMember: !!viewing })).id]; }
+    try { for (const f of selected) photos = [...photos, (await uploadPhoto(f, memberId ? { memberId } : { asMember: !!viewing })).id]; }
     catch (err) { errorField = 'photo'; error = err instanceof Error ? err.message : t('comments.couldNotUpload'); }
     finally { busy = false; }
   }
 
   async function send(e: SubmitEvent) {
     e.preventDefault();
-    if (!body.trim() && !photos.length && !voice) return;
+    if (uploading) return;
+    if (!body.trim() && !photos.length && !files.length && !voice) return;
     if (busy) return;
     busy = true; error = ''; errorField = '';
     try {
-      await api.post(at('/comments'), { recordId, body, photos, voice });
-      body = ''; photos = []; voice = null;
+      await api.post(at('/comments'), { recordId, body, photos, files, voice });
+      body = ''; photos = []; files = []; voice = null;
       await load();
     } catch (err) { errorField = 'new'; error = err instanceof Error ? err.message : t('comments.couldNotPost'); }
     finally { busy = false; }
@@ -196,6 +203,7 @@
         {#if c.photos.length}
           <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt={t('comments.photoIn')} size={96} {memberId} />{/each}</div>
         {/if}
+        {#each c.files ?? [] as file (file.id)}<FileChip {file} {memberId} />{/each}
         {#if c.voice}<VoiceNote id={c.voice} {memberId} label={t('voice.from', { name: who(c) })} />{/if}
         <ReactionBar targetId={c.id} reactions={reactions.get(c.id)} small {memberId} />
       </article>
@@ -213,13 +221,14 @@
       {/if}
       <div class="spread">
         <span class="adds">
-        <label class="attach small" class:disabled={busy || photos.length >= MAX_COMMENT_PHOTOS}>
+        <label class="attach small" class:disabled={busy || uploading || photos.length + files.length >= MAX_COMMENT_PHOTOS}>
           {t('comments.addPhoto')}
-          <input aria-describedby={error && errorField === 'photo' ? errorId : undefined} type="file" accept="image/*" multiple onchange={addPhotos} disabled={busy || photos.length >= MAX_COMMENT_PHOTOS} />
+          <input aria-describedby={error && errorField === 'photo' ? errorId : undefined} type="file" accept="image/*" multiple onchange={addPhotos} disabled={busy || uploading || photos.length + files.length >= MAX_COMMENT_PHOTOS} />
         </label>
+        {#key threadId}<FileAttach bind:files bind:uploading photos={photos.length} disabled={busy} />{/key}
         <VoiceRecorder bind:voice disabled={busy} {memberId} asMember={!memberId && !!viewing} />
         </span>
-        <button class="primary" disabled={busy || (!body.trim() && !photos.length && !voice)}>{t('comments.post')}</button>
+        <button class="primary" disabled={busy || uploading || (!body.trim() && !photos.length && !files.length && !voice)}>{t('comments.post')}</button>
       </div>
     </form>
   {/if}
