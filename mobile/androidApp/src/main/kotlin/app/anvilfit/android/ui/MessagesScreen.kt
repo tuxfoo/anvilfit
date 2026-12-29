@@ -2,7 +2,6 @@
 package app.anvilfit.android.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,21 +29,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -177,10 +174,7 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
     val scope = rememberCoroutineScope()
     var messages by remember(c.id) { mutableStateOf<List<MessageRow>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var text by rememberSaveable(c.id) { mutableStateOf("") }
-    var files by rememberFiles(c.id)
-    var pictures by rememberSaveable(c.id) { mutableStateOf(listOf<String>()) }
-    val voice = rememberVoiceRecorder()
+    val draft = rememberMessageDraft(c.id)
     var sending by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     val state = rememberLazyListState()
@@ -208,26 +202,14 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
                 }
             }
         }
-        FileChips(files, vm.fileReader(account)) { if (!sending) files = files - it }
-        PickedPictures(pictures) { pictures = it }
-        VoiceRecorderBar(voice)
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AttachmentButtons(vm, account, !sending, pictures, files, { pictures = it }, { files = it })
-            RecordVoiceButton(voice, !sending)
-            OutlinedTextField(
-                text, { text = it.take(4000) }, modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.messages_write, c.with.name)) }, maxLines = 5,
-            )
-            IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || files.isNotEmpty() || voice.ready != null) && !sending && !voice.recording, onClick = {
+        Column(Modifier.padding(horizontal = 8.dp)) {
+            MessageComposer(vm, account, draft, stringResource(R.string.messages_write, c.with.name), sending, c.memberId) {
                 sending = true
                 scope.launch {
-                    val e = vm.sendMessage(account, c, text.trim(), pictures.map { it.toUri() }, voice.ready, files)
+                    error = vm.sendMessage(account, c, draft.text.trim(), draft.pictures, draft.voice.ready, draft.files, draft.inline)
                     sending = false
-                    if (e != null) error = e else { text = ""; pictures = emptyList(); files = emptyList(); voice.sent(); tick++ }
+                    if (error == null) { draft.sent(); tick++ }
                 }
-            }) {
-                if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.messages_send))
             }
         }
     }

@@ -2,7 +2,6 @@
 package app.anvilfit.android.ui
 
 import android.text.format.DateUtils
-import androidx.core.net.toUri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.ListAlt
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -64,18 +62,18 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -305,10 +303,7 @@ internal fun DayThreadCard(
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     if (d.comments.isEmpty() && !d.coached) return
-    var text by rememberSaveable(d.id) { mutableStateOf("") }
-    var files by rememberFiles(d.id)
-    var pictures by rememberSaveable(d.id) { mutableStateOf(listOf<String>()) }
-    val voice = rememberVoiceRecorder()
+    val draft = rememberMessageDraft(d.id)
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val zone = vm.zoneOf(account)
@@ -323,27 +318,12 @@ internal fun DayThreadCard(
             val avatars = rememberAvatars(vm, account)
             d.comments.forEach { m -> Bubble(m, zone, vm.fileReader(account, d.member), avatars = avatars, voice = { vm.media(account, it, d.member) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb, d.member) } }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            FileChips(files, vm.fileReader(account)) { if (!sending) files = files - it }
-            PickedPictures(pictures) { pictures = it }
-            VoiceRecorderBar(voice)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AttachmentButtons(vm, account, !sending, pictures, files, { pictures = it }, { files = it })
-                RecordVoiceButton(voice, !sending)
-                androidx.compose.material3.OutlinedTextField(
-                    text, { text = it.take(4000) }, modifier = Modifier.weight(1f), maxLines = 5,
-                    placeholder = { Text(stringResource(R.string.home_day_thread_write)) },
-                )
-                IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || files.isNotEmpty() || voice.ready != null) && !sending && !voice.recording, onClick = {
-                    sending = true
-                    scope.launch {
-                        val e = vm.commentOnDay(account, d.id, text.trim(), pictures.map { it.toUri() }, voice.ready, d.member, files)
-                        sending = false
-                        error = e
-                        if (e == null) { text = ""; pictures = emptyList(); files = emptyList(); voice.sent(); onSent() }
-                    }
-                }) {
-                    if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.messages_send))
+            MessageComposer(vm, account, draft, stringResource(R.string.home_day_thread_write), sending, d.member) {
+                sending = true
+                scope.launch {
+                    error = vm.commentOnDay(account, d.id, draft.text.trim(), draft.pictures, draft.voice.ready, d.member, draft.files, draft.inline)
+                    sending = false
+                    if (error == null) { draft.sent(); onSent() }
                 }
             }
         }
