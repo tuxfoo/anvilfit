@@ -252,7 +252,8 @@
   .adds { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent-text); font-size: inherit; }
   .link.danger { color: var(--danger, #c0392b); }
-  .attach { position: relative; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+  /* The same look as Attach file beside it. */
+  .attach { position: relative; display: inline-flex; align-items: center; min-height: var(--target); padding: 6px 10px; border: 1px dashed var(--border); border-radius: 8px; cursor: pointer; }
   .attach.disabled { opacity: 0.5; cursor: default; }
   .attach input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .attach:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }

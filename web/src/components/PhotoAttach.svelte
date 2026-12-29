@@ -42,7 +42,7 @@
   .attach-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .pending { position: relative; }
   .x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0; border-radius: 50%; font-size: 0.7rem; line-height: 1; }
-  .pick { border: 1px dashed var(--border); border-radius: 8px; padding: 6px 10px; cursor: pointer; color: var(--text-secondary); }
+  .pick { display: inline-flex; align-items: center; min-height: var(--target); border: 1px dashed var(--border); border-radius: 8px; padding: 6px 10px; cursor: pointer; color: var(--text-secondary); }
   .pick:focus-within { outline: 2px solid var(--focus); }
   .pick.disabled { opacity: 0.5; cursor: default; }
   .pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
