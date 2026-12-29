@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.anvilfit.core.text.CoachText
 import app.anvilfit.android.R
 import app.anvilfit.android.errorText
 import app.anvilfit.android.net.ChatMessageRow
@@ -379,9 +380,10 @@ private fun MessageBody(read: FileReader, avatars: Avatars, m: ChatMessageRow, z
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (m.body.isNotBlank()) RichText(m.body)
+    if (m.body.isNotBlank()) RichText(m.body, photo)
     FileChips(m.files, read)
-    if (m.photos.isNotEmpty()) Photos(m.photos, photo, fullLabel = stringResource(R.string.messages_picture))
+    val gallery = CoachText.galleryPhotos(m.photos, m.body)
+    if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(R.string.messages_picture))
     m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
 }
 

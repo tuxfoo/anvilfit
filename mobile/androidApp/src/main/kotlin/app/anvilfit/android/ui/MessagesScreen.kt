@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.anvilfit.core.text.CoachText
 import app.anvilfit.android.R
 import app.anvilfit.android.errorText
 import app.anvilfit.android.net.ConversationRow
@@ -163,14 +164,11 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
 
 private fun preview(res: android.content.res.Resources, c: ConversationRow): String {
     val m = c.last ?: return ""
-    val text = plain(m.body).ifEmpty {
+    val text = CoachText.plainText(m.body).ifEmpty {
         m.files.firstOrNull()?.name ?: res.getString(if (m.voice != null) R.string.messages_voice else R.string.messages_photo)
     }
     return if (m.mine) res.getString(R.string.messages_you, text) else text
 }
-
-/** Markdown marks off, for plain text. */
-internal fun plain(md: String) = md.replace(Regex("[*_`#>]+"), "").replace(Regex("(?m)^\\s*[-+]\\s+"), "").replace(Regex("\\s+"), " ").trim()
 
 /** One conversation: messages oldest first (refreshed every 15 s while open) and a box to write. */
 @Composable
@@ -256,11 +254,10 @@ internal fun Bubble(
                     Text(m.author.name, style = MaterialTheme.typography.labelMedium)
                 }
             }
-            val body = plain(m.body)
-            if (body.isNotEmpty()) Text(m.body.replace("**", ""), style = MaterialTheme.typography.bodyMedium,
-                color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+            if (m.body.isNotBlank()) RichText(m.body, photo)
             FileChips(m.files, read)
-            if (m.photos.isNotEmpty()) Photos(m.photos, photo, fullLabel = stringResource(R.string.messages_picture))
+            val gallery = CoachText.galleryPhotos(m.photos, m.body)
+            if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(R.string.messages_picture))
             m.voice?.let { v ->
                 val who = m.author?.name?.ifBlank { null }
                 VoiceNote(v, if (who != null && !mine) stringResource(R.string.voice_from, who) else stringResource(R.string.voice_note), voice)
