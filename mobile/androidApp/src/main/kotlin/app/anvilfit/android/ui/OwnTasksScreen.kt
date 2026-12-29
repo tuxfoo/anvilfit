@@ -108,7 +108,7 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     val draft = remember(draftJson) { Json.decodeFromString(OwnTask.serializer(), draftJson) }
                     var picked by rememberSaveable(task) { mutableStateOf(emptyList<String>()) }
                     fun change(t: OwnTask) { if (!busy) draftJson = Json.encodeToString(OwnTask.serializer(), t) }
-                    PictureAttachments(vm, id, draft.photos, picked, busy, { change(draft.copy(photos = it)) }, { picked = it })
+                    PictureAttachments(vm, id, draft.photos, picked, draft.files, busy, { change(draft.copy(files = it)) }, { change(draft.copy(photos = it)) }, { picked = it })
                     TaskForm(draft, busy, error, ::change) { done ->
                         busy = true; error = null
                         scope.launch {
@@ -129,6 +129,7 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 for (t in list.orEmpty()) Card(Modifier.fillMaxWidth().opens(R.string.own_change, enabled = !busy) { open(t.id, OwnTask.from(t)) }) {
                     Column(Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp)) {
                         Text(t.title, style = MaterialTheme.typography.titleMedium)
+                        FileChips(t.files, vm.fileReader(id))
                         Text(
                             res.repeatLabel(t) + (t.until?.let { " · " + stringResource(R.string.own_until, res.dateText(LocalDate.parse(it), "dMMMy")) } ?: ""),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

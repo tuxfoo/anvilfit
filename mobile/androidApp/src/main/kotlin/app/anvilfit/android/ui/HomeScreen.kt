@@ -195,7 +195,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
                 val badges by produceState(Badges(null, null), a.id, a.lastSyncAt) { value = vm.badges(a.id) }
                 CardColumns(wide, first = {
                     if (threadUp) LiveThreadCard(vm, a.id, live)
-                    if (posts.isNotEmpty()) AnnouncementsCard(posts, photo = { m, thumb -> vm.photo(a.id, m, thumb) }, onReport = report) { onReply(a.id, it) }
+                    if (posts.isNotEmpty()) AnnouncementsCard(posts, vm.fileReader(a.id), photo = { m, thumb -> vm.photo(a.id, m, thumb) }, onReport = report) { onReply(a.id, it) }
                     target?.let { CaloriesCard(t, it, onFood = { onOpen(HomeTarget.FOOD, a.id) }) { onOpen(HomeTarget.GOALS, a.id) } }
                     TodayCard(t) { onOpen(it, a.id) }
                     WaterCard(t, !a.paused, vm)
@@ -220,7 +220,7 @@ fun HomeScreen(vm: AppViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onMa
 
 /** Recent announcements from the member's coaches (to them or a group of theirs). Reply opens that coach's conversation. */
 @Composable
-private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementRow>, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, onReport: (ReportTarget) -> Unit, onReply: (String) -> Unit) {
+private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementRow>, read: FileReader, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, onReport: (ReportTarget) -> Unit, onReply: (String) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.announcements_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
@@ -234,6 +234,7 @@ private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementR
                 RichText(p.body, photo)
                 val gallery = app.anvilfit.core.text.CoachText.galleryPhotos(p.photos, p.body)
                 if (gallery.isNotEmpty()) Photos(gallery, photo)
+                FileChips(p.files, read)
                 p.author?.let { author ->
                     val label = stringResource(R.string.announcements_reply_to, who)
                     val reported = stringResource(R.string.report_announcement, who)
@@ -305,6 +306,7 @@ internal fun DayThreadCard(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     if (d.comments.isEmpty() && !d.coached) return
     var text by rememberSaveable(d.id) { mutableStateOf("") }
+    var files by rememberFiles(d.id)
     var pictures by rememberSaveable(d.id) { mutableStateOf(listOf<String>()) }
     val voice = rememberVoiceRecorder()
     var sending by remember { mutableStateOf(false) }
@@ -319,24 +321,25 @@ internal fun DayThreadCard(
             if (d.comments.isEmpty()) Text(stringResource(empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val menus = rememberMessageMenus(vm, account, d.member, d.comments, onBlocked = onSent, onChanged = onSent)
             val avatars = rememberAvatars(vm, account)
-            d.comments.forEach { m -> Bubble(m, zone, avatars = avatars, voice = { vm.media(account, it, d.member) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb, d.member) } }
+            d.comments.forEach { m -> Bubble(m, zone, vm.fileReader(account, d.member), avatars = avatars, voice = { vm.media(account, it, d.member) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb, d.member) } }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            FileChips(files, vm.fileReader(account)) { if (!sending) files = files - it }
             PickedPictures(pictures) { pictures = it }
             VoiceRecorderBar(voice)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AddPicturesButton(pictures, !sending) { pictures = it }
+                AttachmentButtons(vm, account, !sending, pictures, files, { pictures = it }, { files = it })
                 RecordVoiceButton(voice, !sending)
                 androidx.compose.material3.OutlinedTextField(
                     text, { text = it.take(4000) }, modifier = Modifier.weight(1f), maxLines = 5,
                     placeholder = { Text(stringResource(R.string.home_day_thread_write)) },
                 )
-                IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || voice.ready != null) && !sending && !voice.recording, onClick = {
+                IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || files.isNotEmpty() || voice.ready != null) && !sending && !voice.recording, onClick = {
                     sending = true
                     scope.launch {
-                        val e = vm.commentOnDay(account, d.id, text.trim(), pictures.map { it.toUri() }, voice.ready, d.member)
+                        val e = vm.commentOnDay(account, d.id, text.trim(), pictures.map { it.toUri() }, voice.ready, d.member, files)
                         sending = false
                         error = e
-                        if (e == null) { text = ""; pictures = emptyList(); voice.sent(); onSent() }
+                        if (e == null) { text = ""; pictures = emptyList(); files = emptyList(); voice.sent(); onSent() }
                     }
                 }) {
                     if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

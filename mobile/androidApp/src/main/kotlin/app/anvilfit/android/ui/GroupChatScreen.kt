@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
 import app.anvilfit.android.errorText
 import app.anvilfit.android.net.ChatMessageRow
+import app.anvilfit.core.media.StoredFile
 import app.anvilfit.android.net.ChatRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -79,7 +80,7 @@ private const val MAX_CHAT_BODY = 5_000
 /**
  * Group chats the account is in (from the server): the chats, then one as a feed, newest post
  * first, with comments and reactions under each post. Pictures show (tap for full size) and voice notes
- * play. Posts can carry up to 4 pictures and a voice note; comments are text.
+ * play. Posts and replies can carry four pictures and files in total.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -169,6 +170,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     var text by rememberSaveable(c.groupId) { mutableStateOf("") }
+    var files by rememberFiles(c.groupId)
     var pictures by rememberSaveable(c.groupId) { mutableStateOf(listOf<String>()) }
     val voice = rememberVoiceRecorder()
     var busy by remember { mutableStateOf(false) }
@@ -238,10 +240,10 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     LaunchedEffect(latest) { if (latest != null) onRead() }
     // The first page, then older pages loaded on request (a post in both shows once, as it is now).
     val shown = posts?.let { p -> p + older.filter { o -> p.none { it.id == o.id } } }
-    fun write(post: String?, body: String, done: () -> Unit) {
+    fun write(post: String?, body: String, photos: List<String>, attachments: List<StoredFile>, done: () -> Unit) {
         busy = true
         scope.launch {
-            val e = vm.writeInChat(account, c.groupId, post, body.trim(), if (post == null) pictures.map { it.toUri() } else emptyList(), if (post == null) voice.ready else null)
+            val e = vm.writeInChat(account, c.groupId, post, body.trim(), photos.map { it.toUri() }, if (post == null) voice.ready else null, attachments)
             busy = false
             if (e != null) error = e else { done(); changed() }
         }
@@ -254,13 +256,14 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column {
+                FileChips(files, vm.fileReader(account)) { if (!busy) files = files - it }
                 PickedPictures(pictures) { if (!busy) pictures = it }
                 VoiceRecorderBar(voice)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AddPicturesButton(pictures, !busy) { pictures = it }
+                    AttachmentButtons(vm, account, !busy, pictures, files, { pictures = it }, { files = it })
                     RecordVoiceButton(voice, !busy)
                     OutlinedTextField(text, { text = it.take(MAX_CHAT_BODY) }, enabled = !busy, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_write, c.name)) }, maxLines = 6)
-                    IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || voice.ready != null) && !busy && !voice.recording, onClick = { write(null, text) { text = ""; pictures = emptyList(); voice.sent() } }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_post)) }
+                    IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || files.isNotEmpty() || voice.ready != null) && !busy && !voice.recording, onClick = { write(null, text, pictures, files) { text = ""; pictures = emptyList(); files = emptyList(); voice.sent() } }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_post)) }
                 }
             }
         }
@@ -269,11 +272,11 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
             shown == null -> item { CircularProgressIndicator(Modifier.size(32.dp)) }
             shown.isEmpty() && error == null -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
             else -> items(shown, key = { it.id }) { p ->
-                Post(avatars, p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
+                Post(vm, account, avatars, p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
                     onReport = { m ->
                         report(ReportTarget("chat", m.id, res.getString(if (m.id == p.id) R.string.report_post else R.string.report_comment, m.author.name), m.author.id, m.author.name))
                     },
-                    onComment = { body, done -> write(p.id, body, done) }, photo = { m, thumb -> vm.photo(account, m, thumb) }, voice = { vm.media(account, it) })
+                    onComment = { body, photos, files, done -> write(p.id, body, photos, files, done) }, photo = { m, thumb -> vm.photo(account, m, thumb) }, voice = { vm.media(account, it) })
             }
         }
         if (more) item {
@@ -292,7 +295,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     }
 
     editing?.let { e -> shown?.firstNotNullOfOrNull { p -> if (p.id == e) p else p.comments.firstOrNull { it.id == e } } }?.let { m ->
-        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.voice != null, max = MAX_CHAT_BODY, save = { newBody ->
+        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.files.isNotEmpty() || m.voice != null, max = MAX_CHAT_BODY, save = { newBody ->
             vm.editChatMessage(account, c.groupId, m, newBody).also { failed ->
                 if (failed == null) {
                     // Keep a confirmed edit even if the first page cannot be fetched again.
@@ -328,15 +331,16 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
 
 @Composable
 private fun Post(
+    vm: AppViewModel, account: String,
     avatars: Avatars, p: ChatMessageRow, zone: java.time.ZoneId, busy: Boolean, coach: Boolean,
     onReact: (String) -> Unit, onReactComment: (ChatMessageRow, String) -> Unit, onEdit: (ChatMessageRow) -> Unit, onDelete: (ChatMessageRow) -> Unit, onReport: (ChatMessageRow) -> Unit,
-    onComment: (String, () -> Unit) -> Unit, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?,
+    onComment: (String, List<String>, List<StoredFile>, () -> Unit) -> Unit, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?,
 ) {
     var replying by rememberSaveable(p.id) { mutableStateOf(false) }
     var reply by rememberSaveable(p.id) { mutableStateOf("") }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            MessageBody(avatars, p, zone, photo, voice)
+            MessageBody(vm.fileReader(account), avatars, p, zone, photo, voice)
             Reactions(p, onReact) {
                 if (!replying) TextButton(onClick = { replying = true }) { Text(stringResource(R.string.chat_comment), style = MaterialTheme.typography.labelMedium) }
                 MessageButtons(p, coach, onEdit, onDelete, onReport)
@@ -344,14 +348,21 @@ private fun Post(
             if (p.comments.isNotEmpty()) {
                 HorizontalDivider()
                 for (m in p.comments) Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MessageBody(avatars, m, zone, photo, voice)
+                    MessageBody(vm.fileReader(account), avatars, m, zone, photo, voice)
                     Reactions(m, { onReactComment(m, it) }) { MessageButtons(m, coach, onEdit, onDelete, onReport) }
                 }
             }
-            if (replying) Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) }, maxLines = 4)
-                IconButton(enabled = reply.isNotBlank() && !busy, onClick = { onComment(reply) { reply = ""; replying = false } }) {
-                    Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_comment))
+            if (replying) {
+                var files by rememberFiles(p.id)
+                var pictures by rememberSaveable(p.id) { mutableStateOf(emptyList<String>()) }
+                FileChips(files, vm.fileReader(account)) { if (!busy) files = files - it }
+                PickedPictures(pictures) { if (!busy) pictures = it }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AttachmentButtons(vm, account, !busy, pictures, files, { pictures = it }, { files = it })
+                    OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) }, maxLines = 4)
+                    IconButton(enabled = (reply.isNotBlank() || files.isNotEmpty() || pictures.isNotEmpty()) && !busy, onClick = { onComment(reply, pictures, files) { reply = ""; replying = false } }) {
+                        Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_comment))
+                    }
                 }
             }
         }
@@ -359,7 +370,7 @@ private fun Post(
 }
 
 @Composable
-private fun MessageBody(avatars: Avatars, m: ChatMessageRow, zone: java.time.ZoneId, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?) {
+private fun MessageBody(read: FileReader, avatars: Avatars, m: ChatMessageRow, zone: java.time.ZoneId, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?) {
     val res = LocalResources.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Avatar(avatars, m.author.id, m.author.picture, m.author.name)
@@ -369,6 +380,7 @@ private fun MessageBody(avatars: Avatars, m: ChatMessageRow, zone: java.time.Zon
         )
     }
     if (m.body.isNotBlank()) RichText(m.body)
+    FileChips(m.files, read)
     if (m.photos.isNotEmpty()) Photos(m.photos, photo, fullLabel = stringResource(R.string.messages_picture))
     m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
 }

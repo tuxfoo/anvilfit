@@ -53,6 +53,7 @@ fun CoachAnnouncementsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                             RichText(a.body, load)
                             val gallery = app.anvilfit.core.text.CoachText.galleryPhotos(a.photos, a.body)
                             if (gallery.isNotEmpty()) Photos(gallery, load)
+                            FileChips(a.files, vm.fileReader(id))
                             Row {
                                 TextButton(enabled = !busy, onClick = { editing = a.id }) { Text(stringResource(R.string.common_edit)) }
                                 TextButton(enabled = !busy, onClick = { deleting = a }) { Text(stringResource(R.string.chat_delete), color = MaterialTheme.colorScheme.error) }
@@ -80,6 +81,7 @@ private fun AnnouncementForm(vm: AppViewModel, id: String, original: CoachAnnoun
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf(original?.body.orEmpty()) }
     var photos by rememberSaveable { mutableStateOf(original?.photos.orEmpty()) }
+    var files by rememberFiles(original?.id.orEmpty(), original?.files.orEmpty())
     var picked by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -87,12 +89,12 @@ private fun AnnouncementForm(vm: AppViewModel, id: String, original: CoachAnnoun
         original?.groups.orEmpty().ifEmpty { listOfNotNull(original?.group) }.map { it.id })
     AudiencePicker(vm, id, initial, !busy) { audience ->
         CoachTextField(text, R.string.announce_text, !busy) { text = it }
-        PictureAttachments(vm, id, photos, picked, busy, { photos = it }, { picked = it })
+        PictureAttachments(vm, id, photos, picked, files, busy, { files = it }, { photos = it }, { picked = it })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(enabled = !busy && text.isNotBlank() && audience.selected, onClick = {
             busy = true; error = null
             scope.launch {
-                error = vm.announce(id, original?.id, text.trim(), audience, photos, picked)
+                error = vm.announce(id, original?.id, text.trim(), audience, photos, picked, files)
                 busy = false
                 if (error == null) {
                     vm.message.value = res.getString(if (original == null) R.string.announce_sent else R.string.coach_updated)

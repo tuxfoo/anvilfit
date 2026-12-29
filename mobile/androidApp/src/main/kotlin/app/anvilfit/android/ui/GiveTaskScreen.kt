@@ -43,7 +43,7 @@ private fun CoachTaskForm(vm: AppViewModel, id: String, member: String?, origina
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     AudiencePicker(vm, id, original?.audience ?: Audience(listOfNotNull(member)), !busy) { audience ->
-        PictureAttachments(vm, id, draft.photos, picked, busy, { change(draft.copy(photos = it)) }, { picked = it })
+        PictureAttachments(vm, id, draft.photos, picked, draft.files, busy, { change(draft.copy(files = it)) }, { change(draft.copy(photos = it)) }, { picked = it })
         if (!audience.selected) Hint(stringResource(R.string.announce_choose_who))
         TaskForm(draft, busy, error, { if (!busy) change(it) }, coach = true, hasAudience = audience.selected) { done ->
             busy = true; error = null
@@ -96,6 +96,7 @@ fun CoachTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onMember:
                                 if (t.parts.isNotEmpty()) pluralStringResource(R.plurals.coach_parts, t.parts.size, t.parts.size) else null,
                             ).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                             if (t.photos.isNotEmpty()) Photos(t.photos, { m, thumb -> vm.photo(id, m, thumb) })
+                            FileChips(t.files, vm.fileReader(id))
                             Row {
                                 TextButton(enabled = !busy, onClick = { onEdit(t.id) }) { Text(stringResource(R.string.common_edit)) }
                                 TextButton(enabled = !busy, onClick = { deleting = t }) { Text(stringResource(R.string.chat_delete), color = MaterialTheme.colorScheme.error) }

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
 import app.anvilfit.core.tasks.Audience
+import app.anvilfit.core.media.StoredFile
 import app.anvilfit.core.text.CoachText
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -76,17 +77,16 @@ internal fun AudiencePicker(vm: AppViewModel, id: String, initial: Audience, ena
 }
 
 @Composable
-internal fun PictureAttachments(vm: AppViewModel, id: String, retained: List<String>, picked: List<String>, busy: Boolean,
+internal fun PictureAttachments(vm: AppViewModel, id: String, retained: List<String>, picked: List<String>, files: List<StoredFile>, busy: Boolean, onFiles: (List<StoredFile>) -> Unit,
     onRetain: (List<String>) -> Unit, onPick: (List<String>) -> Unit) {
     if (retained.isNotEmpty()) Photos(retained, { m, thumb -> vm.photo(id, m, thumb) },
         fullLabel = stringResource(R.string.messages_picture), deleteLabel = stringResource(R.string.common_remove),
         canDelete = { !busy }, onDelete = { onRetain(retained - it) })
+    FileChips(files, vm.fileReader(id)) { if (!busy) onFiles(files - it) }
     PickedPictures(picked) { if (!busy) onPick(it) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        AddPicturesButton(picked, !busy && retained.size + picked.size < MAX_PICTURES) {
-            onPick(it.take(MAX_PICTURES - retained.size))
-        }
-        Text(stringResource(R.string.coach_pictures, retained.size + picked.size, MAX_PICTURES))
+        AttachmentButtons(vm, id, !busy, picked, files, onPick, onFiles, retained.size)
+        Text(stringResource(R.string.coach_pictures, retained.size + picked.size + files.size, MAX_PICTURES))
     }
 }
 

@@ -163,7 +163,7 @@ fun TasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, day: String?, 
                     list == null -> NotYet(error) { reload++ }
                     list.isEmpty() && error == null -> Text(stringResource(if (taskId == null) R.string.tasks_no_tasks_day else R.string.tasks_missing), style = MaterialTheme.typography.bodyMedium)
                     else -> for (t in list) key(t.id) {
-                        TaskCard(t, settings, readOnly = member != null, onOpen = if (taskId == null) ({ onTask(t.day, t.task.id) }) else null, photo = { m, thumb -> vm.photo(id, m, thumb, member) },
+                        TaskCard(t, settings, vm.fileReader(id, member), readOnly = member != null, onOpen = if (taskId == null) ({ onTask(t.day, t.task.id) }) else null, photo = { m, thumb -> vm.photo(id, m, thumb, member) },
                             exercise = { vm.exercise(id, it).getOrNull() }, onHowTo = { howTo = it },
                             onDone = { done -> save { vm.setTaskDone(id, t.id, done) } },
                             onResult = { req -> save { vm.recordTask(id, t.id, req) } }) {
@@ -225,7 +225,7 @@ internal fun ExerciseSheet(vm: AppViewModel, account: String, exerciseId: String
 
 @Composable
 private fun TaskCard(
-    t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, readOnly: Boolean, onOpen: (() -> Unit)?, photo: suspend (String, Boolean) -> Bitmap?,
+    t: TaskDay, settings: app.anvilfit.android.net.TaskSettings, read: FileReader, readOnly: Boolean, onOpen: (() -> Unit)?, photo: suspend (String, Boolean) -> Bitmap?,
     exercise: suspend (String) -> app.anvilfit.core.exercises.Exercise?, onHowTo: (String) -> Unit,
     onDone: (Boolean) -> Unit, onResult: (ResultRequest) -> Unit, extras: @Composable () -> Unit,
 ) {
@@ -252,6 +252,7 @@ private fun TaskCard(
             task.details?.takeIf { it.isNotBlank() }?.let { RichText(it, photo) }
             val gallery = CoachText.galleryPhotos(task.photos, task.details)
             if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(if (task.personal) R.string.messages_picture else R.string.tasks_picture_from_coach))
+            FileChips(task.files, read)
 
             when {
                 t.notShared -> Unit

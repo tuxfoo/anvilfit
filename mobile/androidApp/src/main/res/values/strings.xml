@@ -81,7 +81,7 @@
     <string name="server_two_factor_required">Enter the code from your authenticator app.</string>
     <string name="server_account_disabled">This account is disabled: ask your server\'s admin.</string>
     <string name="server_server_error">Something went wrong on the server.</string>
-    <string name="server_storage_full">Photo storage is full (%1$s MB). Delete some photos, or ask your server\'s admin for more space.</string>
+    <string name="server_storage_full">Storage is full (%1$s MB). Delete some attachments or photos, or ask your server\'s admin for more space.</string>
     <string name="server_invite_invalid">This invite has expired or been used up: ask for a new one.</string>
     <string name="server_invalid_email">That isn\'t a valid email address.</string>
     <string name="server_registration_closed">Sign-ups are closed on this server: ask for an invite.</string>
@@ -1842,7 +1842,7 @@
         <item quantity="one">Reaches %d member</item>
         <item quantity="other">Reaches %d members</item>
     </plurals>
-    <string name="coach_pictures">Pictures (%1$d/%2$d) · Tap a saved picture to view or remove it.</string>
+    <string name="coach_pictures">Attachments (%1$d/%2$d) · Tap a saved picture to view or remove it.</string>
     <string name="announce_edit">Edit announcement</string>
     <string name="coach_updated">Changes saved.</string>
     <string name="coach_tasks">Coach tasks</string>
@@ -1874,4 +1874,11 @@
     <string name="coach_link">Link</string>
     <string name="coach_video_hint">Select text to format it. Paste a video URL on its own line to add a video link.</string>
     <string name="coach_hide_picker">Hide recipient list</string>
+    <string name="attach_file">Attach file</string>
+    <string name="file_large">Choose a file no larger than %1$s MB.</string>
+    <string name="file_type">Unsupported file. Choose a PDF, text, CSV, Office or OpenDocument file, or supported audio or video.</string>
+    <string name="file_read">Could not read this file. Choose it again.</string>
+    <string name="file_download">Could not download this file. Check your connection and access.</string>
+    <string name="file_open">Open</string>
+    <string name="file_no_viewer">No app could open this file. Try Save instead.</string>
 </resources>
