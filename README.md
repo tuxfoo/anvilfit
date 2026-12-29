@@ -82,7 +82,7 @@ built from `docs/` (GitHub Pages): `scripts/docs-site.sh` builds it locally and 
 
 | Path | What it is |
 |---|---|
-| `core/` | Shared Kotlin domain library: data model, calorie engine, HR analytics, fake-data generator. Used by the server and the Android app. |
+| `core/` | Kotlin Multiplatform domain library shared by the server, Android app and iPhone placeholder. Includes the data model, calorie engine, HR analytics and fake-data generator. |
 | `server/` | Ktor API server (PostgreSQL). |
 | `web/` | Svelte web app, served by the server. |
 | `mobile/` | Phone apps: the Android app (Health Connect sync with one or more servers), an iPhone placeholder (`iosApp/`, help wanted). See [mobile/README.md](mobile/README.md). |
