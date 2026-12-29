@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.routes
 
+import app.anvilfit.core.radians
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
@@ -60,5 +61,3 @@ object RoutePrivacy {
         return 2 * r * asin(sqrt(a))
     }
 }
-
-internal fun radians(degrees: Double) = degrees * (kotlin.math.PI / 180.0)

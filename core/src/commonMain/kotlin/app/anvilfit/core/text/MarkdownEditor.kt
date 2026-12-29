@@ -26,7 +26,7 @@ class MarkdownEditor(private val source: String) {
     }
 
     fun fieldOffset(markdownOffset: Int): Int =
-        offsets.binarySearch(markdownOffset, 0, text.length + 1).let { if (it < 0) -it - 1 else it }
+        offsets.asList().binarySearch(markdownOffset, 0, text.length + 1).let { if (it < 0) -it - 1 else it }
 
     /** Replace the changed range only. Preserve existing markup even when typing next to a marker. */
     fun typed(next: String, cursor: Int): String {

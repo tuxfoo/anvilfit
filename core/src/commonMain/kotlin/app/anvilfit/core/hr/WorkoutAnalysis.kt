@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.hr
 
+import app.anvilfit.core.radians
 import app.anvilfit.core.model.ExerciseSession
 import app.anvilfit.core.model.HeartRateSample
 import app.anvilfit.core.model.StepsInterval
-import app.anvilfit.core.routes.radians
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.max

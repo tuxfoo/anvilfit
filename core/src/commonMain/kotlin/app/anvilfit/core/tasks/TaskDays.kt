@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.tasks
 
+import app.anvilfit.core.text.decimal
+import app.anvilfit.core.text.integer
 import app.anvilfit.core.media.StoredFile
 import app.anvilfit.core.model.UnitSystem
 import kotlinx.serialization.Serializable
@@ -163,12 +165,13 @@ object TaskResults {
         return when (m.kind) {
             "time" -> {
                 val s = v.roundToLong(); val h = s / 3600; val mi = (s % 3600) / 60; val sec = s % 60
-                if (h > 0) "%d:%02d:%02d".format(h, mi, sec) else "%d:%02d".format(mi, sec)
+                val minutes = if (h > 0) "${integer(h)}:${integer(mi, minDigits = 2)}" else integer(mi)
+                "$minutes:${integer(sec, minDigits = 2)}"
             }
             "reps" -> "${whole(v)} reps"
-            "distance" -> if (units == UnitSystem.IMPERIAL) "%.2f mi".format(v / MILE_M) else "%.2f km".format(v / 1000)
-            "weight" -> if (units == UnitSystem.IMPERIAL) "%.1f lb".format(v / LB_KG) else "%.1f kg".format(v)
-            else -> "${if (v == floor(v)) whole(v) else "%.2f".format(v)} ${m.unit.orEmpty()}".trim()
+            "distance" -> if (units == UnitSystem.IMPERIAL) "${decimal(v / MILE_M, 2)} mi" else "${decimal(v / 1000, 2)} km"
+            "weight" -> if (units == UnitSystem.IMPERIAL) "${decimal(v / LB_KG, 1)} lb" else "${decimal(v, 1)} kg"
+            else -> "${if (v == floor(v)) whole(v) else decimal(v, 2)} ${m.unit.orEmpty()}".trim()
         }
     }
 
@@ -191,11 +194,11 @@ object TaskResults {
     /** The value as it would be typed back in, for editing. */
     fun input(m: Measure, v: Double, units: UnitSystem): String = when (m.kind) {
         "time" -> format(m, v, units)
-        "distance" -> trimZeros("%.3f".format(v / (if (units == UnitSystem.IMPERIAL) MILE_M else 1000.0)))
-        "weight" -> trimZeros("%.1f".format(if (units == UnitSystem.IMPERIAL) v / LB_KG else v))
+        "distance" -> trimZeros(decimal(v / (if (units == UnitSystem.IMPERIAL) MILE_M else 1000.0), 3))
+        "weight" -> trimZeros(decimal(if (units == UnitSystem.IMPERIAL) v / LB_KG else v, 1))
         else -> if (v == floor(v)) whole(v) else v.toString()
     }
 
-    private fun whole(v: Double) = "%,d".format(v.roundToLong())
+    private fun whole(v: Double) = integer(v.roundToLong(), grouped = true)
     private fun trimZeros(s: String) = if ('.' in s) s.trimEnd('0').trimEnd('.') else s
 }

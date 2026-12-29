@@ -63,12 +63,9 @@ object RouteFiles {
         val format = detect(fileName, bytes)
         val parsed = try {
             when (format) {
-                RouteFormat.GPX -> XmlRoutes.gpx(bytes)
-                RouteFormat.TCX -> XmlRoutes.tcx(bytes)
-                RouteFormat.KML -> XmlRoutes.kml(bytes, RouteFormat.KML)
-                RouteFormat.KMZ -> XmlRoutes.kmz(bytes)
                 RouteFormat.FIT -> FitReader.read(bytes)
                 RouteFormat.GEOJSON -> GeoJsonRoutes.parse(bytes)
+                else -> parseXmlRoute(format, bytes)
             }
         } catch (e: RouteParseException) {
             throw e
@@ -107,3 +104,5 @@ object RouteFiles {
         }
     }
 }
+
+internal expect fun parseXmlRoute(format: RouteFormat, bytes: ByteArray): ParsedRoute

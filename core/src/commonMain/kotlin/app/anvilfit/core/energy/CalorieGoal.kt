@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.energy
 
+import app.anvilfit.core.text.decimal
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
@@ -114,7 +115,7 @@ object CalorieGoal {
         val dailyAdjustment = settings.weeklyChangeKg * settings.kcalPerKg / 7.0
         if (dailyAdjustment != 0.0) {
             steps += BreakdownStep(
-                "Goal: ${"%+.2f".format(settings.weeklyChangeKg)} kg/week",
+                "Goal: ${decimal(settings.weeklyChangeKg, 2, signed = true)} kg/week",
                 dailyAdjustment,
                 "goal",
                 mapOf("kg" to settings.weeklyChangeKg.toString()),

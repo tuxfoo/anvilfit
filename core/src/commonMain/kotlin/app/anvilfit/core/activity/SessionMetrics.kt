@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.activity
 
+import app.anvilfit.core.roundToLongOrZero
 import app.anvilfit.core.model.CaloriesInterval
 import app.anvilfit.core.model.CaloriesKind
 import app.anvilfit.core.model.ExerciseSession
@@ -132,7 +133,7 @@ object SessionMetrics {
         return app.anvilfit.core.routes.RouteImport.climb(session.route.mapNotNull { it.altitudeM })?.let(::round1)
     }
 
-    private fun round1(v: Double) = (v * 10).roundToLong() / 10.0
+    private fun round1(v: Double) = (v * 10).roundToLongOrZero() / 10.0
 
     /**
      * A session's active calories: its own value if set, otherwise the ACTIVE calorie intervals

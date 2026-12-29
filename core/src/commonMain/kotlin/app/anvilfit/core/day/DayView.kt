@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.day
 
+import app.anvilfit.core.roundToLongOrZero
 import app.anvilfit.core.activity.SessionMetrics
 import app.anvilfit.core.model.ExerciseType
 import app.anvilfit.core.model.MealType
@@ -9,7 +10,6 @@ import app.anvilfit.core.model.Provenance
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.RecordKinds
 import app.anvilfit.core.sync.SyncRecord
-import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
@@ -108,7 +108,7 @@ data class DayView(
             val distances = kind(RecordKinds.DISTANCE).mapNotNull { runCatching { Payloads.distance(it) }.getOrNull() }
             val distance = SessionMetrics.distanceBetween(start, end, distances, sessions).onFootM
             val workouts = kind(RecordKinds.EXERCISE_SESSION).filter(::inDay).mapNotNull { r ->
-                runCatching { Payloads.session(r) }.getOrNull()?.let { s -> Workout(r.id, s.type, s.title, s.start, s.end, SessionMetrics.distance(s, distances)?.let { it.roundToLong().toDouble() }, s.activeKcal, r.provenance.origin) }
+                runCatching { Payloads.session(r) }.getOrNull()?.let { s -> Workout(r.id, s.type, s.title, s.start, s.end, SessionMetrics.distance(s, distances)?.let { it.roundToLongOrZero().toDouble() }, s.activeKcal, r.provenance.origin) }
             }.sortedBy { it.start }
 
             val meals = food.groupBy { it.second.mealType }.map { (type, items) ->

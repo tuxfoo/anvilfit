@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.vitals
 
+import app.anvilfit.core.text.decimal
 import app.anvilfit.core.model.UnitSystem
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.Payloads.VitalType
@@ -49,7 +50,7 @@ object Vitals {
     }
 
     /** "122/79", "5.4", "+0.3" (with " mmHg" and so on when [withUnit]); [num] writes a number with so many decimals. */
-    fun format(p: Payloads.Vital, units: UnitSystem, withUnit: Boolean = true, num: (Double, Int) -> String = { x, d -> "%.${d}f".format(x) }): String {
+    fun format(p: Payloads.Vital, units: UnitSystem, withUnit: Boolean = true, num: (Double, Int) -> String = { x, d -> decimal(x, d) }): String {
         val d = digits(p.type, units)
         fun f(v: Double) = num(convert(p.type, v, units), d)
         val sign = if (p.type == VitalType.SKIN_TEMPERATURE_DELTA && p.value > 0) "+" else ""

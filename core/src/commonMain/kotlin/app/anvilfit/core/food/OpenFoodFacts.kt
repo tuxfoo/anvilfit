@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.food
 
+import app.anvilfit.core.roundToLongOrZero
 import app.anvilfit.core.model.MealType
 import app.anvilfit.core.sync.Payloads
 import app.anvilfit.core.sync.SyncRecord
-import kotlin.math.roundToLong
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -68,9 +68,9 @@ data class FoodPhoto(val id: String, val credit: String)
  */
 fun FoodProduct.entryFor(amount: Double, mealType: MealType = MealType.UNKNOWN, servings: Double = 1.0): Payloads.Nutrition {
     val f = amount / 100.0 * servings
-    fun r(v: Double) = if (v >= 10) (v * 10).roundToLong() / 10.0 else (v * 100).roundToLong() / 100.0
+    fun r(v: Double) = if (v >= 10) (v * 10).roundToLongOrZero() / 10.0 else (v * 100).roundToLongOrZero() / 100.0
     val fields = buildJsonObject {
-        put("kcal", ((per100["kcal"] ?: 0.0) * f).roundToLong().toDouble())
+        put("kcal", ((per100["kcal"] ?: 0.0) * f).roundToLongOrZero().toDouble())
         for ((k, v) in per100) if (k != "kcal") put(k, r(v * f))
         name?.let { put("name", it) }
         brand?.let { put("brand", it) }
@@ -192,5 +192,5 @@ object OpenFoodFacts {
         return url.takeIf { host == "openfoodfacts.org" || host.endsWith(".openfoodfacts.org") }
     }
 
-    private fun round(v: Double) = (v * 1000).roundToLong() / 1000.0
+    private fun round(v: Double) = (v * 1000).roundToLongOrZero() / 1000.0
 }

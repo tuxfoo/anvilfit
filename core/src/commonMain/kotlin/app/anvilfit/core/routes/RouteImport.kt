@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.routes
 
+import app.anvilfit.core.roundToLongOrZero
+import app.anvilfit.core.radians
 import app.anvilfit.core.model.ExerciseType
 import app.anvilfit.core.sync.Payloads
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.pow
-import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.time.Duration
@@ -105,7 +106,7 @@ object RouteImport {
         val total = cum.last()
         return pts.mapIndexed { i, p ->
             val f = if (total > 0) cum[i] / total else i.toDouble() / max(1, pts.size - 1)
-            p.copy(t = Instant.fromEpochSeconds(((start + duration * f).toEpochMilliseconds() / 1000.0).roundToLong()))
+            p.copy(t = Instant.fromEpochSeconds(((start + duration * f).toEpochMilliseconds() / 1000.0).roundToLongOrZero()))
         }
     }
 
@@ -140,6 +141,6 @@ object RouteImport {
         return (0 until max - 1).map { pts[(it * step).toInt()] } + pts.last()
     }
 
-    private fun round6(v: Double) = (v * 1e6).roundToLong() / 1e6
-    private fun round1(v: Double) = (v * 10).roundToLong() / 10.0
+    private fun round6(v: Double) = (v * 1e6).roundToLongOrZero() / 1e6
+    private fun round1(v: Double) = (v * 10).roundToLongOrZero() / 10.0
 }

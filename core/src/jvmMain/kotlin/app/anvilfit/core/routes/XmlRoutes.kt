@@ -192,3 +192,11 @@ internal object XmlRoutes {
         throw RouteParseException("no KML inside the KMZ file")
     }
 }
+
+internal actual fun parseXmlRoute(format: RouteFormat, bytes: ByteArray): ParsedRoute = when (format) {
+    RouteFormat.GPX -> XmlRoutes.gpx(bytes)
+    RouteFormat.TCX -> XmlRoutes.tcx(bytes)
+    RouteFormat.KML -> XmlRoutes.kml(bytes, format)
+    RouteFormat.KMZ -> XmlRoutes.kmz(bytes)
+    else -> error("Not an XML route: $format")
+}
