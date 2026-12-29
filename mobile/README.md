@@ -82,14 +82,55 @@ Screenshots for docs and pull requests come only from the emulator with this fak
 
 ## iPhone
 
-Not built yet (it needs a Mac with Xcode and an iPhone to test on), but nothing on the server or in the
-sync protocol assumes Android. The intended route:
+**Help wanted.** There is no iPhone app yet, and we need someone to build it. Until then iPhone users
+can use the website in Safari, but it can't read Apple Health.
 
-1. Turn `core` into a Kotlin Multiplatform module (JVM for the server and Android, iOS for the iPhone app).
-   It is plain Kotlin with kotlinx libraries, so this is mostly build configuration.
-2. Add `iosApp/`: a HealthKit bridge that maps samples to `SyncChange` the same way `HcMapper` does for
-   Health Connect, plus storage, networking and screens. Screens could be SwiftUI, or Compose Multiplatform
-   to share them with Android too.
-3. Notifications through Apple's push service: the server already sends standard Web Push, which iOS
-   supports for web apps; a native app would need APNs support on the server.
+### What it should be
 
+- **The same app as on Android.** It should have the same features (Health sync with one or more servers,
+  Home, the Day view, workouts, logging, messages, groups, tasks, coaching and admin) and the same screens,
+  names and order, so a member or coach who switches phones, or helps someone on the other kind, isn't
+  confused. Follow iPhone conventions only where they matter (system back gesture, share sheet, permission
+  prompts), not in layout or wording.
+- **Shared code, not a second copy.** The usual way to do this with Kotlin is
+  [Kotlin Multiplatform](https://kotlinlang.org/docs/multiplatform.html) for the logic and
+  [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) for the screens. The Android
+  app's screens are already written in Compose, so both apps could draw the same ones.
+
+### What it needs
+
+- **macOS to build it.** Apple's iPhone tools (Xcode) only run on macOS, and Kotlin builds for the iPhone
+  only on macOS too. A cloud Mac is enough. CI already builds a placeholder on GitHub's free macOS runner
+  (below), so nobody needs to own a Mac to keep the build working.
+- **An Apple Developer account** (about US$99 a year) to sign the app for TestFlight and the App Store.
+- **A real iPhone** to test the Apple Health sync: the simulator can't show real Health data.
+
+### How far the Android code carries over
+
+- **`core`** (sync protocol, day totals, units, Markdown, tasks, food, routes and more) is plain Kotlin:
+  only 2 of its 60 files use Java-only APIs (a GPX/TCX reader and the fake-data generator). Making it a
+  Kotlin Multiplatform module (JVM for the server and Android, iOS for the iPhone app) is mostly build
+  configuration.
+- **The screens** are Compose but tied to Android today: most use Android types for pictures, files and
+  links, and their text comes from Android resources (`R.string`). Sharing them means moving them into a
+  shared module, with their text in Compose Multiplatform resources and the Android-only parts behind small
+  interfaces.
+- **Android-only parts** need iPhone counterparts: Health Connect → HealthKit (mapped to `SyncChange` the
+  same way `HcMapper` does), WorkManager → background tasks, the Keystore → the Keychain, UnifiedPush →
+  Apple's push service (the server would need APNs support), and the camera barcode scanner.
+
+### The placeholder
+
+[`iosApp/`](iosApp/) is a one-screen SwiftUI app that says the app isn't ready and links here. Its Xcode
+project is generated from [`iosApp/project.yml`](iosApp/project.yml) by
+[XcodeGen](https://github.com/yonaskolb/XcodeGen), so no hand-edited project lives in git. The `ios` job in
+`.github/workflows/ci.yml` generates it and builds it for the simulator, unsigned, with the version from
+`gradle.properties`. On a Mac:
+
+```sh
+brew install xcodegen
+cd mobile/iosApp && xcodegen generate && open AnvilFit.xcodeproj
+```
+
+Suggested order: turn `core` into a Kotlin Multiplatform module and call it from the placeholder, then
+move screens over one at a time (sign-in and Home first), then HealthKit.
