@@ -34,15 +34,34 @@ object CoachText {
 
     /** Block markers begin a new line. Inline markers surround the selection or the cursor. */
     fun format(text: String, start: Int, end: Int, prefix: String, suffix: String): Edit {
+        if (prefix == suffix && prefix in listOf("*", "**")) {
+            val n = prefix.length
+            fun marked(a: Int, b: Int) = a >= 0 && b <= text.length && b - a >= 2 * n &&
+                text.startsWith(prefix, a) && text.startsWith(prefix, b - n) &&
+                text.getOrNull(a - 1) != '*' && text.getOrNull(b) != '*' &&
+                (b - a == 2 * n || (text[a + n] != '*' && text[b - n - 1] != '*'))
+            if (marked(start - n, end + n)) return Edit(
+                text.removeRange(end, end + n).removeRange(start - n, start), start - n, end - n)
+            if (marked(start, end)) return Edit(
+                text.removeRange(end - n, end).removeRange(start, start + n), start, end - 2 * n)
+        }
         val before = if (suffix.isEmpty() && start > 0 && text[start - 1] != '\n') "\n$prefix" else prefix
         val marked = text.substring(0, start) + before + text.substring(start, end) + suffix + text.substring(end)
         return Edit(marked, start + before.length, end + before.length)
     }
 
+    /** One line for a notification or conversation preview, without picture IDs or link destinations. */
+    fun plainText(source: String): String = lines(source).filter { it.photo == null }
+        .joinToString(" ") { line -> line.spans.joinToString("") { it.text } }
+        .replace(Regex("""\s+"""), " ").trim()
+
+    internal val escape = Regex("""\\([\\*`_\[\]()#.!-])""")
+    private fun unescape(text: String) = escape.replace(text) { it.groupValues[1] }
+
     private val heading = Regex("^#{1,4}\\s+")
     private val bullet = Regex("^\\s*[-*]\\s+")
     private val inline = Regex(
-        """\\([\\*`_\[\]()#.!-])|`([^`]+)`|\[([^\]]+)]\((https?://[^\s)]+)\)|(https?://[^\s<)]+)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*"""
+        """\\([\\*`_\[\]()#.!-])|`([^`]+)`|\[((?:\\.|[^\]\\])++)]\((https?://[^\s)]+)\)|(https?://[^\s<)]+)|\*\*((?:\\.|[^*\\])++)\*\*|\*((?!\s)(?:\\.|[^*\\])++)\*"""
     )
 
     fun lines(source: String): List<Line> = source.lines().filter { it.isNotBlank() }.map { raw ->
@@ -56,15 +75,15 @@ object CoachText {
                 val groups = match.groupValues
                 when {
                     groups[1].isNotEmpty() -> add(Span(groups[1]))
-                    groups[2].isNotEmpty() -> add(Span(groups[2], Style.CODE))
-                    groups[3].isNotEmpty() -> add(Span(groups[3], Style.LINK, groups[4]))
+                    groups[2].isNotEmpty() -> add(Span(unescape(groups[2]), Style.CODE))
+                    groups[3].isNotEmpty() -> add(Span(unescape(groups[3]), Style.LINK, groups[4]))
                     groups[5].isNotEmpty() -> {
                         val url = groups[5].trimEnd('.', ',', ';', ':', '!', '?')
                         add(Span(url, Style.LINK, url))
                         if (url != groups[5]) add(Span(groups[5].removePrefix(url)))
                     }
-                    groups[6].isNotEmpty() -> add(Span(groups[6], Style.BOLD))
-                    else -> add(Span(groups[7], Style.ITALIC))
+                    groups[6].isNotEmpty() -> add(Span(unescape(groups[6]), Style.BOLD))
+                    else -> add(Span(unescape(groups[7]), Style.ITALIC))
                 }
                 start = match.range.last + 1
             }
