@@ -59,6 +59,14 @@ export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
 let onRulesNeeded: () => void = () => {};
 export function setRulesNeededHandler(fn: () => void) { onRulesNeeded = fn; }
 
+export function checkSession(status: number, token: string | null, path: string) {
+  // Only the token this request used is gone: a late answer to an older request mustn't sign out a newer sign-in.
+  if (status === 401 && token && auth.token === token && !path.startsWith('/auth/')) {
+    auth.clear();
+    onUnauthorized();
+  }
+}
+
 async function response(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<Response> {
   const headers: Record<string, string> = {};
   const token = auth.token;
@@ -77,11 +85,7 @@ async function response(method: string, path: string, body?: unknown, raw?: Body
     headers,
     body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
   });
-  // Only the token this request used is gone: a late answer to an older request mustn't sign out a newer sign-in.
-  if (res.status === 401 && token && auth.token === token && !path.startsWith('/auth/')) {
-    auth.clear();
-    onUnauthorized();
-  }
+  checkSession(res.status, token, path);
   if (!res.ok) {
     let msg = res.statusText || t('common.somethingWrong');
     let code: string | undefined;
@@ -135,7 +139,8 @@ export const api = {
     const res = await response('GET', path);
     const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
     const blob = await res.blob().catch(() => { throw new ApiError(0, t('common.downloadFailed')); });
-    const url = URL.createObjectURL(blob);
+    // Blob URLs do not inherit the server's attachment or nosniff headers.
+    const url = URL.createObjectURL(path.startsWith('/media/files/') ? blob.slice(0, blob.size, 'application/octet-stream') : blob);
     const a = Object.assign(document.createElement('a'), { href: url, download: name });
     a.click();
     URL.revokeObjectURL(url);

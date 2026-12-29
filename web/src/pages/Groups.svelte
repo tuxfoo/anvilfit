@@ -5,7 +5,6 @@
   import FileChip from '../components/FileChip.svelte';
   import type { StoredFile } from '../lib/attachments';
   import FileAttach from '../components/FileAttach.svelte';
-  let uploading = $state(false);
   import { selectConversation, focusConversation, focusOnOpen, reactionPicker } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { keepDraft } from '../lib/recovery.svelte';
@@ -26,6 +25,8 @@
   import PhotoGallery from '../components/PhotoGallery.svelte';
   import ReportDialog from '../components/ReportDialog.svelte';
   import Trans from '../components/Trans.svelte';
+
+  let uploading = $state(false);
 
   let chats = $state.raw<ChatSummary[] | null>(null);
   let page = $state.raw<ChatPage | null>(null);

@@ -5,7 +5,6 @@
   import FileChip from './FileChip.svelte';
   import type { StoredFile } from '../lib/attachments';
   import FileAttach from './FileAttach.svelte';
-  let uploading = $state(false);
   import { focusOnOpen } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { commentKey, keepDraft } from '../lib/recovery.svelte';
@@ -24,6 +23,8 @@
   import VoiceRecorder from './VoiceRecorder.svelte';
   import ReactionBar, { type ReactionCount } from './ReactionBar.svelte';
   import ReportDialog from './ReportDialog.svelte';
+
+  let uploading = $state(false);
 
   let { recordId, onchange, onread, memberId, title = t('comments.title'), placeholder, empty, reactToThread = true, senderOnly = false }: {
     recordId: string; onchange?: () => void; onread?: (last?: Comment) => void;

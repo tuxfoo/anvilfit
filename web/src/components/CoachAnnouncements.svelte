@@ -5,7 +5,6 @@
   import FileChip from './FileChip.svelte';
   import type { StoredFile } from '../lib/attachments';
   import FileAttach from './FileAttach.svelte';
-  let uploading = $state(false);
   import { latestOnly } from '../lib/latest';
   import { onceWhileBusy } from '../lib/resilience';
   import Trans from './Trans.svelte';
@@ -20,6 +19,8 @@
   import RichEditor from './RichEditor.svelte';
   import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
+
+  let uploading = $state(false);
 
   let { members, groups, preset }: { members: PersonRef[]; groups: Group[]; preset?: { memberIds: string[]; groupIds: string[] } } = $props();
 

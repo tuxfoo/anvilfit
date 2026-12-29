@@ -3,7 +3,6 @@
 <script lang="ts">
   import FileChip from './FileChip.svelte';
   import FileAttach from './FileAttach.svelte';
-  let uploading = $state(false);
   import { latestOnly } from '../lib/latest';
   import { onceWhileBusy } from '../lib/resilience';
   import Trans from './Trans.svelte';
@@ -17,6 +16,8 @@
   import PhotoAttach from './PhotoAttach.svelte';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
   import RichEditor from './RichEditor.svelte';
+
+  let uploading = $state(false);
 
   let { members, groups, preset }: { members: PersonRef[]; groups: Group[]; preset?: { memberIds: string[]; groupIds: string[] } } = $props();
 

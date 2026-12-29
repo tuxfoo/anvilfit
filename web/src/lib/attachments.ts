@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { auth } from './api';
+import { auth, checkSession } from './api';
 import { t, tx } from './i18n.svelte';
 
 export interface StoredFile { id: string; name: string; type: string; size: number }
@@ -8,20 +8,25 @@ export interface StoredFile { id: string; name: string; type: string; size: numb
 export function uploadFile(file: File, progress: (percent: number) => void, signal: AbortSignal) {
   return new Promise<StoredFile>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/v1/media/files?name=' + encodeURIComponent(file.name));
-    xhr.setRequestHeader('Authorization', 'Bearer ' + auth.token);
+    const token = auth.token;
+    const path = '/media/files?name=' + encodeURIComponent(file.name);
+    xhr.open('POST', '/api/v1' + path);
+    if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
     xhr.responseType = 'json';
     xhr.upload.onprogress = e => { if (e.lengthComputable) progress(Math.round(e.loaded / e.total * 100)); };
     xhr.onerror = () => reject(new Error(t('common.offline')));
     xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
     xhr.onload = () => {
+      checkSession(xhr.status, token, path);
       if (xhr.status === 201 && xhr.response?.id) return resolve(xhr.response);
-      const code = xhr.response?.code ?? (xhr.status === 413 ? 'file_too_large' : '');
+      const code = xhr.response?.code;
       const fallback = xhr.response?.error || t('files.failed');
-      reject(new Error(code && xhr.response?.code ? tx('server.' + code, fallback, xhr.response.params) :
+      reject(new Error(code ? tx('server.' + code, fallback, xhr.response.params) :
         xhr.status === 413 ? t('files.large') : fallback));
     };
-    signal.addEventListener('abort', () => xhr.abort(), { once: true });
+    const abort = () => xhr.abort();
+    signal.addEventListener('abort', abort, { once: true });
+    xhr.onloadend = () => signal.removeEventListener('abort', abort);
     xhr.send(file);
   });
 }

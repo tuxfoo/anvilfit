@@ -60,6 +60,11 @@ export function stub() {
     if (route === 'POST /media/files') {
       assert.equal(query.get('name'), 'session notes.txt')
       assert.equal(raw.toString(), 'Walk together')
+      if (handle.rejectFile) {
+        handle.rejectFile = false
+        res.statusCode = 413
+        return { code: 'file_too_large', params: { limit: '5' } }
+      }
       handle.attachment = raw
       res.statusCode = 201
       return { id: 'notes', name: query.get('name'), type: 'text/plain', size: raw.length }
@@ -140,7 +145,7 @@ export function stub() {
         posts.unshift(post('post-' + posts.length, body.body))
         return posts[0]
       case 'POST /chats/oak/posts/post-0/comments':
-        posts[0].comments.push(post('reply-' + posts[0].comments.length, body.body))
+        posts[0].comments.push({ ...post('reply-' + posts[0].comments.length, body.body), files: body.files })
         return posts[0].comments.at(-1)
       case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) }]
       case 'GET /comments':

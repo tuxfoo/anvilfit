@@ -5,7 +5,6 @@
 <script lang="ts">
   import FileChip from './FileChip.svelte';
   import FileAttach from './FileAttach.svelte';
-  let uploading = $state(false);
   import { focusOverflow } from '../lib/focus';
   import { commentKey, drafts } from '../lib/recovery.svelte';
   import { onceWhileBusy } from '../lib/resilience';
@@ -30,6 +29,8 @@
   import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
+
+  let uploading = $state(false);
 
   let { date }: { date: string } = $props();
   let items = $state<TaskDay[]>([]);

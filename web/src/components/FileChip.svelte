@@ -15,6 +15,7 @@
   let error = $state('');
   let busy = $state(false);
   let live = true;
+  function playbackError() { error = t('files.playbackError'); }
   onDestroy(() => { live = false; if (src) URL.revokeObjectURL(src); });
 
   async function fetchFile(play: boolean) {
@@ -23,7 +24,8 @@
       if (!play) await api.download(path, file.name);
       else {
         const blob = await api.blob(path);
-        if (live && blob.type === file.type && (audio || video)) src = URL.createObjectURL(blob);
+        if (blob.type !== file.type || !(audio || video)) throw new Error();
+        if (live) src = URL.createObjectURL(blob);
       }
     } catch { error = t('common.downloadFailed'); }
     finally { busy = false; }
@@ -40,11 +42,11 @@
     <button type="button" class="download" aria-label={t('files.downloadName', { name: file.name })} disabled={busy} onclick={() => fetchFile(false)}>{t('files.download')}</button>
     {#if src}
       {#if audio}
-        <audio controls {src} aria-label={file.name}></audio>
+        <audio controls {src} onerror={playbackError} aria-label={file.name}></audio>
       {:else}
         <!-- User-uploaded clips have no separate captions track. -->
         <!-- svelte-ignore a11y_media_has_caption -->
-        <video controls playsinline {src} aria-label={file.name}></video>
+        <video controls playsinline {src} onerror={playbackError} aria-label={file.name}></video>
       {/if}
     {:else if audio || video}
       <button type="button" disabled={busy} onclick={() => fetchFile(true)} aria-label={t('files.loadName', { name: file.name })}>{t('files.load')}</button>
