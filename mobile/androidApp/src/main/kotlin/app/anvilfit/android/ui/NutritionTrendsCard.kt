@@ -6,7 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -119,10 +120,14 @@ private fun NutrientLine(r: NutrientRow, vals: List<Double?>, index: Int?, dayLa
             if (over) " " + stringResource(R.string.nutrition_over_limit) else ""
         else -> stringResource(R.string.nutrition_row_goal, r.label, day, shownText, r.unit, avgText, res.amount(r.goal.value))
     }
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = described }, verticalAlignment = Alignment.CenterVertically,
+    val stacked = LocalDensity.current.fontScale >= 1.3f
+    FlowRow(
+        Modifier.fillMaxWidth().chartActions(index ?: vals.lastIndex, vals.lastIndex, onPick)
+            .semantics(mergeDescendants = true) { contentDescription = described },
+        itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(r.label, Modifier.width(76.dp), style = MaterialTheme.typography.bodyMedium)
-        Canvas(Modifier.weight(1f).height(44.dp).pointerInput(vals.size) {
+        Text(r.label, if (stacked) Modifier.fillMaxWidth() else Modifier.width(76.dp), style = MaterialTheme.typography.bodyMedium)
+        Canvas((if (stacked) Modifier.fillMaxWidth() else Modifier.weight(1f)).height(48.dp).pointerInput(vals.size) {
             detectTapGestures { o -> onPick(((o.x / size.width) * (vals.size - 1)).let { Math.round(it) }.coerceIn(0, vals.size - 1)) }
         }) {
             if (present.isEmpty()) return@Canvas
@@ -157,7 +162,7 @@ private fun NutrientLine(r: NutrientRow, vals: List<Double?>, index: Int?, dayLa
                 drawCircle(line, 4.dp.toPx(), Offset(x(at), y(v)))
             }
         }
-        Column(Modifier.width(84.dp), horizontalAlignment = Alignment.End) {
+        Column(if (stacked) Modifier.fillMaxWidth() else Modifier.width(84.dp), horizontalAlignment = Alignment.End) {
             Text(shownText + " " + r.unit, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                 color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
             Text(stringResource(R.string.nutrition_avg, avgText), style = MaterialTheme.typography.labelSmall, color = dim, textAlign = TextAlign.End)

@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,6 +64,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
@@ -396,9 +395,9 @@ internal fun DailyBars(title: String, bars: List<Bar>, onBar: ((Bar) -> Unit)? =
         val summary = stringResource(R.string.trends_chart_summary, title, format(avg), format(top.value!!), dateOf(top))
         val max = maxOf(values.max(), bars.mapNotNull { it.target }.maxOrNull() ?: 0.0).takeIf { it > 0 } ?: 1.0
         val barColor = MaterialTheme.colorScheme.primary
-        val dimColor = barColor.copy(alpha = 0.35f)
+        val dimColor = MaterialTheme.colorScheme.onSurfaceVariant
         val targetColor = MaterialTheme.colorScheme.onSurface
-        val baseColor = MaterialTheme.colorScheme.outlineVariant
+        val baseColor = MaterialTheme.colorScheme.outline
         Canvas(
             Modifier.fillMaxWidth().height(96.dp)
                 .pointerInput(bars) {
@@ -411,7 +410,11 @@ internal fun DailyBars(title: String, bars: List<Bar>, onBar: ((Bar) -> Unit)? =
                         selected = if (selected == i) null else i
                     }
                 }
-                .semantics { contentDescription = summary },
+                .chartActions(selected, bars.lastIndex) { selected = it }
+                .semantics {
+                    contentDescription = summary
+                    if (selected != null) stateDescription = caption
+                },
         ) {
             val slot = size.width / bars.size
             // Thin bars with a gap between them; rounded at the top only, square on the baseline.
@@ -426,6 +429,9 @@ internal fun DailyBars(title: String, bars: List<Bar>, onBar: ((Bar) -> Unit)? =
                     drawRoundRect(color, Offset(x, size.height - h), Size(bw, h), CornerRadius(r, r))
                     if (h > r) drawRect(color, Offset(x, size.height - r), Size(bw, r))
                 }
+                if (selected == i) {
+                    drawLine(targetColor, Offset(x, 2.dp.toPx()), Offset(x + bw, 2.dp.toPx()), 3.dp.toPx())
+                }
                 b.target?.let { t ->
                     val y = size.height - (t / max * size.height).toFloat()
                     drawLine(targetColor, Offset(x - 1f, y), Offset(x + bw + 1f, y), strokeWidth = 2.dp.toPx(), pathEffect = if (bw > 8.dp.toPx()) null else dash)
@@ -433,9 +439,8 @@ internal fun DailyBars(title: String, bars: List<Bar>, onBar: ((Bar) -> Unit)? =
             }
             drawLine(baseColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
         }
-        Row {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(dateOf(bars.first()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
             Text(dateOf(bars.last()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
