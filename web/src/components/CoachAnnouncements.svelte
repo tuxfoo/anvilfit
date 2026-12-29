@@ -113,7 +113,7 @@
               <button class="small-btn danger" onclick={() => remove(a)}>{t('common.delete')}</button>
             </span>
           </div>
-          <Markdown source={a.body} />
+          <Markdown source={a.body} photos={a.photos} />
           {#each a.files ?? [] as file (file.id)}<FileChip {file} />{/each}
           <PhotoGallery photos={galleryPhotos(a.photos, a.body)} alt={t('coachAnnouncements.pictureAnnouncement')} size={72} />
         </li>

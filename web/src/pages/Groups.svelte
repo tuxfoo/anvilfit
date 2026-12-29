@@ -205,11 +205,11 @@
   </div>
   {#if editing?.id === m.id}
     <div class="edit">
-      <RichEditor compact autofocus errorId={description('edit-' + m.id)} bind:value={editing.body} rows={3} maxlength={MAX_CHAT_BODY} label={t('groups.editMessage')} />
+      <RichEditor compact autofocus existingPhotos={m.photos} errorId={description('edit-' + m.id)} bind:value={editing.body} rows={3} maxlength={MAX_CHAT_BODY} label={t('groups.editMessage')} />
       <div class="row"><button class="primary small-btn" disabled={busy} onclick={saveEdit}>{t('common.save')}</button><button class="small-btn" onclick={() => (editing = null)}>{t('common.cancel')}</button></div>
     </div>
   {:else}
-    {#if m.body}<Markdown source={m.body} />{/if}
+    {#if m.body}<Markdown source={m.body} photos={m.photos} />{/if}
   {/if}
   {#if galleryPhotos(m.photos, m.body).length}<PhotoGallery photos={galleryPhotos(m.photos, m.body)} alt={t('groups.pictureFrom', { name: m.author.name })} size={isPost ? 140 : 80} />{/if}
   {#each m.files ?? [] as file (file.id)}<FileChip {file} />{/each}

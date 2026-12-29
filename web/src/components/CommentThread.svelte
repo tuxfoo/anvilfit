@@ -196,10 +196,10 @@
           </span>
         </div>
         {#if editing === c.id}
-          <RichEditor compact autofocus errorId={error && errorField === 'edit' ? errorId : undefined} bind:value={editBody} rows={3} maxlength={4000} label={t('comments.editLabel')} {memberId} />
+          <RichEditor compact autofocus existingPhotos={c.photos} errorId={error && errorField === 'edit' ? errorId : undefined} bind:value={editBody} rows={3} maxlength={4000} label={t('comments.editLabel')} {memberId} />
           <div class="row"><button type="button" onclick={() => (editing = null)}>{t('common.cancel')}</button><button type="button" class="primary" disabled={busy} onclick={() => saveEdit(c)}>{t('common.save')}</button></div>
         {:else}
-          {#if c.body}<Markdown source={c.body} {memberId} />{/if}
+          {#if c.body}<Markdown source={c.body} photos={c.photos} {memberId} />{/if}
         {/if}
         {#if galleryPhotos(c.photos, c.body).length}
           <div class="photos">{#each galleryPhotos(c.photos, c.body) as p (p)}<Photo id={p} thumb alt={t('comments.photoIn')} size={96} {memberId} />{/each}</div>

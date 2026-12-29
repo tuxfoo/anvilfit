@@ -8,14 +8,15 @@
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { htmlToMarkdown, inlinePhotoIds, photoMarkdown, renderMarkdown, videoFor, webUrl } from '../lib/markdown';
+  import { loadInlinePhotos } from '../lib/inlinePhotos';
   import { photoUrl, uploadPhoto } from '../lib/media';
   import { ApiError } from '../lib/api';
 
   let { value = $bindable(''), label, placeholder = '', maxlength = 10000, rows = 6, required = false, errorId,
-    photos = $bindable(), maxPhotos = 4, memberId, asMember = false, compact = false, autofocus = false, disabled = false }: {
+    photos = $bindable(), existingPhotos, maxPhotos = 4, memberId, asMember = false, compact = false, autofocus = false, disabled = false }: {
     value?: string; label: string; placeholder?: string; maxlength?: number; rows?: number; required?: boolean; errorId?: string;
     /** The post's pictures; given, pictures can go in the text too. */
-    photos?: string[]; maxPhotos?: number; memberId?: string; asMember?: boolean;
+    photos?: string[]; existingPhotos?: string[]; maxPhotos?: number; memberId?: string; asMember?: boolean;
     /** For messages and comments: a shorter toolbar (no headings or video). */
     compact?: boolean; autofocus?: boolean; disabled?: boolean;
   } = $props();
@@ -23,7 +24,7 @@
   let uploading = $state(0);
   let pictureError = $state('');
   /** Pictures in the text when it was last read, so one taken out can leave [photos] too. */
-  let inText: string[] = [];
+  let inText = $state.raw<string[]>([]);
 
   let box: HTMLDivElement;
   let saved: Range | null = null;
@@ -35,25 +36,26 @@
   /** The Markdown the box last produced: when value changes to something else, the box is reloaded. */
   let last = '';
 
-  const load = (md: string) => { box.innerHTML = renderMarkdown(md, { editor: true }); last = md; inText = inlinePhotoIds(md); showChips(); };
-  /** Chips show the picture itself (fetched with the sign-in). */
-  function showChips() {
-    for (const chip of box.querySelectorAll<HTMLElement>('.photo-chip[data-photo]')) {
-      const img = chip.querySelector('img');
-      if (!img || img.src) continue;
-      photoUrl(chip.dataset.photo!, true, memberId).then((u) => { img.src = u; }, () => { img.alt = t('photos.notAvailable'); });
-    }
+  function load(md: string) {
+    saved = null;
+    box.innerHTML = renderMarkdown(md, { editor: true });
+    last = md;
+    inText = inlinePhotoIds(md);
   }
+  $effect(() => {
+    void inText; // Rebind after a reload or a change to the set of chips.
+    return loadInlinePhotos(box, photos ?? existingPhotos, (id) => photoUrl(id, true, memberId));
+  });
   onMount(() => { load(value); if (autofocus) box.focus(); });
   $effect(() => { if (value !== last && box) load(value); });
 
   function sync() {
     last = htmlToMarkdown(box, true);
     value = last;
-    if (photos) {
-      const now = inlinePhotoIds(last);
+    const now = inlinePhotoIds(last);
+    if (now.length !== inText.length || now.some((id, i) => id !== inText[i])) {
       const removed = inText.filter((id) => !now.includes(id));
-      photos = [...photos.filter((id) => !removed.includes(id)), ...now.filter((id) => !photos!.includes(id))];
+      if (photos && removed.length) photos = photos.filter((id) => !removed.includes(id));
       inText = now;
     }
     refresh();
@@ -69,9 +71,11 @@
       uploading++;
       try {
         const stored = await uploadPhoto(file, { asMember, memberId });
+        // Only an upload can add an attachment. Text can never grant access.
+        photos = [...photos, stored.id];
         restore();
         document.execCommand('insertHTML', false, `${renderMarkdown(photoMarkdown(stored.id), { editor: true })}<p><br></p>`);
-        keep(); sync(); showChips();
+        keep(); sync();
       } catch (e) {
         pictureError = e instanceof ApiError && e.code === 'storage_full' ? t('editor.storageFull') : e instanceof Error ? e.message : t('editor.pictureFailed');
       } finally { uploading--; }

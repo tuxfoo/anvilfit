@@ -257,6 +257,7 @@ export const scenarios = {
     await t.click('.list button')
     await t.wait("document.activeElement === $('main .layout h2') && !!$('main .layout h2')")
     await t.wait("$('.thread')?.innerText.includes('Walk number 50') && !$('.list .unread')")
+    await t.wait("$('.thread figure.inline-photo img[alt^=Old]') && !$('.thread figure.inline-photo img[src]')")
     // External formatting survives both import routes. Media and editor-only
     // metadata stay out of the live document (off-host requests fail this suite).
     for (const type of ['paste', 'drop']) {
@@ -272,6 +273,7 @@ export const scenarios = {
         if (!box.querySelector('strong, b') || box.querySelector('img, [data-photo]')) throw Error('Unexpected import result')
       }`)
     }
+
     t.api.rejectFile = true
     await attachNotes(t, '.thread')
     await t.wait("$('.thread .new [role=alert]')?.innerText.includes('up to 5 MB')")
