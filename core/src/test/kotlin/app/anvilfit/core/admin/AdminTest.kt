@@ -36,5 +36,9 @@ class AdminTest {
         assertEquals(s.copy(photoQuotaMb = 0), s.withQuota("0"))
         assertNull(s.withQuota("-1"))
         assertNull(s.withQuota("10000001"))
+        assertEquals(s.copy(photoQuotaMb = 500, coachQuotaMb = 0, adminQuotaMb = null), s.withQuotas("500", "0", " "))
+        assertEquals(s.copy(coachQuotaMb = 2000, adminQuotaMb = 3000), s.withQuotas("100", "2000", "3000"))
+        assertNull(s.withQuotas("", "0", "0"))
+        assertNull(s.withQuotas("100", "lots", ""))
     }
 }

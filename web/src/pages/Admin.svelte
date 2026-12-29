@@ -25,7 +25,7 @@
   let mapError = $state('');
   let mapMessage = $state('');
 
-  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; foodLookup: boolean; bookings: boolean }
+  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; coachQuotaMb?: number | null; adminQuotaMb?: number | null; foodLookup: boolean; bookings: boolean }
   interface UserSummary { picture?: string | null; id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean; twoFactor?: boolean }
 
   const ROLES: Role[] = ['MEMBER', 'COACH', 'ADMIN'];
@@ -60,6 +60,8 @@
   });
   let storage = $state<Record<string, number>>({});
   let quota = $state<number | null>(null);
+  let coachQuota = $state<number | null>(null);
+  let adminQuota = $state<number | null>(null);
   let quotaError = $state('');
   let quotaMessage = $state('');
   const mb = (b: number | undefined) => (b ? t('admin.megabytes', { value: num(b / 1_048_576, b < 10_485_760 ? 1 : 0) }) : '—');
@@ -94,6 +96,8 @@
       ]);
       mapForm = { ...settings!.map };
       quota = settings!.photoQuotaMb;
+      coachQuota = settings!.coachQuotaMb ?? null;
+      adminQuota = settings!.adminQuotaMb ?? null;
       storage = await api.get<Record<string, number>>('/admin/storage');
     } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotLoad'); }
   }
@@ -119,7 +123,9 @@
     if (busy) return;
     busy = true; quotaError = ''; quotaMessage = '';
     try {
-      settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota });
+      // An empty field (null, or undefined from the number input) means "the same as the role below".
+      const orNull = (v: number | null | undefined) => (v == null || Number.isNaN(v) ? null : v);
+      settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota, coachQuotaMb: orNull(coachQuota), adminQuotaMb: orNull(adminQuota) });
       quotaMessage = quota ? t('admin.quotaSaved', { count: quota }) : t('admin.quotaNone');
     } catch (err) { quotaError = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
@@ -346,6 +352,8 @@
           {#if settings}
             <form class="row quota" onsubmit={saveQuota}>
               <label>{t('admin.perAccountMb0')} <input type="number" min="0" max="10000000" bind:value={quota} aria-describedby={quotaError ? 'quota-error' : undefined} required /></label>
+              <label>{t('admin.perCoachMb')} <input type="number" min="0" max="10000000" bind:value={coachQuota} placeholder={t('admin.sameAsMembers')} aria-describedby={quotaError ? 'quota-error' : undefined} /></label>
+              <label>{t('admin.perAdminMb')} <input type="number" min="0" max="10000000" bind:value={adminQuota} placeholder={t('admin.sameAsCoaches')} aria-describedby={quotaError ? 'quota-error' : undefined} /></label>
               <button class="primary" disabled={busy}>{t('common.save')}</button>
             </form>
             <p class="small muted">{t('admin.storageHelp', { total: mb(Object.values(storage).reduce((a, b) => a + b, 0)) })}</p>

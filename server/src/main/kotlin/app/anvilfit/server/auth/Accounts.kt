@@ -365,6 +365,13 @@ class Accounts(
     private fun sessionId(hash: ByteArray) = java.util.HexFormat.of().formatHex(hash)
 
     /** Changes a user's role. Refuses to remove the last admin, so a server can't lock itself out. */
+    /** The account's role, or null if there's no such account. */
+    fun roleOf(userId: UUID): Role? = ds.connection.use { c ->
+        c.prepareStatement("SELECT role FROM users WHERE id = ?").use { st ->
+            st.setObject(1, userId); st.executeQuery().use { if (it.next()) Role.fromDb(it.getString(1)) else null }
+        }
+    }
+
     fun setRole(userId: UUID, role: Role) = ds.transaction { c ->
         c.createStatement().use { it.execute("LOCK TABLE users IN EXCLUSIVE MODE") }
         val current = c.prepareStatement("SELECT role FROM users WHERE id = ?").use { st ->

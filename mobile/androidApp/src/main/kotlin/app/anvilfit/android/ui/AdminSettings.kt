@@ -16,6 +16,8 @@ internal fun InstanceSettings(api: PortalApi, actions: AdminActions) {
         MemberRead({ runCatching { api.adminSettings() } }) { original ->
             var draft by remember { mutableStateOf(original) }
             var quota by remember { mutableStateOf(original.photoQuotaMb.toString()) }
+            var coachQuota by remember { mutableStateOf(original.coachQuotaMb?.toString().orEmpty()) }
+            var adminQuota by remember { mutableStateOf(original.adminQuotaMb?.toString().orEmpty()) }
             SwitchRow(stringResource(R.string.admin_registration), stringResource(R.string.admin_registration_hint),
                 draft.registrationOpen, !actions.busy) { draft = draft.copy(registrationOpen = it) }
             SwitchRow(stringResource(R.string.admin_bookings), null, draft.bookings, !actions.busy) {
@@ -24,8 +26,10 @@ internal fun InstanceSettings(api: PortalApi, actions: AdminActions) {
             SwitchRow(stringResource(R.string.admin_food), stringResource(R.string.admin_food_hint),
                 draft.foodLookup, !actions.busy) { draft = draft.copy(foodLookup = it) }
             AdminField(R.string.admin_quota, quota, actions) { quota = it }
+            AdminField(R.string.admin_quota_coaches, coachQuota, actions) { coachQuota = it }
+            AdminField(R.string.admin_quota_admins, adminQuota, actions) { adminQuota = it }
             Hint(stringResource(R.string.admin_limit))
-            val updated = draft.withQuota(quota)
+            val updated = draft.withQuotas(quota, coachQuota, adminQuota)
             val prompt = stringResource(R.string.admin_settings_confirm, api.base)
             Button(enabled = !actions.busy && updated != null && updated != original, onClick = {
                 if (updated != null) actions.confirm(R.string.common_save, prompt) {
