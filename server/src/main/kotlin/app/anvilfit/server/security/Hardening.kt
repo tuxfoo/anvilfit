@@ -3,6 +3,8 @@ package app.anvilfit.server.security
 
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.decodeURLPart
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.application.createApplicationPlugin
@@ -48,8 +50,16 @@ val SecurityHeaders = createApplicationPlugin("SecurityHeaders", ::SecurityHeade
     // API answers are personal (health data, messages): keep them out of browser and proxy caches,
     // unless the route chose its own caching (photos, the calendar feed, the logo).
     onCallRespond { call, _ ->
-        if (call.request.path().startsWith("/api/") && call.response.headers[HttpHeaders.CacheControl] == null) {
-            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+        val path = try { call.request.path().decodeURLPart() } catch (_: IllegalArgumentException) { call.request.path() }
+        val headers = call.response.headers
+        // Cover authentication and lookup failures as well as successful downloads.
+        if ((call.request.httpMethod == HttpMethod.Get || call.request.httpMethod == HttpMethod.Head) &&
+            (path.startsWith("/api/v1/media/files/") || path == "/api/v1/account/export")) {
+            headers.append("Content-Security-Policy", "default-src 'none'; sandbox")
+            headers.append(HttpHeaders.CacheControl, "private, no-store")
+            if (headers[HttpHeaders.ContentDisposition] == null) headers.append(HttpHeaders.ContentDisposition, "attachment")
+        } else if (path.startsWith("/api/") && headers[HttpHeaders.CacheControl] == null) {
+            headers.append(HttpHeaders.CacheControl, "no-store")
         }
     }
 }

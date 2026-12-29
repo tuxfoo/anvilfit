@@ -905,6 +905,12 @@ class SecurityTest {
         val tasks = Tasks(ds)
         val mine = UUID.randomUUID().toString()
         val someoneElses = UUID.randomUUID().toString()
+        for (details in listOf("![alt]( PHOTO: ${someoneElses.uppercase()} )", "[picture](photo:$someoneElses)",
+            "![two [lines]\nhere](photo:$someoneElses)", "[ref]: <photo:$someoneElses>")) {
+            assertFailsWith<app.anvilfit.server.tasks.TaskException> {
+                tasks.createOwn(member, app.anvilfit.server.tasks.NewTask("Plan", details, date = "2026-01-01", photos = listOf(mine)))
+            }
+        }
         // Shown in the text and attached: fine. Shown but not attached (someone else's picture): refused.
         tasks.announce(coach, app.anvilfit.server.tasks.AnnouncementInput("Look:\n![](photo:$mine)", memberIds = listOf("$member"), photos = listOf(mine))) { true }
         assertFailsWith<app.anvilfit.server.tasks.TaskException> {
@@ -934,6 +940,10 @@ class SecurityTest {
         assertTrue(chat.edit(post, coach, ChatInput("Again:\n![](photo:$mine)")))
         assertFailsWith<ChatException> { chat.edit(post, coach, ChatInput("![](photo:$other)")) }
         // Someone else's message is still just "not found".
+        val link = "See [picture](PHOTO: $other)"
+        assertFailsWith<CommentException> { comments.edit(member, UUID.fromString(msg.id), member, CommentInput(link, photos = listOf(mine))) }
+        assertFailsWith<ChatException> { chat.add(chat.access(coach, id)!!, coach, ChatInput(link)) }
+        assertFailsWith<ChatException> { chat.edit(post, coach, ChatInput(link)) }
         assertFalse(chat.edit(post, member, ChatInput("![](photo:$mine)")))
     }
 

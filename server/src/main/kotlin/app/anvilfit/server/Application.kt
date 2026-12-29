@@ -1101,6 +1101,7 @@ fun Application.anvilfit(
                 post("/media/files") {
                     val owner = call.principal<UserPrincipal>()!!.userId
                     val settings = instance.get()
+                    app.anvilfit.server.media.Attachments.checkLength(call.request.headers[HttpHeaders.ContentLength], settings.fileLimitMb)
                     val quota = quotaMbOf(owner) * 1_048_576L
                     if (quota > 0 && media.usage(owner) >= quota) throw app.anvilfit.server.media.StorageFullException("storage is full", quota / 1_048_576)
                     val name = call.requireParam("name")
@@ -1129,13 +1130,10 @@ fun Application.anvilfit(
                             (author == null || author !in blocked) && threadFor(reader, subject, thread, view) != null
                         } || media.sharedWith(reader, id, file = true) ||
                             (principal.isStaff && tasks.managedFiles(reader, file = id).isNotEmpty())
-                        if (visible) media.file(id, sharedReader = reader) else null
+                        if (visible) media.file(id, reader, shared = true) else null
                     } ?: throw MissingException("no such file")
                     val encoded = java.net.URLEncoder.encode(name, Charsets.UTF_8).replace("+", "%20").replace("*", "%2A")
                     call.response.header(HttpHeaders.ContentDisposition, "attachment; filename*=UTF-8''$encoded")
-                    call.response.header(HttpHeaders.CacheControl, "private, no-store")
-                    call.response.header("X-Content-Type-Options", "nosniff")
-                    call.response.header("Content-Security-Policy", "default-src 'none'; sandbox")
                     call.respondBytes(file.bytes, ContentType.parse(file.contentType))
                 }
                 get("/media/{id}") {

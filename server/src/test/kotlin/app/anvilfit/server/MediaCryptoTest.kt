@@ -102,6 +102,7 @@ class MediaCryptoTest {
         assertTrue(protected)
         assertFalse(ciphertext.contentEquals(data))
         assertContentEquals(data, store.file(fileId, owner)!!.second.bytes)
+        assertEquals(null, store.file(fileId, UUID.randomUUID()))
         assertEquals(usage + ciphertext.size, store.usage(owner))
         assertEquals(store.usage(owner), store.usageByOwner()[owner.toString()])
 
@@ -113,7 +114,7 @@ class MediaCryptoTest {
             c.prepareStatement("DELETE FROM users WHERE id = ?").use { it.setObject(1, owner); it.executeUpdate() }
         }
         assertEquals(null, store.profile(owner))
-        assertEquals(null, store.file(fileId))
+        assertEquals(null, store.file(fileId, owner))
     }
 
     @Test

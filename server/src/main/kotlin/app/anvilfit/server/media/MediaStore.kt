@@ -182,17 +182,13 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         require(this.files(owner, ids).toSet() == added.toSet()) { "unknown file" }
     }
 
-    /** File ids cannot be fetched through the image, thumbnail or branding routes. */
-    fun file(id: UUID, owner: UUID? = null, sharedReader: UUID? = null): Pair<String, MediaBytes>? = ds.connection.use { c ->
-        c.prepareStatement("SELECT id, file_name, content_type, bytes, encrypted FROM media WHERE purpose = 'file' AND id = ?" +
-            when {
-                owner != null -> " AND owner_id = ?"
-                sharedReader != null -> " AND ${app.anvilfit.server.moderation.unblocked("?", "owner_id")}"
-                else -> ""
-            }).use { st ->
+    /** Owner-only by default. For shared reads the caller must first establish a live audience. */
+    internal fun file(id: UUID, reader: UUID, shared: Boolean = false): Pair<String, MediaBytes>? = ds.connection.use { c ->
+        val access = if (shared) app.anvilfit.server.moderation.unblocked("?", "owner_id") else "owner_id = ?"
+        c.prepareStatement("SELECT id, file_name, content_type, bytes, encrypted FROM media WHERE purpose = 'file' AND id = ? AND $access").use { st ->
             st.setObject(1, id)
-            if (owner != null) st.setObject(2, owner)
-            else if (sharedReader != null) { st.setObject(2, sharedReader); st.setObject(3, sharedReader) }
+            st.setObject(2, reader)
+            if (shared) st.setObject(3, reader)
             st.executeQuery().use { rs -> readMedia(rs, false)?.let { rs.getString("file_name") to it } }
         }
     }

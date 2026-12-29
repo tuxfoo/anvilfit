@@ -19,10 +19,36 @@ class AttachmentsTest {
         assertFailsWith<UnsupportedFile> { Attachments.validate(id, "x.$ext", "MZ\u0000binary".toByteArray()) }
     }
 
+    @Test fun limits() {
+        Attachments.checkLength(null, 1)
+        Attachments.checkLength("1048576", 1)
+        for (size in listOf("1048577", Long.MAX_VALUE.toString(), "9".repeat(30))) {
+            assertFailsWith<FileTooLarge> { Attachments.checkLength(size, 1) }
+        }
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "empty.txt", byteArrayOf()) }
+        assertEquals(1048576, Attachments.read(ByteArray(1048576).inputStream(), 1).size)
+    }
+
+    @Test fun safeNamesAndText() {
+        val text = "plan".toByteArray()
+        val name = "../folder\\. .. \"a\r\nb\u202E\u2028\u2066.TXT"
+        assertEquals("ab.txt", Attachments.validate(id, name, text).name)
+        val long = "a".repeat(139)
+        assertEquals("$long.txt", Attachments.validate(id, long + "🙂".repeat(500) + ".txt", text).name)
+        for (script in listOf("const days = 7", "function weekly() {}", "console.log(7)")) {
+            assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.txt", script.toByteArray()) }
+        }
+    }
+
     @Test fun signatures() {
         check("txt", "ātāhua".toByteArray(), "text/plain")
         check("csv", "a,b".toByteArray(), "text/csv")
-        check("pdf", "%PDF-1.7\n%%EOF".toByteArray(), "application/pdf")
+        for (target in listOf("xref\n0 1\n0000000000 65535 f ", "1 0 obj\n<</Type /XRef>>\nendobj")) {
+            check("pdf", "%PDF-1.7\n$target\nstartxref\n9\n%%EOF".toByteArray(), "application/pdf")
+        }
+        for (body in listOf("notes", "xref\nstartxref\n9999999999", "notes\nstartxref\n9")) {
+            assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.pdf", "%PDF-1.7\n$body\n%%EOF".toByteArray()) }
+        }
         check("mp3", "ID3\u0004".toByteArray() + ByteArray(6), "audio/mpeg")
         check("mp3", byteArrayOf(-1, -5, -112) + ByteArray(8), "audio/mpeg")
         check("aac", byteArrayOf(-1, -15, 80) + ByteArray(4), "audio/aac")
@@ -51,6 +77,18 @@ class AttachmentsTest {
             }
         }
     }.toByteArray()
+
+    @Test fun expansionIncludesManifest() {
+        val data = ByteArrayOutputStream()
+        ZipOutputStream(data).use { zip ->
+            zip.putNextEntry(ZipEntry("mimetype"))
+            zip.write("application/vnd.oasis.opendocument.text".toByteArray())
+            zip.putNextEntry(ZipEntry("content.xml"))
+            val block = ByteArray(65536)
+            repeat(2048) { zip.write(block) }
+        }
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "plan.odt", data.toByteArray()) }
+    }
 
     @Test fun documents() {
         for ((ext, kind) in mapOf("odt" to "text", "ods" to "spreadsheet", "odp" to "presentation")) {

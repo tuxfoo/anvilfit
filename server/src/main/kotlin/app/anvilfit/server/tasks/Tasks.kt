@@ -1093,7 +1093,7 @@ class Tasks(private val ds: DataSource) {
 
     /** Pictures shown in [text] must be the post's own (so the usual visibility checks cover them). */
     private fun checkInline(text: String?, photos: List<String>) {
-        if (app.anvilfit.core.text.CoachText.inlinePhotoIds(text).any { it !in photos }) throw TaskException("a picture in the text isn't one of its pictures")
+        if (app.anvilfit.server.media.referencedPhotos(text).any { it !in photos }) throw TaskException("a picture in the text isn't one of its pictures")
     }
 
     private fun photosJson(photos: List<String>): String {

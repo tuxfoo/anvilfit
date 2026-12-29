@@ -206,7 +206,7 @@ class GroupChat(private val ds: DataSource) {
     /** A new post, or with [parent] a comment on a post. Returns its id. */
     fun add(a: Access, author: UUID, input: ChatInput, parent: UUID? = null): UUID {
         val body = checkBody(input)
-        if (app.anvilfit.core.text.CoachText.inlinePhotoIds(body).any { it !in input.photos }) throw ChatException("a picture in the text isn't one of its photos")
+        if (app.anvilfit.server.media.referencedPhotos(body).any { it !in input.photos }) throw ChatException("a picture in the text isn't one of its photos")
         val id = UUID.randomUUID()
         ds.connection.use { c ->
             c.prepareStatement("""
@@ -253,7 +253,7 @@ class GroupChat(private val ds: DataSource) {
               AND x.photos @> ?::jsonb
         """).use { st ->
             // An edit keeps the pictures: any the text shows must already be the message's own.
-            val inline = app.anvilfit.core.text.CoachText.inlinePhotoIds(body)
+            val inline = app.anvilfit.server.media.referencedPhotos(body)
             st.setString(1, body); st.setObject(2, id); st.setObject(3, by); st.setString(4, body)
             st.setString(5, kotlinx.serialization.json.Json.encodeToString(inline))
             if (st.executeUpdate() > 0) return@use true

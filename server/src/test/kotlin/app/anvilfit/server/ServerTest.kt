@@ -142,13 +142,24 @@ class ServerTest {
         assertTrue(upload(ByteArray(1048576) { 65 }).bodyAsText().contains("storage_full"))
         val path = "/api/v1/media/files/${file.id}"
         suspend fun read() = client.get("$path?member=$memberId") { bearerAuth(coach) }
-        assertEquals(HttpStatusCode.NotFound, read().status)
+        val missing = read()
+        assertEquals(HttpStatusCode.NotFound, missing.status)
+        for (error in listOf(missing, client.get(path), client.get("/api/v1/account/export"))) {
+            assertEquals("attachment", error.headers["Content-Disposition"])
+            assertEquals("nosniff", error.headers["X-Content-Type-Options"])
+            assertEquals("default-src 'none'; sandbox", error.headers["Content-Security-Policy"])
+            assertEquals("private, no-store", error.headers["Cache-Control"])
+        }
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${file.id}") { bearerAuth(member) }.status)
         val conv = client.get("/api/v1/messages") { bearerAuth(member) }.body<List<ConversationView>>().single()
         suspend fun send(f: app.anvilfit.server.media.StoredFile) = client.post("/api/v1/comments") {
             bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "", files = listOf(f)))
         }
         assertEquals(HttpStatusCode.BadRequest, send(file.copy(name = "bad.html")).status)
+        val foreign = client.post("/api/v1/media/files?name=coach.txt") {
+            bearerAuth(coach); setBody("coach plan".toByteArray())
+        }.body<app.anvilfit.server.media.StoredFile>()
+        assertEquals(HttpStatusCode.BadRequest, send(foreign).status)
         val note = send(file).body<CommentView>()
         assertEquals(listOf(file), note.files)
         val download = read()
@@ -163,6 +174,31 @@ class ServerTest {
         client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
         client.delete("/api/v1/comments/${note.id}") { bearerAuth(member) }
         assertEquals(HttpStatusCode.NotFound, client.get(path) { bearerAuth(member) }.status)
+    }
+
+    @Test
+    fun concurrentFilesRespectRoleQuotas() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val member = client.newUser("member@example.com")
+        val coach = client.newUser("coach@example.com")
+        val id = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().single { it.email == "coach@example.com" }.id
+        client.put("/api/v1/admin/users/$id/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/settings") {
+            bearerAuth(admin); contentType(ContentType.Application.Json)
+            setBody(InstanceSettings(photoQuotaMb = 1, coachQuotaMb = 2, adminQuotaMb = 0, fileLimitMb = 1))
+        }
+        val data = ByteArray(750_000) { 65 }
+        suspend fun uploads(token: String) = kotlinx.coroutines.coroutineScope {
+            List(3) { async {
+                client.post("/api/v1/media/files?name=plan.txt") { bearerAuth(token); setBody(data) }.status
+            } }.awaitAll()
+        }
+        for ((token, expected) in listOf(member to 1, coach to 2, admin to 3)) {
+            val results = uploads(token)
+            assertEquals(expected, results.count { it == HttpStatusCode.Created })
+            assertEquals(3 - expected, results.count { it == HttpStatusCode.PayloadTooLarge })
+        }
     }
 
     private lateinit var pg: EmbeddedPostgres
@@ -2117,6 +2153,18 @@ class ServerTest {
             assertEquals(HttpStatusCode.OK, download(ann, file.id))
             assertEquals(HttpStatusCode.NotFound, download(outsider, file.id))
         }
+        // A co-coach can keep the task's files but cannot reuse them on other messages.
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups/${group.id}/posts") {
+            bearerAuth(helper); contentType(ContentType.Application.Json); setBody(PostInput("Plan", files = groupTask.files))
+        }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/announcements") {
+            bearerAuth(helper); contentType(ContentType.Application.Json)
+            setBody(AnnouncementInput("Plan", groupIds = listOf(group.id), files = groupTask.files))
+        }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/coach/tasks/${groupTask.id}") {
+            bearerAuth(helper); contentType(ContentType.Application.Json)
+            setBody(NewTask("Plan", date = today, files = listOf(welcome)))
+        }.status)
         // The lead is off: their group task carries on for Ann while the helper is assigned, and the helper hears when it's done.
         client.delete("/api/v1/admin/assignments?coachId=$leadId&memberId=$annId") { bearerAuth(admin) }
         val annDay = client.get("/api/v1/tasks/day") { bearerAuth(ann) }.body<List<TaskDay>>().single { it.task.id == groupTask.id }
@@ -2402,6 +2450,11 @@ class ServerTest {
         assertEquals(HttpStatusCode.BadRequest, edit(bob, comment, ""))
         val fileReply = post(bob, "/posts/$postId/comments", ChatInput("Route", files = listOf(route)))
             .body<Map<String, String>>().getValue("id")
+        val replacement = attachment(ann)
+        assertEquals(HttpStatusCode.NoContent, client.put("/api/v1/chats/${group.id}/messages/$fileReply") {
+            bearerAuth(bob); contentType(ContentType.Application.Json); setBody(ChatInput("Updated", files = listOf(replacement)))
+        }.status)
+        assertEquals(HttpStatusCode.NotFound, download(bob, replacement.id))
         assertEquals(HttpStatusCode.NoContent, edit(bob, fileReply, ""))
         assertEquals(listOf(route), page(ann).body<ChatPage>().posts.single().comments.single { it.id == fileReply }.files)
         assertEquals(HttpStatusCode.OK, download(ann, route.id))

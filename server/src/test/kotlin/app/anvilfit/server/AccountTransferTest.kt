@@ -117,6 +117,10 @@ class AccountTransferTest {
         }.body<app.anvilfit.server.media.StoredFile>()
         val export = client.get("/api/v1/account/export") { bearerAuth(source) }
         assertEquals(HttpStatusCode.OK, export.status)
+        assertTrue(export.headers["Content-Disposition"]!!.startsWith("attachment;"))
+        assertEquals("nosniff", export.headers["X-Content-Type-Options"])
+        assertEquals("default-src 'none'; sandbox", export.headers["Content-Security-Policy"])
+        assertEquals("private, no-store", export.headers["Cache-Control"])
         val zip = export.bodyAsBytes()
 
         val preview = client.post("/api/v1/account/import/preview") { bearerAuth(source); setBody(zip) }.body<ImportPreview>()
@@ -139,6 +143,8 @@ class AccountTransferTest {
         assertEquals(1L, result.filesImported)
         val importedFile = client.get("/api/v1/account/files") { bearerAuth(target) }.body<List<app.anvilfit.server.media.StoredFile>>().single()
         assertNotEquals(original.id, importedFile.id)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/files/${original.id}") { bearerAuth(target) }.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/files/${importedFile.id}") { bearerAuth(source) }.status)
         assertEquals(original.copy(id = importedFile.id), importedFile)
         assertEquals("weekly plan", client.get("/api/v1/media/files/${importedFile.id}") { bearerAuth(target) }.bodyAsBytes().decodeToString())
         val restored = ImageIO.read(picture(target).inputStream())
