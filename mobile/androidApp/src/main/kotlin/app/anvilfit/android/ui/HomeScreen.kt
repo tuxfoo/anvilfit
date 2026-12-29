@@ -317,7 +317,7 @@ internal fun DayThreadCard(
             val menus = rememberMessageMenus(vm, account, d.member, d.comments, onBlocked = onSent, onChanged = onSent)
             val avatars = rememberAvatars(vm, account)
             d.comments.forEach { m -> Bubble(m, zone, vm.fileReader(account, d.member), avatars = avatars, voice = { vm.media(account, it, d.member) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb, d.member) } }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            error?.let { ErrorNotice(it) }
             MessageComposer(vm, account, draft, stringResource(R.string.home_day_thread_write), sending, d.member) {
                 sending = true
                 scope.launch {

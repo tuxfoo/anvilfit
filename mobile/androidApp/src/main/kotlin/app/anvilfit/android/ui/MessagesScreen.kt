@@ -122,7 +122,7 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             ListDetail(wide, open != null, list = {
                 Column {
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+                    error?.let { ErrorNotice(it, Modifier.padding(16.dp)) }
                     val l = list
                     when {
                         l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
@@ -193,7 +193,7 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
 
     val menus = rememberMessageMenus(vm, account, c.memberId, messages, onBlocked) { tick++ }
     Column(Modifier.fillMaxSize()) {
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+        error?.let { ErrorNotice(it, Modifier.padding(16.dp)) }
         val list = messages
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {

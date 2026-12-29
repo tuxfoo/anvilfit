@@ -55,7 +55,7 @@ internal fun EditMessageDialog(
                     val inline = CoachText.inlinePhotoIds(next)
                     added = (added + listOfNotNull(photo)).filter { it in inline }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                error?.let { ErrorNotice(it) }
             }
         },
         confirmButton = {

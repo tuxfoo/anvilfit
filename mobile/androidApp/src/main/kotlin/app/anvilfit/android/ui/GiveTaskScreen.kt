@@ -157,7 +157,7 @@ private fun AssignPlan(vm: AppViewModel, id: String, close: () -> Unit) {
 
     AccountPage(R.string.coach_plans, close) {
         AudiencePicker(vm, id, Audience(), !busy) { audience ->
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            error?.let { ErrorNotice(it) }
             if (!audience.selected) Hint(stringResource(R.string.announce_choose_who))
             MemberRead({ vm.workoutsAndPrograms(id) }) { (workouts, programs, _) ->
                 Text(stringResource(R.string.workouts_title), style = MaterialTheme.typography.titleMedium)

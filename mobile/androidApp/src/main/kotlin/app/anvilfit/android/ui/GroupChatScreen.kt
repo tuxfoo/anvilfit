@@ -118,7 +118,7 @@ fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             ListDetail(wide, open != null, list = {
                 Column {
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+                    error?.let { ErrorNotice(it, Modifier.padding(16.dp)) }
                     val l = list
                     when {
                         l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
@@ -251,39 +251,41 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
         vm.react(account, c.groupId, m.id, emoji, on)?.let { error = it } ?: changed()
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Column {
-                MessageComposer(vm, account, draft, stringResource(R.string.chat_write, c.name), busy,
-                    max = MAX_CHAT_BODY, sendLabel = R.string.chat_post) {
-                    write(null, draft.text, draft.pictures, draft.files, draft::sent)
+    Column(Modifier.fillMaxSize()) {
+        error?.let { ErrorNotice(it, Modifier.padding(12.dp)) }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Column {
+                    MessageComposer(vm, account, draft, stringResource(R.string.chat_write, c.name), busy,
+                        max = MAX_CHAT_BODY, sendLabel = R.string.chat_post) {
+                        write(null, draft.text, draft.pictures, draft.files, draft::sent)
+                    }
                 }
             }
-        }
-        error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }
-        when {
-            shown == null -> item { CircularProgressIndicator(Modifier.size(32.dp)) }
-            shown.isEmpty() && error == null -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
-            else -> items(shown, key = { it.id }) { p ->
-                Post(vm, account, avatars, p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
-                    onReport = { m ->
-                        report(ReportTarget("chat", m.id, res.getString(if (m.id == p.id) R.string.report_post else R.string.report_comment, m.author.name), m.author.id, m.author.name))
-                    },
-                    onComment = { body, photos, files, done -> write(p.id, body, photos, files, done) }, photo = { m, thumb -> vm.photo(account, m, thumb) }, voice = { vm.media(account, it) })
-            }
-        }
-        if (more) item {
-            // Not while a refresh after a change sets the pages, nor twice at once.
-            OutlinedButton(enabled = !refreshing && !loadingOlder, onClick = {
-                if (refreshing || loadingOlder) return@OutlinedButton
-                val oldest = shown?.lastOrNull()?.createdAt ?: return@OutlinedButton
-                val g = gen[0]
-                loadingOlder = true
-                scope.launch {
-                    val got = try { vm.chat(account, c.groupId, oldest) } finally { if (g == gen[0]) loadingOlder = false }
-                    if (g == gen[0]) got.fold({ p -> older = older + p.posts.filter { n -> older.none { it.id == n.id } }; more = p.more }, { error = res.errorText(it, R.string.chat_load_failed) })
+            when {
+                shown == null -> item { CircularProgressIndicator(Modifier.size(32.dp)) }
+                shown.isEmpty() && error == null -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
+                else -> items(shown, key = { it.id }) { p ->
+                    Post(vm, account, avatars, p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
+                        onReport = { m ->
+                            report(ReportTarget("chat", m.id, res.getString(if (m.id == p.id) R.string.report_post else R.string.report_comment, m.author.name), m.author.id, m.author.name))
+                        },
+                        onComment = { body, photos, files, done -> write(p.id, body, photos, files, done) }, photo = { m, thumb -> vm.photo(account, m, thumb) }, voice = { vm.media(account, it) })
                 }
-            }) { Text(stringResource(R.string.chat_older)) }
+            }
+            if (more) item {
+                // Not while a refresh after a change sets the pages, nor twice at once.
+                OutlinedButton(enabled = !refreshing && !loadingOlder, onClick = {
+                    if (refreshing || loadingOlder) return@OutlinedButton
+                    val oldest = shown?.lastOrNull()?.createdAt ?: return@OutlinedButton
+                    val g = gen[0]
+                    loadingOlder = true
+                    scope.launch {
+                        val got = try { vm.chat(account, c.groupId, oldest) } finally { if (g == gen[0]) loadingOlder = false }
+                        if (g == gen[0]) got.fold({ p -> older = older + p.posts.filter { n -> older.none { it.id == n.id } }; more = p.more }, { error = res.errorText(it, R.string.chat_load_failed) })
+                    }
+                }) { Text(stringResource(R.string.chat_older)) }
+            }
         }
     }
 
@@ -351,8 +353,8 @@ private fun Post(
                 val tooLong = body.length > MAX_CHAT_BODY
                 var files by rememberFiles(p.id)
                 var pictures by rememberSaveable(p.id) { mutableStateOf(emptyList<String>()) }
-                FileChips(files, vm.fileReader(account)) { if (!busy) files = files - it }
-                PickedPictures(pictures) { if (!busy) pictures = it }
+                FileChips(files, vm.fileReader(account), !busy) { files = files - it }
+                PickedPictures(pictures, !busy) { pictures = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AttachmentButtons(vm, account, !busy, pictures, files, { pictures = it }, { files = it })
                     OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy,
@@ -363,7 +365,7 @@ private fun Post(
                         Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_comment))
                     }
                 }
-                if (tooLong) Text(stringResource(R.string.format_limit, MAX_CHAT_BODY), color = MaterialTheme.colorScheme.error)
+                if (tooLong) ErrorNotice(stringResource(R.string.format_limit, MAX_CHAT_BODY))
             }
         }
     }

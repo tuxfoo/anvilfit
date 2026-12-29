@@ -13,9 +13,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
@@ -44,9 +44,12 @@ internal fun rememberUpload(): (suspend () -> Unit) -> Unit {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    if (busy) Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
+    val uploading = stringResource(R.string.attachment_uploading)
+    if (busy) Dialog(onDismissRequest = {}) {
+        CircularProgressIndicator(Modifier.semantics { contentDescription = uploading })
+    }
     error?.let {
-        AlertDialog(onDismissRequest = { error = null }, text = { Text(it) },
+        AlertDialog(onDismissRequest = { error = null }, text = { ErrorNotice(it) },
             confirmButton = { TextButton(onClick = { error = null }) { Text(stringResource(android.R.string.ok)) } })
     }
     return { send ->
@@ -70,7 +73,7 @@ internal fun AttachFile(vm: AppViewModel, account: String, enabled: Boolean, onA
 }
 
 @Composable
-internal fun FileChips(files: List<StoredFile>, read: FileReader, remove: ((StoredFile) -> Unit)? = null) {
+internal fun FileChips(files: List<StoredFile>, read: FileReader, removable: Boolean = true, remove: ((StoredFile) -> Unit)? = null) {
     for (file in files) key(file.id) {
         var show by rememberSaveable { mutableStateOf(false) }
         val icon = when {
@@ -81,15 +84,18 @@ internal fun FileChips(files: List<StoredFile>, read: FileReader, remove: ((Stor
             else -> Icons.Outlined.Description
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AssistChip(onClick = { show = true }, modifier = Modifier.weight(1f, fill = false),
+            val size = Attachments.size(file.size)
+            val options = stringResource(R.string.file_options, file.name, size)
+            AssistChip(onClick = { show = true },
+                modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp).semantics { contentDescription = options },
                 leadingIcon = { Icon(icon, null) }, label = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(file.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(" · ${Attachments.size(file.size)}")
+                    Column {
+                        Text(file.name)
+                        Text(size)
                     }
                 })
-            if (remove != null) IconButton(onClick = { remove(file) }) {
-                Icon(Icons.Outlined.Close, stringResource(R.string.common_remove))
+            if (remove != null) IconButton(enabled = removable, onClick = { remove(file) }) {
+                Icon(Icons.Outlined.Close, stringResource(R.string.file_remove, file.name))
             }
         }
         if (show) FileActions(file, read) { show = false }
@@ -142,7 +148,7 @@ private fun FileActions(file: StoredFile, read: FileReader, close: () -> Unit) {
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(file.type)) { it?.let(::download) }
     AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text(file.name) },
-        text = { if (busy) CircularProgressIndicator() else error?.let { Text(stringResource(it)) } },
+        text = { if (busy) CircularProgressIndicator() else error?.let { ErrorNotice(stringResource(it)) } },
         confirmButton = { TextButton(enabled = !busy, onClick = { download(null) }) { Text(stringResource(R.string.file_open)) } },
         dismissButton = { TextButton(enabled = !busy, onClick = { save.launch(file.name) }) { Text(stringResource(R.string.common_save)) } })
 }
@@ -154,6 +160,6 @@ internal fun AttachmentButtons(
 ) {
     val limit = Attachments.remaining(retained, files.size)
     val canAdd = enabled && pictures.size < limit
-    AddPicturesButton(pictures, canAdd) { onPictures(it.take(limit)) }
+    AddPicturesButton(pictures, canAdd, limit, onPictures)
     AttachFile(vm, account, canAdd) { onFiles(files + it) }
 }

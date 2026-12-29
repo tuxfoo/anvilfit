@@ -126,7 +126,7 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 Button(onClick = { open("", OwnTask("", date = LocalDate.now(vm.zoneOf(id)).toString())) }) {
                     Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Text(stringResource(R.string.own_new), Modifier.padding(start = 8.dp))
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error); OutlinedButton(onClick = { reload++ }) { Text(stringResource(R.string.trends_retry)) } }
+                error?.let { ErrorNotice(it); OutlinedButton(onClick = { reload++ }) { Text(stringResource(R.string.trends_retry)) } }
                 val list = tasks
                 if (list == null && error == null) CircularProgressIndicator(Modifier.size(32.dp))
                 for (t in list.orEmpty()) Card(Modifier.fillMaxWidth().opens(R.string.own_change, enabled = !busy) { open(t.id, OwnTask.from(t)) }) {
@@ -227,7 +227,7 @@ internal fun TaskForm(vm: AppViewModel, id: String, pickedCount: Int, t: OwnTask
             Text(stringResource(R.string.coach_add_part))
         }
     }
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    error?.let { ErrorNotice(it) }
     Button(enabled = !busy && hasAudience && t.complete, onClick = { onSave(t.tidy()) }) { Text(stringResource(R.string.common_save)) }
 }
 

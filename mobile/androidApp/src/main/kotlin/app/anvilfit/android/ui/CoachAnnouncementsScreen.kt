@@ -98,7 +98,7 @@ private fun AnnouncementForm(vm: AppViewModel, id: String, original: CoachAnnoun
             photos = photos - photo
             text = CoachText.removePhoto(text, photo)
         }, { picked = it })
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { ErrorNotice(it) }
         Button(enabled = !busy && text.isNotBlank() && audience.selected, onClick = {
             busy = true; error = null
             scope.launch {
