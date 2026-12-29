@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -58,7 +59,7 @@ const val MAX_PICTURES = app.anvilfit.core.media.Attachments.MAX
 internal fun AddPicturesButton(picked: List<String>, enabled: Boolean, limit: Int, onPicked: (List<String>) -> Unit) {
     var overflow by remember { mutableStateOf(false) }
     if (overflow) AlertDialog(onDismissRequest = { overflow = false },
-        text = { ErrorNotice(stringResource(R.string.attachment_limit, MAX_PICTURES)) },
+        text = { ErrorNotice(pluralStringResource(R.plurals.attachment_limit, MAX_PICTURES, MAX_PICTURES)) },
         confirmButton = { TextButton(onClick = { overflow = false }) { Text(stringResource(android.R.string.ok)) } })
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICTURES)) { uris ->
         if (enabled && uris.isNotEmpty()) {
