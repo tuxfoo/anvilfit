@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
+import app.anvilfit.core.text.CoachText
 import app.anvilfit.android.net.CoachAnnouncementRow
 import app.anvilfit.core.tasks.Audience
 import kotlinx.coroutines.launch
@@ -88,8 +89,15 @@ private fun AnnouncementForm(vm: AppViewModel, id: String, original: CoachAnnoun
     val initial = Audience(original?.members.orEmpty().map { it.id },
         original?.groups.orEmpty().ifEmpty { listOfNotNull(original?.group) }.map { it.id })
     AudiencePicker(vm, id, initial, !busy) { audience ->
-        CoachTextField(text, R.string.announce_text, !busy) { text = it }
-        PictureAttachments(vm, id, photos, picked, files, busy, { files = it }, { photos = it }, { picked = it })
+        CoachTextField(vm, id, text, R.string.announce_text, !busy,
+            photos.size + picked.size + files.size < MAX_PICTURES) { next, inserted ->
+            text = next
+            if (inserted != null) photos = photos + inserted
+        }
+        PictureAttachments(vm, id, photos, picked, files, busy, { files = it }, { photo ->
+            photos = photos - photo
+            text = CoachText.removePhoto(text, photo)
+        }, { picked = it })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(enabled = !busy && text.isNotBlank() && audience.selected, onClick = {
             busy = true; error = null

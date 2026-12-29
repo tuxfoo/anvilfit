@@ -11,6 +11,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
+import app.anvilfit.core.text.CoachText
 import app.anvilfit.core.tasks.Audience
 import app.anvilfit.core.tasks.OwnTask
 import app.anvilfit.core.tasks.TaskInfo
@@ -43,9 +44,11 @@ private fun CoachTaskForm(vm: AppViewModel, id: String, member: String?, origina
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     AudiencePicker(vm, id, original?.audience ?: Audience(listOfNotNull(member)), !busy) { audience ->
-        PictureAttachments(vm, id, draft.photos, picked, draft.files, busy, { change(draft.copy(files = it)) }, { change(draft.copy(photos = it)) }, { picked = it })
+        PictureAttachments(vm, id, draft.photos, picked, draft.files, busy, { change(draft.copy(files = it)) }, { photo ->
+            change(draft.copy(photos = draft.photos - photo, details = CoachText.removePhoto(draft.details.orEmpty(), photo).ifEmpty { null }))
+        }, { picked = it })
         if (!audience.selected) Hint(stringResource(R.string.announce_choose_who))
-        TaskForm(draft, busy, error, { if (!busy) change(it) }, coach = true, hasAudience = audience.selected) { done ->
+        TaskForm(vm, id, picked.size, draft, busy, error, { if (!busy) change(it) }, coach = true, hasAudience = audience.selected) { done ->
             busy = true; error = null
             scope.launch {
                 error = vm.saveCoachTask(id, original?.id, done, audience, picked)

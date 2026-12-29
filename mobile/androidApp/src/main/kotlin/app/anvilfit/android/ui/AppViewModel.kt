@@ -555,7 +555,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { apiFor(id).deleteCoachTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun saveCoachTask(id: String, editing: String?, task: app.anvilfit.core.tasks.OwnTask, audience: Audience, picked: List<String>): String? =
         runCatching {
-            val photos = attachmentIds(id, task.photos, picked)
+            val photos = attachmentIds(id, task.photos, picked, task.details, task.files)
             apiFor(id).saveCoachTask(editing, task.copy(photos = photos), audience)
         }.exceptionOrNull()?.let(::sendError)
 
@@ -574,7 +574,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Null when it was sent (or deleted), else what went wrong. */
     suspend fun announce(id: String, editing: String?, body: String, audience: Audience, photos: List<String>, picked: List<String>, files: List<StoredFile>): String? =
         runCatching {
-            val input = AnnouncementInput(body, attachmentIds(id, photos, picked), files)
+            val input = AnnouncementInput(body, attachmentIds(id, photos, picked, body, files), files)
             apiFor(id).announce(editing, input, audience)
         }.exceptionOrNull()?.let(::sendError)
     suspend fun deleteAnnouncement(id: String, announcement: String): String? =
@@ -729,6 +729,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             buf.toByteArray()
         } ?: throw java.io.FileNotFoundException(uri.toString())
     }
+    suspend fun uploadInlinePicture(id: String, uri: android.net.Uri): String =
+        apiFor(id).uploadPhoto(readPicture(uri, 2048)).id
+
     suspend fun uploadAttachment(id: String, uri: android.net.Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val resolver = a.contentResolver
         val column = android.provider.OpenableColumns.DISPLAY_NAME
@@ -751,8 +754,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Existing media IDs stay on the record. Only new picker URIs need uploading. */
-    private suspend fun attachmentIds(id: String, retained: List<String>, picked: List<String>): List<String> {
-        require(retained.size + picked.size <= MAX_PICTURES) { str(R.string.error_save) }
+    private suspend fun attachmentIds(id: String, retained: List<String>, picked: List<String>, text: String?, files: List<StoredFile>): List<String> {
+        if (!retained.containsAll(app.anvilfit.core.text.CoachText.inlinePhotoIds(text))) throw AppError(R.string.inline_missing)
+        require(retained.size + picked.size + files.size <= MAX_PICTURES) { str(R.string.error_save) }
         return retained + uploadPictures(id, picked.map { it.toUri() })
     }
 
@@ -924,7 +928,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun ownTasks(id: String) = runCatching { apiFor(id).ownTasks() }
     suspend fun saveOwnTask(id: String, task: String?, t: app.anvilfit.core.tasks.OwnTask, picked: List<String>): String? =
         runCatching {
-            apiFor(id).saveOwnTask(task, t.copy(photos = attachmentIds(id, t.photos, picked)))
+            apiFor(id).saveOwnTask(task, t.copy(photos = attachmentIds(id, t.photos, picked, t.details, t.files)))
         }.exceptionOrNull()?.let(::sendError)
     suspend fun deleteOwnTask(id: String, task: String): String? =
         runCatching { apiFor(id).deleteOwnTask(task) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
