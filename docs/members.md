@@ -38,7 +38,10 @@ Log your mood on Today. You can also enable fasting and set a water goal in **Se
 
 Before adding something, look at the day's list. It may have arrived from another app already.
 
-**Check-ins** holds weight, body fat, tape measurements and progress photos.
+**Weight & body** holds weight, body fat, tape measurements and progress photos.
+
+**Training** has your **Workout plans** (workouts and programs to follow, written by you or your coach), the
+**Exercise library** (how to do each exercise) and your **Personal records**.
 
 The health pages show the details behind Today: **Sleep** (stages, bedtimes and a sleep score),
 **Heart rate** (with workouts and sleep marked, and plain-language feedback) and **Calories & weight**.
@@ -128,6 +131,6 @@ To leave, see [Delete your account](delete-account.md).
 |---|---|
 | A workout shows twice | Two apps may have recorded it. Each entry says which app it came from: delete one. |
 | Sleep or a workout is on the wrong day | Check the time zone in Settings. |
-| A drive counts as your fastest run | On Records, leave that workout out. |
+| A drive counts as your fastest run | On Personal records, leave that workout out. |
 | No calorie target | Finish *Set up your goal*. It needs a profile and a weight. |
 | Nothing arrives from your phone | See [Android app: if data doesn't arrive](android.md#if-data-doesnt-arrive). |

@@ -40,9 +40,9 @@ these alerts start off. You still hear about threads you’ve written in.
 | Tell several people something | **Coaching → Announcements** |
 | Talk with one person | **Messages** |
 | Let a group talk together | Turn on the group's chat under **Coaching → Groups** |
-| Take measurements or progress photos | **Check-ins** while viewing the member, or **Members** on the phone. Any day, any time; they're marked as entered by you and the member is notified |
+| Take measurements or progress photos | **Weight & body** while viewing the member, or **Members** on the phone. Any day, any time; they're marked as entered by you and the member is notified |
 | Plan food | **Meal plans**: write one for the member, or give them a copy of a template |
-| Plan training | **Workouts** and **Exercises** |
+| Plan training | **Workout plans** and the **Exercise library** (under Training) |
 
 ![Setting a task: who it's for, how it's ticked off, how often it repeats, and parts](images/web-coaching-tasks.png)
 

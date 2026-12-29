@@ -62,21 +62,21 @@
     ? route.page : null);
 
   /** Menu sections, in order; '' is Today on its own at the top. */
-  type Section = '' | 'health' | 'logging' | 'people' | 'you' | 'coach';
+  type Section = '' | 'health' | 'logging' | 'training' | 'people' | 'you' | 'coach';
   type NavItem = { page: Page; label: MessageKey; section: Section };
   const baseNav: NavItem[] = [
     { page: 'today', label: 'nav.today', section: '' },
-    { page: 'records', label: 'nav.records', section: 'health' },
     { page: 'heart', label: 'nav.heart', section: 'health' },
     { page: 'sleep', label: 'nav.sleep', section: 'health' },
     { page: 'mood', label: 'nav.mood', section: 'health' },
     { page: 'vitals', label: 'nav.vitals', section: 'health' },
     { page: 'energy', label: 'nav.energy', section: 'health' },
     { page: 'log', label: 'nav.log', section: 'logging' },
-    { page: 'meal-plans', label: 'nav.mealPlans', section: 'logging' },
-    { page: 'exercises', label: 'nav.exercises', section: 'logging' },
-    { page: 'workouts', label: 'nav.workouts', section: 'logging' },
     { page: 'checkins', label: 'nav.checkins', section: 'logging' },
+    { page: 'meal-plans', label: 'nav.mealPlans', section: 'logging' },
+    { page: 'workouts', label: 'nav.workouts', section: 'training' },
+    { page: 'exercises', label: 'nav.exercises', section: 'training' },
+    { page: 'records', label: 'nav.records', section: 'training' },
     { page: 'messages', label: 'nav.messages', section: 'people' },
     { page: 'groups', label: 'nav.groups', section: 'people' },
     { page: 'schedule', label: 'nav.schedule', section: 'people' },
@@ -94,7 +94,7 @@
       : own);
   const sections = $derived([...new Set(nav.map((n) => n.section))].map((section) => ({ section, items: nav.filter((n) => n.section === section) })));
   const SECTION_LABEL: Record<Exclude<Section, ''>, MessageKey> = {
-    health: 'nav.sectionHealth', logging: 'nav.sectionLogging', people: 'nav.sectionPeople', you: 'nav.sectionYou', coach: 'nav.sectionCoach',
+    health: 'nav.sectionHealth', logging: 'nav.sectionLogging', training: 'nav.sectionTraining', people: 'nav.sectionPeople', you: 'nav.sectionYou', coach: 'nav.sectionCoach',
   };
   // Phones: the menu is a button that opens the whole list; picking a page (or Escape) closes it.
   let menuOpen = $state(false);

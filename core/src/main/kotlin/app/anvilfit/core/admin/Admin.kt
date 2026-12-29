@@ -86,11 +86,23 @@ data class InviteDraft(
     }
 }
 
-// The server replaces all five fields together. Preserve the complete website-managed map.
+// The server replaces all these fields together. Preserve the complete website-managed map.
 @Serializable
 data class AdminSettings(
     val registrationOpen: Boolean, val bookings: Boolean, val foodLookup: Boolean, val photoQuotaMb: Int,
     val map: JsonObject,
+    /** Coaches' and admins' storage in MB; null = the same as the role below (coaches: members), 0 = no limit. */
+    val coachQuotaMb: Int? = null, val adminQuotaMb: Int? = null,
 ) {
-    fun withQuota(value: String) = value.toIntOrNull()?.takeIf { it in 0..10_000_000 }?.let { copy(photoQuotaMb = it) }
+    fun withQuota(value: String) = quota(value)?.let { copy(photoQuotaMb = it) }
+
+    /** Members' limit must be a number; coaches' and admins' may be left empty (same as the role below). */
+    fun withQuotas(members: String, coaches: String, admins: String): AdminSettings? {
+        val m = quota(members) ?: return null
+        val c = if (coaches.isBlank()) null else quota(coaches) ?: return null
+        val a = if (admins.isBlank()) null else quota(admins) ?: return null
+        return copy(photoQuotaMb = m, coachQuotaMb = c, adminQuotaMb = a)
+    }
+
+    private fun quota(value: String) = value.trim().toIntOrNull()?.takeIf { it in 0..10_000_000 }
 }

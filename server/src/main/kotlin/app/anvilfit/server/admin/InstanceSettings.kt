@@ -17,6 +17,10 @@ data class InstanceSettings(
     val map: MapSettings = MapSettings(),
     /** Photo storage per account in MB (photos, progress photos, comment photos); 0 = no limit. Admins only. */
     val photoQuotaMb: Int = 1024,
+    /** Storage for coaches in MB; null = the same as members, 0 = no limit. Admins only. */
+    val coachQuotaMb: Int? = null,
+    /** Storage for admins in MB; null = the same as coaches, 0 = no limit. Admins only. */
+    val adminQuotaMb: Int? = null,
     /**
      * Look up scanned barcodes in Open Food Facts. The server asks (members' devices never do), and
      * only the barcode is sent. Admins only.
@@ -28,7 +32,14 @@ data class InstanceSettings(
     val email: app.anvilfit.server.email.EmailSettings = app.anvilfit.server.email.EmailSettings(),
     /** Coaches publish sessions and members book them (with calendar files and feeds). Admins only. */
     val bookings: Boolean = true,
-)
+) {
+    /** The storage limit in MB for an account with [role]; 0 = no limit. */
+    fun quotaMbFor(role: app.anvilfit.server.auth.Role): Int = when (role) {
+        app.anvilfit.server.auth.Role.MEMBER -> photoQuotaMb
+        app.anvilfit.server.auth.Role.COACH -> coachQuotaMb ?: photoQuotaMb
+        app.anvilfit.server.auth.Role.ADMIN -> adminQuotaMb ?: coachQuotaMb ?: photoQuotaMb
+    }
+}
 
 /**
  * Route maps load tiles from this server, so it sees which areas members look at. The default is

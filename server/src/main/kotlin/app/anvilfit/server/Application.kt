@@ -310,6 +310,8 @@ fun Application.anvilfit(
 ) {
     val instance = InstanceSettingsRepository(dataSource, InstanceSettings(registrationOpen = config.registrationOpen))
     val accounts = Accounts(dataSource, { instance.get().registrationOpen }, config.tokenLifetime)
+    /** The storage limit in MB for the account media is stored in; it follows that account's role (0 = no limit). */
+    fun quotaMbOf(owner: UUID): Int = instance.get().quotaMbFor(accounts.roleOf(owner) ?: Role.MEMBER)
     val sync = SyncRepository(dataSource)
     val settingsRepo = SettingsRepository(dataSource)
     val queries = RecordQueries(dataSource)
@@ -603,7 +605,7 @@ fun Application.anvilfit(
         exception<RouteImportConflict> { call, e -> call.respond(HttpStatusCode.Conflict, ErrorResponse(e.message ?: "already imported")) }
         exception<MediaException> { call, e -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "bad image")) }
         exception<app.anvilfit.server.media.StorageFullException> { call, e ->
-            call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(e.message ?: "storage is full", "storage_full", mapOf("quota" to instance.get().photoQuotaMb.toString())))
+            call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(e.message ?: "storage is full", "storage_full", mapOf("quota" to e.quotaMb.toString())))
         }
         exception<MissingException> { call, e -> call.respond(HttpStatusCode.NotFound, ErrorResponse(e.message ?: "not found", e.code)) }
         exception<ForbiddenException> { call, e -> call.respond(HttpStatusCode.Forbidden, ErrorResponse(e.message ?: "forbidden")) }
@@ -848,8 +850,11 @@ fun Application.anvilfit(
                         // Only the admin-only settings; branding has its own endpoints (coaches can change it too).
                         val s = call.receive<InstanceSettings>()
                         s.map.validationError()?.let { throw IllegalArgumentException(it) }
-                        require(s.photoQuotaMb in 0..10_000_000) { "photo storage must be 0 (no limit) to 10,000,000 MB" }
-                        call.respond(instance.update(p.userId) { it.copy(registrationOpen = s.registrationOpen, map = s.map, photoQuotaMb = s.photoQuotaMb, foodLookup = s.foodLookup, bookings = s.bookings) })
+                        require(listOfNotNull(s.photoQuotaMb, s.coachQuotaMb, s.adminQuotaMb).all { it in 0..10_000_000 }) { "storage must be 0 (no limit) to 10,000,000 MB" }
+                        call.respond(instance.update(p.userId) {
+                            it.copy(registrationOpen = s.registrationOpen, map = s.map, photoQuotaMb = s.photoQuotaMb, coachQuotaMb = s.coachQuotaMb,
+                                adminQuotaMb = s.adminQuotaMb, foodLookup = s.foodLookup, bookings = s.bookings)
+                        })
                     }
                     // Replace the community rules (null text: the default). askAgain makes everyone agree again
                     // before they next write; leave it off for small fixes.
@@ -1028,7 +1033,7 @@ fun Application.anvilfit(
                 // Photos for any record (food, workouts, progress). Only the owner can read them.
                 get("/me/storage") {
                     val uid = call.principal<UserPrincipal>()!!.userId
-                    val quota = instance.get().photoQuotaMb
+                    val quota = quotaMbOf(uid)
                     call.respond(StorageUsage(media.usage(uid), if (quota > 0) quota * 1_048_576L else null))
                 }
                 put("/me/picture") {
@@ -1058,7 +1063,7 @@ fun Application.anvilfit(
                 post("/media") {
                     val p = call.principal<UserPrincipal>()!!
                     // The account the photo is stored in (a coach's photo for a member goes in the member's).
-                    val quota = instance.get().photoQuotaMb
+                    val quota = quotaMbOf(call.subjectId())
                     if (quota > 0 && media.usage(call.subjectId()) >= quota * 1_048_576L) {
                         call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("photo storage is full ($quota MB). Delete some photos, or ask your server's admin for more space.", "storage_full", mapOf("quota" to quota.toString())))
                         return@post
@@ -1072,7 +1077,7 @@ fun Application.anvilfit(
                 }
                 // A voice note for a message, stored like a photo (in the viewed member's account for a coach).
                 post("/media/voice") {
-                    val quota = instance.get().photoQuotaMb
+                    val quota = quotaMbOf(call.subjectId())
                     if (quota > 0 && media.usage(call.subjectId()) >= quota * 1_048_576L) {
                         call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("storage is full ($quota MB). Delete some photos or voice notes, or ask your server's admin for more space.", "storage_full", mapOf("quota" to quota.toString())))
                         return@post
@@ -1833,7 +1838,7 @@ fun Application.anvilfit(
                     if (!instance.get().foodLookup) throw ForbiddenException("food lookups are turned off on this server")
                     val code = app.anvilfit.core.food.Barcodes.normalize(call.parameters["code"].orEmpty())
                         ?: throw IllegalArgumentException("that isn't a valid barcode (EAN or UPC)")
-                    val quota = instance.get().photoQuotaMb
+                    val quota = quotaMbOf(me)
                     if (quota > 0 && media.usage(me) >= quota * 1_048_576L) {
                         call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("photo storage is full ($quota MB). Delete some photos, or ask your server's admin for more space.", "storage_full", mapOf("quota" to quota.toString())))
                         return@post
@@ -2325,7 +2330,7 @@ fun Application.anvilfit(
                         includeSettings = q["settings"]?.toBooleanStrictOrNull() ?: false,
                     )
                     val body = call.receiveChannel().toInputStream()
-                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options, instance.get().photoQuotaMb * 1_048_576L) })
+                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options, quotaMbOf(p.userId) * 1_048_576L) })
                     refreshRecords(p.userId)
                 }
                 post("/sync/changes") {

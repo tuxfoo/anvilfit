@@ -21,7 +21,7 @@ import kotlinx.serialization.Serializable
 open class MediaException(message: String) : Exception(message)
 
 /** The account's photo and voice-note storage is full (answered as 413). */
-class StorageFullException(message: String) : MediaException(message)
+class StorageFullException(message: String, val quotaMb: Long) : MediaException(message)
 
 @Serializable
 data class StoredImage(
@@ -274,7 +274,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
             st.executeQuery().use { it.next() }
         }
         if (usage(owner) + adding > quotaBytes) {
-            throw StorageFullException("storage is full (${quotaBytes / 1_048_576} MB). Delete some photos or voice notes, or ask your server's admin for more space.")
+            throw StorageFullException("storage is full (${quotaBytes / 1_048_576} MB). Delete some photos or voice notes, or ask your server's admin for more space.", quotaBytes / 1_048_576)
         }
     }
 

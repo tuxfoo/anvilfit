@@ -347,6 +347,39 @@ class ServerTest {
     }
 
     @Test
+    fun `coaches and admins can have their own storage limit, or none`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        client.put("/api/v1/admin/users/${ids.getValue("coach@example.com")}/role") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH))
+        }
+        suspend fun limits(s: app.anvilfit.server.admin.InstanceSettings) = client.put("/api/v1/admin/settings") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(s)
+        }
+        suspend fun quota(token: String) = client.get("/api/v1/me/storage") { bearerAuth(token) }.body<StorageUsage>().quotaBytes
+        val mb = 1_048_576L
+
+        assertEquals(HttpStatusCode.OK, limits(app.anvilfit.server.admin.InstanceSettings(registrationOpen = true, photoQuotaMb = 1, coachQuotaMb = 0, adminQuotaMb = 5)).status)
+        assertEquals(mb, quota(member))
+        assertNull(quota(coach), "0 is no limit")
+        assertEquals(5 * mb, quota(admin))
+        // Left empty: the same as the role below (admins → coaches → members).
+        limits(app.anvilfit.server.admin.InstanceSettings(registrationOpen = true, photoQuotaMb = 2, coachQuotaMb = 3))
+        assertEquals(3 * mb, quota(admin))
+        limits(app.anvilfit.server.admin.InstanceSettings(registrationOpen = true, photoQuotaMb = 2))
+        assertEquals(2 * mb, quota(coach)); assertEquals(2 * mb, quota(admin))
+        assertEquals(HttpStatusCode.BadRequest, limits(app.anvilfit.server.admin.InstanceSettings(registrationOpen = true, coachQuotaMb = -1)).status)
+        // Only admins set it.
+        val asCoach = client.put("/api/v1/admin/settings") {
+            bearerAuth(coach); contentType(ContentType.Application.Json); setBody(app.anvilfit.server.admin.InstanceSettings(coachQuotaMb = 0))
+        }
+        assertEquals(HttpStatusCode.Forbidden, asCoach.status)
+    }
+
+    @Test
     fun `voice notes in comments are rebuilt, counted, and only for the thread's people`() = testApplication {
         val client = setup(registrationOpen = true)
         val admin = client.newUser("admin@example.com")

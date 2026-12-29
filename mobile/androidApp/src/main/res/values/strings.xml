@@ -787,7 +787,7 @@
     <string name="food_calories_kcal">Calories (kcal)</string>
     <string name="food_calories">Calories</string>
     <string name="food_kcal_suffix">kcal</string>
-    <string name="workout_history_title">Workouts done</string>
+    <string name="workout_history_title">Workout history</string>
     <string name="workout_history_count">Workouts</string>
     <string name="workout_history_add">Add a workout</string>
     <string name="workout_history_plans">My workout plans</string>
@@ -1140,7 +1140,7 @@
     <string name="records_add_time">Time</string>
     <string name="records_add_time_hint">h:mm:ss or m:ss, e.g. 24:35</string>
     <string name="records_add_too_fast">That\'s faster than the world record pace for this sport.</string>
-    <string name="home_records">Records</string>
+    <string name="home_records">Personal records</string>
     <string name="schedule_title">Schedule</string>
     <string name="schedule_intro">Sessions and open slots from your coaches. Book a place, or cancel before it starts.</string>
     <string name="schedule_none">Nothing to book in the next two months.</string>
@@ -1182,7 +1182,7 @@
     <string name="schedule_add_calendar">Add to calendar</string>
     <string name="schedule_confirm_cancel">Cancel your booking for %1$s?</string>
     <string name="schedule_keep">Keep it</string>
-    <string name="workouts_title">Workouts</string>
+    <string name="workouts_title">Workout plans</string>
     <string name="workouts_intro">Your workouts. Put one on your tasks, then record it there.</string>
     <string name="workouts_none">No workouts yet. Write one, or ask your coach for one.</string>
     <string name="workouts_load_failed">Couldn\'t load your workouts</string>

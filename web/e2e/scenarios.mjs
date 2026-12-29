@@ -14,7 +14,7 @@ async function login({ evaluate, wait, shot, fill, click }) {
 const headings = {
   today: 'Today', records: 'Personal records', heart: 'Heart rate', sleep: 'Sleep', mood: 'Mood',
   vitals: 'Vitals', energy: 'Calories & weight', log: 'Log', 'meal-plans': 'Meal plans',
-  exercises: 'Exercises', workouts: 'Workouts', checkins: 'Check-ins', messages: 'Messages',
+  exercises: 'Exercise library', workouts: 'Workout plans', checkins: 'Weight & body', messages: 'Messages',
   groups: 'Social', schedule: 'Schedule', settings: 'Settings', account: 'Account',
   members: 'Members', coaching: 'Coaching', admin: 'Server admin', goals: 'Set up your goal',
 }

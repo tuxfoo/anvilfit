@@ -58,7 +58,10 @@ Reports keep a copy of the text, even after removal.
 - Check that [backups](backup.md) are being made, and restore one now and then to see that it works.
 - [Update](backup.md#update) AnvilFit, PostgreSQL's image and the machine itself.
 - Check both direct assignments and group membership when a coach leaves.
-- Check **Photo storage**. Voice notes count too. Cleanup runs hourly for unused files over 24 hours old.
+- Check **Storage**. Photos, voice notes and attachments count. Members, coaches and admins each have a limit:
+  leave coaches or admins empty for the same as the role below, or enter 0 for no limit. Uploads count against
+  the account they're stored in, so a coach's photo for a member uses the member's space. Cleanup runs hourly
+  for unused files over 24 hours old.
 
 You're responsible for the health data on your server. Depending on where you are, data protection law (such as
 the GDPR) may ask you to tell members what you keep and why.

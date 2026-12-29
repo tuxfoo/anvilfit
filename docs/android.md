@@ -62,7 +62,7 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
   change its name, meal, servings, calories and macros, or delete it. Changing servings changes every
   nutrient to match. Entries from other apps can be changed too, the same way as workouts.
 - On the home screen, tap a figure to open where it comes from: calories left or eaten opens your food,
-  steps your day, workouts the **Workouts done** list, sleep your nights.
+  steps your day, workouts the **Workout history** list, sleep your nights.
 - Heart rate readings are listed by day under **Weight, mood, sleep, workouts**; tap one to see it on the day's
   chart. On the chart, workouts are hatched and sleep is shaded; tap one to open it. In **Trends**, tap a
   resting heart rate bar to open that day.
@@ -74,7 +74,7 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
   or progress photos for any day. The member is told what you added.
 - **Settings → About** shows the app's version and the version of each server your accounts are on.
 - Lets you add your own tasks under **Tasks → Your own tasks**.
-- Lets you write workouts and programs under **Workouts**, put them on your tasks for today or other days,
+- Lets you write workouts and programs under **Workout plans**, put them on your tasks for today or other days,
   look up how an exercise is done, and list the equipment you have.
 - Lets you change, delete and report messages, and block people. Open the account in **Settings** to unblock
   them, change your password or sign out a lost phone.
