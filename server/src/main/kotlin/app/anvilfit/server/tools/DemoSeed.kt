@@ -109,7 +109,20 @@ object DemoSeed {
                 val res = sync.push(id, "seed", batch)
                 check(res.rejected.isEmpty()) { "seed rejected: ${res.rejected.first()}" }
             }
-            if (p.role == Role.MEMBER) moodCheckIns(sync, id, p.seed, today, days.coerceAtMost(60), zone, now)
+            if (p.role == Role.MEMBER) {
+                // Hours asleep by the day woken up, so moods follow the nights as they would.
+                // Overlapping pieces (the watch re-records some) count once.
+                val slept = data.sleep.groupBy { it.end.toLocalDateTime(zone).date }.mapValues { (_, nights) ->
+                    var minutes = 0L; var until: kotlin.time.Instant? = null
+                    for (n in nights.sortedBy { it.start }) {
+                        val from = until?.let { maxOf(it, n.start) } ?: n.start
+                        if (n.end > from) minutes += (n.end - from).inWholeMinutes
+                        until = until?.let { maxOf(it, n.end) } ?: n.end
+                    }
+                    minutes / 60.0
+                }
+                moodCheckIns(sync, id, p.seed, today, days.coerceAtMost(60), zone, now, slept)
+            }
             p.key to id
         }
         val admin = ids.getValue("admin"); val coach = ids.getValue("coach")
@@ -200,7 +213,7 @@ object DemoSeed {
     }
 
     /** Mood check-ins (made in AnvilFit, as on Today) on most evenings, so the Mood page has a story. */
-    private fun moodCheckIns(sync: SyncRepository, member: UUID, seed: Long, today: LocalDate, days: Int, zone: TimeZone, now: kotlin.time.Instant) {
+    private fun moodCheckIns(sync: SyncRepository, member: UUID, seed: Long, today: LocalDate, days: Int, zone: TimeZone, now: kotlin.time.Instant, slept: Map<LocalDate, Double>) {
         val random = kotlin.random.Random(seed)
         val symptoms = listOf("headache", "sore legs", "tired", "stiff back", "low appetite")
         val changes = (days - 1 downTo 0).mapNotNull { n ->
@@ -208,9 +221,13 @@ object DemoSeed {
             val day = today.minus(DatePeriod(days = n))
             val at = kotlinx.datetime.LocalDateTime(day, kotlinx.datetime.LocalTime(20, random.nextInt(60))).toInstant(zone)
             if (at > now) return@mapNotNull null
-            // Better on weekends, worse after a run of hard days; energy and stress follow the mood.
+            // Better after a good night and on weekends, with some days off either way; energy and
+            // stress follow the mood.
             val weekend = day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY
-            val mood = (3 + (if (weekend) 1 else 0) + random.nextInt(-1, 2)).coerceIn(1, 5)
+            val night = slept[day]
+            val rested = when { night == null -> 0; night >= 7.5 -> 1; night < 6.5 -> -1; else -> 0 }
+            val noise = when (random.nextInt(5)) { 0 -> -1; 4 -> 1; else -> 0 }
+            val mood = (3 + rested + (if (weekend) 1 else 0) + noise).coerceIn(1, 5)
             val payload = Payloads.Mood(
                 mood = mood,
                 energy = (mood + random.nextInt(-1, 2)).coerceIn(1, 5),
