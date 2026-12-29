@@ -98,9 +98,24 @@ hidden from both of you.
 - On **Schedule** you book sessions and cancel them. Subscribe to your private calendar address to have
   bookings appear in your calendar app. Anyone with that address can see them, so keep it private. Create a new address to retire the old one.
 
+## Format text and add pictures
+
+On the web, messages, comments, Social posts, tasks and announcements have a formatting bar, so
+you don't need to know Markdown. Select text and choose **B** (bold) or **I** (italic), or start a
+**• List** or **1. List**. **Link** turns the selected text into a link.
+
+There are two ways to add a picture:
+
+- **Picture in text** puts it in the text where the cursor is. You can also paste a picture
+  (for example a screenshot) or drop one into the text.
+- **Attach picture** adds it under the message instead.
+
+Either way it counts toward the four pictures and files a message can have. On Android, the
+formatting bar works the same way.
+
 ## Attach a file on the web
 
-Choose **Attach file** beside the picture control in Messages, record and day comments,
+Choose **Attach file** beside **Attach picture** in Messages, record and day comments,
 tasks and their comments, announcements, and Social posts and replies. You can mix up to
 four pictures and files. Each file uses your storage and can be up to 25 MB, or less if
 your admin has set a lower limit.
