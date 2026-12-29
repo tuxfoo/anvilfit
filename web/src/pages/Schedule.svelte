@@ -2,6 +2,7 @@
 <!-- Scheduling: book your coaches' sessions and keep them in your calendar; coaches publish sessions
      (a class, or open one-to-one slots), see who booked, and move or cancel them. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { focusOnOpen } from '../lib/focus';
   import Resource from '../components/Resource.svelte';
   import { onceWhileBusy } from '../lib/resilience';
@@ -142,6 +143,10 @@
     if (!confirm(t('schedule.confirmRemove', { name: who(p) }))) return;
     await act(() => api.del(`/coach/sessions/${s.id}/bookings/${p.id}`));
   }
+
+  keepDraft('Schedule', () => editing || form.title || form.description || form.location || form.groupId ? { form, editing } : undefined, (draft) => {
+    ({ form, editing } = draft);
+  });
 </script>
 
 <Resource read={() => api.get<{ active: boolean }>('/bookings/feed')} apply={(f) => { feed = f; }} />

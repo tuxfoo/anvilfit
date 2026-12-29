@@ -231,7 +231,7 @@
         }}>{e}</button>{/each}</span>
       {/if}
     </span>
-    {#if m.mine}<button class="link" onclick={() => (edits[selectedId!] = { id: m.id, body: m.body })}>{t('common.edit')}</button>{/if}
+    {#if m.mine}<button class="link" onclick={() => { if (!editing || confirm(t('common.discardDraft'))) edits[selectedId!] = { id: m.id, body: m.body }; }}>{t('common.edit')}</button>{/if}
     {#if m.mine || page?.chat.isCoach}<button class="link danger" onclick={() => remove(m, isPost)}>{t('common.delete')}</button>{/if}
     {#if !m.mine}<button class="link" onclick={() => report(m, isPost)}>{t('groups.report')}</button>{/if}
   </div>

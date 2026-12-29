@@ -4,6 +4,7 @@
      assigned to them, edits or deletes it, runs its chat, and can leave. Admins see every group and can
      edit or delete any, with any member, without coaching it; they coach one only by adding themselves. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { focusOnOpen } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { latestOnly } from '../lib/latest';
@@ -28,7 +29,7 @@
   /** Who can be put in a group: members assigned to me, or for an admin every member. */
   const pickable = $derived(isAdmin && everyone.length ? everyone : members);
   const editGate = latestOnly();
-  async function edit(g: Group | null) {
+  async function edit(g: Group | null, restored?: NonNullable<typeof editing>) {
     const run = editGate.start();
     if (isAdmin && !everyone.length) {
       const people = (await api.get<(PersonRef & { role: string; disabled?: boolean })[]>('/admin/users').catch((e) => { if (!editGate.stale(run)) error = e.message; return []; }))
@@ -36,11 +37,11 @@
       if (editGate.stale(run)) return;
       everyone = people;
     }
-    editing = g
+    editing = restored ?? (g
       ? { id: g.id, name: g.name, memberIds: g.members.map((m) => m.id), coachIds: (g.coaches ?? []).map((c) => c.id),
           others: g.members.filter((m) => !pickable.some((x) => x.id === m.id)) }
       // A coach making a group coaches it (the server insists); an admin chooses.
-      : { id: null, name: '', memberIds: [], coachIds: isAdmin ? [] : [me()], others: [] };
+      : { id: null, name: '', memberIds: [], coachIds: isAdmin ? [] : [me()], others: [] });
     if (!staff.length) {
       try {
         const coaches = await api.get<PersonRef[]>('/coach/coaches');
@@ -93,6 +94,11 @@
     if (!editing) return;
     editing.coachIds = editing.coachIds.includes(id) ? editing.coachIds.filter((x) => x !== id) : [...editing.coachIds, id];
   };
+
+  keepDraft('CoachGroups', () => editing ? { editing } : undefined, (draft) => {
+    ({ editing } = draft);
+    if (editing) edit(null, editing);
+  });
 </script>
 
 <section class="card">

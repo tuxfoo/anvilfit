@@ -187,7 +187,7 @@
           <strong>{who(c)}</strong>
           <span class="muted">{dateTime(c.createdAt, tz())}{c.editedAt ? t('comments.edited') : ''}</span>
           <span class="acts">
-            {#if c.mine && editing !== c.id}<button type="button" class="link" onclick={() => { editing = c.id; editBody = c.body; }}>{t('common.edit')}</button>{/if}
+            {#if c.mine && editing !== c.id}<button type="button" class="link" onclick={() => { if (!editing || confirm(t('common.discardDraft'))) { editing = c.id; editBody = c.body; } }}>{t('common.edit')}</button>{/if}
             {#if c.mine || (ownEntry && !senderOnly)}<button type="button" class="link danger" onclick={() => remove(c)}>{t('common.delete')}</button>{/if}
             {#if !c.mine && c.author}<button type="button" class="link" onclick={() => reportDialog.open({ kind: 'comment', id: c.id, label: t('comments.reportLabel', { name: who(c) }), person: c.author })}>{t('comments.report')}</button>{/if}
           </span>
