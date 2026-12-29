@@ -57,10 +57,7 @@
   let busy = $state(false);
   let editing = $state<string | null>(null);
   let editBody = $state('');
-  let section: HTMLElement;
   keepDraft(() => commentKey(recordId, memberId), () => {
-    // Native dialogs can stay mounted after Cancel.
-    if (section.closest('dialog')?.open === false) return;
     if (body || files.length || photos.length || voice || editing) return { body, photos, files, voice, editing, editBody };
   }, (fields) => {
     ({ body, photos, files, voice, editing, editBody } = fields);
@@ -172,7 +169,7 @@
   let reportDialog: ReportDialog;
 </script>
 
-<section bind:this={section} class="thread" aria-label={t('comments.title')}>
+<section class="thread" aria-label={t('comments.title')}>
   <div class="spread head">
     <h3>{comments.length ? t('comments.titleCount', { title, count: comments.length }) : title}</h3>
     {#if !loading && reactToThread}<ReactionBar targetId={recordId} reactions={reactions.get(recordId)} {memberId} />{/if}

@@ -6,7 +6,7 @@
   import FileChip from './FileChip.svelte';
   import FileAttach from './FileAttach.svelte';
   import { focusOverflow } from '../lib/focus';
-  import { commentKey, drafts } from '../lib/recovery.svelte';
+  import { commentKey, hasDraft } from '../lib/recovery.svelte';
   import { onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
@@ -49,7 +49,7 @@
       const got = await api.get<TaskDay[]>(`/tasks/day?date=${date}`);
       if (gate.stale(run)) return;
       items = got;
-      const thread = got.find((item) => drafts.has(commentKey(item.id)));
+      const thread = got.find((item) => hasDraft(commentKey(item.id)));
       if (thread) open = thread.id;
       loaded = true;
       loadCounts();

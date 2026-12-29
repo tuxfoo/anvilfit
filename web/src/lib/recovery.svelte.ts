@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { onMount } from 'svelte';
+import { untrack } from 'svelte';
 import { api, viewAs } from './api';
 import type { SyncRecord } from './types';
 import { showDialog } from './dialog';
@@ -8,7 +8,24 @@ import type { PersonRef } from './session.svelte';
 
 export const commentKey = (id: string, member = '') => `comment:${member}:${id}`;
 
-export const drafts = createDraftStore<{ hash: string; viewing: PersonRef | null }>();
+const storage = (() => { try { return sessionStorage; } catch { return undefined; } })();
+export const drafts = createDraftStore<{ hash: string; viewing: PersonRef | null }>(storage);
+const scoped = (key: string, member = viewAs.memberId) => JSON.stringify([member, key]);
+export const hasDraft = (key: string) => drafts.has(scoped(key));
+
+window.addEventListener('beforeunload', (event) => {
+  if (!drafts.flush()) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
+window.addEventListener('pagehide', drafts.flush);
+window.addEventListener('storage', (event) => {
+  if (event.key === 'anvilfit.token' || event.key === null) {
+    clearDrafts();
+    location.reload();
+  }
+});
 export const recovery = $state({ visible: false, dialog: '' });
 
 export function clearDrafts() {
@@ -20,22 +37,20 @@ export function clearDrafts() {
 /** Read the live fields synchronously on expiry, before failed requests unwind.
  * Snapshot just the data so no component or reactive proxy stays alive. */
 export function keepDraft<T>(key: string | (() => string), read: () => T | undefined, restore: (fields: T) => void, notify = true) {
-  const id = () => typeof key === 'string' ? key : key();
-  onMount(() => {
-    const unregister = drafts.register(() => {
-      const fields = read();
-      if (fields !== undefined) return [id(), $state.snapshot(fields)];
-    });
-    // Let initial effects set defaults before filling fields or opening a modal.
+  const member = viewAs.memberId;
+  $effect.pre(() => {
+    const id = scoped(typeof key === 'string' ? key : key(), member);
     let mounted = true;
+    const unregister = drafts.register(() => [id, $state.snapshot(read())]);
+    // Let initial effects set defaults before filling fields or opening a modal.
     queueMicrotask(() => {
       if (!mounted) return;
-      const fields = drafts.take<T>(id());
+      const fields = drafts.take<T>(id);
       if (fields === undefined) return;
       restore(fields);
       if (notify) recovery.visible = true;
     });
-    return () => { mounted = false; unregister(); };
+    return () => { mounted = false; untrack(unregister); };
   });
 }
 

@@ -263,12 +263,20 @@ export const scenarios = {
     await attachNotes(t, '.thread')
     await t.wait("$('.thread .new .file-chip')?.innerText.includes('session notes.txt')")
     await t.fill('.thread .new [role=textbox]', 'Meet at noon')
+    await open(t, 'log')
+    await open(t, 'messages')
+    await t.click('.list button')
+    await t.wait("$('.thread .new [role=textbox]')?.innerText === 'Meet at noon'")
+    await t.reload()
+    await t.wait("$('.thread .new [role=textbox]')?.innerText === 'Meet at noon' && $('.thread .new .file-chip')?.innerText.includes('session notes.txt')")
     // Formatting without Markdown: select the text, press Bold, and it arrives bold.
     await t.evaluate(`{ const box = $('.thread .new [role=textbox]'); box.focus(); const r = document.createRange(); r.selectNodeContents(box)
       const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); box.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })) }`)
     await t.click('.thread .new .bar button[aria-pressed]')
     await t.click('.thread .new .primary')
     await t.wait("$('.comment.mine')?.innerText.includes('Meet at noon') && $('.comment.mine .md strong')?.innerText === 'Meet at noon'")
+    await t.reload()
+    await t.wait("$('.comment.mine') && !$('.thread .new [role=textbox]').innerText.trim() && !$('.thread .new .file-chip')")
     // Capture the actual blob offered to Firefox without saving into the user's Downloads folder.
     await t.evaluate(`HTMLAnchorElement.prototype.click = function () {
       const name = this.download

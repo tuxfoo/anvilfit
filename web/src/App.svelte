@@ -9,7 +9,7 @@
   import Trans from './components/Trans.svelte';
   import { go } from './lib/router.svelte';
   import DraftNotice from './components/DraftNotice.svelte';
-  import { clearDrafts } from './lib/recovery.svelte';
+  import { recovery } from './lib/recovery.svelte';
   import BrandMark from './components/BrandMark.svelte';
   import ZoneBanner from './components/ZoneBanner.svelte';
   import Bell from './components/Bell.svelte';
@@ -123,7 +123,7 @@
   const coachFor = (tab: string) => { const id = session.viewing!.id; stopViewing(); go('coaching', { tab, to: `m:${id}` }); };
 </script>
 
-<svelte:window onhashchange={() => { if (session.me) clearDrafts(); }} onkeydown={dismissMenu} />
+<svelte:window onhashchange={() => { recovery.visible = false; recovery.dialog = ''; }} onkeydown={dismissMenu} />
 
 {#snippet lazy(module: PageModule, loading = false)}
   {#await module}

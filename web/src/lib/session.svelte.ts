@@ -63,7 +63,7 @@ export async function viewMember(m: PersonRef) {
   try { settings = await api.get<MemberSettings>(`/settings?member=${encodeURIComponent(m.id)}`); }
   catch (e) { if (run !== viewRun) return false; throw e; }
   if (run !== viewRun) return false;
-  if (session.ready && session.viewing?.id !== m.id) clearDrafts();
+
   viewAs.memberId = m.id;
   session.memberSettings = settings;
   session.viewing = m;
@@ -89,7 +89,6 @@ export function enteredByLabel(enteredBy: string | undefined, coaches: PersonRef
 }
 
 export function stopViewing() {
-  clearDrafts();
   resetViewing();
 }
 
@@ -105,7 +104,9 @@ export const sessionIssue = $state({ error: '', expired: false });
 
 export function expireSession() {
   if (session.me && session.ready && !signingOut) {
-    drafts.capture(session.me.userId, { hash: location.hash, viewing: $state.snapshot(session.viewing) });
+    // Public routes can contain a password reset or invitation token.
+    const hash = /^#\/?(reset|verify-email|join)\b/.test(location.hash) ? '#/today' : location.hash;
+    drafts.capture(session.me.userId, { hash, viewing: $state.snapshot(session.viewing) });
   }
   recovery.visible = false;
   recovery.dialog = '';
@@ -142,8 +143,7 @@ export async function loadSession() {
     if (was) await viewMember(was).catch(() => rememberViewing(null));
     if (pending && auth.token === token) {
       // Never put a member's check-in into the coach's own form.
-      if (pending.viewing?.id !== session.viewing?.id) clearDrafts();
-      else restorePage(pending.hash);
+      if (pending.viewing?.id === session.viewing?.id) restorePage(pending.hash);
     }
   } catch (e) {
     if (token === auth.token) sessionIssue.error = e instanceof Error ? e.message : t('common.somethingWrong');
