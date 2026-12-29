@@ -25,7 +25,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,16 +102,24 @@ internal class VoiceRecorder(private val context: Context) {
     }
 
     /** Lets go of a finished recording (sent, so the view model deleted it, or thrown away). */
-    fun clear() { ready?.delete(); ready = null; readyMs = 0 }
+    fun clear() { missing = false; ready?.delete(); ready = null; readyMs = 0 }
 
-    /** After sending: the view model has deleted the file already. */
-    fun sent() { ready = null; readyMs = 0 }
+    var missing by mutableStateOf(false); private set
+
+    fun restore(name: String, duration: Long) {
+        if (name.isEmpty()) return
+        val f = File(File(context.cacheDir, "voice"), name)
+        if (f.isFile) { ready = f; readyMs = duration } else missing = true
+    }
 }
 
 @Composable
 internal fun rememberVoiceRecorder(): VoiceRecorder {
     val context = LocalContext.current
-    val r = remember { VoiceRecorder(context.applicationContext) }
+    val r = rememberSaveable(saver = listSaver<VoiceRecorder, Any>(
+        save = { listOf(it.ready?.name.orEmpty(), it.readyMs) },
+        restore = { values -> VoiceRecorder(context.applicationContext).apply { restore(values[0] as String, values[1] as Long) } },
+    )) { VoiceRecorder(context.applicationContext) }
     DisposableEffect(r) { onDispose { r.cancel() } }
     LaunchedEffect(r.recording) { while (r.recording) { r.tick(); delay(250) } }
     return r
@@ -133,6 +142,7 @@ internal fun RecordVoiceButton(r: VoiceRecorder, enabled: Boolean) {
 @Composable
 internal fun VoiceRecorderBar(r: VoiceRecorder) {
     val ready = r.ready
+    if (r.missing) ErrorNotice(stringResource(R.string.voice_draft_missing))
     if (!r.recording && ready == null && !r.failed) return
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {

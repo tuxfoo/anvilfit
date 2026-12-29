@@ -763,11 +763,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Uploads picked pictures for a message or post; [member]: whose account they go in, when it isn't the writer's. */
     private suspend fun uploadPictures(id: String, pictures: List<android.net.Uri>, member: String? = null): List<String> =
         pictures.take(MAX_PICTURES).map { apiFor(id).uploadPhoto(readPicture(it, 2048), member).id }
-    /** Uploads a recorded voice note (then deletes the phone's file); its id, or null when there's none. */
+    /** Uploads a recorded voice note (the composer deletes it only on successful send); its id, or null when there's none. */
     private suspend fun uploadVoice(id: String, voice: java.io.File?, member: String? = null): String? {
         if (voice == null) return null
         val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { voice.readBytes() }
-        return apiFor(id).uploadVoice(bytes, member).id.also { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { voice.delete() } }
+        return apiFor(id).uploadVoice(bytes, member).id
     }
     /**
      * Route files to workouts, one at a time, then a sync brings them to the phone. Per file: its name and

@@ -1316,6 +1316,7 @@
     <string name="voice_recording">Recording… %1$s</string>
     <string name="voice_stop">Stop</string>
     <string name="voice_ready">Voice note %1$s, ready to send</string>
+    <string name="voice_draft_missing">The unsent voice note is no longer available. Record it again.</string>
     <string name="voice_record_failed">Couldn\'t start recording.</string>
     <string name="pictures_remove">Take out picture %1$d</string>
     <string name="voice_note">Voice note</string>
