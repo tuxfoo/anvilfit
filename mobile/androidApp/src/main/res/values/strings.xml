@@ -1871,7 +1871,7 @@
     <string name="coach_bold">Bold</string>
     <string name="coach_italic">Italic</string>
     <string name="coach_heading">Heading</string>
-    <string name="coach_bullet">Bullet</string>
+    <string name="coach_bullet">Bulleted list</string>
     <string name="coach_numbered">Numbered list</string>
     <string name="coach_link">Link</string>
     <string name="coach_video_hint">Select text to format it. Paste a video URL on its own line to add a video link.</string>
@@ -1886,4 +1886,10 @@
     <string name="insert_photo">Insert picture into text</string>
     <string name="inline_too_long">Shorten the text before inserting a picture.</string>
     <string name="inline_missing">A picture in the text is missing. Remove its line or insert the picture again.</string>
+    <string name="inline_picture_label">[Picture]</string>
+    <string name="file_remove">Remove %1$s</string>
+    <string name="file_options">Open or save %1$s, %2$s</string>
+    <string name="attachment_limit">Only %1$d attachments are allowed. Extra pictures were skipped.</string>
+    <string name="attachment_full">Attachment limit reached. Remove an attachment to add another.</string>
+    <string name="attachment_uploading">Uploading attachment</string>
 </resources>
