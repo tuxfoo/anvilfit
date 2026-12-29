@@ -110,7 +110,7 @@ private inline fun <reified T : Any> rememberFoodValue(account: String) =
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onEntry: (String) -> Unit = {}, onPlans: () -> Unit = {}) {
+fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onSaved: () -> Unit, onEntry: (String) -> Unit = {}, onPlans: () -> Unit = {}) {
     val context = LocalContext.current
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -366,7 +366,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onEntry:
                             name = name.trim().ifEmpty { null }, brand = brand.trim().ifEmpty { null }, mealType = meal, barcode = barcode,
                         ).let { e -> packagePhoto?.takeIf { barcode != null }?.let { ph -> e.copy(photos = listOf(ph.id), photoCredits = mapOf(ph.id to ph.credit)) } ?: e }
                         vm.addFood(accountId, entry)
-                        onDone()
+                        onSaved()
                     },
                     enabled = kcalValue != null && !tooLarge && name.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),

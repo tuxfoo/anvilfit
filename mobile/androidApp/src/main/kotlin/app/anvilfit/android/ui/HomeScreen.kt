@@ -297,7 +297,11 @@ internal fun LiveThreadCard(
             Text(stringResource(R.string.thread_reload_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = live.changed) { Text(stringResource(R.string.common_retry)) }
         }
-    } else live.thread?.let { DayThreadCard(vm, account, it, title, empty, live.changed) }
+    } else live.thread?.let { thread ->
+        DraftPlace(account, "comment", thread.member.orEmpty(), thread.id) {
+            DayThreadCard(vm, account, thread, title, empty, live.changed)
+        }
+    }
 }
 
 @Composable

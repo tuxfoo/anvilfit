@@ -46,7 +46,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -106,7 +105,6 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
     val block = rememberBlock(vm, id, onBlocked)
     // Each conversation keeps its own draft, also while another one is open next to the list.
     val avatars = rememberAvatars(vm, id)
-    val threads = rememberSaveableStateHolder()
 
     Scaffold(topBar = {
         TopAppBar(
@@ -151,7 +149,7 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
                     }
                 }
             }) {
-                if (open != null) threads.SaveableStateProvider(open.id) {
+                if (open != null) DraftPlace(id, "messages", open.memberId, open.id) {
                     Column {
                         if (wide) Text(open.with.name, Modifier.padding(16.dp, 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         // Next to the list, reading or writing shows there at once.

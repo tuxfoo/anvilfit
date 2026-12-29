@@ -48,7 +48,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -105,7 +104,6 @@ fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val wide = twoPanes() && !single
     fun back() { if (openId != null && !single && !wide) openId = null else onBack() }
     // Each group keeps its own draft, also while another one is open next to the list.
-    val feeds = rememberSaveableStateHolder()
     BackHandler { back() }
 
     Scaffold(topBar = {
@@ -144,7 +142,7 @@ fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     }
                 }
             }) {
-                if (open != null) feeds.SaveableStateProvider(open.groupId) {
+                if (open != null) DraftPlace(id, "group", open.groupId) {
                     Column {
                         if (wide) Text(open.name, Modifier.padding(16.dp, 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         // Next to the list, the count of new posts there goes as they're read.

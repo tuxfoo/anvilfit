@@ -32,6 +32,8 @@ import app.anvilfit.android.ui.AppViewModel
 import app.anvilfit.android.ui.DayScreen
 import app.anvilfit.android.ui.FoodScreen
 import app.anvilfit.android.ui.LogScreen
+import app.anvilfit.android.ui.DraftHost
+import app.anvilfit.android.ui.DraftPlace
 
 class MainActivity : ComponentActivity() {
     /**
@@ -59,7 +61,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) takeOpen(intent)
         setContent {
-            AnvilTheme {
+            AnvilTheme { DraftHost(vm) {
                 Surface {
                     // A small back stack: an account opens from Home or from Settings, and Back returns there.
                     var stack by rememberSaveable { mutableStateOf(listOf("home")) }
@@ -136,16 +138,16 @@ class MainActivity : ComponentActivity() {
                         screen == "add" -> AddAccountScreen(vm) { reset(listOf("home")) }
                         screen == "settings" -> SettingsScreen(vm, onBack = back, onAdd = { go("add") }, onAccount = { go("account:$it") }, onGrantHc = { changeHcPermissions { permissions.launch(vm.hcPermissions) } }, onAskRoute = { go("routes") }, onGrantWrite = { permissions.launch(setOf(it)) })
                         screen.startsWith("log:") -> screen.removePrefix("log:").let { id ->
-                            LogScreen(vm, id, back, onHeart = { day, time, record -> go("heart:$id/$day/$time/$record") },
+                            DraftPlace(id, "log") { LogScreen(vm, id, back, onHeart = { day, time, record -> go("heart:$id/$day/$time/$record") },
                                 onSleep = { go("sleep:$id/$it") }, onCheckIn = { go("checkins:$id/$it") },
-                                onHistory = { go("checkins:$id") }, onPhotos = { go("photos:$id") })
+                                onHistory = { go("checkins:$id") }, onPhotos = { go("photos:$id") }) }
                         }
-                        screen.startsWith("goals:") -> app.anvilfit.android.ui.GoalsScreen(vm, screen.removePrefix("goals:"), back)
+                        screen.startsWith("goals:") -> screen.removePrefix("goals:").let { id -> DraftPlace(id, "goals") { clear -> app.anvilfit.android.ui.GoalsScreen(vm, id, back) { clear(); back() } } }
                         screen.startsWith("checkins:") -> screen.removePrefix("checkins:").split("/").let { p ->
                             val at = p.getOrNull(1)?.let { runCatching { kotlin.time.Instant.parse(it) }.getOrNull() }
                             app.anvilfit.android.ui.CheckInsScreen(vm, p[0], back, at = at) { go("checkins:${p[0]}/$it") }
                         }
-                        screen.startsWith("food:") -> screen.removePrefix("food:").let { id -> FoodScreen(vm, id, back, onEntry = { f -> go("foodentry:$id/$f") }) { go("plans:$id") } }
+                        screen.startsWith("food:") -> screen.removePrefix("food:").let { id -> DraftPlace(id, "food") { clear -> FoodScreen(vm, id, back, onSaved = { clear(); back() }, onEntry = { f -> go("foodentry:$id/$f") }) { go("plans:$id") } } }
                         screen.startsWith("plans:") -> androidx.compose.runtime.key(planOpen) {
                             app.anvilfit.android.ui.MealPlansScreen(vm, screen.removePrefix("plans:"), back)
                         }
@@ -158,7 +160,9 @@ class MainActivity : ComponentActivity() {
                             app.anvilfit.android.ui.WorkoutHistoryScreen(vm, id, back, onWorkout = { w -> go("workout:$id/$w") }, onAdd = { go("log:$id") }) { go("workouts:$id") }
                         }
                         screen.startsWith("foodentry:") -> screen.removePrefix("foodentry:").let { rest ->
-                            app.anvilfit.android.ui.FoodEntryScreen(vm, rest.substringBefore('/'), rest.substringAfter('/'), back)
+                            val id = rest.substringBefore('/')
+                            val record = rest.substringAfter('/')
+                            DraftPlace(id, "foodentry", record) { app.anvilfit.android.ui.FoodEntryScreen(vm, id, record, back) }
                         }
                         screen.startsWith("workout:") -> screen.removePrefix("workout:").let { rest ->
                             app.anvilfit.android.ui.WorkoutScreen(vm, rest.substringBefore('/'), rest.substringAfter('/'), back)
@@ -187,7 +191,7 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("sleep:") -> screen.removePrefix("sleep:").split("/").let { p ->
                             app.anvilfit.android.ui.SleepScreen(vm, p[0], back, day = p.getOrNull(1)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }) { go("log:${p[0]}") }
                         }
-                        screen.startsWith("photos:") -> app.anvilfit.android.ui.ProgressPhotosScreen(vm, screen.removePrefix("photos:"), back)
+                        screen.startsWith("photos:") -> screen.removePrefix("photos:").let { id -> DraftPlace(id, "photos") { app.anvilfit.android.ui.ProgressPhotosScreen(vm, id, back) } }
                         screen.startsWith("admin:") -> AdminRoute.parse(screen)?.let { route ->
                             androidx.compose.runtime.key(route) { app.anvilfit.android.ui.AdminScreen(vm, route, go, back) }
                         } ?: androidx.compose.runtime.LaunchedEffect(screen) { back() }
@@ -200,17 +204,19 @@ class MainActivity : ComponentActivity() {
                         screen.startsWith("twostep:") -> app.anvilfit.android.ui.TwoStepScreen(vm, screen.removePrefix("twostep:"), back)
                         screen.startsWith("members:") -> screen.removePrefix("members:").let { id -> app.anvilfit.android.ui.MembersScreen(vm, id, back, onView = { m -> go("member:$id/$m") }, onTask = { m -> go(CoachTaskRoute(id, member = m).screen()) }, onCheckIn = { m -> go("coachcheckin:$id/$m") }, onPhotos = { m -> go("coachphotos:$id/$m") }, onCoachTasks = { go("coachtasks:$id") }, onAnnouncements = { go("announce:$id") }) { m -> go("messages:$id/$m") } }
                         screen.startsWith("coachphotos:") -> screen.removePrefix("coachphotos:").split("/").let { p ->
-                            if (p.size == 2 && p.all { it.isNotBlank() }) app.anvilfit.android.ui.ProgressPhotosScreen(vm, p[0], back, member = p[1])
+                            if (p.size == 2 && p.all { it.isNotBlank() }) DraftPlace(p[0], "photos", p[1]) { app.anvilfit.android.ui.ProgressPhotosScreen(vm, p[0], back, member = p[1]) }
                             else back()
                         }
-                        screen.startsWith("coachcheckin:") -> screen.removePrefix("coachcheckin:").split("/").let { p -> app.anvilfit.android.ui.CoachCheckInScreen(vm, p[0], p[1], back) }
+                        screen.startsWith("coachcheckin:") -> screen.removePrefix("coachcheckin:").split("/").let { p -> DraftPlace(p[0], "checkin", p[1]) { clear -> app.anvilfit.android.ui.CoachCheckInScreen(vm, p[0], p[1], back) { clear(); back() } } }
                         screen.startsWith("announce:") -> app.anvilfit.android.ui.CoachAnnouncementsScreen(vm, screen.removePrefix("announce:"), back)
                         screen.startsWith("coachtasks:") -> screen.removePrefix("coachtasks:").let { id ->
                             app.anvilfit.android.ui.CoachTasksScreen(vm, id, back,
                                 onMember = { go("member:$id/$it") }, onEdit = { go(CoachTaskRoute(id, task = it).screen()) })
                         }
                         screen.startsWith("givetask:") -> CoachTaskRoute.parse(screen)?.let {
-                            app.anvilfit.android.ui.GiveTaskScreen(vm, it.account, it.member, it.task, back)
+                            DraftPlace(it.account, "task", it.member.orEmpty(), it.task.orEmpty()) { clear ->
+                                app.anvilfit.android.ui.GiveTaskScreen(vm, it.account, it.member, it.task, back) { clear(); back() }
+                            }
                         } ?: LaunchedEffect(screen) { back() }
                         screen.startsWith("member:") -> screen.removePrefix("member:").split("/").let { p ->
                             app.anvilfit.android.ui.MemberDayScreen(vm, p[0], p[1], back) { kind, key, zone ->
@@ -234,7 +240,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } } }
                 }
-            }
+            } }
         }
     }
 

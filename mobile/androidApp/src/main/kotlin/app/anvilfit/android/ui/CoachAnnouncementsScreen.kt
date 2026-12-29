@@ -28,9 +28,12 @@ fun CoachAnnouncementsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     if (edit != null) {
         BackHandler { editing = null }
         AccountPage(if (edit.isEmpty()) R.string.announce_new else R.string.announce_edit, { editing = null }) {
-            if (edit.isEmpty()) AnnouncementForm(vm, id, null) { editing = null }
-            else MemberRead({ vm.coachAnnouncements(id).mapCatching { rows -> rows.first { it.id == edit } } }) {
-                AnnouncementForm(vm, id, it) { editing = null }
+            DraftPlace(id, "announcement", edit) { clear ->
+                val saved = { clear(); editing = null }
+                if (edit.isEmpty()) AnnouncementForm(vm, id, null, saved)
+                else MemberRead({ vm.coachAnnouncements(id).mapCatching { rows -> rows.first { it.id == edit } } }) {
+                    AnnouncementForm(vm, id, it, saved)
+                }
             }
         }
         return
