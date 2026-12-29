@@ -48,7 +48,7 @@ class MarkdownEditor(private val source: String) {
         var left = text.commonPrefixWith(next).length.coerceAtMost(cursor)
         var right = text.commonSuffixWith(next).length.coerceAtMost(minOf(text.length, next.length) - left)
         // A replacement can share letters with the selection, even across a style boundary.
-        if (selectionStart != null && selectionEnd != null && selectionStart < selectionEnd &&
+        if (selectionStart != null && selectionEnd != null && cursor == selectionEnd + next.length - text.length &&
             next.startsWith(text.take(selectionStart)) && next.endsWith(text.drop(selectionEnd)) &&
             next.length >= selectionStart + text.length - selectionEnd) {
             left = selectionStart
@@ -118,15 +118,27 @@ class MarkdownEditor(private val source: String) {
     fun emphasis(start: Int, end: Int, bold: Boolean): Edit {
         val style = if (bold) Style.BOLD else Style.ITALIC
         val ranges = mutableListOf<IntRange>()
+        fun include(from: Int, to: Int) {
+            var a = from
+            var b = to
+            while (a < b && text[a].isWhitespace()) a++
+            while (b > a && text[b - 1].isWhitespace()) b--
+            if (a < b && !isPicture(a)) ranges.add(a until b)
+        }
         var first = start
         while (first < end) {
             val limit = text.indexOf('\n', first).let { if (it < 0) end else minOf(it, end) }
             val line = text.lastIndexOf('\n', first - 1) + 1
-            var a = maxOf(first, line + (prefix(first)?.let { if (it.trimStart().first().isDigit()) it.length else 2 } ?: 0))
-            var b = limit
-            while (a < b && text[a].isWhitespace()) a++
-            while (b > a && text[b - 1].isWhitespace()) b--
-            if (a < b && !isPicture(a)) ranges.add(a until b)
+            val prefixLength = prefix(first)?.length ?: 0
+            var content = maxOf(first, fieldOffset(markdownOffset(line) + prefixLength))
+            // The shared Markdown subset has no nested emphasis. Keep links and code intact.
+            for (span in spans) {
+                if (span.start >= limit) break
+                if (span.end <= content || (span.style != Style.LINK && span.style != Style.CODE)) continue
+                include(content, span.start)
+                content = span.end
+            }
+            include(content, limit)
             first = limit + 1
         }
         if (ranges.isEmpty()) return Edit(source, markdownOffset(start), markdownOffset(end))
@@ -135,7 +147,17 @@ class MarkdownEditor(private val source: String) {
         val result = buildString {
             append(head)
             for ((i, range) in ranges.withIndex()) {
-                if (i > 0) append(source, markdownOffset(ranges[i - 1].last + 1), markdownOffset(range.first))
+                if (i > 0) {
+                    val previous = ranges[i - 1].last + 1
+                    val from = markdownOffset(previous)
+                    val to = markdownOffset(range.first)
+                    // Whitespace trimmed inside an old emphasis run must stay outside the new one.
+                    val left = inside(previous)
+                    val right = inside(range.first)
+                    if (left != null) append(text, previous, left.end)
+                    append(source, left?.let { markdownOffset(it.end) } ?: from, right?.let { markdownOffset(it.start) } ?: to)
+                    if (right != null) append(text, right.start, range.first)
+                }
                 append(marked(text.substring(range), if (remove) Style.PLAIN else style))
             }
         }

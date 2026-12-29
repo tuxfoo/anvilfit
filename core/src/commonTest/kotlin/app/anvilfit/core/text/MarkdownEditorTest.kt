@@ -158,4 +158,14 @@ class MarkdownEditorTest {
         val offsets = (0..labels.text.length).map(labels::fieldOffset)
         assertEquals(offsets.sorted(), offsets)
     }
+
+    @Test fun emphasisAroundLinksAndRepeatedLettersKeepsTheRightBoundaries() {
+        val editor = MarkdownEditor("see [here](https://example.org) now")
+        val edit = editor.emphasis(0, editor.text.length, true)
+        assertEquals("**see** [here](https://example.org) **now**", edit.text)
+        assertEquals(editor.text, MarkdownEditor(edit.text).text)
+        val repeated = MarkdownEditor("a**a**")
+        assertEquals("a**aa**", repeated.typed("aaa", 2, selectionStart = 1, selectionEnd = 1))
+        assertEquals("aa**a**", repeated.typed("aaa", 1, selectionStart = 0, selectionEnd = 0))
+    }
 }
