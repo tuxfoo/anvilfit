@@ -28,6 +28,7 @@ data class InstanceSettings(
     val email: app.anvilfit.server.email.EmailSettings = app.anvilfit.server.email.EmailSettings(),
     /** Coaches publish sessions and members book them (with calendar files and feeds). Admins only. */
     val bookings: Boolean = true,
+    val fileLimitMb: Int = 25,
 )
 
 /**

@@ -119,6 +119,51 @@ import kotlin.time.Instant
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ServerTest {
+    @Test
+    fun `file uploads enforce quota and limits and downloads follow the DM audience`() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val coach = client.newUser("coach@example.com")
+        val member = client.newUser("member@example.com")
+        val ids = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().associate { it.email to it.id }
+        val memberId = ids.getValue("member@example.com")
+        val coachId = ids.getValue("coach@example.com")
+        client.put("/api/v1/admin/users/$coachId/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
+        client.put("/api/v1/admin/settings") {
+            bearerAuth(admin); contentType(ContentType.Application.Json); setBody(InstanceSettings(photoQuotaMb = 1, fileLimitMb = 1))
+        }
+        suspend fun upload(data: ByteArray) = client.post("/api/v1/media/files?name=hi%20%C3%A9.txt") {
+            bearerAuth(member); contentType(ContentType.Application.Pdf); setBody(data)
+        }
+        assertTrue(upload(ByteArray(1048577)).bodyAsText().contains("file_too_large"))
+        assertTrue(upload("<html>".toByteArray()).bodyAsText().contains("file_type"))
+        val file = upload("hello".toByteArray()).body<app.anvilfit.server.media.StoredFile>()
+        assertTrue(upload(ByteArray(1048576) { 65 }).bodyAsText().contains("storage_full"))
+        val path = "/api/v1/media/files/${file.id}"
+        suspend fun read() = client.get("$path?member=$memberId") { bearerAuth(coach) }
+        assertEquals(HttpStatusCode.NotFound, read().status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/${file.id}") { bearerAuth(member) }.status)
+        val conv = client.get("/api/v1/messages") { bearerAuth(member) }.body<List<ConversationView>>().single()
+        suspend fun send(f: app.anvilfit.server.media.StoredFile) = client.post("/api/v1/comments") {
+            bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "", files = listOf(f)))
+        }
+        assertEquals(HttpStatusCode.BadRequest, send(file.copy(name = "bad.html")).status)
+        val note = send(file).body<CommentView>()
+        assertEquals(listOf(file), note.files)
+        val download = read()
+        assertEquals("hello", download.bodyAsText())
+        assertEquals("attachment; filename*=UTF-8''hi%20%C3%A9.txt", download.headers["Content-Disposition"])
+        assertEquals("nosniff", download.headers["X-Content-Type-Options"])
+        assertEquals("private, no-store", download.headers["Cache-Control"])
+        assertTrue(download.headers["Content-Type"]!!.startsWith("text/plain"))
+        client.delete("/api/v1/admin/assignments?coachId=$coachId&memberId=$memberId") { bearerAuth(admin) }
+        assertEquals(HttpStatusCode.Forbidden, read().status)
+        client.put("/api/v1/admin/assignments") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(AssignmentRequest(coachId, memberId)) }
+        client.delete("/api/v1/comments/${note.id}") { bearerAuth(member) }
+        assertEquals(HttpStatusCode.NotFound, client.get(path) { bearerAuth(member) }.status)
+    }
+
     private lateinit var pg: EmbeddedPostgres
     private val config get() = Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true)
 
