@@ -19,6 +19,16 @@ class AttachmentsTest {
         assertFailsWith<UnsupportedFile> { Attachments.validate(id, "x.$ext", "MZ\u0000binary".toByteArray()) }
     }
 
+    @Test fun limits() {
+        Attachments.checkLength(null, 1)
+        Attachments.checkLength("1048576", 1)
+        for (size in listOf("1048577", Long.MAX_VALUE.toString(), "9".repeat(30))) {
+            assertFailsWith<FileTooLarge> { Attachments.checkLength(size, 1) }
+        }
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "empty.txt", byteArrayOf()) }
+        assertEquals(1048576, Attachments.read(ByteArray(1048576).inputStream(), 1).size)
+    }
+
     @Test fun signatures() {
         check("txt", "ātāhua".toByteArray(), "text/plain")
         check("csv", "a,b".toByteArray(), "text/csv")
@@ -51,6 +61,18 @@ class AttachmentsTest {
             }
         }
     }.toByteArray()
+
+    @Test fun expansionIncludesManifest() {
+        val data = ByteArrayOutputStream()
+        ZipOutputStream(data).use { zip ->
+            zip.putNextEntry(ZipEntry("mimetype"))
+            zip.write("application/vnd.oasis.opendocument.text".toByteArray())
+            zip.putNextEntry(ZipEntry("content.xml"))
+            val block = ByteArray(65536)
+            repeat(2048) { zip.write(block) }
+        }
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "plan.odt", data.toByteArray()) }
+    }
 
     @Test fun documents() {
         for ((ext, kind) in mapOf("odt" to "text", "ods" to "spreadsheet", "odp" to "presentation")) {

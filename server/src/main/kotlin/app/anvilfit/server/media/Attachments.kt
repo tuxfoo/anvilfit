@@ -36,6 +36,13 @@ internal object Attachments {
     private val pdfHeader = Regex("""%PDF-[12][.][0-9][\r\n]""")
     private val activeMarkup = Regex("""(?i)<(?:!doctype\s+html|html|script|svg|iframe|body)\b""")
 
+    // Reject oversized declarations before opening the stream. Still count the actual bytes in read().
+    fun checkLength(header: String?, limitMb: Int) {
+        if (header == null) return
+        val length = header.toLongOrNull() ?: throw FileTooLarge()
+        if (length !in 0..limitMb * 1_048_576L) throw FileTooLarge()
+    }
+
     fun read(input: InputStream, limitMb: Int): ByteArray {
         val limit = limitMb * 1_048_576
         return input.readNBytes(limit + 1).also { if (it.size > limit) throw FileTooLarge() }
@@ -92,12 +99,15 @@ internal object Attachments {
             var remaining = 128 * 1_048_576
             val buffer = ByteArray(8192)
             while (true) {
-                val name = zip.nextEntry?.name ?: break
+                val entry = zip.nextEntry ?: break
+                if (entry.size > remaining) return null
+                val name = entry.name
                 if (name.length > 1024 || name.startsWith('/') || '\\' in name || ".." in name.split('/')) return null
                 if (names.size >= 8192 || !names.add(name) || name.endsWith("vbaProject.bin", true)) return null
                 if (name == marker) {
                     manifest = zip.readNBytes(524289)
-                    if (manifest.size > 524288) return null
+                    remaining -= manifest.size
+                    if (manifest.size > 524288 || remaining < 0) return null
                 }
                 while (true) {
                     val n = zip.read(buffer)

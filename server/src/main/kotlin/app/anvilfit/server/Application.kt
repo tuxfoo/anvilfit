@@ -1101,6 +1101,7 @@ fun Application.anvilfit(
                 post("/media/files") {
                     val owner = call.principal<UserPrincipal>()!!.userId
                     val settings = instance.get()
+                    app.anvilfit.server.media.Attachments.checkLength(call.request.headers[HttpHeaders.ContentLength], settings.fileLimitMb)
                     val quota = quotaMbOf(owner) * 1_048_576L
                     if (quota > 0 && media.usage(owner) >= quota) throw app.anvilfit.server.media.StorageFullException("storage is full", quota / 1_048_576)
                     val name = call.requireParam("name")

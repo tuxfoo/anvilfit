@@ -172,6 +172,31 @@ class ServerTest {
         assertEquals(HttpStatusCode.NotFound, client.get(path) { bearerAuth(member) }.status)
     }
 
+    @Test
+    fun concurrentFilesRespectRoleQuotas() = testApplication {
+        val client = setup(registrationOpen = true)
+        val admin = client.newUser("admin@example.com")
+        val member = client.newUser("member@example.com")
+        val coach = client.newUser("coach@example.com")
+        val id = client.get("/api/v1/admin/users") { bearerAuth(admin) }.body<List<UserSummary>>().single { it.email == "coach@example.com" }.id
+        client.put("/api/v1/admin/users/$id/role") { bearerAuth(admin); contentType(ContentType.Application.Json); setBody(RoleRequest(Role.COACH)) }
+        client.put("/api/v1/admin/settings") {
+            bearerAuth(admin); contentType(ContentType.Application.Json)
+            setBody(InstanceSettings(photoQuotaMb = 1, coachQuotaMb = 2, adminQuotaMb = 0, fileLimitMb = 1))
+        }
+        val data = ByteArray(750_000) { 65 }
+        suspend fun uploads(token: String) = kotlinx.coroutines.coroutineScope {
+            List(3) { async {
+                client.post("/api/v1/media/files?name=plan.txt") { bearerAuth(token); setBody(data) }.status
+            } }.awaitAll()
+        }
+        for ((token, expected) in listOf(member to 1, coach to 2, admin to 3)) {
+            val results = uploads(token)
+            assertEquals(expected, results.count { it == HttpStatusCode.Created })
+            assertEquals(3 - expected, results.count { it == HttpStatusCode.PayloadTooLarge })
+        }
+    }
+
     private lateinit var pg: EmbeddedPostgres
     private val config get() = Config(dbUrl = "", dbUser = "", dbPassword = "", registrationOpen = true)
 
