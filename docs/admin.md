@@ -58,7 +58,7 @@ Reports keep a copy of the text, even after removal.
 - Check that [backups](backup.md) are being made, and restore one now and then to see that it works.
 - [Update](backup.md#update) AnvilFit, PostgreSQL's image and the machine itself.
 - Check both direct assignments and group membership when a coach leaves.
-- Check **Photo storage**. Voice notes count too. Cleanup runs hourly for unused files over 24 hours old.
+- Under **Media storage**, set the file limit from 1 to 25 MB (default 25 MB). Files, photos and voice notes count toward the uploader’s quota. Cleanup runs hourly for unused files over 24 hours old.
 
 You're responsible for the health data on your server. Depending on where you are, data protection law (such as
 the GDPR) may ask you to tell members what you keep and why.
