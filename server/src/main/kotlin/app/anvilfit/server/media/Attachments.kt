@@ -31,12 +31,10 @@ internal object Attachments {
     )
     private val odf = mapOf("odt" to "text", "ods" to "spreadsheet", "odp" to "presentation")
     private val unsafe = Regex("""[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>:"|?*]""")
-    private val markup = Regex("""(?i)<(?:[!?]|/?[a-z])""")
 
     private val pdfHeader = Regex("""%PDF-[12][.][0-9][\r\n]""")
     private val pdfEnd = Regex("""startxref\s+([0-9]{1,10})\s+%%EOF\s*\z""")
     private val xrefTarget = Regex("""^(?:xref\s|\d+\s+\d+\s+obj\b)""")
-    private val scriptStart = Regex("""(?m)^[\t \uFEFF]*(?:(?:const|let|var)\s+[\w$]+\s*=|(?:async\s+)?function\s+[\w$]*\s*\(|(?:alert|eval|console\.log|document\.write)\s*\()""")
     private val activeMarkup = Regex("""(?i)<(?:!doctype\s+html|html|script|svg|iframe|body)\b""")
 
     // Reject oversized declarations before opening the stream. Still count the actual bytes in read().
@@ -63,7 +61,10 @@ internal object Attachments {
             "txt", "csv" -> {
                 val text = try { bytes.decodeToString(throwOnInvalidSequence = true) }
                 catch (_: java.nio.charset.CharacterCodingException) { throw UnsupportedFile() }
-                if ('\u0000' in text || markup.containsMatchIn(text) || scriptStart.containsMatchIn(text) ||
+                // Downloads are served as attachments. Check for a mislabeled document at the
+                // start only, since comparisons and code samples are valid text and CSV data.
+                val start = text.trimStart { it == '\uFEFF' || it.isWhitespace() }
+                if ('\u0000' in text || activeMarkup.matchesAt(start, 0) ||
                     starts("MZ") || starts("\u007fELF") ||
                     starts("%PDF-") || starts("#!") || starts("PK\u0003\u0004")) throw UnsupportedFile()
                 if (ext == "csv") "text/csv" else "text/plain"

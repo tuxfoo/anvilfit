@@ -35,8 +35,20 @@ class AttachmentsTest {
         assertEquals("ab.txt", Attachments.validate(id, name, text).name)
         val long = "a".repeat(139)
         assertEquals("$long.txt", Attachments.validate(id, long + "🙂".repeat(500) + ".txt", text).name)
-        for (script in listOf("const days = 7", "function weekly() {}", "console.log(7)")) {
-            assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.txt", script.toByteArray()) }
+    }
+
+    @Test fun textAllowsComparisonsAndCodeSamples() {
+        check("txt", "Keep HR<z during warmup. Use <b> for emphasis.".toByteArray(), "text/plain")
+        check("txt", "Weekly plan:\nconst days = 7\nfunction weekly() { console.log(days) }".toByteArray(), "text/plain")
+        check("csv", "actual,target,below\r\n5,8,=A2<B2\r\n".toByteArray(), "text/csv")
+        check("csv", "snippet,days\nconst days = 7,7".toByteArray(), "text/csv")
+    }
+
+    @Test fun textRejectsLeadingMarkupDocuments() {
+        for (ext in listOf("txt", "csv")) {
+            for (document in listOf("\uFEFF \r\n<HTML>", "  <!doctype html><html>", "<svg/>")) {
+                assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.$ext", document.toByteArray()) }
+            }
         }
     }
 
@@ -61,7 +73,7 @@ class AttachmentsTest {
         }
         assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.pdf", "%PDF-1.7\n<html><script>alert(1)</script>%%EOF".toByteArray()) }
         assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.webm", byteArrayOf(26, 69, -33, -93) + "webm".toByteArray()) }
-        for (bad in listOf("<svg/>".toByteArray(), byteArrayOf(-1), byteArrayOf(0))) {
+        for (bad in listOf(byteArrayOf(-1), byteArrayOf(0))) {
             assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.txt", bad) }
         }
         assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.exe", "text".toByteArray()) }
