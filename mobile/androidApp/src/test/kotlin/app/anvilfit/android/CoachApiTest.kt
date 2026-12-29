@@ -6,6 +6,7 @@ import app.anvilfit.android.net.PortalApi
 import app.anvilfit.core.tasks.AnnouncementInput
 import app.anvilfit.core.tasks.Audience
 import app.anvilfit.core.tasks.OwnTask
+import app.anvilfit.core.media.StoredFile
 import app.anvilfit.core.tasks.TaskPart
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -30,7 +31,7 @@ class CoachApiTest {
             val response = when {
                 uri.path.endsWith("/assign") -> """{"tasks":2}"""
                 uri.path.endsWith("/tasks/day") -> """[{"id":"instance","day":"2026-12-28","done":false,"notShared":true,
-                    "task":{"id":"t","date":"2026-12-28","title":"Walk","repeat":"DAILY","photos":["pic"]}}]"""
+                    "task":{"id":"t","date":"2026-12-28","title":"Walk","repeat":"DAILY","photos":["pic"],"files":[{"id":"file","name":"plan.pdf","type":"application/pdf","size":400}]}}]"""
                 exchange.requestMethod == "GET" -> "[]"
                 else -> "{}"
             }.toByteArray()
@@ -40,9 +41,10 @@ class CoachApiTest {
         server.start()
         try {
             val api = PortalApi("http://127.0.0.1:${server.address.port}")
-            val task = OwnTask("Circuit", date = "2026-12-28", photos = listOf("kept", "new"),
+            val files = listOf(StoredFile("file", "plan.pdf", "application/pdf", 400))
+            val task = OwnTask("Circuit", date = "2026-12-28", photos = listOf("kept", "new"), files = files,
                 parts = listOf(TaskPart("stable", "Plank", exerciseId = "ex")))
-            val post = AnnouncementInput("Hello", listOf("pic"))
+            val post = AnnouncementInput("Hello", listOf("pic"), files)
             api.saveCoachTask(null, task, audience)
             api.saveCoachTask("t", task, audience)
             api.announce(null, post, audience)
@@ -60,6 +62,7 @@ class CoachApiTest {
             val day = api.tasksDay(task.date, "m+1").single()
             assertTrue(day.notShared)
             assertEquals(listOf("pic"), day.task.photos)
+            assertEquals(files, OwnTask.from(day.task).tidy().files)
             api.taskHistory(day.id, "m+1")
             api.comments(day.id, "m+1")
             api.comment(day.id, "Well done", member = "m+1")
