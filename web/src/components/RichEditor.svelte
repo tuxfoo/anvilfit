@@ -10,7 +10,7 @@
   import { htmlToMarkdown, inlinePhotoIds, photoMarkdown, renderMarkdown, videoFor, webUrl } from '../lib/markdown';
   import { loadInlinePhotos } from '../lib/inlinePhotos';
   import { photoUrl, uploadPhoto } from '../lib/media';
-  import { ApiError } from '../lib/api';
+  import { ApiError, viewAs } from '../lib/api';
 
   let { value = $bindable(''), label, placeholder = '', maxlength = 10000, rows = 6, required = false, errorId,
     photos = $bindable(), existingPhotos, maxPhotos = 4, memberId, asMember = false, compact = false, autofocus = false, disabled = false }: {
@@ -36,7 +36,9 @@
   /** The Markdown the box last produced: when value changes to something else, the box is reloaded. */
   let last = '';
 
+  let revision = 0;
   function load(md: string) {
+    revision++;
     saved = null;
     box.innerHTML = renderMarkdown(md, { editor: true });
     last = md;
@@ -63,20 +65,33 @@
 
   async function addPictures(files: File[]) {
     const images = files.filter((f) => f.type.startsWith('image/'));
-    if (!images.length || !photos) return;
+    if (!images.length || !photos || disabled) return;
+    // An upload batch belongs to the draft and account that started it.
+    const target = () => memberId || (asMember ? viewAs.memberId : undefined);
+    const account = target();
+    if (account === null) return;
+    const draft = revision;
+    const current = () => box?.isConnected && revision === draft && target() === account;
     pictureError = '';
-    const room = maxPhotos - photos.length;
+    const room = maxPhotos - photos.length - uploading;
     if (images.length > room) pictureError = t('editor.tooManyPictures', { count: maxPhotos });
     for (const file of images.slice(0, Math.max(0, room))) {
       uploading++;
       try {
+        if (!current()) return;
         const stored = await uploadPhoto(file, { asMember, memberId });
+        if (!current()) return;
+        if (photos.length >= maxPhotos) {
+          pictureError = t('editor.tooManyPictures', { count: maxPhotos });
+          return;
+        }
         // Only an upload can add an attachment. Text can never grant access.
         photos = [...photos, stored.id];
         restore();
         document.execCommand('insertHTML', false, `${renderMarkdown(photoMarkdown(stored.id), { editor: true })}<p><br></p>`);
         keep(); sync();
       } catch (e) {
+        if (!current()) return;
         pictureError = e instanceof ApiError && e.code === 'storage_full' ? t('editor.storageFull') : e instanceof Error ? e.message : t('editor.pictureFailed');
       } finally { uploading--; }
     }

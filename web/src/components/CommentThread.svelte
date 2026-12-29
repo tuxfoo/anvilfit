@@ -212,8 +212,8 @@
       <p class="small muted">{empty ?? (viewing ? t('comments.emptyViewing', { name: viewing.displayName || viewing.email }) : t('comments.empty'))}</p>
     {/each}
     <form class="new" onsubmit={send}>
-      <RichEditor compact errorId={error && errorField === 'new' ? errorId : undefined} bind:value={body} bind:photos maxPhotos={MAX_COMMENT_PHOTOS - files.length} {memberId} asMember={!memberId && !!viewing}
-        rows={2} maxlength={4000} placeholder={placeholder ?? (viewing ? t('comments.placeholderViewing') : t('comments.placeholder'))} label={t('comments.newLabel')} />
+      {#key threadId}<RichEditor compact errorId={error && errorField === 'new' ? errorId : undefined} bind:value={body} bind:photos maxPhotos={MAX_COMMENT_PHOTOS - files.length} {memberId} asMember={!memberId && !!viewing}
+        rows={2} maxlength={4000} placeholder={placeholder ?? (viewing ? t('comments.placeholderViewing') : t('comments.placeholder'))} label={t('comments.newLabel')} />{/key}
       {#if galleryPhotos(photos, body).length}
         <div class="photos">
           {#each galleryPhotos(photos, body) as p (p)}
