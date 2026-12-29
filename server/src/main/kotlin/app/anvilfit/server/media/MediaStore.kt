@@ -166,6 +166,12 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         }
     }
 
+    fun deleteImported(owner: UUID, id: UUID): Boolean = ds.connection.use { c ->
+        c.prepareStatement("DELETE FROM media WHERE owner_id = ? AND id = ? AND imported_from IS NOT NULL AND NOT file_in_use(id)").use { st ->
+            st.setObject(1, owner); st.setObject(2, id); st.executeUpdate() > 0
+        }
+    }
+
     fun checkFiles(owner: UUID, files: List<StoredFile>, photos: List<String>) {
         if (files.isEmpty()) return
         require(files.size + photos.size <= 4) { "4 attachments at most" }

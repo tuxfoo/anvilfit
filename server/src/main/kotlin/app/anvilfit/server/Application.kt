@@ -1100,6 +1100,14 @@ fun Application.anvilfit(
                     }
                     call.respond(HttpStatusCode.Created, stored)
                 }
+                get("/account/files") {
+                    call.respond(media.files(call.principal<UserPrincipal>()!!.userId, importedOnly = true))
+                }
+                delete("/account/files/{id}") {
+                    if (!media.deleteImported(call.principal<UserPrincipal>()!!.userId, UUID.fromString(call.parameters["id"])))
+                        throw MissingException("no such unused imported file")
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 get("/media/files/{id}") {
                     val reader = call.principal<UserPrincipal>()!!.userId
                     val subject = call.subjectId()
@@ -2362,9 +2370,10 @@ fun Application.anvilfit(
                         kinds = call.requireParam("kinds").split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
                         since = q["since"]?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
                         includeSettings = q["settings"]?.toBooleanStrictOrNull() ?: false,
+                        includeFiles = q["files"]?.toBooleanStrictOrNull() ?: true,
                     )
                     val body = call.receiveChannel().toInputStream()
-                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options, instance.get().photoQuotaMb * 1_048_576L) })
+                    call.respond(withContext(Dispatchers.IO) { transfer.import(p.userId, body, options, instance.get().photoQuotaMb * 1_048_576L, instance.get().fileLimitMb) })
                     refreshRecords(p.userId)
                 }
                 post("/sync/changes") {
