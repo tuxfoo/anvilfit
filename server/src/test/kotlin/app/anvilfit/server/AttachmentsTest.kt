@@ -33,6 +33,8 @@ class AttachmentsTest {
             val fixture = if (video) "tone.webm" else "tone.ogg"
             check(ext, javaClass.getResourceAsStream("/voice/$fixture")!!.readBytes(), if (video) "video/webm" else "audio/ogg")
         }
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.pdf", "%PDF-1.7\n<html><script>alert(1)</script>%%EOF".toByteArray()) }
+        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.webm", byteArrayOf(26, 69, -33, -93) + "webm".toByteArray()) }
         for (bad in listOf("<svg/>".toByteArray(), byteArrayOf(-1), byteArrayOf(0))) {
             assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.txt", bad) }
         }

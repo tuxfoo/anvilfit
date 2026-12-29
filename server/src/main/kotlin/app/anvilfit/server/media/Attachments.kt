@@ -27,6 +27,9 @@ internal object Attachments {
     private val unsafe = Regex("""[\p{Cc}\p{Cf}<>:"|?*]""")
     private val markup = Regex("""(?i)<(?:[!?]|/?[a-z])""")
 
+    private val pdfHeader = Regex("""%PDF-[12][.][0-9][\r\n]""")
+    private val activeMarkup = Regex("""(?i)<(?:!doctype\s+html|html|script|svg|iframe|body)\b""")
+
     fun read(input: InputStream, limitMb: Int): ByteArray {
         val limit = limitMb * 1_048_576
         return input.readNBytes(limit + 1).also { if (it.size > limit) throw FileTooLarge() }
@@ -49,7 +52,9 @@ internal object Attachments {
                 if (ext == "csv") "text/csv" else "text/plain"
             }
             "pdf" -> if (starts("%PDF-") && bytes.size > 8 &&
-                bytes.decodeToString(bytes.size - minOf(bytes.size, 1024)).trimEnd().endsWith("%%EOF")) "application/pdf" else null
+                pdfHeader.matches(bytes.decodeToString(0, 9)) &&
+                bytes.decodeToString(bytes.size - minOf(bytes.size, 1024)).trimEnd().endsWith("%%EOF") &&
+                !activeMarkup.containsMatchIn(bytes.toString(Charsets.ISO_8859_1))) "application/pdf" else null
             "mp3" -> if (bytes.size >= 10 && (starts("ID3") && head[3] in 2..4 ||
                 head[0] == 255 && head[1] and 0xe6 == 0xe2 && head[1] and 24 != 8 &&
                 head[2] shr 4 in 1..14 && head[2] and 12 != 12)) "audio/mpeg" else null
@@ -62,7 +67,10 @@ internal object Attachments {
                 val packet = 27 + (bytes[26].toInt() and 255)
                 if (starts("OpusHead", packet) || ext == "ogg" && starts("\u0001vorbis", packet)) "audio/ogg" else null
             } else null
-            "webm" -> if (starts("\u001aEß£") && bytes.decodeToString(0, minOf(4096, bytes.size)).contains("webm")) "video/webm" else null
+            "webm" -> try {
+                val (kind, end) = VoiceNotes.webmHeader(bytes)
+                if (kind == "webm" && end < bytes.size) "video/webm" else null
+            } catch (_: MediaException) { null } catch (_: IndexOutOfBoundsException) { null }
             in office, in odf -> try { document(bytes, ext) } catch (_: Exception) { null }
             else -> null
         } ?: throw UnsupportedFile()
@@ -79,6 +87,7 @@ internal object Attachments {
             val buffer = ByteArray(8192)
             while (true) {
                 val name = zip.nextEntry?.name ?: break
+                if (name.length > 1024 || name.startsWith('/') || '\\' in name || ".." in name.split('/')) return null
                 if (names.size >= 8192 || !names.add(name) || name.endsWith("vbaProject.bin", true)) return null
                 if (name == marker) {
                     manifest = zip.readNBytes(524289)
@@ -100,6 +109,7 @@ internal object Attachments {
             isNamespaceAware = true
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setAttribute("http://www.oracle.com/xml/jaxp/properties/maxElementDepth", "32")
         }
         val root = factory.newDocumentBuilder().parse(data.inputStream()).documentElement
         val ns = "http://schemas.openxmlformats.org/package/2006/content-types"
