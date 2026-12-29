@@ -30,10 +30,13 @@ internal object Attachments {
         "pptx" to ("presentationml.presentation" to "ppt/presentation.xml"),
     )
     private val odf = mapOf("odt" to "text", "ods" to "spreadsheet", "odp" to "presentation")
-    private val unsafe = Regex("""[\p{Cc}\p{Cf}<>:"|?*]""")
+    private val unsafe = Regex("""[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>:"|?*]""")
     private val markup = Regex("""(?i)<(?:[!?]|/?[a-z])""")
 
     private val pdfHeader = Regex("""%PDF-[12][.][0-9][\r\n]""")
+    private val pdfEnd = Regex("""startxref\s+([0-9]{1,10})\s+%%EOF\s*\z""")
+    private val xrefTarget = Regex("""^(?:xref\s|\d+\s+\d+\s+obj\b)""")
+    private val scriptStart = Regex("""(?m)^[\t \uFEFF]*(?:(?:const|let|var)\s+[\w$]+\s*=|(?:async\s+)?function\s+[\w$]*\s*\(|(?:alert|eval|console\.log|document\.write)\s*\()""")
     private val activeMarkup = Regex("""(?i)<(?:!doctype\s+html|html|script|svg|iframe|body)\b""")
 
     // Reject oversized declarations before opening the stream. Still count the actual bytes in read().
@@ -49,7 +52,7 @@ internal object Attachments {
     }
 
     fun validate(id: UUID, original: String, bytes: ByteArray): StoredFile {
-        val leaf = original.substringAfterLast('/').substringAfterLast('\\').replace(unsafe, "").trim().trimStart('.')
+        val leaf = original.substringAfterLast('/').substringAfterLast('\\').replace(unsafe, "").trimStart { it == '.' || it.isWhitespace() }.trimEnd()
         val ext = leaf.substringAfterLast('.', "").lowercase()
         val stem = leaf.substringBeforeLast('.').take(140).trimEnd { it.isHighSurrogate() || it.isWhitespace() || it == '.' }
         if (stem.isEmpty() || bytes.isEmpty()) throw UnsupportedFile()
@@ -60,13 +63,14 @@ internal object Attachments {
             "txt", "csv" -> {
                 val text = try { bytes.decodeToString(throwOnInvalidSequence = true) }
                 catch (_: java.nio.charset.CharacterCodingException) { throw UnsupportedFile() }
-                if ('\u0000' in text || markup.containsMatchIn(text) || starts("MZ") || starts("\u007fELF") ||
+                if ('\u0000' in text || markup.containsMatchIn(text) || scriptStart.containsMatchIn(text) ||
+                    starts("MZ") || starts("\u007fELF") ||
                     starts("%PDF-") || starts("#!") || starts("PK\u0003\u0004")) throw UnsupportedFile()
                 if (ext == "csv") "text/csv" else "text/plain"
             }
             "pdf" -> if (starts("%PDF-") && bytes.size > 8 &&
                 pdfHeader.matches(bytes.decodeToString(0, 9)) &&
-                bytes.decodeToString(bytes.size - minOf(bytes.size, 1024)).trimEnd().endsWith("%%EOF") &&
+                hasCrossReference(bytes) &&
                 !activeMarkup.containsMatchIn(bytes.toString(Charsets.ISO_8859_1))) "application/pdf" else null
             "mp3" -> if (bytes.size >= 10 && (starts("ID3") && head[3] in 2..4 ||
                 head[0] == 255 && head[1] and 0xe6 == 0xe2 && head[1] and 24 != 8 &&
@@ -88,6 +92,14 @@ internal object Attachments {
             else -> null
         } ?: throw UnsupportedFile()
         return StoredFile(id.toString(), "$stem.$ext", type, bytes.size)
+    }
+
+    // Both classic xref tables and newer cross-reference streams have a byte offset at the end.
+    private fun hasCrossReference(bytes: ByteArray): Boolean {
+        val tail = bytes.decodeToString(maxOf(0, bytes.size - 1024))
+        val offset = pdfEnd.find(tail)?.groupValues?.get(1)?.toIntOrNull() ?: return false
+        if (offset !in 9 until bytes.size) return false
+        return xrefTarget.containsMatchIn(bytes.decodeToString(offset, minOf(offset + 64, bytes.size)))
     }
 
     /** Bound actual expansion, even when ZIP size fields lie. Never extract entries to disk. */
