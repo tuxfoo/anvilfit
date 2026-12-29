@@ -10,6 +10,7 @@ import app.anvilfit.server.admin.InstanceSettingsRepository
 import app.anvilfit.server.admin.Branding
 import app.anvilfit.server.admin.toPublic
 import app.anvilfit.server.auth.Role
+import app.anvilfit.server.media.StoredFile
 import app.anvilfit.server.media.ImageKind
 import app.anvilfit.server.media.MediaException
 import app.anvilfit.server.media.PictureVersions
@@ -395,8 +396,11 @@ fun Application.anvilfit(
         val known = (coaching.coachesOf(user) + coaching.membersOf(user)).map { it.id }.toSet()
         return moderation.blockedPeople(user).map { if (it.id in known) it else it.copy(email = "", displayName = app.anvilfit.server.groupchat.GroupChat.name(it.displayName)) }
     }
-    /** Pictures attached to a task or announcement must be the author's own uploads. */
-    fun ownPhotos(owner: UUID, photos: List<String>) {
+    /** A co-coach may keep an existing attachment. New uploads must be the writer's own. */
+    fun checkAttachments(owner: UUID, photos: List<String>, files: List<StoredFile>,
+                         task: UUID? = null, post: UUID? = null) {
+        val kept = if (files.isNotEmpty() && (task != null || post != null)) tasks.managedFiles(owner, task, post) else emptyList()
+        media.checkFiles(owner, files, photos, kept)
         val ids = photos.map { runCatching { UUID.fromString(it) }.getOrNull() ?: throw IllegalArgumentException("bad photo id") }
         if (media.owned(owner, ids, "photo").size != ids.toSet().size) throw IllegalArgumentException("unknown photo")
     }
@@ -1109,7 +1113,8 @@ fun Application.anvilfit(
                     call.respond(HttpStatusCode.NoContent)
                 }
                 get("/media/files/{id}") {
-                    val reader = call.principal<UserPrincipal>()!!.userId
+                    val principal = call.principal<UserPrincipal>()!!
+                    val reader = principal.userId
                     val subject = call.subjectId()
                     val id = UUID.fromString(call.parameters["id"])
                     val blocked by lazy { moderation.blockedEitherWay(reader) }
@@ -1117,8 +1122,9 @@ fun Application.anvilfit(
                     val (name, file) = media.file(id, reader) ?: run {
                         val visible = media.fileThreads(subject, id).any { (thread, author) ->
                             (author == null || author !in blocked) && threadFor(reader, subject, thread, view) != null
-                        } || media.sharedWith(reader, id, file = true)
-                        if (visible) media.file(id) else null
+                        } || media.sharedWith(reader, id, file = true) ||
+                            (principal.isStaff && tasks.managedFiles(reader, file = id).isNotEmpty())
+                        if (visible) media.file(id, sharedReader = reader) else null
                     } ?: throw MissingException("no such file")
                     val encoded = java.net.URLEncoder.encode(name, Charsets.UTF_8).replace("+", "%20").replace("*", "%2A")
                     call.response.header(HttpHeaders.ContentDisposition, "attachment; filename*=UTF-8''$encoded")
@@ -1735,12 +1741,12 @@ fun Application.anvilfit(
                 post("/tasks/mine") {
                     val p = call.principal<UserPrincipal>()!!
                     if (tasks.ownTasks(p.userId).size >= 100) throw TaskException("100 tasks of your own at most")
-                    call.respond(HttpStatusCode.Created, tasks.createOwn(p.userId, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos); media.checkFiles(p.userId, it.files, it.photos) }))
+                    call.respond(HttpStatusCode.Created, tasks.createOwn(p.userId, call.receive<NewTask>().also { checkAttachments(p.userId, it.photos, it.files) }))
                 }
                 put("/tasks/mine/{id}") {
                     val p = call.principal<UserPrincipal>()!!
                     val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
-                    call.respond(tasks.update(p.userId, id, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos); media.checkFiles(p.userId, it.files, it.photos) }, own = true)?.first ?: throw MissingException("no such task of yours"))
+                    call.respond(tasks.update(p.userId, id, call.receive<NewTask>().also { checkAttachments(p.userId, it.photos, it.files) }, own = true)?.first ?: throw MissingException("no such task of yours"))
                 }
                 delete("/tasks/mine/{id}") {
                     val p = call.principal<UserPrincipal>()!!
@@ -1938,7 +1944,7 @@ fun Application.anvilfit(
                         val p = call.requireStaff()
                         beforeWriting(p.userId)
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such group")
-                        val (post, members) = tasks.post(p.userId, id, call.receive<PostInput>().also { ownPhotos(p.userId, it.photos); media.checkFiles(p.userId, it.files, it.photos) }) { coaching.isAssigned(p.userId, it) }
+                        val (post, members) = tasks.post(p.userId, id, call.receive<PostInput>().also { checkAttachments(p.userId, it.photos, it.files) }) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such group of yours")
                         tellAnnouncement(p.userId, post, members)
                         call.respond(HttpStatusCode.Created, post)
@@ -1948,7 +1954,7 @@ fun Application.anvilfit(
                     post("/announcements") {
                         val p = call.requireStaff()
                         beforeWriting(p.userId)
-                        val (post, members) = tasks.announce(p.userId, call.receive<AnnouncementInput>().also { ownPhotos(p.userId, it.photos); media.checkFiles(p.userId, it.files, it.photos) }) { coaching.isAssigned(p.userId, it) }
+                        val (post, members) = tasks.announce(p.userId, call.receive<AnnouncementInput>().also { checkAttachments(p.userId, it.photos, it.files) }) { coaching.isAssigned(p.userId, it) }
                         tellAnnouncement(p.userId, post, members)
                         call.respond(HttpStatusCode.Created, post)
                     }
@@ -1956,7 +1962,7 @@ fun Application.anvilfit(
                         val p = call.requireStaff()
                         beforeWriting(p.userId)
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such announcement")
-                        val (post, added) = tasks.editAnnouncement(p.userId, id, call.receive<AnnouncementInput>().also { ownPhotos(p.userId, it.photos); media.checkFiles(p.userId, it.files, it.photos) }) { coaching.isAssigned(p.userId, it) }
+                        val (post, added) = tasks.editAnnouncement(p.userId, id, call.receive<AnnouncementInput>().also { checkAttachments(p.userId, it.photos, it.files, post = id) }) { coaching.isAssigned(p.userId, it) }
                             ?: throw MissingException("no such announcement of yours")
                         tellAnnouncement(p.userId, post, added)
                         call.respond(post)
@@ -1977,7 +1983,7 @@ fun Application.anvilfit(
                     put("/tasks/{id}") {
                         val p = call.requireStaff()
                         val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: throw MissingException("no such task of yours")
-                        val (task, added) = tasks.update(p.userId, id, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos); media.checkFiles(p.userId, it.files, it.photos) }, mayAdd = { coaching.isAssigned(p.userId, it) })
+                        val (task, added) = tasks.update(p.userId, id, call.receive<NewTask>().also { checkAttachments(p.userId, it.photos, it.files, task = id) }, mayAdd = { coaching.isAssigned(p.userId, it) })
                             ?: throw MissingException("no such task of yours")
                         tell("task") {
                             for (m in added) notifications.notify(listOf(m), NotificationType.TASK, m, p.userId, "task", UUID.fromString(task.id),
@@ -1987,7 +1993,7 @@ fun Application.anvilfit(
                     }
                     post("/tasks") {
                         val p = call.requireStaff()
-                        val (task, recipients) = tasks.create(p.userId, call.receive<NewTask>().also { ownPhotos(p.userId, it.photos); media.checkFiles(p.userId, it.files, it.photos) }) { coaching.isAssigned(p.userId, it) }
+                        val (task, recipients) = tasks.create(p.userId, call.receive<NewTask>().also { checkAttachments(p.userId, it.photos, it.files) }) { coaching.isAssigned(p.userId, it) }
                         tell("task") {
                             for (m in recipients) notifications.notify(listOf(m), NotificationType.TASK, m, p.userId, "task", UUID.fromString(task.id),
                                 noonUtc(LocalDate.parse(task.date)), "task:${p.userId}:${Clock.System.now().toString().take(10)}")

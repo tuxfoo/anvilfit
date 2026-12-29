@@ -774,6 +774,23 @@ class Tasks(private val ds: DataSource) {
         }
     }
 
+    /** Co-coaches may keep files already on a task or announcement when editing its text. */
+    fun managedFiles(coach: UUID, task: UUID? = null, post: UUID? = null, file: UUID? = null): List<StoredFile> =
+        ds.connection.use { c ->
+            c.prepareStatement("""
+                SELECT t.files FROM tasks t WHERE NOT t.deleted AND NOT t.personal AND $TASK_MANAGED
+                  AND (t.id = ? OR t.files @> jsonb_build_array(jsonb_build_object('id', ?::uuid)))
+                UNION ALL
+                SELECT p.files FROM group_posts p WHERE NOT p.deleted AND $POST_MANAGED
+                  AND (p.id = ? OR p.files @> jsonb_build_array(jsonb_build_object('id', ?::uuid)))
+            """).use { st ->
+                listOf(coach, coach, task, file, coach, coach, post, file).forEachIndexed { i, id -> st.setObject(i + 1, id) }
+                st.executeQuery().use { rs ->
+                    buildList { while (rs.next()) addAll(json.decodeFromString<List<StoredFile>>(rs.getString(1))) }
+                }
+            }
+        }
+
     /** Tasks a coach manages: those they set and those for a group they coach (live ones, newest first). */
     fun createdBy(coach: UUID): List<TaskView> = query("WHERE $TASK_MANAGED AND NOT t.personal AND NOT t.deleted ORDER BY t.created_at DESC", coach, coach, viewer = coach)
 

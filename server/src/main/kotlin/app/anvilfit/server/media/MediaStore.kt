@@ -172,19 +172,27 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         }
     }
 
-    fun checkFiles(owner: UUID, files: List<StoredFile>, photos: List<String>) {
+    fun checkFiles(owner: UUID, files: List<StoredFile>, photos: List<String>, retained: List<StoredFile> = emptyList()) {
         if (files.isEmpty()) return
         require(files.size + photos.size <= 4) { "4 attachments at most" }
-        val ids = files.map { UUID.fromString(it.id) }
-        require(ids.distinct().size == ids.size && this.files(owner, ids).toSet() == files.toSet()) { "unknown file" }
+        require(files.distinctBy { it.id }.size == files.size) { "duplicate file" }
+        val added = files - retained.toSet()
+        if (added.isEmpty()) return
+        val ids = added.map { UUID.fromString(it.id) }
+        require(this.files(owner, ids).toSet() == added.toSet()) { "unknown file" }
     }
 
     /** File ids cannot be fetched through the image, thumbnail or branding routes. */
-    fun file(id: UUID, owner: UUID? = null): Pair<String, MediaBytes>? = ds.connection.use { c ->
+    fun file(id: UUID, owner: UUID? = null, sharedReader: UUID? = null): Pair<String, MediaBytes>? = ds.connection.use { c ->
         c.prepareStatement("SELECT id, file_name, content_type, bytes, encrypted FROM media WHERE purpose = 'file' AND id = ?" +
-            if (owner == null) "" else " AND owner_id = ?").use { st ->
+            when {
+                owner != null -> " AND owner_id = ?"
+                sharedReader != null -> " AND ${app.anvilfit.server.moderation.unblocked("?", "owner_id")}"
+                else -> ""
+            }).use { st ->
             st.setObject(1, id)
             if (owner != null) st.setObject(2, owner)
+            else if (sharedReader != null) { st.setObject(2, sharedReader); st.setObject(3, sharedReader) }
             st.executeQuery().use { rs -> readMedia(rs, false)?.let { rs.getString("file_name") to it } }
         }
     }
