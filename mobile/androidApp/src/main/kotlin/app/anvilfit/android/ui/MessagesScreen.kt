@@ -132,7 +132,7 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
                                 val shown = wide && c.id == openId
                                 ListItem(
                                     leadingContent = { Avatar(avatars, c.with.id, c.with.picture, c.with.name) },
-                                    headlineContent = { Text(c.with.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
+                                    headlineContent = { Text(c.with.name, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
                                     supportingContent = { Text(preview(res, c), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     trailingContent = {
                                         if (c.unread > 0) {
@@ -226,30 +226,32 @@ internal fun Bubble(
 ) {
     val res = LocalResources.current
     val mine = m.mine
+    val gallery = CoachText.galleryPhotos(m.photos, m.body)
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
-            Modifier.widthIn(max = 320.dp)
+            Modifier.widthIn(max = 320.dp).messageItem(gallery.size, m.files, m.voice != null)
                 .background(if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            if (m.author != null) {
+            if (m.author == null) {
+                Text(stringResource(if (mine) R.string.author_self else R.string.author_unavailable), style = MaterialTheme.typography.labelMedium)
+            } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Avatar(avatars, m.author.id, m.author.picture, m.author.name)
                     Text(m.author.name, style = MaterialTheme.typography.labelMedium)
                 }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(listOfNotNull(res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "), modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall,
+                    color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                menu?.invoke()
+            }
             if (m.body.isNotBlank()) RichText(m.body, photo)
             FileChips(m.files, read)
-            val gallery = CoachText.galleryPhotos(m.photos, m.body)
             if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(R.string.messages_picture))
             m.voice?.let { v ->
                 val who = m.author?.name?.ifBlank { null }
                 VoiceNote(v, if (who != null && !mine) stringResource(R.string.voice_from, who) else stringResource(R.string.voice_note), voice)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(listOfNotNull(res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "), style = MaterialTheme.typography.labelSmall,
-                    color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-                menu?.invoke()
             }
         }
     }

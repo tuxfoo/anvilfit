@@ -1892,4 +1892,14 @@
     <string name="attachment_limit">Only %1$d attachments are allowed. Extra pictures were skipped.</string>
     <string name="attachment_full">Attachment limit reached. Remove an attachment to add another.</string>
     <string name="attachment_uploading">Uploading attachment</string>
+    <plurals name="attached_pictures">
+        <item quantity="one">%1$d picture</item>
+        <item quantity="other">%1$d pictures</item>
+    </plurals>
+    <string name="attached_files">Attached files: %1$s</string>
+    <string name="author_self">You</string>
+    <string name="author_unavailable">Unknown author</string>
+    <string name="reaction_count">React with %1$s, %2$d</string>
+    <string name="reaction_add">React with %1$s</string>
+    <string name="file_save">Save to device</string>
 </resources>

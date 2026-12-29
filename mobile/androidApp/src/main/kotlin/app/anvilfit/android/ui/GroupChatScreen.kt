@@ -127,8 +127,8 @@ fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                             items(l, key = { it.groupId }) { c ->
                                 val shown = wide && c.groupId == openId
                                 ListItem(
-                                    headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
-                                    supportingContent = { Text(listOfNotNull(c.coaches.takeIf { it.isNotEmpty() }?.let { cs -> stringResource(R.string.schedule_with, cs.joinToString(", ") { it.name }) }, pluralStringResource(R.plurals.chat_members, c.members, c.members)).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    headlineContent = { Text(c.name, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
+                                    supportingContent = { Text(listOfNotNull(c.coaches.takeIf { it.isNotEmpty() }?.let { cs -> stringResource(R.string.schedule_with, cs.joinToString(", ") { it.name }) }, pluralStringResource(R.plurals.chat_members, c.members, c.members)).joinToString(" · ")) },
                                     trailingContent = {
                                         if (c.unread > 0) {
                                             val label = pluralStringResource(R.plurals.chat_new, c.unread, c.unread)
@@ -355,11 +355,12 @@ private fun Post(
                 var pictures by rememberSaveable(p.id) { mutableStateOf(emptyList<String>()) }
                 FileChips(files, vm.fileReader(account), !busy) { files = files - it }
                 PickedPictures(pictures, !busy) { pictures = it }
+                OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.chat_comment_hint)) },
+                    singleLine = true, isError = tooLong)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AttachmentButtons(vm, account, !busy, pictures, files, { pictures = it }, { files = it })
-                    OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy,
-                        modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) },
-                        singleLine = true, isError = tooLong)
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     IconButton(enabled = (reply.isNotBlank() || files.isNotEmpty() || pictures.isNotEmpty()) && !busy && !tooLong,
                         onClick = { onComment(body, pictures, files) { reply = ""; replying = false } }) {
                         Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_comment))
@@ -374,18 +375,20 @@ private fun Post(
 @Composable
 private fun MessageBody(read: FileReader, avatars: Avatars, m: ChatMessageRow, zone: java.time.ZoneId, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?) {
     val res = LocalResources.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Avatar(avatars, m.author.id, m.author.picture, m.author.name)
-        Text(
-            listOfNotNull(m.author.name + if (m.author.coach) " · " + stringResource(R.string.chat_coach) else "", res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "),
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    if (m.body.isNotBlank()) RichText(m.body, photo)
-    FileChips(m.files, read)
     val gallery = CoachText.galleryPhotos(m.photos, m.body)
-    if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(R.string.messages_picture))
-    m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
+    Column(Modifier.messageItem(gallery.size, m.files, m.voice != null), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Avatar(avatars, m.author.id, m.author.picture, m.author.name)
+            Text(
+                listOfNotNull(m.author.name + if (m.author.coach) " · " + stringResource(R.string.chat_coach) else "", res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (m.body.isNotBlank()) RichText(m.body, photo)
+        FileChips(m.files, read)
+        if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(R.string.messages_picture))
+        m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
+    }
 }
 
 /** Your own messages can be changed and deleted, others' reported, and a group's coaches can delete any. */
@@ -403,8 +406,14 @@ private fun Reactions(m: ChatMessageRow, onTap: (String) -> Unit, extra: @Compos
     var choosing by remember { mutableStateOf(false) }
     val used = m.reactions.filter { it.count > 0 }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-        for (r in used) FilterChip(selected = r.mine, onClick = { onTap(r.emoji) }, label = { Text("${r.emoji} ${r.count}") })
-        if (choosing) for (e in REACTIONS.filter { e -> used.none { it.emoji == e } }) FilterChip(selected = false, onClick = { choosing = false; onTap(e) }, label = { Text(e) })
+        for (r in used) FilterChip(selected = r.mine, onClick = { onTap(r.emoji) }, label = {
+            val label = stringResource(R.string.reaction_count, r.emoji, r.count)
+            Text("${r.emoji} ${r.count}", Modifier.semantics { contentDescription = label })
+        })
+        if (choosing) for (e in REACTIONS.filter { e -> used.none { it.emoji == e } }) FilterChip(selected = false, onClick = { choosing = false; onTap(e) }, label = {
+            val label = stringResource(R.string.reaction_add, e)
+            Text(e, Modifier.semantics { contentDescription = label })
+        })
         else TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.chat_react), style = MaterialTheme.typography.labelMedium) }
         extra()
     }

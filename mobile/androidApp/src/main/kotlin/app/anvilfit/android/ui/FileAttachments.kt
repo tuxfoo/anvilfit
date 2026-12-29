@@ -150,7 +150,7 @@ private fun FileActions(file: StoredFile, read: FileReader, close: () -> Unit) {
     AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text(file.name) },
         text = { if (busy) CircularProgressIndicator() else error?.let { ErrorNotice(stringResource(it)) } },
         confirmButton = { TextButton(enabled = !busy, onClick = { download(null) }) { Text(stringResource(R.string.file_open)) } },
-        dismissButton = { TextButton(enabled = !busy, onClick = { save.launch(file.name) }) { Text(stringResource(R.string.common_save)) } })
+        dismissButton = { TextButton(enabled = !busy, onClick = { save.launch(file.name) }) { Text(stringResource(R.string.file_save)) } })
 }
 
 @Composable

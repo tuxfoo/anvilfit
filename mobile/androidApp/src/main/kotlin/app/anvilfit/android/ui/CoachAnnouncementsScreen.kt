@@ -44,7 +44,8 @@ fun CoachAnnouncementsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                 if (list.isEmpty()) Text(stringResource(R.string.announce_none))
                 for (a in list.sortedByDescending { it.createdAt }) key(a.id) {
                     Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val gallery = CoachText.galleryPhotos(a.photos, a.body)
+                        Column(Modifier.padding(16.dp).messageItem(gallery.size, a.files), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             val groups = a.groups.ifEmpty { listOfNotNull(a.group) }
                             val who = (groups.map { it.name } + a.members.map { it.name }).joinToString(", ")
                             val ago = android.text.format.DateUtils.getRelativeTimeSpanString(a.createdAt.toEpochMilliseconds())
@@ -52,7 +53,6 @@ fun CoachAnnouncementsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                                 a.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                             val load: suspend (String, Boolean) -> android.graphics.Bitmap? = { m, thumb -> vm.photo(id, m, thumb) }
                             RichText(a.body, load)
-                            val gallery = app.anvilfit.core.text.CoachText.galleryPhotos(a.photos, a.body)
                             if (gallery.isNotEmpty()) Photos(gallery, load)
                             FileChips(a.files, vm.fileReader(id))
                             Row {
