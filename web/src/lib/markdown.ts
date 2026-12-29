@@ -3,7 +3,7 @@ import { t } from './i18n.svelte';
 // A small, safe Markdown subset for notes, comments, tasks and announcements: paragraphs, line breaks,
 // ## headings, - and 1. lists, **bold**, *italic*, `code`, [links](https://…), \-escapes, and a video
 // (YouTube, Vimeo, PeerTube) when its link is alone on a line, and a picture ![alt](photo:<id>) of the post's own
-// on a line of its own (the id must also be in the post's photos, which the server checks). Text is HTML-escaped first, and only
+// on a line of its own (the id must also be in the post's photos, which the server checks). Text and attributes are HTML-escaped on output, and only
 // http(s) links are made, so a note can never inject markup or scripts.
 //
 // Videos are not loaded until someone presses play: nothing is fetched from the video site before
@@ -11,8 +11,14 @@ import { t } from './i18n.svelte';
 
 const escape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-const unescape = (s: string) =>
-  s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+/** Only absolute web URLs, with no embedded credentials or control characters. */
+export function webUrl(raw: string): URL | null {
+  if (!/^https?:\/\//.test(raw) || /[\s\x00-\x1f\x7f\\]/.test(raw)) return null;
+  try {
+    const u = new URL(raw);
+    return u.username || u.password ? null : u;
+  } catch { return null; }
+}
 
 /** A picture of the post's own, on a line by itself: ![alt](photo:<uuid>). */
 const PHOTO_LINE = /^\s*!\[([^\]\n]{0,200})\]\(photo:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)\s*$/;
@@ -37,9 +43,8 @@ export interface Video { provider: 'YouTube' | 'Vimeo' | 'PeerTube'; embed: stri
 
 /** The player for a video link, or null if it isn't one we embed. */
 export function videoFor(raw: string): Video | null {
-  let u: URL;
-  try { u = new URL(raw.trim()); } catch { return null; }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  const u = webUrl(raw.trim());
+  if (!u) return null;
   const host = u.hostname.replace(/^(www|m|music)\./, '');
   const url = u.href;
   const yt = (id: string | null | undefined) => {
@@ -66,20 +71,27 @@ export function videoFor(raw: string): Video | null {
   return null;
 }
 
-function inline(s: string): string {
-  // Escaped characters and code spans first, so neither is formatted.
+function inline(s: string, editor: boolean): string {
+  // Tokenize raw text once. Only text goes through emphasis formatting. Generated
+  // markup is restored once at the end and never substituted into a URL.
   const held: string[] = [];
-  const hold = (html: string) => { held.push(html); return `\u0000${held.length - 1}\u0000`; };
-  s = s.replace(/\\([\\*`_[\]()#\-.!])/g, (_, c) => hold(c));
-  s = s.replace(/`([^`]+)`/g, (_, c) => hold(`<code>${c}</code>`));
-  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, text, href) => hold(`<a href="${href}" target="_blank" rel="noopener noreferrer nofollow">${text}</a>`));
-  // Bare links.
-  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,;:!?'"])/g, (_, pre, href) => pre + hold(`<a href="${href}" target="_blank" rel="noopener noreferrer nofollow">${href}</a>`));
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
-  // Held pieces may contain other held pieces (an escape inside link text).
-  for (let i = 0; i < 3 && s.includes('\u0000'); i++) s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => held[Number(i)]);
-  return s;
+  const hold = (html: string) => `\u0000${held.push(html) - 1}\u0000`;
+  const literal = (text: string) => escape(text.replace(/\\([\\*`_[\]()#\-.!])/g, '$1'));
+  const link = (href: string, label: string) => {
+    const attrs = editor ? '' : ' target="_blank" rel="noopener noreferrer nofollow"';
+    return hold(`<a href="${escape(href)}"${attrs}>${label}</a>`);
+  };
+  const tokens = /\\([\\*`_[\]()#\-.!])|`([^`]+)`|\[((?:\\.|[^\\[\]])+)\]\((https?:\/\/[^\s)]+)\)|(^|[\s(])(https?:\/\/[^\s<>"')]*[^\s<>"').,;:!?])/g;
+  s = s.replace(/\0/g, '\uFFFD').replace(tokens, (match, escaped, code, label, href, pre, bare) => {
+    if (escaped) return hold(escape(escaped));
+    if (code) return hold(`<code>${literal(code)}</code>`);
+    if (!webUrl(href ?? bare)) return hold(escape(match));
+    return href ? link(href, literal(label)) : pre + link(bare, escape(bare));
+  });
+  return escape(s)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => held[Number(i)]);
 }
 
 export interface RenderOptions {
@@ -97,29 +109,30 @@ function videoHtml(v: Video, editor: boolean): string {
 }
 
 export function renderMarkdown(src: string, opts: RenderOptions = {}): string {
+  const format = (line: string) => inline(line, !!opts.editor);
   const out: string[] = [];
   let para: string[] = [];
   type List = { tag: 'ul' | 'ol'; items: string[] };
   let list: List | null = null;
-  const flushPara = () => { if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; };
-  const flushList = () => { if (list) out.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`); list = null; };
-  for (const line of escape(src.replace(/\r\n/g, '\n').trim()).split('\n')) {
+  const flushPara = () => { if (para.length) out.push(`<p>${para.map(format).join('<br>')}</p>`); para = []; };
+  const flushList = () => { if (list) out.push(`<${list.tag}>${list.items.map((i) => `<li>${format(i)}</li>`).join('')}</${list.tag}>`); list = null; };
+  for (const line of src.replace(/\r\n/g, '\n').trim().split('\n')) {
     const ul = /^\s*[-*]\s+(.*)$/.exec(line);
     const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
     const heading = /^#{1,4}\s+(.*)$/.exec(line);
-    const video = /^\s*https?:\/\/\S+\s*$/.test(line) ? videoFor(unescape(line)) : null;
+    const video = /^\s*https?:\/\/\S+\s*$/.test(line) ? videoFor(line) : null;
     const photo = PHOTO_LINE.exec(line);
     const item = ul ?? ol;
     if (photo) {
       flushPara(); flushList();
-      // The alt text is already escaped (the whole line was); the id is a UUID.
-      const alt = photo[1].trim() || escape(t('photos.picture'));
+      const caption = escape(photo[1].trim());
+      const alt = caption || escape(t('photos.picture'));
       out.push(opts.editor
-        ? `<div class="photo-chip" contenteditable="false" data-photo="${photo[2]}" data-alt="${photo[1].trim()}"><img alt="${alt}"></div>`
+        ? `<div class="photo-chip" contenteditable="false" data-photo="${photo[2]}" data-alt="${caption}"><img alt="${alt}"></div>`
         : `<figure class="inline-photo" data-photo="${photo[2]}"><img alt="${alt}"></figure>`);
     } else if (video || heading) {
       flushPara(); flushList();
-      out.push(video ? videoHtml(video, !!opts.editor) : `<h3>${inline(heading![1])}</h3>`);
+      out.push(video ? videoHtml(video, !!opts.editor) : `<h3>${format(heading![1])}</h3>`);
     } else if (item) {
       flushPara();
       const tag = ul ? 'ul' : 'ol';
@@ -135,8 +148,7 @@ export function renderMarkdown(src: string, opts: RenderOptions = {}): string {
     }
   }
   flushPara(); flushList();
-  const html = out.join('');
-  return opts.editor ? html.replace(/ target="_blank" rel="noopener noreferrer nofollow"/g, '') : html;
+  return out.join('');
 }
 
 /** Markdown with the formatting taken out, for one-line previews (notifications, lists). */
@@ -162,7 +174,7 @@ function inlineMd(node: Node): string {
     if (tag === 'BR') out += '\n';
     else if (tag === 'A') {
       const href = n.getAttribute('href') ?? '';
-      out += /^https?:\/\//.test(href) && inner.trim() ? (inner === md(href) ? href : `[${inner}](${href.replace(/\)/g, '%29')})`) : inner;
+      out += webUrl(href) && inner.trim() ? (inner === md(href) ? href : `[${inner}](${href.replace(/\)/g, '%29')})`) : inner;
     } else if (tag === 'CODE') out += `\`${(n.textContent ?? '').replace(/`/g, '')}\``;
     else if (!inner.trim()) out += inner;
     else {

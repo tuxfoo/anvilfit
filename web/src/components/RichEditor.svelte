@@ -7,7 +7,7 @@
   import { focusOnOpen } from '../lib/focus';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
-  import { htmlToMarkdown, inlinePhotoIds, photoMarkdown, renderMarkdown, videoFor } from '../lib/markdown';
+  import { htmlToMarkdown, inlinePhotoIds, photoMarkdown, renderMarkdown, videoFor, webUrl } from '../lib/markdown';
   import { photoUrl, uploadPhoto } from '../lib/media';
   import { ApiError } from '../lib/api';
 
@@ -119,11 +119,11 @@
   function applyTool() {
     const url = toolUrl.trim();
     if (tool === 'link') {
-      if (!/^https?:\/\/\S+$/.test(url)) { toolError = t('editor.linkError'); return; }
+      if (!webUrl(url)) { toolError = t('editor.linkError'); return; }
       restore();
       const sel = getSelection();
       if (sel && !sel.isCollapsed) document.execCommand('createLink', false, url);
-      else document.execCommand('insertHTML', false, renderMarkdown(url.replace(/([\\*`[\]])/g, '\\$1'), { editor: true }).replace(/^<p>|<\/p>$/g, ''));
+      else document.execCommand('insertHTML', false, renderMarkdown(url, { editor: true }).replace(/^<p>|<\/p>$/g, ''));
     } else if (tool === 'video') {
       const v = videoFor(url);
       if (!v) { toolError = t('editor.pasteVideo'); return; }
