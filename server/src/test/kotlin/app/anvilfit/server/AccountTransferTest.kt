@@ -143,6 +143,8 @@ class AccountTransferTest {
         assertEquals(1L, result.filesImported)
         val importedFile = client.get("/api/v1/account/files") { bearerAuth(target) }.body<List<app.anvilfit.server.media.StoredFile>>().single()
         assertNotEquals(original.id, importedFile.id)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/files/${original.id}") { bearerAuth(target) }.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/media/files/${importedFile.id}") { bearerAuth(source) }.status)
         assertEquals(original.copy(id = importedFile.id), importedFile)
         assertEquals("weekly plan", client.get("/api/v1/media/files/${importedFile.id}") { bearerAuth(target) }.bodyAsBytes().decodeToString())
         val restored = ImageIO.read(picture(target).inputStream())

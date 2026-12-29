@@ -156,6 +156,10 @@ class ServerTest {
             bearerAuth(member); contentType(ContentType.Application.Json); setBody(NewComment(conv.id, "", files = listOf(f)))
         }
         assertEquals(HttpStatusCode.BadRequest, send(file.copy(name = "bad.html")).status)
+        val foreign = client.post("/api/v1/media/files?name=coach.txt") {
+            bearerAuth(coach); setBody("coach plan".toByteArray())
+        }.body<app.anvilfit.server.media.StoredFile>()
+        assertEquals(HttpStatusCode.BadRequest, send(foreign).status)
         val note = send(file).body<CommentView>()
         assertEquals(listOf(file), note.files)
         val download = read()
@@ -2149,6 +2153,18 @@ class ServerTest {
             assertEquals(HttpStatusCode.OK, download(ann, file.id))
             assertEquals(HttpStatusCode.NotFound, download(outsider, file.id))
         }
+        // A co-coach can keep the task's files but cannot reuse them on other messages.
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/groups/${group.id}/posts") {
+            bearerAuth(helper); contentType(ContentType.Application.Json); setBody(PostInput("Plan", files = groupTask.files))
+        }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/v1/coach/announcements") {
+            bearerAuth(helper); contentType(ContentType.Application.Json)
+            setBody(AnnouncementInput("Plan", groupIds = listOf(group.id), files = groupTask.files))
+        }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/v1/coach/tasks/${groupTask.id}") {
+            bearerAuth(helper); contentType(ContentType.Application.Json)
+            setBody(NewTask("Plan", date = today, files = listOf(welcome)))
+        }.status)
         // The lead is off: their group task carries on for Ann while the helper is assigned, and the helper hears when it's done.
         client.delete("/api/v1/admin/assignments?coachId=$leadId&memberId=$annId") { bearerAuth(admin) }
         val annDay = client.get("/api/v1/tasks/day") { bearerAuth(ann) }.body<List<TaskDay>>().single { it.task.id == groupTask.id }
@@ -2434,6 +2450,11 @@ class ServerTest {
         assertEquals(HttpStatusCode.BadRequest, edit(bob, comment, ""))
         val fileReply = post(bob, "/posts/$postId/comments", ChatInput("Route", files = listOf(route)))
             .body<Map<String, String>>().getValue("id")
+        val replacement = attachment(ann)
+        assertEquals(HttpStatusCode.NoContent, client.put("/api/v1/chats/${group.id}/messages/$fileReply") {
+            bearerAuth(bob); contentType(ContentType.Application.Json); setBody(ChatInput("Updated", files = listOf(replacement)))
+        }.status)
+        assertEquals(HttpStatusCode.NotFound, download(bob, replacement.id))
         assertEquals(HttpStatusCode.NoContent, edit(bob, fileReply, ""))
         assertEquals(listOf(route), page(ann).body<ChatPage>().posts.single().comments.single { it.id == fileReply }.files)
         assertEquals(HttpStatusCode.OK, download(ann, route.id))
