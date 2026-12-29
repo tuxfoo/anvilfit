@@ -40,6 +40,9 @@ kotlin {
 
 tasks.named<Test>("jvmTest") {
     useJUnitPlatform()
+    // Number formatting tests expect English decimal separators.
+    systemProperty("user.language", "en")
+    systemProperty("user.country", "US")
     // Compare the website's English with the server's insights and calorie breakdowns.
     inputs.file(file("../web/src/i18n/en.json")).withPropertyName("webMessages")
 }

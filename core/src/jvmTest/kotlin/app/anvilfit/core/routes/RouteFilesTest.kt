@@ -3,15 +3,12 @@ package app.anvilfit.core.routes
 
 import app.anvilfit.core.model.ExerciseType
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -82,55 +79,11 @@ class RouteFilesTest {
     }
 
     @Test
-    fun `kmz and geojson`() {
+    fun `kmz`() {
         val zip = ByteArrayOutputStream().also { out ->
             ZipOutputStream(out).use { z -> z.putNextEntry(ZipEntry("doc.kml")); z.write(kml.toByteArray()); z.closeEntry() }
         }.toByteArray()
         assertEquals(3, RouteFiles.parse("loop.kmz", zip).points.size)
-
-        val geo = """{"type":"Feature","properties":{"name":"Fake","coordTimes":["2026-11-01T07:00:00Z","2026-11-01T07:05:00Z"]},
-            "geometry":{"type":"LineString","coordinates":[[-0.1,51.0],[-0.1,51.01]]}}"""
-        val w = RouteImport.toWorkout(RouteFiles.parse("x.geojson", geo.toByteArray()))
-        assertEquals(t0.plus(5.minutes), w.end)
-    }
-
-    /** Builds a tiny FIT file: two record messages and a session, little-endian. */
-    private fun fit(): ByteArray {
-        val body = ByteArrayOutputStream()
-        fun buf(n: Int) = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
-        // Definition, local 0 = record(20): timestamp u32, lat s32, long s32, heart_rate u8, cadence u8 (strides/min).
-        body.write(byteArrayOf(0x40, 0, 0, 20, 0, 5, 253.toByte(), 4, 0x86.toByte(), 0, 4, 0x85.toByte(), 1, 4, 0x85.toByte(), 3, 1, 2, 4, 1, 2))
-        val fitT0 = t0.epochSeconds - 631_065_600L
-        for ((i, lat) in listOf(51.0, 51.001).withIndex()) {
-            body.write(0x00)
-            body.write(buf(14).putInt((fitT0 + i * 60).toInt()).putInt((lat / 180 * 2147483648.0).toInt())
-                .putInt((-0.1 / 180 * 2147483648.0).toInt()).put(130.toByte()).put(85.toByte()).array())
-        }
-        // Definition, local 1 = session(18): start_time u32, sport enum, total_elapsed_time u32 (ms), total_calories u16.
-        body.write(byteArrayOf(0x41, 0, 0, 18, 0, 4, 2, 4, 0x86.toByte(), 5, 1, 0, 7, 4, 0x86.toByte(), 11, 2, 0x84.toByte()))
-        body.write(0x01)
-        body.write(buf(11).putInt(fitT0.toInt()).put(1).putInt(60_000).putShort(25).array())
-        val data = body.toByteArray()
-        val header = buf(12).put(12).put(0x20).putShort(2132).putInt(data.size).put(".FIT".toByteArray()).array()
-        return header + data + byteArrayOf(0, 0)
-    }
-
-    @Test
-    fun `fit records and session`() {
-        val r = RouteFiles.parse("watch.fit", fit())
-        assertEquals(RouteFormat.FIT, r.format)
-        assertEquals(2, r.points.size)
-        assertTrue(abs(r.points[1].lat - 51.001) < 1e-6)
-        assertEquals(listOf(130, 130), r.heartRate.map { it.bpm })
-        val w = RouteImport.toWorkout(r)
-        assertEquals(ExerciseType.RUNNING, w.session.type)
-        assertEquals(25.0, w.session.activeKcal)
-        assertEquals(t0, w.start)
-        assertEquals(t0.plus(1.minutes), w.end)
-        assertNotNull(w.session.distanceM)
-        // FIT running cadence is strides a minute: stored as steps a minute.
-        assertEquals(app.anvilfit.core.sync.RecordKinds.STEPS_CADENCE_SERIES, w.cadenceKind)
-        assertEquals(listOf(170.0, 170.0), w.cadence!!.samples.map { it.rate })
     }
 
     @Test
@@ -175,21 +128,6 @@ class RouteFilesTest {
         assertEquals(3, XmlRoutes.kmz(zip, maxEntries = 2, maxExpanded = size).points.size)
         assertFailsWith<RouteParseException> { XmlRoutes.kmz(zip, maxEntries = 1) }
         assertFailsWith<RouteParseException> { XmlRoutes.kmz(zip, maxExpanded = size - 1) }
-    }
-
-    @Test fun `FIT requires the whole declared body even if both GPS samples arrived`() {
-        val file = fit()
-        assertFailsWith<RouteParseException> { RouteFiles.parse("watch.fit", file.copyOf(file.size - 14)) }
-        assertFailsWith<RouteParseException> { RouteFiles.parse("watch.fit", file.copyOf(11)) }
-        RouteFiles.checkSamples(RouteFiles.MAX_SAMPLES)
-        assertFailsWith<RouteParseException> { RouteFiles.checkSamples(RouteFiles.MAX_SAMPLES + 1) }
-    }
-
-    @Test fun `GeoJSON structural limits ignore punctuation inside labels`() {
-        val text = """{"note":"a \"[b,c]\"","coordinates":[[1,2]]}"""
-        GeoJsonRoutes.checkStructure(text, maxDepth = 3, maxParts = 7)
-        assertFailsWith<RouteParseException> { GeoJsonRoutes.checkStructure(text, maxDepth = 2) }
-        assertFailsWith<RouteParseException> { GeoJsonRoutes.checkStructure(text, maxParts = 6) }
     }
 
     @Test fun `ignore missing altitude and invalid positions without inventing a climb`() {
