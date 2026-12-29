@@ -20,7 +20,7 @@ import kotlinx.serialization.Serializable
 
 open class MediaException(message: String) : Exception(message)
 
-/** The account's photo and voice-note storage is full (answered as 413). */
+/** The account's media storage is full (answered as 413). */
 class StorageFullException(message: String) : MediaException(message)
 
 @Serializable
@@ -332,7 +332,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         return threads.any { (thread, author) -> canRead(thread, author) }
     }
 
-    /** Bytes of photos (both sizes) , files and voice notes [owner] has stored. */
+    /** Bytes of photos (both sizes), files and voice notes [owner] has stored. */
     fun usage(owner: UUID): Long = ds.connection.use { it.usage(owner) }
 
     /**
@@ -356,7 +356,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
             st.setObject(1, owner); st.executeQuery().use { it.next(); it.getLong(1) }
         }
 
-    /** Photo storage per account, for admins. */
+    /** Media storage per account, for admins. */
     fun usageByOwner(): Map<String, Long> = ds.connection.use { c ->
         c.createStatement().use { st ->
             st.executeQuery("SELECT owner_id, sum(octet_length(bytes) + coalesce(octet_length(thumb), 0)) FROM media WHERE purpose IN ('photo', 'voice', 'file') AND owner_id IS NOT NULL GROUP BY owner_id").use { rs ->
@@ -463,17 +463,27 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
         var total = 0
         while (true) {
             val rows = ds.connection.use { c ->
-                c.prepareStatement("SELECT id, bytes, thumb FROM media WHERE NOT encrypted LIMIT ?").use { st ->
+                c.prepareStatement("SELECT id, bytes, thumb FROM media WHERE NOT encrypted AND purpose <> 'file' LIMIT ?").use { st ->
                     st.setInt(1, batch)
                     st.executeQuery().use { rs ->
                         generateSequence { if (rs.next()) Triple(rs.getObject(1, UUID::class.java), rs.getBytes(2), rs.getBytes(3)) else null }.toList()
                     }
                 }
             }
-            if (rows.isEmpty()) return total
+            // Large files are encrypted one at a time to keep migration memory bounded.
+            val next = rows.ifEmpty {
+                ds.connection.use { c ->
+                    c.createStatement().use { st ->
+                        st.executeQuery("SELECT id, bytes FROM media WHERE NOT encrypted AND purpose = 'file' LIMIT 1").use { rs ->
+                            if (!rs.next()) return total
+                            listOf(Triple(rs.getObject(1, UUID::class.java), rs.getBytes(2), null))
+                        }
+                    }
+                }
+            }
             ds.connection.use { c ->
                 c.prepareStatement("UPDATE media SET bytes = ?, thumb = ?, encrypted = TRUE WHERE id = ? AND NOT encrypted").use { st ->
-                    for ((id, bytes, thumb) in rows) {
+                    for ((id, bytes, thumb) in next) {
                         st.setBytes(1, crypto.encrypt(id, "full", bytes))
                         st.setBytes(2, thumb?.let { crypto.encrypt(id, "thumb", it) })
                         st.setObject(3, id)
@@ -482,7 +492,7 @@ class MediaStore(private val ds: DataSource, private val crypto: MediaCrypto? = 
                     st.executeBatch()
                 }
             }
-            total += rows.size
+            total += next.size
         }
     }
 
