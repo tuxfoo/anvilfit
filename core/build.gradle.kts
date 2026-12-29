@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
+
 plugins {
     kotlin("multiplatform")
     alias(libs.plugins.kotlin.serialization)
@@ -10,10 +12,12 @@ kotlin {
     jvm()
 
     if (System.getProperty("os.name").startsWith("Mac")) {
+        val framework = XCFramework("AnvilFitCore")
         listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
             target.binaries.framework {
                 baseName = "AnvilFitCore"
                 isStatic = true
+                framework.add(this)
             }
         }
     }

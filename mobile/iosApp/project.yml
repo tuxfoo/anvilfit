@@ -10,6 +10,9 @@ targets:
     type: application
     platform: iOS
     sources: [Sources]
+    dependencies:
+      - framework: ../../core/build/XCFrameworks/debug/AnvilFitCore.xcframework
+        embed: false
     info:
       path: Generated/Info.plist
       properties:
