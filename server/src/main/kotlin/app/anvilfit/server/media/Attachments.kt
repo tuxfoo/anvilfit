@@ -8,6 +8,12 @@ import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.serialization.Serializable
 
+// Reserve photo: UUID references independently of the Markdown layout a client renders.
+private val photoReference = Regex("""(?i)photo\s*:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})""")
+
+internal fun referencedPhotos(text: String?): List<String> =
+    photoReference.findAll(text.orEmpty()).map { it.groupValues[1].lowercase() }.distinct().toList()
+
 @Serializable
 data class StoredFile(val id: String, val name: String, val type: String, val size: Int)
 

@@ -311,7 +311,7 @@ class Comments(private val ds: DataSource) {
         if (input.photos.size > MAX_PHOTOS) throw CommentException("$MAX_PHOTOS photos max")
         if (input.photos.any { runCatching { UUID.fromString(it) }.isFailure }) throw CommentException("bad photo id")
         // Pictures shown in the text are the comment's own, so the usual photo checks cover them.
-        if (app.anvilfit.core.text.CoachText.inlinePhotoIds(body).any { it !in input.photos }) throw CommentException("a picture in the text isn't one of its photos")
+        if (app.anvilfit.server.media.referencedPhotos(body).any { it !in input.photos }) throw CommentException("a picture in the text isn't one of its photos")
         if (input.voice != null && runCatching { UUID.fromString(input.voice) }.isFailure) throw CommentException("bad voice note id")
     }
 
