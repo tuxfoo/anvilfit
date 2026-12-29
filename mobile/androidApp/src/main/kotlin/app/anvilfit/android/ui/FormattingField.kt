@@ -21,7 +21,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
@@ -33,6 +39,8 @@ import app.anvilfit.android.AppError
 import app.anvilfit.android.R
 import app.anvilfit.core.text.CoachText
 import app.anvilfit.core.text.MarkdownEditor
+import app.anvilfit.core.text.CoachText.Style
+import app.anvilfit.core.text.PictureLabels
 
 @Composable
 internal fun CoachTextField(
@@ -59,12 +67,16 @@ internal fun FormattingField(
     var choosing by rememberSaveable { mutableStateOf(false) }
     var preview by rememberSaveable { mutableStateOf(false) }
     var tooLong by remember { mutableStateOf(false) }
+    // A collapsed toggle changes future input without adding empty markers to the draft.
+    var typing by rememberSaveable { mutableStateOf<Style?>(null) }
+    LaunchedEffect(text) { if (field.text != editor.text) typing = null }
     val start = value.selection.min
     val end = value.selection.max
 
     fun applyEdit(edit: CoachText.Edit, added: String? = null) {
         tooLong = edit.text.length > max
         if (tooLong) return
+        typing = null
         val next = MarkdownEditor(edit.text)
         field = TextFieldValue(next.text, TextRange(next.fieldOffset(edit.start), next.fieldOffset(edit.end)))
         onChange(edit.text, added)
@@ -72,7 +84,8 @@ internal fun FormattingField(
     }
 
     val picture = stringResource(R.string.inline_picture_label)
-    val transformation = remember(editor, picture) { pictureTransformation(editor, picture) }
+    val linkColor = MaterialTheme.colorScheme.primary
+    val transformation = remember(editor, picture, linkColor) { pictureTransformation(editor, picture, linkColor) }
     OutlinedTextField(value, { next ->
         if (!plain && start == end && next.selection.start == start + 1 &&
             next.text.length == value.text.length + 1 && next.text.getOrNull(start) == '\n' &&
@@ -82,9 +95,17 @@ internal fun FormattingField(
                 return@OutlinedTextField
             }
         }
-        val md = editor.typed(next.text, next.selection.start)
+        if (!plain && start == end && start > 0 && next.selection.start == start - 1 &&
+            next.text.length == value.text.length - 1 && next.text == value.text.removeRange(start - 1, start)) {
+            editor.removeListPrefix(start)?.let {
+                applyEdit(it)
+                return@OutlinedTextField
+            }
+        }
+        val md = editor.typed(next.text, next.selection.start, typing, start, end)
         tooLong = md.length > max && md.length > text.length
         if (!tooLong) {
+            if (next.text == value.text && next.selection != value.selection || !next.selection.collapsed) typing = null
             field = next
             if (md != text) onChange(md, null)
         }
@@ -102,6 +123,15 @@ internal fun FormattingField(
         }
     }
     val state = remember(editor, start, end) { editor.formatting(start, end) }
+    val bold = typing?.let { it == Style.BOLD } ?: state.bold
+    val italic = typing?.let { it == Style.ITALIC } ?: state.italic
+    fun toggle(style: Style, checked: Boolean) {
+        if (start != end) applyEdit(editor.emphasis(start, end, style == Style.BOLD))
+        else {
+            typing = if (checked) Style.PLAIN else style
+            focus.requestFocus()
+        }
+    }
     Row(Modifier.semantics { isTraversalGroup = true }.horizontalScroll(rememberScrollState())) {
         @Composable fun action(icon: ImageVector, name: Int, available: Boolean = true, checked: Boolean? = null, run: () -> Unit) {
             if (checked != null) IconToggleButton(checked, onCheckedChange = { run() },
@@ -111,8 +141,8 @@ internal fun FormattingField(
                 Icon(icon, stringResource(name))
             }
         }
-        action(Icons.Default.FormatBold, R.string.coach_bold, checked = state.bold) { applyEdit(editor.emphasis(start, end, true)) }
-        action(Icons.Default.FormatItalic, R.string.coach_italic, checked = state.italic) { applyEdit(editor.emphasis(start, end, false)) }
+        action(Icons.Default.FormatBold, R.string.coach_bold, checked = bold) { toggle(Style.BOLD, bold) }
+        action(Icons.Default.FormatItalic, R.string.coach_italic, checked = italic) { toggle(Style.ITALIC, italic) }
         action(Icons.AutoMirrored.Filled.FormatListBulleted, R.string.coach_bullet, checked = state.bullet) { applyEdit(editor.list(start, end, false)) }
         action(Icons.Default.FormatListNumbered, R.string.coach_numbered, checked = state.numbered) { applyEdit(editor.list(start, end, true)) }
         action(Icons.Default.Link, R.string.coach_link) { linking = true }
@@ -163,30 +193,31 @@ internal fun FormattingField(
 }
 
 /** TalkBack and sighted readers get the same label. The IME still edits one atomic character. */
-internal fun pictureTransformation(editor: MarkdownEditor, label: String): VisualTransformation {
-    val positions = editor.text.indices.filter(editor::isPicture)
-    if (positions.isEmpty()) return VisualTransformation.None
-    val extra = label.length - 1
+internal fun pictureTransformation(editor: MarkdownEditor, label: String, linkColor: Color = Color.Unspecified): VisualTransformation {
+    val labels = PictureLabels(editor, label)
+    val display = buildAnnotatedString {
+        append(labels.text)
+        for (span in editor.spans) {
+            val style = when (span.style) {
+                Style.BOLD -> SpanStyle(fontWeight = FontWeight.Bold)
+                Style.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
+                Style.CODE -> SpanStyle(fontFamily = FontFamily.Monospace)
+                Style.LINK -> SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
+                Style.PLAIN -> continue
+            }
+            addStyle(style, labels.displayOffset(span.start), labels.displayOffset(span.end))
+        }
+        for (range in editor.headings) {
+            addStyle(SpanStyle(fontWeight = FontWeight.Bold), labels.displayOffset(range.first), labels.displayOffset(range.last + 1))
+        }
+    }
+    val mapping = object : OffsetMapping {
+        override fun originalToTransformed(offset: Int) = labels.displayOffset(offset)
+        override fun transformedToOriginal(offset: Int) = labels.fieldOffset(offset)
+    }
     return VisualTransformation { input ->
         // Material also transforms empty text when measuring the label.
         if (input.text != editor.text) TransformedText(input, OffsetMapping.Identity)
-        else {
-            val display = buildString {
-                input.text.forEachIndexed { i, c -> if (editor.isPicture(i)) append(label) else append(c) }
-            }
-            TransformedText(AnnotatedString(display), object : OffsetMapping {
-                override fun originalToTransformed(offset: Int) = offset + extra * positions.count { it < offset }
-
-                override fun transformedToOriginal(offset: Int): Int {
-                    var pos = offset
-                    for (start in positions) {
-                        if (pos <= start) break
-                        if (pos <= start + extra) return if (pos - start <= label.length / 2) start else start + 1
-                        pos -= extra
-                    }
-                    return pos
-                }
-            })
-        }
+        else TransformedText(display, mapping)
     }
 }
