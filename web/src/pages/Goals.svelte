@@ -3,6 +3,7 @@
      floor; macros) that end with the calorie and macro targets they give, worked out on the server
      like Today's. It only fills in the ordinary settings, which stay editable by hand afterwards. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { tick } from 'svelte';
   import { latestOnly } from '../lib/latest';
   import { intlLocale, t, type MessageKey } from '../lib/i18n.svelte';
@@ -83,7 +84,9 @@
 
   // Use the same conversions on load and save so rounded display values aren't edits.
   // "Keep" clears an existing target even if the saved weekly change was already zero.
-  const loaded = { ...draft(), goalWeightKg: saved.goalWeightKg };
+  let savedGoal = false;
+  const initialAim = saved.goals.weeklyChangeKg < 0 ? 'lose' : saved.goals.weeklyChangeKg > 0 ? 'gain' : 'keep';
+  let loaded = { ...draft(), goalWeightKg: saved.goalWeightKg };
   const gate = latestOnly();
   async function refresh() {
     const run = gate.start();
@@ -150,12 +153,18 @@
         knownKg = toKg(weightNow, units);
       }
       await saveSettings(settingsDiff(loaded, draft()));
+      savedGoal = true;
       go('today');
     } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
   const fullDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const stepTitle = (s: Step) => t(`goals.step.${s}` as MessageKey);
+
+  keepDraft('Goals', () => !savedGoal && (step !== 'aim' || aim !== initialAim) ? { step, aim, profile, weightNow, goalWeight, pace, activityFactor, mode, earnBack, floorType, floorKcal, macrosOn, proteinPerWeight, loaded } : undefined, (draft) => {
+    ({ step, aim, profile, weightNow, goalWeight, pace, activityFactor, mode, earnBack, floorType, floorKcal, macrosOn, proteinPerWeight, loaded } = draft);
+    if (step === 'review') refresh();
+  });
 </script>
 
 <h1>{t('goals.title')}</h1>

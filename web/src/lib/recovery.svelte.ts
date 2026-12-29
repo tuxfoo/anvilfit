@@ -55,7 +55,7 @@ export function keepDraft<T>(key: string | (() => string), read: () => T | undef
 }
 
 // Default times and amounts alone don't mean someone started an entry.
-export function trackForm<T>(key: string, read: () => T, restore: (fields: T) => void) {
+export function trackForm<T>(key: string | (() => string), read: () => T, restore: (fields: T) => void) {
   let changed = false;
   keepDraft(key, () => changed ? read() : undefined, (fields) => {
     changed = true;

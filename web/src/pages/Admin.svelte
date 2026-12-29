@@ -4,6 +4,7 @@
   Admins only: sign-ups and account roles. The server enforces all of this too.
 -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import ProfilePicture from '../components/ProfilePicture.svelte';
   import { num } from '../lib/format';
   import Trans from '../components/Trans.svelte';
@@ -262,6 +263,10 @@
     brandingCall(() => api.putFile<Branding>('/branding/logo', file), t('admin.logoUploaded')).finally(() => { if (fileInput) fileInput.value = ''; });
   }
   const removeLogo = () => confirm(t('common.deleteLogo')) && brandingCall(() => api.del<Branding>('/branding/logo'), t('admin.logoRemoved'));
+
+  keepDraft('Admin', () => bName !== (branding.name ?? '') || bWelcome !== (branding.welcome ?? '') || (useAccent ? bAccent : null) !== (branding.accentColor ?? null) ? { bName, bWelcome, bAccent, useAccent } : undefined, (draft) => {
+    ({ bName, bWelcome, bAccent, useAccent } = draft);
+  });
 </script>
 
 <h1>{session.me?.isAdmin ? t('admin.titleAdmin') : t('admin.titlePortal')}</h1>

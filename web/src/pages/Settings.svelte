@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { focusOverflow } from '../lib/focus';
   import { t } from '../lib/i18n.svelte';
   import { settingsDiff } from '../lib/settingsDiff';
@@ -92,6 +93,11 @@
     } catch (err) { error = err instanceof Error ? err.message : t('settings.couldNotSave'); }
     finally { saving = false; }
   }
+
+  keepDraft('Settings', () => dirty ? { s, hasProfile, profile, mode, earnBack, floorType, floorKcal, proteinBasis, proteinPerWeight, nutrientGoals, nutrientLimits, goalWeight, loaded, dirty } : undefined, (draft) => {
+    Object.assign(s, draft.s);
+    ({ hasProfile, profile, mode, earnBack, floorType, floorKcal, proteinBasis, proteinPerWeight, nutrientGoals, nutrientLimits, goalWeight, loaded, dirty } = draft);
+  });
 </script>
 
 <h1>{t('settings.title')}</h1>

@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import FileChip from '../components/FileChip.svelte';
   import type { StoredFile } from '../lib/attachments';
   import { accountStep } from '../lib/focus';
@@ -146,7 +147,8 @@
 
   // Password and account deletion.
   let pw = $state({ current: '', next: '', repeat: '' });
-  let name = $state(session.me?.displayName ?? '');
+  let originalName = session.me?.displayName ?? '';
+  let name = $state(originalName);
   let nameMsg = $state(''); let nameError = $state(''); let nameBusy = $state(false);
   async function saveName(e: SubmitEvent) {
     e.preventDefault();
@@ -154,7 +156,7 @@
     nameBusy = true; nameMsg = ''; nameError = '';
     try {
       await api.put('/account/name', { displayName: name.trim() });
-      if (session.me) session.me.displayName = name.trim();
+      if (session.me) originalName = session.me.displayName = name.trim();
       nameMsg = t('account.nameSaved');
     } catch (err) { nameError = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { nameBusy = false; }
@@ -245,6 +247,10 @@
 
   const fmt = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
   let rules = $state<CommunityRules | null>(null);
+
+  keepDraft('Account', () => name.trim() !== originalName ? { name } : undefined, (draft) => {
+    ({ name } = draft);
+  });
 </script>
 
 <Resource read={() => api.get<typeof coaches>('/me/coaches')} apply={(c) => { coaches = c; }} />

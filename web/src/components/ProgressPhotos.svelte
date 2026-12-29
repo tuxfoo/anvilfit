@@ -6,6 +6,7 @@
   Private by default: coaches see only the ones they took unless the member shares them (Account).
 -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { latestOnly } from '../lib/latest';
   import { onceWhileBusy } from '../lib/resilience';
   import { showDialog } from '../lib/dialog';
@@ -114,6 +115,10 @@
     if (!confirm(t('progressPhotos.confirmDelete'))) return;
     try { await api.remove(r, { asMember: !!viewing }); await load(); }
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
+  });
+
+  keepDraft('ProgressPhotos', () => atTouched || note || Object.values(slots).some(Boolean) ? { at, atTouched, atFromPhoto, slots, note } : undefined, (draft) => {
+    ({ at, atTouched, atFromPhoto, slots, note } = draft);
   });
 </script>
 
