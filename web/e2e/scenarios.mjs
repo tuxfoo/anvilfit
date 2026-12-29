@@ -296,6 +296,23 @@ export const scenarios = {
     await t.wait("$('.thread').innerText.includes('First walk')")
     await t.wait(reacted)
     await t.evaluate('audit()')
+    // A pasted picture goes into the text where the cursor is, and arrives shown in the message.
+    await t.fill('.thread .new [role=textbox]', 'Our route')
+    await t.evaluate(`{ const box = $('.thread .new [role=textbox]'); box.focus(); const sel = getSelection(); sel.selectAllChildren(box); sel.collapseToEnd()
+      const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), c => c.charCodeAt(0))
+      const data = new DataTransfer(); data.items.add(new File([png], 'image.png', { type: 'image/png' }))
+      // Firefox empties the files of a scripted ClipboardEvent, so carry them on a plain paste event.
+      const paste = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(paste, 'clipboardData', { value: data })
+      box.dispatchEvent(paste) }`)
+    await t.wait("$('.thread .new .photo-chip img')?.naturalWidth === 1")
+    await t.click('.thread .new .primary')
+    await t.wait("[...document.querySelectorAll('.comment.mine')].at(-1)?.querySelector('figure.inline-photo img')?.naturalWidth === 1")
+    const sent = t.api.messages.at(-1)
+    assert.deepEqual(sent.photos, ['0c0ffee0-0000-4000-8000-00000000beef'])
+    assert.match(sent.body, /^Our route\n+!\[[^\]]*]\(photo:0c0ffee0-0000-4000-8000-00000000beef\)/)
+    // Shown in the text, so not again under it.
+    assert.equal(await t.evaluate("[...document.querySelectorAll('.comment.mine')].at(-1).querySelectorAll('.photos img').length"), 0)
+    await t.evaluate('audit()')
   },
   async keyboard(t) {
     await login(t)
