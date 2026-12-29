@@ -78,6 +78,13 @@ async function checkDialog(t, opener, selector = 'dialog[open]') {
   await t.wait(`!$('${selector}') && document.activeElement === $('${opener}')`)
 }
 
+/** One Attach button in a composer, and its picker shows pictures (the most common attachment) with the files. */
+async function oneAttach(b, form) {
+  const accepts = JSON.parse(await b.evaluate(`JSON.stringify([...document.querySelector('${form}').querySelectorAll('input[type=file]:not([hidden])')].map(i => i.accept))`))
+  assert.equal(accepts.length, 1, `${form} must have one Attach button`)
+  assert.match(accepts[0], /^image\/\*,.*\.pdf/, `${form} Attach must offer pictures and files, got ${accepts[0]}`)
+}
+
 export const scenarios = {
   /** Ultra-wide screens: the page keeps its readable width, centred beside the menu (not hugging the left). */
   async wide(t) {
@@ -179,6 +186,7 @@ export const scenarios = {
     await open(t, 'groups')
     await t.click('.list button')
     await t.wait("document.activeElement === $('main .layout h2') && !!$('main .layout h2')")
+    await oneAttach(t, '.compose')
     await t.fill('.compose [role=textbox]', 'Sunrise walk')
     t.api.rejectPost = true
     await t.click('.compose .primary')
@@ -188,6 +196,7 @@ export const scenarios = {
     assert.equal(t.api.postAttempts, 1)
     await t.click('.compose .primary', true)
     await t.wait("$('.post .avatar img')?.naturalWidth === 1")
+    await oneAttach(t, '.reply')
     await t.wait("$('.post')?.innerText.includes('Sunrise walk') && !$('.compose [role=textbox]').innerText.trim()")
     await t.settle()
     assert.equal(t.api.postAttempts, 2, 'Double click should add only one retry')
@@ -279,6 +288,16 @@ export const scenarios = {
     await t.wait("$('.thread .new [role=alert]')?.innerText.includes('up to 5 MB')")
     await attachNotes(t, '.thread')
     await t.wait("$('.thread .new .file-chip')?.innerText.includes('session notes.txt')")
+    // The same Attach button takes a picture, which goes up as a photo (shrunk, location removed), not as a file.
+    await oneAttach(t, '.thread .new')
+    await t.evaluate(`(async () => {
+      const input = $('.thread .new .file-add input')
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([await (await fetch($('.list .avatar img').src)).blob()], 'walk.png', { type: 'image/png' }))
+      input.files = transfer.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })()`)
+    await t.wait("$('.thread .new .photos .pending') && document.querySelectorAll('.thread .new .file-chip').length === 1")
     await t.fill('.thread .new [role=textbox]', 'Meet at noon')
     // Formatting without Markdown: select the text, press Bold, and it arrives bold.
     await t.evaluate(`{ const box = $('.thread .new [role=textbox]'); box.focus(); const r = document.createRange(); r.selectNodeContents(box)
@@ -286,6 +305,7 @@ export const scenarios = {
     await t.click('.thread .new .bar button[aria-pressed]')
     await t.click('.thread .new .primary')
     await t.wait("$('.comment.mine')?.innerText.includes('Meet at noon') && $('.comment.mine .md strong')?.innerText === 'Meet at noon'")
+    assert.deepEqual([t.api.messages.at(-1).photos, t.api.messages.at(-1).files.map(f => f.name)], [['0c0ffee0-0000-4000-8000-00000000beef'], ['session notes.txt']])
     // Capture the actual blob offered to Firefox without saving into the user's Downloads folder.
     await t.evaluate(`HTMLAnchorElement.prototype.click = function () {
       const name = this.download

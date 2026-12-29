@@ -21,7 +21,6 @@
   import Markdown from '../components/Markdown.svelte';
   import RichEditor from '../components/RichEditor.svelte';
   import { galleryPhotos } from '../lib/markdown';
-  import PhotoAttach from '../components/PhotoAttach.svelte';
   import VoiceNote from '../components/VoiceNote.svelte';
   import VoiceRecorder from '../components/VoiceRecorder.svelte';
   import PhotoGallery from '../components/PhotoGallery.svelte';
@@ -45,6 +44,7 @@
   let replyLimits = $state<Record<string, number>>({});
   let replyFiles = $state<Record<string, StoredFile[]>>({});
   let replyUploads = $state<Record<string, boolean>>({});
+  let replyPhotos = $state<Record<string, string[]>>({});
   let replies = $state<Record<string, string>>({});
   let editing = $state<{ id: string; body: string } | null>(null);
   let picking = $state<string | null>(null);
@@ -52,9 +52,10 @@
 
   keepDraft('groups', () => {
     const composing = Object.values(drafts).some((d) => d.body || d.files.length || d.photos.length || d.voice);
-    if (composing || Object.values(replyFiles).some(f => f.length) || editing || Object.values(replies).some(Boolean)) return { drafts, replies, replyFiles, editing };
+    if (composing || Object.values(replyFiles).some(f => f.length) || Object.values(replyPhotos).some(f => f.length) || editing || Object.values(replies).some(Boolean)) return { drafts, replies, replyFiles, replyPhotos, editing };
   }, (fields) => {
     ({ drafts, replies, replyFiles, editing } = fields);
+    replyPhotos = fields.replyPhotos ?? {};
   });
 
   const base = (g: string) => `/chats/${encodeURIComponent(g)}`;
@@ -156,9 +157,11 @@
   async function reply(p: ChatMessage) {
     const body = replies[p.id]?.trim() ?? '';
     const files = replyFiles[p.id] ?? [];
-    if (!selectedId || replyUploads[p.id] || (!body && !files.length)) return;
-    await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body, files }), () => {
+    const photos = replyPhotos[p.id] ?? [];
+    if (!selectedId || replyUploads[p.id] || (!body && !files.length && !photos.length)) return;
+    await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body, files, photos }), () => {
       replyFiles[p.id] = [];
+      replyPhotos[p.id] = [];
       if (replies[p.id]?.trim() === body) replies[p.id] = '';
     }, 'reply-' + p.id);
   }
@@ -265,8 +268,7 @@
           <form class="compose" onsubmit={post}>
             {#key selectedId}<RichEditor compact errorId={description('post')} disabled={busy} bind:value={draft.body} bind:photos={draft.photos} maxPhotos={4 - draft.files.length} rows={3} maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} label={t('groups.newPost')} />{/key}
             <div class="spread">
-              <span class="adds"><PhotoAttach bind:photos={draft.photos} max={4 - draft.files.length} disabled={busy || uploading} />
-                {#key selectedId}<FileAttach bind:files={draft.files} bind:uploading photos={draft.photos.length} disabled={busy} />{/key}
+              <span class="adds">{#key selectedId}<FileAttach bind:files={draft.files} bind:photos={draft.photos} bind:uploading disabled={busy} />{/key}
                 <VoiceRecorder bind:voice={draft.voice} disabled={busy} /></span>
               <button class="primary" disabled={busy || uploading || (!draft.body.trim() && !draft.photos.length && !draft.files.length && !draft.voice)}>{t('groups.post')}</button>
             </div>
@@ -285,8 +287,8 @@
             {/if}
             <form class="reply" onsubmit={(e) => { e.preventDefault(); reply(p); }}>
               <input aria-describedby={description('reply-' + p.id)} bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder={t('groups.writeComment')} aria-label={t('groups.commentOn', { name: p.author.name })} />
-              <FileAttach bind:files={() => replyFiles[p.id] ?? [], v => replyFiles[p.id] = v} bind:uploading={() => replyUploads[p.id] ?? false, v => replyUploads[p.id] = v} disabled={busy} />
-              <button disabled={busy || replyUploads[p.id] || (!replies[p.id]?.trim() && !replyFiles[p.id]?.length)}>{t('groups.reply')}</button>
+              <FileAttach bind:files={() => replyFiles[p.id] ?? [], v => replyFiles[p.id] = v} bind:photos={() => replyPhotos[p.id] ?? [], v => replyPhotos[p.id] = v} bind:uploading={() => replyUploads[p.id] ?? false, v => replyUploads[p.id] = v} disabled={busy} />
+              <button disabled={busy || replyUploads[p.id] || (!replies[p.id]?.trim() && !replyFiles[p.id]?.length && !replyPhotos[p.id]?.length)}>{t('groups.reply')}</button>
             </form>
           </article>
         {/each}

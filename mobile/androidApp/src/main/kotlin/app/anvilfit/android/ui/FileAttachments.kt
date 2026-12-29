@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -58,17 +59,6 @@ internal fun rememberUpload(): (suspend () -> Unit) -> Unit {
             try { send() } catch (e: Exception) { error = context.errorText(e, R.string.error_save) }
             finally { busy = false }
         }
-    }
-}
-
-@Composable
-internal fun AttachFile(vm: AppViewModel, account: String, enabled: Boolean, onAdd: (StoredFile) -> Unit) {
-    val upload = rememberUpload()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (enabled && uri != null) upload { onAdd(vm.uploadAttachment(account, uri)) }
-    }
-    IconButton(enabled = enabled, onClick = { picker.launch(arrayOf("*/*")) }) {
-        Icon(Icons.Outlined.AttachFile, stringResource(R.string.attach_file))
     }
 }
 
@@ -153,13 +143,54 @@ private fun FileActions(file: StoredFile, read: FileReader, close: () -> Unit) {
         dismissButton = { TextButton(enabled = !busy, onClick = { save.launch(file.name) }) { Text(stringResource(R.string.file_save)) } })
 }
 
+/** What the one Attach button offers: pictures first (the most common), then the file types the server keeps. */
+private val ATTACH_TYPES = arrayOf(
+    "image/*", "application/pdf", "text/plain", "text/csv", "audio/*", "video/mp4", "video/webm",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.oasis.opendocument.presentation",
+)
+
+/**
+ * One Attach button for pictures and files alike. Pictures go to [onPictures] (sent as photos: shrunk, location removed);
+ * anything else is uploaded as a file and goes to [onFiles].
+ */
 @Composable
 internal fun AttachmentButtons(
     vm: AppViewModel, account: String, enabled: Boolean, pictures: List<String>, files: List<StoredFile>,
     onPictures: (List<String>) -> Unit, onFiles: (List<StoredFile>) -> Unit, retained: Int = 0,
 ) {
+    val context = LocalContext.current
+    val upload = rememberUpload()
+    var overflow by remember { mutableStateOf(false) }
     val limit = Attachments.remaining(retained, files.size)
     val canAdd = enabled && pictures.size < limit
-    AddPicturesButton(pictures, canAdd, limit, onPictures)
-    AttachFile(vm, account, canAdd) { onFiles(files + it) }
+    val latestPictures by rememberUpdatedState(pictures)
+    val latestFiles by rememberUpdatedState(files)
+    if (overflow) AlertDialog(onDismissRequest = { overflow = false },
+        text = { ErrorNotice(pluralStringResource(R.plurals.attachment_limit, Attachments.MAX, Attachments.MAX)) },
+        confirmButton = { TextButton(onClick = { overflow = false }) { Text(stringResource(android.R.string.ok)) } })
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!canAdd || uris.isEmpty()) return@rememberLauncherForActivityResult
+        val room = Attachments.remaining(retained + latestPictures.size, latestFiles.size)
+        overflow = uris.size > room
+        val chosen = uris.take(room)
+        val (images, others) = chosen.partition { context.contentResolver.getType(it)?.startsWith("image/") == true }
+        // Pictures are read when the message is sent, which can be after the app was in the background.
+        for (u in images) runCatching {
+            context.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        if (images.isNotEmpty()) onPictures((latestPictures + images.map { it.toString() }).distinct())
+        if (others.isNotEmpty()) upload {
+            var added = latestFiles
+            for (u in others) { added = added + vm.uploadAttachment(account, u); onFiles(added) }
+        }
+    }
+    val full = stringResource(R.string.attachment_full)
+    IconButton(modifier = Modifier.semantics { if (!canAdd && enabled) stateDescription = full },
+        enabled = canAdd, onClick = { picker.launch(ATTACH_TYPES) }) {
+        Icon(Icons.Outlined.AttachFile, stringResource(R.string.attach))
+    }
 }
