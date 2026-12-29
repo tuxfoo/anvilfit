@@ -54,7 +54,7 @@
 
   const name = (p: PersonRef) => p.displayName || p.email;
   const plain = (md: string) => md.replace(/[*_`#>]+/g, '').replace(/^\s*[-+]\s+/gm, '').replace(/\s+/g, ' ').trim();
-  const preview = (c: Conversation) => c.last ? ((s: string) => c.last!.mine ? t('messages.you', { text: s }) : s)(plain(c.last.body) || (c.last.voice ? t('messages.voice') : t('messages.photo'))) : t('messages.none');
+  const preview = (c: Conversation) => c.last ? ((s: string) => c.last!.mine ? t('messages.you', { text: s }) : s)(plain(c.last.body) || (c.last.voice ? t('messages.voice') : c.last.files?.[0]?.name ?? t('messages.photo'))) : t('messages.none');
 </script>
 
 <h1>{t('messages.messages')}</h1>

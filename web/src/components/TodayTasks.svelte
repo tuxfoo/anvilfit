@@ -3,6 +3,9 @@
      in two minutes) with an optional timer, see how earlier attempts went, and talk about them. Coaches
      viewing a member see the coaches' tasks read-only (and can comment); a member's own tasks are theirs alone. -->
 <script lang="ts">
+  import FileChip from './FileChip.svelte';
+  import FileAttach from './FileAttach.svelte';
+  let uploading = $state(false);
   import { focusOverflow } from '../lib/focus';
   import { commentKey, drafts } from '../lib/recovery.svelte';
   import { onceWhileBusy } from '../lib/resilience';
@@ -184,7 +187,7 @@
   }
   async function saveOwn(e: SubmitEvent) {
     e.preventDefault();
-    if (ownBusy) return;
+    if (ownBusy || uploading) return;
     ownBusy = true; ownMsg = ''; error = '';
     const body = { title: ownTitle, details: ownDetails || null, ...fieldsBody(ownFields) }; // with the exercises of a task made from a workout
     try {
@@ -267,9 +270,12 @@
           <label>{tr('tasks.today.notes')} <input bind:value={ownDetails} maxlength="2000" /></label>
         </div>
         <TaskFields bind:form={ownFields} />
-        <PhotoAttach bind:photos={ownFields.photos} />
         <div class="row">
-          <button class="primary" disabled={ownBusy}>{ownEditing ? tr('tasks.today.saveChanges') : tr('tasks.today.add')}</button>
+          <PhotoAttach bind:photos={ownFields.photos} max={4 - ownFields.files.length} disabled={ownBusy || uploading} />
+          {#key ownEditing}<FileAttach bind:files={ownFields.files} photos={ownFields.photos.length} bind:uploading disabled={ownBusy} />{/key}
+        </div>
+        <div class="row">
+          <button class="primary" disabled={uploading || ownBusy}>{ownEditing ? tr('tasks.today.saveChanges') : tr('tasks.today.add')}</button>
           {#if ownEditing}<button type="button" onclick={resetOwn}>{tr('common.cancel')}</button>{/if}
           <span class="small" role="status" class:sr-only={!ownMsg}>{ownMsg}</span>
         </div>
@@ -312,6 +318,7 @@
             {#if t.task.auto}· {t.auto ? tr('tasks.today.doneAuto') : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{tr('tasks.today.soFar', { count: t.progress })}{/if}{/if}
           </div>
           {#if t.task.details}<div class="md small"><Markdown source={t.task.details} /></div>{/if}
+          {#each t.task.files ?? [] as file (file.id)}<FileChip {file} />{/each}
           <PhotoGallery photos={t.task.photos ?? []} alt={tr('tasks.today.picture')} size={88} />
 
           {#if t.task.measure && !parts.length}

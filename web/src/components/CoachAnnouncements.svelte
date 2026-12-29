@@ -2,6 +2,10 @@
 <!-- Announcements from a coach to any mix of members and groups: written with formatting and videos,
      shown on the members' Today page. Members reply privately (Messages). -->
 <script lang="ts">
+  import FileChip from './FileChip.svelte';
+  import type { StoredFile } from '../lib/attachments';
+  import FileAttach from './FileAttach.svelte';
+  let uploading = $state(false);
   import { latestOnly } from '../lib/latest';
   import { onceWhileBusy } from '../lib/resilience';
   import Trans from './Trans.svelte';
@@ -22,6 +26,7 @@
   const MAX = 10000;
   let list = $state<Announcement[] | null>(null);
   let body = $state('');
+  let files = $state<StoredFile[]>([]);
   let photos = $state<string[]>([]);
   let memberIds = $state<string[]>(untrack(() => preset?.memberIds ?? []));
   let groupIds = $state<string[]>(untrack(() => preset?.groupIds ?? []));
@@ -47,10 +52,10 @@
   async function send(e: SubmitEvent) {
     e.preventDefault();
     if (!ready) { error = !body.trim() ? t('coachAnnouncements.writeFirst') : !(memberIds.length + groupIds.length) ? t('coachAnnouncements.chooseWho') : t('coachAnnouncements.tooLong'); return; }
-    if (busy) return;
+    if (busy || uploading) return;
     busy = true; error = ''; saved = '';
     try {
-      const payload = { body, memberIds, groupIds, photos };
+      const payload = { body, memberIds, groupIds, photos, files };
       if (editing) await api.put(`/coach/announcements/${editing.id}`, payload); else await api.post('/coach/announcements', payload);
       saved = editing ? t('coachAnnouncements.updated') : t('coachAnnouncements.posted');
       reset();
@@ -58,9 +63,9 @@
     } catch (err) { error = err instanceof Error ? err.message : t('coachAnnouncements.couldNotPost'); }
     finally { busy = false; }
   }
-  function reset() { editing = null; body = ''; photos = []; memberIds = []; groupIds = []; }
+  function reset() { editing = null; body = ''; photos = []; files = []; memberIds = []; groupIds = []; }
   function edit(a: Announcement) {
-    editing = a; body = a.body; photos = a.photos ?? []; memberIds = a.members.map((m) => m.id); groupIds = a.groups.map((g) => g.id); saved = ''; error = '';
+    editing = a; body = a.body; files = a.files ?? []; photos = a.photos ?? []; memberIds = a.members.map((m) => m.id); groupIds = a.groups.map((g) => g.id); saved = ''; error = '';
     formEl?.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')?.focus({ preventScroll: true });
     formEl?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   }
@@ -78,11 +83,14 @@
     <AudiencePicker errorId={error === t('coachAnnouncements.chooseWho') ? 'coachAnnouncements-error' : undefined} {members} {groups} bind:memberIds bind:groupIds label={t('coachAnnouncements.to')} />
     <RichEditor required errorId={error === t('coachAnnouncements.writeFirst') || error === t('coachAnnouncements.tooLong') ? 'coachAnnouncements-error' : undefined}
       bind:value={body} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
-    <PhotoAttach bind:photos />
+    <div class="row">
+      <PhotoAttach bind:photos max={4 - files.length} disabled={busy || uploading} />
+      {#key editing}<FileAttach bind:files={files} photos={photos.length} bind:uploading disabled={busy} />{/key}
+    </div>
     {#if error}<p class="error small" id="coachAnnouncements-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
     <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
     <div class="row">
-      <button class="primary" disabled={busy}>{editing ? t('coachAnnouncements.saveChanges') : t('coachAnnouncements.post')}</button>
+      <button class="primary" disabled={uploading || busy}>{editing ? t('coachAnnouncements.saveChanges') : t('coachAnnouncements.post')}</button>
       {#if editing}<button type="button" onclick={reset}>{t('common.cancel')}</button>{/if}
     </div>
   </form>
@@ -104,6 +112,7 @@
             </span>
           </div>
           <Markdown source={a.body} />
+          {#each a.files ?? [] as file (file.id)}<FileChip {file} />{/each}
           <PhotoGallery photos={a.photos ?? []} alt={t('coachAnnouncements.pictureAnnouncement')} size={72} />
         </li>
       {/each}

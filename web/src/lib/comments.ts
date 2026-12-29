@@ -5,7 +5,7 @@ import type { SyncRecord } from './types';
 
 export interface Comment {
   id: string; recordId: string; author: PersonRef | null; mine: boolean;
-  body: string; photos: string[]; createdAt: string; editedAt?: string | null;
+  body: string; photos: string[]; files?: import('./attachments').StoredFile[]; createdAt: string; editedAt?: string | null;
   /** A voice note (media id). */
   voice?: string | null;
 }

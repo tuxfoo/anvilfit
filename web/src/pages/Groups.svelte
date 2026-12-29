@@ -2,6 +2,10 @@
 <!-- Group chats: for each group whose coach turned it on, its coaches and members post (with pictures),
      comment on posts and react. Members see each other's names only. -->
 <script lang="ts">
+  import FileChip from '../components/FileChip.svelte';
+  import type { StoredFile } from '../lib/attachments';
+  import FileAttach from '../components/FileAttach.svelte';
+  let uploading = $state(false);
   import { selectConversation, focusConversation, focusOnOpen, reactionPicker } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { keepDraft } from '../lib/recovery.svelte';
@@ -31,21 +35,23 @@
   let busy = $state(false);
   const selectedId = $derived(route.params.get('g'));
   // A draft must stay with its group, even while a post is in flight.
-  type Draft = { body: string; photos: string[]; voice: string | null };
+  type Draft = { body: string; photos: string[]; files: StoredFile[]; voice: string | null };
   let drafts = $state<Record<string, Draft>>({});
   const draft = $derived(drafts[selectedId ?? '']);
   const replyBatch = 20;
   let replyLimits = $state<Record<string, number>>({});
+  let replyFiles = $state<Record<string, StoredFile[]>>({});
+  let replyUploads = $state<Record<string, boolean>>({});
   let replies = $state<Record<string, string>>({});
   let editing = $state<{ id: string; body: string } | null>(null);
   let picking = $state<string | null>(null);
   let reportDialog: ReportDialog;
 
   keepDraft('groups', () => {
-    const composing = Object.values(drafts).some((d) => d.body || d.photos.length || d.voice);
-    if (composing || editing || Object.values(replies).some(Boolean)) return { drafts, replies, editing };
+    const composing = Object.values(drafts).some((d) => d.body || d.files.length || d.photos.length || d.voice);
+    if (composing || Object.values(replyFiles).some(f => f.length) || editing || Object.values(replies).some(Boolean)) return { drafts, replies, replyFiles, editing };
   }, (fields) => {
-    ({ drafts, replies, editing } = fields);
+    ({ drafts, replies, replyFiles, editing } = fields);
   });
 
   const base = (g: string) => `/chats/${encodeURIComponent(g)}`;
@@ -115,7 +121,7 @@
   loadChats();
   $effect(() => {
     const id = selectedId;
-    if (id) untrack(() => { drafts[id] ??= { body: '', photos: [], voice: null }; });
+    if (id) untrack(() => { drafts[id] ??= { body: '', photos: [], files: [], voice: null }; });
     error = ''; editing = null; replyLimits = {}; loadPage();
   });
   // New posts from others show up while the page is open.
@@ -138,16 +144,18 @@
   }
   async function post(e: SubmitEvent) {
     e.preventDefault();
-    if (!selectedId || (!draft.body.trim() && !draft.photos.length && !draft.voice)) return;
+    if (!selectedId || uploading || (!draft.body.trim() && !draft.photos.length && !draft.files.length && !draft.voice)) return;
     const id = selectedId;
     await act(() => api.post(`${base(id)}/posts`, draft), () => {
-      drafts[id] = { body: '', photos: [], voice: null };
+      drafts[id] = { body: '', photos: [], files: [], voice: null };
     }, 'post');
   }
   async function reply(p: ChatMessage) {
-    const body = replies[p.id]?.trim();
-    if (!selectedId || !body) return;
-    await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body }), () => {
+    const body = replies[p.id]?.trim() ?? '';
+    const files = replyFiles[p.id] ?? [];
+    if (!selectedId || replyUploads[p.id] || (!body && !files.length)) return;
+    await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body, files }), () => {
+      replyFiles[p.id] = [];
       if (replies[p.id]?.trim() === body) replies[p.id] = '';
     }, 'reply-' + p.id);
   }
@@ -201,6 +209,7 @@
     {#if m.body}<Markdown source={m.body} />{/if}
   {/if}
   {#if m.photos.length}<PhotoGallery photos={m.photos} alt={t('groups.pictureFrom', { name: m.author.name })} size={isPost ? 140 : 80} />{/if}
+  {#each m.files ?? [] as file (file.id)}<FileChip {file} />{/each}
   {#if m.voice}<VoiceNote id={m.voice} label={t('voice.from', { name: m.author.name })} />{/if}
   <div class="tools small">
     {#each m.reactions as r (r.emoji)}
@@ -253,8 +262,10 @@
           <form class="compose" onsubmit={post}>
             <textarea aria-describedby={description('post')} disabled={busy} bind:value={draft.body} rows="3" maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} aria-label={t('groups.newPost')}></textarea>
             <div class="spread">
-              <span class="adds"><PhotoAttach bind:photos={draft.photos} disabled={busy} /><VoiceRecorder bind:voice={draft.voice} disabled={busy} /></span>
-              <button class="primary" disabled={busy || (!draft.body.trim() && !draft.photos.length && !draft.voice)}>{t('groups.post')}</button>
+              <span class="adds"><PhotoAttach bind:photos={draft.photos} max={4 - draft.files.length} disabled={busy || uploading} />
+                {#key selectedId}<FileAttach bind:files={draft.files} bind:uploading photos={draft.photos.length} disabled={busy} />{/key}
+                <VoiceRecorder bind:voice={draft.voice} disabled={busy} /></span>
+              <button class="primary" disabled={busy || uploading || (!draft.body.trim() && !draft.photos.length && !draft.files.length && !draft.voice)}>{t('groups.post')}</button>
             </div>
           </form>
         </div>
@@ -271,7 +282,8 @@
             {/if}
             <form class="reply" onsubmit={(e) => { e.preventDefault(); reply(p); }}>
               <input aria-describedby={description('reply-' + p.id)} bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder={t('groups.writeComment')} aria-label={t('groups.commentOn', { name: p.author.name })} />
-              <button disabled={busy || !replies[p.id]?.trim()}>{t('groups.reply')}</button>
+              <FileAttach bind:files={() => replyFiles[p.id] ?? [], v => replyFiles[p.id] = v} bind:uploading={() => replyUploads[p.id] ?? false, v => replyUploads[p.id] = v} disabled={busy} />
+              <button disabled={busy || replyUploads[p.id] || (!replies[p.id]?.trim() && !replyFiles[p.id]?.length)}>{t('groups.reply')}</button>
             </form>
           </article>
         {/each}
@@ -308,8 +320,8 @@
   .link { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; font: inherit; }
   .link.danger { color: var(--danger, #b3261e); }
   .comments { list-style: none; margin: 4px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--border); display: grid; gap: 10px; }
-  .reply { display: flex; gap: 8px; margin-top: 4px; }
-  .reply input { flex: 1; min-width: 0; }
+  .reply { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+  .reply input { flex: 1 1 10rem; min-width: 0; }
   .edit { display: grid; gap: 6px; }
   .row { display: flex; gap: 8px; }
   .small-btn { padding: 3px 10px; font-size: 0.8rem; }

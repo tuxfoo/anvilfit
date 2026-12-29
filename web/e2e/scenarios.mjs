@@ -244,9 +244,24 @@ export const scenarios = {
     await t.click('.list button')
     await t.wait("document.activeElement === $('main .layout h2') && !!$('main .layout h2')")
     await t.wait("$('.thread')?.innerText.includes('Walk number 50') && !$('.list .unread')")
+    await t.evaluate(`(() => {
+      const input = $('.thread .file-add input')
+      const transfer = new DataTransfer()
+      transfer.items.add(new File(['Walk together'], 'session notes.txt', { type: 'text/plain' }))
+      input.files = transfer.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })()`)
+    await t.wait("$('.thread .new .file-chip')?.innerText.includes('session notes.txt')")
     await t.fill('.thread .new textarea', 'Meet at noon')
     await t.click('.thread .new .primary')
     await t.wait("$('.comment.mine')?.innerText.includes('Meet at noon')")
+    // Capture the actual blob offered to Firefox without saving into the user's Downloads folder.
+    await t.evaluate(`HTMLAnchorElement.prototype.click = function () {
+      const name = this.download
+      fetch(this.href).then(r => r.text()).then(text => window.downloaded = [name, text].join('|'))
+    }`)
+    await t.click('.comment.mine .download')
+    await t.wait("window.downloaded === 'session notes.txt|Walk together'")
     await t.click('.comment.mine .acts button.link')
     await t.wait("document.activeElement === $('.comment.mine textarea')")
     await t.fill('.comment.mine textarea', 'Meet at one')
@@ -349,7 +364,7 @@ export const scenarios = {
     assert.equal(await t.evaluate("!!$('main li > .bar')"), false)
     // No coach assigned yet. Opt out before the first assignment and check a fresh session.
     await open(t, 'account')
-    await t.wait("$('main').innerText.includes('Only photos linked to imported records are restored, up to your storage limit.')")
+    await t.wait("$('main').innerText.includes('You can restore your files as private downloads and photos linked to imported records, up to your storage limit.')")
     t.api.rejectSettings = true
     await t.click('fieldset.share input[value=sleep]')
     await t.wait("$('main [role=alert]')?.innerText.includes('Settings unavailable')")

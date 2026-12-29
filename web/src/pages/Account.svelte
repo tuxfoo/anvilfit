@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import FileChip from '../components/FileChip.svelte';
+  import type { StoredFile } from '../lib/attachments';
   import { accountStep } from '../lib/focus';
   import ProfilePicture from '../components/ProfilePicture.svelte';
   import { latestOnly } from '../lib/latest';
@@ -95,6 +97,17 @@
   let file = $state<File | null>(null);
   let preview = $state<ImportPreview | null>(null);
   let chosen = $state<Record<string, boolean>>({});
+  let includeFiles = $state(false);
+  let restored = $state<StoredFile[] | null>(null);
+  async function showFiles() {
+    try { restored = await api.get<StoredFile[]>('/account/files'); }
+    catch { error = t('common.downloadFailed'); }
+  }
+  async function removeFile(file: StoredFile) {
+    if (!confirm(t('files.confirm', { name: file.name }))) return;
+    try { await api.del('/account/files/' + file.id); await showFiles(); }
+    catch { error = t('common.somethingWrong'); }
+  }
   let includeSettings = $state(false);
   let since = $state<'all' | '30' | '90' | '365' | 'custom'>('all');
   let customSince = $state(addDays(todayIn(tz()), -30));
@@ -201,7 +214,7 @@
     try {
       preview = await api.upload<ImportPreview>('/account/import/preview', file);
       chosen = Object.fromEntries(preview.categories.map((c) => [c.kind, true]));
-      includeSettings = false;
+      includeSettings = false; includeFiles = !!preview.files;
     } catch (err) { fileError = err instanceof Error ? err.message : t('account.couldNotRead'); }
     finally { busy = false; }
   }
@@ -216,10 +229,11 @@
     if (!file) return;
     if (busy) return;
     busy = true; error = ''; result = null;
-    const q = new URLSearchParams({ kinds: kinds.join(','), settings: String(includeSettings) });
+    const q = new URLSearchParams({ kinds: kinds.join(','), settings: String(includeSettings), files: String(includeFiles) });
     if (sinceDate) q.set('since', sinceDate);
     try {
       result = await api.upload<ImportResult>(`/account/import?${q}`, file);
+      if (result.filesImported) await showFiles();
       if (result.settingsImported) {
         profileRevision++;
         await loadSession();
@@ -375,6 +389,12 @@
 
   <section class="card">
     <h2>{t('account.import')}</h2>
+    <button type="button" onclick={showFiles}>{t('files.restored')}</button>
+    {#if restored}
+      {#each restored as file (file.id)}
+        <div class="row"><FileChip {file} /><button type="button" class="danger" onclick={() => removeFile(file)} aria-label={t('files.remove', { name: file.name })}>{t('common.delete')}</button></div>
+      {:else}<p role="status">{t('files.none')}</p>{/each}
+    {/if}
     <p class="muted small">{t('account.importAnvilfitExportYoull')}</p>
     <input type="file" accept=".zip,application/zip" disabled={busy} onchange={pick} aria-label={t('account.exportFile')} aria-describedby={fileError ? 'file-error' : undefined} />
     {#if fileError}<p id="file-error" role="alert" class="error small">{fileError}</p>{/if}
@@ -394,6 +414,9 @@
               <span><strong>{tx(`kind.${c.kind}`, c.label)}</strong> <span class="muted">{t('account.importCategory', { count: c.count, from: fmt(c.from), to: fmt(c.to) })}</span></span>
             </label>
           {/each}
+          {#if preview.files}
+            <label class="check"><input type="checkbox" bind:checked={includeFiles} /> {t('files.import', { count: preview.files })}</label>
+          {/if}
           {#if preview.hasSettings}
             <label class="check"><input type="checkbox" bind:checked={includeSettings} /> <span><strong>{t('account.settings')}</strong> <span class="muted">{t('account.replacesAccountsProfileGoals')}</span></span></label>
           {/if}
@@ -407,7 +430,7 @@
           </div>
           {#if since === 'custom'}<label class="date">{t('account.from')} <input type="date" bind:value={customSince} /></label>{/if}
         </fieldset>
-        <div><button class="primary" onclick={doImport} disabled={busy || (!kinds.length && !includeSettings)}>{busy ? t('account.importing') : t('account.import')}</button></div>
+        <div><button class="primary" onclick={doImport} disabled={busy || (!kinds.length && !includeSettings && !includeFiles)}>{busy ? t('account.importing') : t('account.import')}</button></div>
       </div>
     {/if}
 

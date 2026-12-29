@@ -117,8 +117,8 @@ export interface HrTimelineResponse {
 }
 
 export interface ImportCategory { kind: string; label: string; count: number; from: string; to: string }
-export interface ImportPreview { exportedAt: string; categories: ImportCategory[]; hasSettings: boolean }
-export interface ImportResult { imported: number; unchanged: number; skipped: number; rejected: number; settingsImported: boolean }
+export interface ImportPreview { files?: number; exportedAt: string; categories: ImportCategory[]; hasSettings: boolean }
+export interface ImportResult { filesImported?: number; imported: number; unchanged: number; skipped: number; rejected: number; settingsImported: boolean }
 
 export const KINDS = {
   heartRate: 'heart_rate_series',

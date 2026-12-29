@@ -25,7 +25,7 @@
   let mapError = $state('');
   let mapMessage = $state('');
 
-  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; foodLookup: boolean; bookings: boolean }
+  interface InstanceSettings { registrationOpen: boolean; map: MapSettings; photoQuotaMb: number; fileLimitMb: number; foodLookup: boolean; bookings: boolean }
   interface UserSummary { picture?: string | null; id: string; email: string; displayName: string; role: Role; createdAt: string; disabled: boolean; twoFactor?: boolean }
 
   const ROLES: Role[] = ['MEMBER', 'COACH', 'ADMIN'];
@@ -59,6 +59,7 @@
     return () => { ++tseq; clearTimeout(tTimer); };
   });
   let storage = $state<Record<string, number>>({});
+  let fileLimit = $state(25);
   let quota = $state<number | null>(null);
   let quotaError = $state('');
   let quotaMessage = $state('');
@@ -94,6 +95,7 @@
       ]);
       mapForm = { ...settings!.map };
       quota = settings!.photoQuotaMb;
+      fileLimit = settings!.fileLimitMb ?? 25;
       storage = await api.get<Record<string, number>>('/admin/storage');
     } catch (e) { error = e instanceof Error ? e.message : t('admin.couldNotLoad'); }
   }
@@ -119,7 +121,7 @@
     if (busy) return;
     busy = true; quotaError = ''; quotaMessage = '';
     try {
-      settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota });
+      settings = await api.put<InstanceSettings>('/admin/settings', { ...settings, photoQuotaMb: quota, fileLimitMb: fileLimit });
       quotaMessage = quota ? t('admin.quotaSaved', { count: quota }) : t('admin.quotaNone');
     } catch (err) { quotaError = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
@@ -345,6 +347,7 @@
           <h2>{t('admin.photoStorage')}</h2>
           {#if settings}
             <form class="row quota" onsubmit={saveQuota}>
+              <label>{t('files.limit')} <input type="number" min="1" max="25" required bind:value={fileLimit} aria-describedby={quotaError ? 'quota-error' : undefined} /></label>
               <label>{t('admin.perAccountMb0')} <input type="number" min="0" max="10000000" bind:value={quota} aria-describedby={quotaError ? 'quota-error' : undefined} required /></label>
               <button class="primary" disabled={busy}>{t('common.save')}</button>
             </form>

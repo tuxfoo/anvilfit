@@ -1,6 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Tasks a coach sets for any mix of members and groups (details with formatting and videos), and today's progress on them. -->
 <script lang="ts">
+  import FileChip from './FileChip.svelte';
+  import FileAttach from './FileAttach.svelte';
+  let uploading = $state(false);
   import { latestOnly } from '../lib/latest';
   import { onceWhileBusy } from '../lib/resilience';
   import Trans from './Trans.svelte';
@@ -49,7 +52,7 @@
     e.preventDefault();
     error = ''; saved = '';
     if (!memberIds.length && !groupIds.length) { error = tr('coachTasks.chooseWho'); return; }
-    if (busy) return;
+    if (busy || uploading) return;
     busy = true;
     const auto = !canAuto ? null : form.auto === 'steps' ? { kind: 'steps', target: form.steps } : form.auto === 'workout' ? { kind: 'workout' } : null;
     const body = { title: form.title, details: form.details || null, ...fieldsBody(fields), auto };
@@ -106,11 +109,14 @@
     <TaskFields bind:form={fields} allowParts />
     <div class="details"><span class="lbl">{tr('coachTasks.detailsOptional')}</span>
       <RichEditor bind:value={form.details} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
-    <PhotoAttach bind:photos={fields.photos} label={tr('coachTasks.addPicture')} />
+    <div class="row">
+      <PhotoAttach bind:photos={fields.photos} label={tr('coachTasks.addPicture')} max={4 - fields.files.length} disabled={busy || uploading} />
+      {#key editing}<FileAttach bind:files={fields.files} photos={fields.photos.length} bind:uploading disabled={busy} />{/key}
+    </div>
     {#if error}<p class="error small" id="coachTasks-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{tr('common.reload')}</button></p>{/if}
     <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
     <div class="row">
-      <button class="primary" disabled={busy || !members.length}>{editing ? tr('coachTasks.saveChanges') : tr('coachTasks.setTask')}</button>
+      <button class="primary" disabled={uploading || busy || !members.length}>{editing ? tr('coachTasks.saveChanges') : tr('coachTasks.setTask')}</button>
       {#if editing}<button type="button" onclick={cancelEdit}>{tr('common.cancel')}</button>{/if}
     </div>
   </form>
@@ -120,6 +126,7 @@
     <ul>
       {#each progress as p (p.task.id)}
         <li>
+          {#each p.task.files ?? [] as file (file.id)}<FileChip {file} />{/each}
           <div class="spread"><strong>{p.task.title}</strong>{#if p.done.length || p.notDone.length}<span class="small">{tr('coachTasks.doneOf', { done: p.done.length, count: p.done.length + p.notDone.length })}</span>{/if}</div>
           {#if p.done.length || p.notDone.length}
           <div class="bar" aria-hidden="true"><span style:width={`${(p.done.length / (p.done.length + p.notDone.length)) * 100}%`}></span></div>
@@ -136,6 +143,7 @@
     <ul>
       {#each tasks as t (t.id)}
         <li class="spread">
+          {#each t.files ?? [] as file (file.id)}<FileChip {file} />{/each}
           <span><strong>{t.title}</strong> <span class="small muted">· {who(t)} · {repeatLabel(t)}{t.until ? tr('tasks.today.until', { date: calendarDate(t.until) }) : ''}{t.auto ? tr('coachTasks.autoPart', { text: autoLabel(t.auto) ?? '' }) : ''}{shape(t)}{t.createdBy && t.createdBy.id !== session.me?.userId ? tr('coachTasks.setBy', { name: t.createdBy.displayName || t.createdBy.email }) : ''}</span></span>
           <span class="row">
             <button class="small-btn" onclick={() => startEdit(t)}>{tr('common.edit')}</button>
