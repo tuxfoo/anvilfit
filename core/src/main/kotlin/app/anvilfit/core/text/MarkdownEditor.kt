@@ -2,6 +2,7 @@
 package app.anvilfit.core.text
 
 import app.anvilfit.core.text.CoachText.Edit
+import app.anvilfit.core.text.CoachText.picture
 
 /**
  * A native field edits [text]. Only toolbar actions emit Markdown syntax. Hide escaping backslashes
@@ -34,7 +35,10 @@ class MarkdownEditor(private val source: String) {
         val right = text.commonSuffixWith(next).length.coerceAtMost(minOf(text.length, next.length) - left)
         val from = offsets[left]
         val to = offsets[text.length - right]
-        val inserted = literal(next.substring(left, next.length - right))
+        // A picture must remain on a line of its own, including when backspacing over a line break.
+        var inserted = literal(next.substring(left, next.length - right))
+        if (isPicture(left - 1) && (inserted.firstOrNull() ?: source.getOrNull(to)) != '\n') inserted = "\n$inserted"
+        if (isPicture(text.length - right) && (inserted.lastOrNull() ?: source.getOrNull(from - 1)) != '\n') inserted += "\n"
         val result = source.replaceRange(from, to, inserted)
         // A space typed after '-' (or a newline inserted before it) can turn old prose into a list.
         return block.replace(result) { match ->
@@ -46,12 +50,43 @@ class MarkdownEditor(private val source: String) {
         }
     }
 
+    private fun isPicture(index: Int) = text.getOrNull(index) == '▣' && offsets[index + 1] - offsets[index] > 2
+
+    /** Continue a toolbar list on Enter. A second Enter on an empty item ends it. */
+    fun continueList(cursor: Int): Edit? {
+        val pos = offsets[cursor]
+        val start = source.lastIndexOf('\n', pos - 1) + 1
+        val line = source.substring(start, pos)
+        val prefix = listPrefix.find(line)?.value ?: return null
+        if (line == prefix && (pos == source.length || source[pos] == '\n')) {
+            return Edit(source.removeRange(start, pos), start, start)
+        }
+        val number = prefix.trim().dropLast(1).toIntOrNull()
+        val next = if (number == null) "\n- " else "\n${number.toLong() + 1}. "
+        return Edit(source.replaceRange(pos, pos, next), pos + next.length, pos + next.length)
+    }
+
     fun emphasis(start: Int, end: Int, bold: Boolean): Edit {
         val mark = if (bold) "**" else "*"
         var a = offsets[start]
         var b = offsets[end]
         while (a < b && source[a].isWhitespace()) a++
         while (b > a && source[b - 1].isWhitespace()) b--
+        val selection = source.substring(a, b)
+        if ('\n' in selection || picture.matches(selection)) {
+            val formatted = selection.split('\n').joinToString("\n") { line ->
+                if (line.isBlank() || picture.matches(line.trim())) line else {
+                    val first = listPrefix.find(line)?.value?.length ?: line.indexOfFirst { !it.isWhitespace() }
+                    CoachText.format(line, first, line.trimEnd().length.coerceAtLeast(first), mark, mark).text
+                }
+            }
+            return Edit(source.replaceRange(a, b, formatted), a, a + formatted.length)
+        }
+        // After typing inside empty markers, pressing the same button again resumes plain typing.
+        if (a == b && source.startsWith(mark, a) && source.getOrNull(a - 1) != '*' &&
+            source.getOrNull(a + mark.length) != '*' && source.substring(0, a).substringAfterLast('\n').contains(mark)) {
+            return Edit(source, a + mark.length, a + mark.length)
+        }
         return CoachText.format(source, a, b, mark, mark)
     }
 
@@ -92,7 +127,6 @@ class MarkdownEditor(private val source: String) {
         private fun literal(value: String) = special.replace(value) { "\\" + it.value }
         private val block = Regex("""^([^\S\n]*(?:\d+(?=[.)])|(?=[#-])))(-|#{1,4}|[.)])(?=[^\S\n])""", RegexOption.MULTILINE)
         private val listPrefix = Regex("""^\s*(?:[-*]|\d+[.)])\s+""")
-        private val picture = Regex("""!\[[^\]\n]{0,200}]\(photo:[a-f0-9-]{36}\)""")
         private val http = Regex("""https?://[^\s/?#)]+[^\s]*""")
     }
 }

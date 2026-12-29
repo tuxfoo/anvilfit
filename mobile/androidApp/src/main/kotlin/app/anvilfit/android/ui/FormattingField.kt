@@ -67,6 +67,14 @@ internal fun FormattingField(
     }
 
     OutlinedTextField(value, { next ->
+        if (!plain && start == end && next.selection.start == start + 1 &&
+            next.text.length == value.text.length + 1 && next.text.getOrNull(start) == '\n' &&
+            next.text.removeRange(start, start + 1) == value.text) {
+            editor.continueList(start)?.let {
+                applyEdit(it)
+                return@OutlinedTextField
+            }
+        }
         val md = editor.typed(next.text, next.selection.start)
         tooLong = md.length > max && md.length > text.length
         if (!tooLong) {

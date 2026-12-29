@@ -9,7 +9,8 @@ object CoachText {
     data class Line(val spans: List<Span>, val heading: Boolean = false, val photo: String? = null)
 
     /** ![alt](photo:<uuid>) on a line of its own: one of the post's photos, shown in the text. */
-    private val photoLine = Regex("^\\s*!\\[([^\\]\\n]{0,200})]\\(photo:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\)\\s*$")
+    internal val picture = Regex("!\\[([^\\]\\n]{0,200})]\\(photo:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\)")
+    private val photoLine = Regex("^\\s*${picture.pattern}\\s*$")
 
     /** The photos the text shows itself, in order, each once. They must be among the post's photos. */
     fun inlinePhotoIds(source: String?): List<String> =
@@ -36,10 +37,16 @@ object CoachText {
     fun format(text: String, start: Int, end: Int, prefix: String, suffix: String): Edit {
         if (prefix == suffix && prefix in listOf("*", "**")) {
             val n = prefix.length
+            fun marker(i: Int): Boolean {
+                if (text.getOrNull(i) != '*') return false
+                var j = i
+                while (text.getOrNull(j - 1) == '\\') j--
+                return (i - j) % 2 == 0
+            }
             fun marked(a: Int, b: Int) = a >= 0 && b <= text.length && b - a >= 2 * n &&
                 text.startsWith(prefix, a) && text.startsWith(prefix, b - n) &&
-                text.getOrNull(a - 1) != '*' && text.getOrNull(b) != '*' &&
-                (b - a == 2 * n || (text[a + n] != '*' && text[b - n - 1] != '*'))
+                marker(a) && marker(b - n) && !marker(a - 1) && !marker(b) &&
+                (b - a == 2 * n || (!marker(a + n) && !marker(b - n - 1)))
             if (marked(start - n, end + n)) return Edit(
                 text.removeRange(end, end + n).removeRange(start - n, start), start - n, end - n)
             if (marked(start, end)) return Edit(
