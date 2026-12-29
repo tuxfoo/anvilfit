@@ -1311,7 +1311,7 @@
     <string name="messages_picture">Picture</string>
     <string name="messages_write">Write to %1$s</string>
     <string name="messages_send">Send</string>
-    <string name="pictures_add">Add pictures</string>
+    <string name="pictures_add">Attach picture</string>
     <string name="voice_record">Record a voice note</string>
     <string name="voice_recording">Recording… %1$s</string>
     <string name="voice_stop">Stop</string>
@@ -1883,7 +1883,7 @@
     <string name="file_download">Could not download this file. Check your connection and access.</string>
     <string name="file_open">Open</string>
     <string name="file_no_viewer">No app could open this file. Try Save instead.</string>
-    <string name="insert_photo">Insert picture into text</string>
+    <string name="insert_photo">Picture in text</string>
     <string name="inline_too_long">Shorten the text before inserting a picture.</string>
     <string name="inline_missing">A picture in the text is missing. Remove its line or insert the picture again.</string>
     <string name="inline_picture_label">[Picture]</string>

@@ -116,7 +116,7 @@ internal fun FormattingField(
         action(Icons.AutoMirrored.Filled.FormatListBulleted, R.string.coach_bullet, checked = state.bullet) { applyEdit(editor.list(start, end, false)) }
         action(Icons.Default.FormatListNumbered, R.string.coach_numbered, checked = state.numbered) { applyEdit(editor.list(start, end, true)) }
         action(Icons.Default.Link, R.string.coach_link) { linking = true }
-        action(Icons.Default.AddPhotoAlternate, R.string.insert_photo, canInsert) {
+        action(Icons.Default.Image, R.string.insert_photo, canInsert) {
             if (fixedPhotos != null) choosing = true
             else picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
