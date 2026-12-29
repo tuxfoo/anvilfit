@@ -83,8 +83,10 @@ internal fun FileChips(files: List<StoredFile>, read: FileReader, remove: ((Stor
         Row(verticalAlignment = Alignment.CenterVertically) {
             AssistChip(onClick = { show = true }, modifier = Modifier.weight(1f, fill = false),
                 leadingIcon = { Icon(icon, null) }, label = {
-                    Text(file.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(" · ${Attachments.size(file.size)}")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(file.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(" · ${Attachments.size(file.size)}")
+                    }
                 })
             if (remove != null) IconButton(onClick = { remove(file) }) {
                 Icon(Icons.Outlined.Close, stringResource(R.string.common_remove))

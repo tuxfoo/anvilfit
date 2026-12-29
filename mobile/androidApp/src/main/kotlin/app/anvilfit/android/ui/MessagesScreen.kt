@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Coach–member messages (from the server): the conversations, then one of them, read and written
- * as text. Pictures show (tap for full size) and voice notes play here; up to 4 pictures can go with a
+ * as text. Pictures show (tap for full size) and voice notes play here; up to 4 pictures and files can go with a
  * message, and a voice note recorded here.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -163,7 +163,9 @@ fun MessagesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, with: Strin
 
 private fun preview(res: android.content.res.Resources, c: ConversationRow): String {
     val m = c.last ?: return ""
-    val text = plain(m.body).ifEmpty { res.getString(if (m.voice != null) R.string.messages_voice else R.string.messages_photo) }
+    val text = plain(m.body).ifEmpty {
+        m.files.firstOrNull()?.name ?: res.getString(if (m.voice != null) R.string.messages_voice else R.string.messages_photo)
+    }
     return if (m.mine) res.getString(R.string.messages_you, text) else text
 }
 
