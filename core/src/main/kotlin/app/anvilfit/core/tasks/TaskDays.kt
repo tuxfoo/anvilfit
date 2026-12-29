@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.core.tasks
 
+import app.anvilfit.core.media.StoredFile
 import app.anvilfit.core.model.UnitSystem
 import kotlinx.serialization.Serializable
 import kotlin.math.floor
@@ -56,6 +57,7 @@ data class TaskInfo(
     val until: String? = null,
     /** Pictures the coach attached (media ids, readable by everyone the task reaches). */
     val photos: List<String> = emptyList(),
+    val files: List<StoredFile> = emptyList(),
     val members: List<TaskPerson> = emptyList(),
     val groups: List<TaskGroup> = emptyList(),
     // Older servers returned only the single recipient.
@@ -103,6 +105,7 @@ data class OwnTask(
     val measure: Measure? = null,
     val parts: List<TaskPart> = emptyList(),
     val photos: List<String> = emptyList(),
+    val files: List<StoredFile> = emptyList(),
 ) {
     val canAuto get() = repeat != "WEEKLY" && measure == null && parts.isEmpty()
 
@@ -130,7 +133,7 @@ data class OwnTask(
         const val MAX_PARTS = 20
         /** Seconds a task's timer may run. */
         val TIMER = 5..3600
-        fun from(t: TaskInfo) = OwnTask(t.title, t.details, t.date, t.repeat, t.until, t.auto, t.weekdays, t.measure, t.parts, t.photos)
+        fun from(t: TaskInfo) = OwnTask(t.title, t.details, t.date, t.repeat, t.until, t.auto, t.weekdays, t.measure, t.parts, t.photos, t.files)
     }
 }
 
