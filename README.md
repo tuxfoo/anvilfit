@@ -45,8 +45,9 @@ works without Google services. Most of the website is in the app too.
 **iPhone:** there is no iPhone app yet. iPhone users can use the website in Safari (not tested much
 on an iPhone so far) and add it to the home screen, but it can't read Apple Health, so health data has
 to be entered by hand.
-The shared code and the sync protocol don't assume Android; the planned route to an iPhone app is in
-[mobile/README.md](mobile/README.md#iphone).
+**Help wanted:** we need someone to build the iPhone app, with the same features and screens as the
+Android app and sharing its code. A placeholder already builds in CI; what's needed and the planned
+route are in [mobile/README.md](mobile/README.md#iphone).
 
 See [the plan](docs/plan.md) for what's built and what's next.
 
@@ -84,7 +85,7 @@ built from `docs/` (GitHub Pages): `scripts/docs-site.sh` builds it locally and 
 | `core/` | Shared Kotlin domain library: data model, calorie engine, HR analytics, fake-data generator. Used by the server and the Android app. |
 | `server/` | Ktor API server (PostgreSQL). |
 | `web/` | Svelte web app, served by the server. |
-| `mobile/` | Phone apps: the Android app (Health Connect sync with one or more servers), room for an iPhone app. See [mobile/README.md](mobile/README.md). |
+| `mobile/` | Phone apps: the Android app (Health Connect sync with one or more servers), an iPhone placeholder (`iosApp/`, help wanted). See [mobile/README.md](mobile/README.md). |
 | `docs/` | Source of the [documentation site](https://tuxfoo.github.io/anvilfit/), plus the plan and other working notes. |
 
 ## Building

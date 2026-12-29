@@ -64,6 +64,21 @@ jobs:
             mobile/androidApp/build/reports/lint-results-debug.*
             mobile/androidApp/build/reports/tests/
           if-no-files-found: ignore
+  # The iPhone placeholder (mobile/iosApp): generate the Xcode project and build it for the simulator,
+  # unsigned, so the iPhone side of the build stays working. macOS runners are free for public repos.
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: brew install xcodegen
+      - run: cd mobile/iosApp && xcodegen generate
+      - name: Build for the iOS simulator
+        run: |
+          version=$(sed -n 's/^anvilfitVersion=//p' gradle.properties)
+          cd mobile/iosApp
+          xcodebuild -project AnvilFit.xcodeproj -target AnvilFit -sdk iphonesimulator -configuration Debug \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO build
   # Published advisories for the server's, the app's and the website's dependencies (OSV.dev, npm).
   # Also weekly, since new advisories appear for unchanged dependencies.
   audit:
