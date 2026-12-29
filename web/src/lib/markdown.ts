@@ -162,11 +162,16 @@ export function plainText(src: string): string {
 const md = (s: string) => s.replace(/([\\*`[\]])/g, '\\$1');
 
 function inlineMd(node: Node): string {
+  return inlineNodes(node.childNodes);
+}
+
+function inlineNodes(nodes: Iterable<Node>): string {
   let out = '';
-  for (const n of node.childNodes) {
+  for (const n of nodes) {
     if (n.nodeType === Node.TEXT_NODE) { out += md((n.textContent ?? '').replace(/ /g, ' ')); continue; }
     if (!(n instanceof HTMLElement)) continue;
     const tag = n.tagName;
+    if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'TITLE'].includes(tag)) continue;
     const inner = inlineMd(n);
     const style = n.getAttribute('style') ?? '';
     const bold = tag === 'B' || tag === 'STRONG' || /font-weight:\s*(bold|[6-9]00)/.test(style);
@@ -196,7 +201,8 @@ function photoChip(n: HTMLElement): string | null {
 }
 
 /** The editor's (or pasted) HTML as Markdown. */
-export function htmlToMarkdown(root: Node): string {
+export function htmlToMarkdown(root: Node, editor = false): string {
+  const chip = (n: Element) => editor && (n.classList.contains('video-chip') || n.classList.contains('photo-chip'));
   const blocks: string[] = [];
   // Paragraph lines that would read as a list item or heading get escaped; so does a lone video link
   // in a paragraph only if it was typed as a link, not inserted as a video (it stays a player).
@@ -205,31 +211,29 @@ export function htmlToMarkdown(root: Node): string {
   let loose: Node[] = [];
   const flushLoose = () => {
     if (!loose.length) return;
-    const holder = document.createElement('div');
-    for (const n of loose) holder.appendChild(n.cloneNode(true));
-    const text = inlineMd(holder).replace(/^\n+|\n+$/g, '');
+    const text = inlineNodes(loose).replace(/^\n+|\n+$/g, '');
     if (text.trim()) blocks.push(para(text));
     loose = [];
   };
   const walk = (parent: Node) => {
     for (const n of parent.childNodes) {
-      if (!(n instanceof HTMLElement) || !BLOCKS.has(n.tagName)) {
-        if (n instanceof HTMLElement && n.classList.contains('video-chip')) { flushLoose(); blocks.push(n.dataset.url ?? ''); continue; }
-        if (n instanceof HTMLElement && n.classList.contains('photo-chip')) { flushLoose(); const md = photoChip(n); if (md) blocks.push(md); continue; }
-        loose.push(n); continue;
+      if (n instanceof HTMLElement && chip(n)) {
+        flushLoose();
+        const text = n.classList.contains('video-chip') ? videoFor(n.dataset.url ?? '')?.url : photoChip(n);
+        if (text) blocks.push(text);
+        continue;
       }
+      if (!(n instanceof HTMLElement) || !BLOCKS.has(n.tagName)) { loose.push(n); continue; }
       flushLoose();
       const tag = n.tagName;
-      if (n.classList.contains('video-chip')) blocks.push(n.dataset.url ?? '');
-      else if (n.classList.contains('photo-chip')) { const md = photoChip(n); if (md) blocks.push(md); }
-      else if (/^H[1-6]$/.test(tag)) { const t = inlineMd(n).replace(/\n/g, ' ').trim(); if (t) blocks.push(`## ${t}`); }
+      if (/^H[1-6]$/.test(tag)) { const t = inlineMd(n).replace(/\n/g, ' ').trim(); if (t) blocks.push(`## ${t}`); }
       else if (tag === 'UL' || tag === 'OL') {
         const items = [...n.children].filter((c) => c.tagName === 'LI')
           .map((li, i) => `${tag === 'OL' ? `${i + 1}.` : '-'} ${inlineMd(li).replace(/\n+/g, ' ').trim()}`).filter((l) => !/^(-|\d+\.)\s*$/.test(l));
         if (items.length) blocks.push(items.join('\n'));
       } else if (tag === 'DIV' || tag === 'SECTION' || tag === 'ARTICLE' || tag === 'BLOCKQUOTE' || tag === 'HEADER' || tag === 'FOOTER' || tag === 'TABLE') {
         // Containers (and Chrome's one-div-per-line): recurse, so nested blocks stay blocks.
-        if ([...n.children].some((c) => BLOCKS.has(c.tagName) || c.classList.contains('video-chip') || c.classList.contains('photo-chip'))) walk(n);
+        if ([...n.children].some((c) => BLOCKS.has(c.tagName) || chip(c))) walk(n);
         else { const t = inlineMd(n).replace(/^\n+|\n+$/g, ''); if (t.trim()) blocks.push(para(t)); }
       } else { const t = inlineMd(n).replace(/^\n+|\n+$/g, ''); if (t.trim()) blocks.push(para(t)); }
     }

@@ -48,7 +48,7 @@
   $effect(() => { if (value !== last && box) load(value); });
 
   function sync() {
-    last = htmlToMarkdown(box);
+    last = htmlToMarkdown(box, true);
     value = last;
     if (photos) {
       const now = inlinePhotoIds(last);
@@ -78,13 +78,12 @@
     }
   }
   function onDrop(e: DragEvent) {
-    const files = [...(e.dataTransfer?.files ?? [])];
-    if (!photos || !files.some((f) => f.type.startsWith('image/'))) return;
     e.preventDefault();
-    // Put it where it was dropped.
+    if (!e.dataTransfer || disabled) return;
     const at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
     if (at && box.contains(at.startContainer)) saved = at;
-    void addPictures(files);
+    restore();
+    insertTransfer(e.dataTransfer);
   }
   function refresh() {
     try {
@@ -137,20 +136,24 @@
   }
 
   function onPaste(e: ClipboardEvent) {
-    const data = e.clipboardData;
-    if (!data) return;
     e.preventDefault();
+    if (e.clipboardData && !disabled) insertTransfer(e.clipboardData);
+  }
+
+  function insertTransfer(data: DataTransfer) {
     const pasted = [...data.files].filter((f) => f.type.startsWith('image/'));
     if (pasted.length && photos) { keep(); void addPictures(pasted); return; }
     const text = data.getData('text/plain');
     if (videoFor(text) && !text.trim().includes('\n')) { insertVideo(text.trim()); sync(); return; }
     const html = data.getData('text/html');
     if (html) {
-      // Parsed in a separate document (nothing runs), turned into Markdown, then shown from that.
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      const md = htmlToMarkdown(doc.body);
-      document.execCommand('insertHTML', false, renderMarkdown(md, { editor: true }));
-    } else document.execCommand('insertText', false, text);
+      // Keep every imported node in inert template contents. Only our renderer
+      // writes HTML to the editor, and clipboard classes never confer chip status.
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      const md = htmlToMarkdown(template.content);
+      if (md) document.execCommand('insertHTML', false, renderMarkdown(md, { editor: true }));
+    } else if (text) document.execCommand('insertText', false, text);
     sync();
   }
   function onKey(e: KeyboardEvent) {
