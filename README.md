@@ -21,7 +21,8 @@ with your coaches.
   sleep, check-ins and progress photos.
 - Heart-rate zones and plain-language feedback, sleep scores, GPS route maps and personal records.
 - Workouts and programs with an exercise library, and tasks from your coach or your own.
-- Group chats and messages with your coach, with profile pictures.
+- Group chats and messages with your coach, with profile pictures. Format text without Markdown, put
+  pictures in the text, and attach documents, audio and video.
 
 **For coaches** ([guide](https://tuxfoo.github.io/anvilfit/coaches.html))
 - Members' days, trends and records, limited to what each member shares.
@@ -32,11 +33,12 @@ with your coaches.
 **Privacy and control**
 - Self-hosted: each server is independent, with no central AnvilFit service.
 - Members choose which kinds of records each coach sees ([who sees your data](https://tuxfoo.github.io/anvilfit/members.html#who-sees-your-data)).
-- Photos and voice notes are encrypted at rest; passkeys and two-step sign-in.
+- Photos, voice notes and attached files are encrypted at rest; passkeys and two-step sign-in.
 - Export your data and move it to another server, or delete your account yourself.
 
 **Running a server** ([install](https://tuxfoo.github.io/anvilfit/install.html), [admin](https://tuxfoo.github.io/anvilfit/admin.html))
 - Docker Compose with PostgreSQL; invite links or open sign-ups, branding, community rules and reports.
+- Storage limits for members, coaches and admins (or none), and a per-file size limit.
 - Notifications by email and push (UnifiedPush on Android, web push in the browser).
 
 **Android app** ([guide](https://tuxfoo.github.io/anvilfit/android.html)): reads Health Connect and syncs with one or more servers;
