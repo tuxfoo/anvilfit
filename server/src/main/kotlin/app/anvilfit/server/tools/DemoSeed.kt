@@ -6,6 +6,10 @@ import app.anvilfit.core.energy.Sex
 import app.anvilfit.core.fake.FakeDataGenerator
 import app.anvilfit.core.fake.FakeSync
 import app.anvilfit.core.model.ProfileSettings
+import app.anvilfit.core.model.Provenance
+import app.anvilfit.core.sync.RecordKinds
+import app.anvilfit.core.sync.Payloads
+import app.anvilfit.core.sync.SyncChange
 import app.anvilfit.core.model.UserSettings
 import app.anvilfit.server.Config
 import app.anvilfit.server.admin.Branding
@@ -35,6 +39,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -104,6 +109,7 @@ object DemoSeed {
                 val res = sync.push(id, "seed", batch)
                 check(res.rejected.isEmpty()) { "seed rejected: ${res.rejected.first()}" }
             }
+            if (p.role == Role.MEMBER) moodCheckIns(sync, id, p.seed, today, days.coerceAtMost(60), zone, now)
             p.key to id
         }
         val admin = ids.getValue("admin"); val coach = ids.getValue("coach")
@@ -191,6 +197,34 @@ object DemoSeed {
         }
         latestWorkout(ds, jordan)?.let { comments.add(jordan, it, coach, CommentInput("Nice even pace on this one 👏")) }
         println("Demo server reset: ${people.size} accounts (password \"$PASSWORD\"), $days days of fake data each.")
+    }
+
+    /** Mood check-ins (made in AnvilFit, as on Today) on most evenings, so the Mood page has a story. */
+    private fun moodCheckIns(sync: SyncRepository, member: UUID, seed: Long, today: LocalDate, days: Int, zone: TimeZone, now: kotlin.time.Instant) {
+        val random = kotlin.random.Random(seed)
+        val symptoms = listOf("headache", "sore legs", "tired", "stiff back", "low appetite")
+        val changes = (days - 1 downTo 0).mapNotNull { n ->
+            if (random.nextInt(10) < 2) return@mapNotNull null // a few days skipped, as people do
+            val day = today.minus(DatePeriod(days = n))
+            val at = kotlinx.datetime.LocalDateTime(day, kotlinx.datetime.LocalTime(20, random.nextInt(60))).toInstant(zone)
+            if (at > now) return@mapNotNull null
+            // Better on weekends, worse after a run of hard days; energy and stress follow the mood.
+            val weekend = day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY
+            val mood = (3 + (if (weekend) 1 else 0) + random.nextInt(-1, 2)).coerceIn(1, 5)
+            val payload = Payloads.Mood(
+                mood = mood,
+                energy = (mood + random.nextInt(-1, 2)).coerceIn(1, 5),
+                stress = (6 - mood + random.nextInt(-1, 1)).coerceIn(1, 5),
+                symptoms = if (mood <= 2) listOf(symptoms[random.nextInt(symptoms.size)]) else emptyList(),
+            )
+            SyncChange(
+                id = UUID.randomUUID().toString(), kind = RecordKinds.MOOD,
+                provenance = Provenance(Provenance.ORIGIN_ANVILFIT, clientRecordId = UUID.randomUUID().toString()),
+                startTime = at, payload = Payloads.encode(Payloads.Mood.serializer(), payload),
+            )
+        }
+        val res = sync.push(member, "seed", changes)
+        check(res.rejected.isEmpty()) { "seed rejected: ${res.rejected.first()}" }
     }
 
     /** Empties every table but the migration history and the shared food-barcode cache. */
