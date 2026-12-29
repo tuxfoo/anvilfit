@@ -79,8 +79,8 @@ internal fun PictureAttachments(vm: AppViewModel, id: String, retained: List<Str
     if (retained.isNotEmpty()) Photos(retained, { m, thumb -> vm.photo(id, m, thumb) },
         fullLabel = stringResource(R.string.messages_picture), deleteLabel = stringResource(R.string.common_remove),
         canDelete = { !busy }, onDelete = onRemove)
-    FileChips(files, vm.fileReader(id)) { if (!busy) onFiles(files - it) }
-    PickedPictures(picked) { if (!busy) onPick(it) }
+    FileChips(files, vm.fileReader(id), !busy) { onFiles(files - it) }
+    PickedPictures(picked, !busy) { onPick(it) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         AttachmentButtons(vm, id, !busy, picked, files, onPick, onFiles, retained.size)
         Text(stringResource(R.string.coach_pictures, retained.size + picked.size + files.size, MAX_PICTURES))

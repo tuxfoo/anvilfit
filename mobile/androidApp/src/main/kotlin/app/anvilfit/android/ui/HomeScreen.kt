@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -85,6 +86,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -225,14 +227,16 @@ private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementR
             posts.forEachIndexed { i, p ->
                 if (i > 0) HorizontalDivider()
                 val who = p.author?.name?.ifBlank { null } ?: stringResource(R.string.announcements_coach)
-                Text(
-                    listOf(who, p.group?.name ?: stringResource(R.string.announcements_to_you), ago(Instant.ofEpochMilli(p.createdAt.toEpochMilliseconds()))).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                RichText(p.body, photo)
                 val gallery = app.anvilfit.core.text.CoachText.galleryPhotos(p.photos, p.body)
-                if (gallery.isNotEmpty()) Photos(gallery, photo)
-                FileChips(p.files, read)
+                Column(Modifier.messageItem(gallery.size, p.files), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        listOf(who, p.group?.name ?: stringResource(R.string.announcements_to_you), ago(Instant.ofEpochMilli(p.createdAt.toEpochMilliseconds()))).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    RichText(p.body, photo)
+                    if (gallery.isNotEmpty()) Photos(gallery, photo)
+                    FileChips(p.files, read)
+                }
                 p.author?.let { author ->
                     val label = stringResource(R.string.announcements_reply_to, who)
                     val reported = stringResource(R.string.report_announcement, who)
@@ -317,7 +321,7 @@ internal fun DayThreadCard(
             val menus = rememberMessageMenus(vm, account, d.member, d.comments, onBlocked = onSent, onChanged = onSent)
             val avatars = rememberAvatars(vm, account)
             d.comments.forEach { m -> Bubble(m, zone, vm.fileReader(account, d.member), avatars = avatars, voice = { vm.media(account, it, d.member) }, menu = menus(m)) { media, thumb -> vm.photo(account, media, thumb, d.member) } }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            error?.let { ErrorNotice(it) }
             MessageComposer(vm, account, draft, stringResource(R.string.home_day_thread_write), sending, d.member) {
                 sending = true
                 scope.launch {
@@ -450,11 +454,10 @@ private fun TodayCard(t: Today, onOpen: (HomeTarget) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.home_today), style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth()) {
+            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.3f) 1 else 2,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stat(Icons.AutoMirrored.Filled.DirectionsWalk, res.num(t.steps), stringResource(R.string.home_steps), Modifier.weight(1f).opens(R.string.home_open_day) { onOpen(HomeTarget.DAY) })
                 Stat(Icons.Default.LocalFireDepartment, stringResource(R.string.unit_kcal, res.num(t.kcal.toLong())), stringResource(R.string.home_eaten), Modifier.weight(1f).opens(R.string.home_open_food) { onOpen(HomeTarget.FOOD) })
-            }
-            Row(Modifier.fillMaxWidth()) {
                 Stat(Icons.Default.FitnessCenter, res.num(t.workouts.toLong()), stringResource(R.string.home_workouts), Modifier.weight(1f).opens(R.string.home_open_workouts) { onOpen(HomeTarget.HISTORY) })
                 Stat(Icons.Outlined.Bedtime, t.sleptMin?.let { res.hm(it) } ?: "—", stringResource(R.string.home_slept), Modifier.weight(1f).opens(R.string.sleep_open) { onOpen(HomeTarget.SLEEP) })
             }
@@ -617,7 +620,12 @@ internal fun Modifier.opens(@androidx.annotation.StringRes what: Int, enabled: B
 
 @Composable
 private fun Stat(icon: ImageVector, value: String, label: String, modifier: Modifier) {
-    Row(modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val spoken = statDescription(label, value)
+    Row(
+        modifier.semantics(mergeDescendants = true) { contentDescription = spoken }
+            .heightIn(min = 48.dp).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
         Column {
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -645,9 +653,14 @@ private fun ActionGrid(a: Account, vm: AppViewModel, badges: Badges, onOpen: (Ho
         // Coaches and admins: the members they look after.
         if (badges.coach) Item(Icons.Outlined.Groups, stringResource(R.string.members_title), true, HomeTarget.MEMBERS) else null,
     )
-    // Three across on a tablet or an unfolded phone, two on a phone.
+    // Leave room for larger labels and unread counts.
     BoxWithConstraints {
-        val columns = if (maxWidth >= 560.dp) 3 else 2
+        val scale = LocalDensity.current.fontScale
+        val columns = when {
+            maxWidth >= 560.dp * scale -> 3
+            maxWidth >= 300.dp * scale -> 2
+            else -> 1
+        }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in items.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (i in row) Action(i.icon, i.label, i.enabled, Modifier.weight(1f), i.count, i.words) { onOpen(i.target, a.id) }
@@ -664,7 +677,7 @@ private fun Action(icon: ImageVector, label: String, enabled: Boolean, modifier:
     FilledTonalButton(onClick, modifier.heightIn(min = 56.dp).then(if (described != null) Modifier.semantics(mergeDescendants = true) { contentDescription = described } else Modifier),
         enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
         Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.size(8.dp))
-        Text(label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(label, Modifier.weight(1f))
         if (n != null) androidx.compose.material3.Badge { Text(if (n > 99) "99+" else "$n") }
     }
 }
@@ -727,3 +740,17 @@ internal fun status(a: Account, pending: Long): String = listOfNotNull(
 internal fun ago(t: Instant): String =
     if (Duration.between(t, Instant.now()).seconds < 60) stringResource(R.string.accounts_just_now)
     else DateUtils.getRelativeTimeSpanString(t.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+
+@androidx.compose.ui.tooling.preview.Preview(widthDp = 320, fontScale = 2f, showBackground = true)
+@Composable
+private fun LargeTextStatsPreview() {
+    MaterialTheme {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TodayCard(Today(12345, 1500, 2345, 2, sleptMin = 462)) {}
+            TileGrid {
+                Tile(stringResource(R.string.trends_steps), LocalResources.current.num(12345))
+                Tile(stringResource(R.string.trends_sleep), LocalResources.current.hm(462))
+            }
+        }
+    }
+}

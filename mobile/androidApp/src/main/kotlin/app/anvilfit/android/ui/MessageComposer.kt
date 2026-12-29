@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
@@ -47,8 +48,8 @@ internal fun MessageComposer(
     vm: AppViewModel, account: String, draft: MessageDraft, label: String, busy: Boolean,
     member: String? = null, max: Int = 4000, sendLabel: Int = R.string.messages_send, send: () -> Unit,
 ) = with(draft) {
-    FileChips(files, vm.fileReader(account)) { if (!busy) files = files - it }
-    PickedPictures(pictures) { if (!busy) pictures = it }
+    FileChips(files, vm.fileReader(account), !busy) { files = files - it }
+    PickedPictures(pictures, !busy) { pictures = it }
     VoiceRecorderBar(voice)
     FormattingField(vm, account, text, label, !busy, inline.size + pictures.size + files.size < MAX_PICTURES,
         max, member) { next, added ->
@@ -64,9 +65,10 @@ internal fun MessageComposer(
         RecordVoiceButton(voice, !busy)
         Spacer(Modifier.weight(1f))
         val ready = text.isNotBlank() || pictures.isNotEmpty() || files.isNotEmpty() || voice.ready != null
-        IconButton(enabled = ready && !busy && !voice.recording, onClick = send) {
+        val sendName = stringResource(sendLabel)
+        IconButton(modifier = Modifier.semantics { contentDescription = sendName }, enabled = ready && !busy && !voice.recording, onClick = send) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Icon(Icons.AutoMirrored.Filled.Send, stringResource(sendLabel))
+            else Icon(Icons.AutoMirrored.Filled.Send, null)
         }
     }
 }

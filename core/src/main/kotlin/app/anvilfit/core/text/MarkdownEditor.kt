@@ -50,7 +50,33 @@ class MarkdownEditor(private val source: String) {
         }
     }
 
-    private fun isPicture(index: Int) = text.getOrNull(index) == '▣' && offsets[index + 1] - offsets[index] > 2
+    fun isPicture(index: Int) = text.getOrNull(index) == '▣' && offsets[index + 1] - offsets[index] > 2
+
+    data class Formatting(val bold: Boolean, val italic: Boolean, val bullet: Boolean, val numbered: Boolean)
+
+    /** Inspect source markers, since literal asterisks and list prefixes look identical in the field. */
+    fun formatting(start: Int, end: Int): Formatting {
+        val a = offsets[start]
+        val b = offsets[end]
+        val first = source.lastIndexOf('\n', a - 1) + 1
+        val last = source.indexOf('\n', a).let { if (it < 0) source.length else it }
+        val line = source.substring(first, last)
+        val prefix = listPrefix.find(line)?.value?.trimStart()
+        fun active(n: Int): Boolean {
+            val mark = "*".repeat(n)
+            // Empty markers inserted around the caret have no span until the first keystroke.
+            if (a == b && source.startsWith(mark + mark, a - n) &&
+                source.getOrNull(a - n - 1) !in listOf('*', '\\') && source.getOrNull(a + n) != '*') return true
+            return CoachText.inline.findAll(line).any { match ->
+                val from = first + match.range.first
+                val to = first + match.range.last + 1
+                match.groups[if (n == 2) 6 else 7] != null &&
+                    ((a >= from + n && b <= to - n) || (a == from && b == to))
+            }
+        }
+        return Formatting(active(2), active(1), prefix != null && !prefix.first().isDigit(),
+            prefix?.first()?.isDigit() == true)
+    }
 
     /** Continue a toolbar list on Enter. A second Enter on an empty item ends it. */
     fun continueList(cursor: Int): Edit? {
@@ -96,9 +122,12 @@ class MarkdownEditor(private val source: String) {
         val b = source.indexOf('\n', last).let { if (it < 0) source.length else it }
         var count = 0
         val lines = source.substring(a, b).split('\n')
+        val remove = lines.all { line ->
+            picture.matches(line) || listPrefix.find(line)?.value?.trimStart()?.first()?.isDigit() == numbered
+        }
         val marked = lines.joinToString("\n") { line ->
             if (picture.matches(line)) line else {
-                val prefix = if (numbered) "${++count}. " else "- "
+                val prefix = if (remove) "" else if (numbered) "${++count}. " else "- "
                 prefix + line.replaceFirst(listPrefix, "")
             }
         }

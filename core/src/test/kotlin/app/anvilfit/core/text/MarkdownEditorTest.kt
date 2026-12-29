@@ -38,6 +38,23 @@ class MarkdownEditorTest {
         }
     }
 
+    @Test fun toolbarTracksTheSelectionAndEscapedLiterals() {
+        val field = MarkdownEditor("**run** *walk*")
+        assertTrue(field.formatting(2, 5).bold)
+        assertTrue(field.formatting(5, 5).bold)
+        assertFalse(field.formatting(7, 7).bold)
+        assertTrue(field.formatting(9, 13).italic)
+        assertFalse(MarkdownEditor(type("*walk*")).formatting(1, 5).italic)
+        assertTrue(MarkdownEditor("****").formatting(2, 2).bold)
+        assertFalse(MarkdownEditor("****").formatting(2, 2).italic)
+        assertTrue(MarkdownEditor("**").formatting(1, 1).italic)
+        assertFalse(MarkdownEditor(type("- run")).formatting(4, 4).bullet)
+        assertTrue(MarkdownEditor("- run").formatting(2, 2).bullet)
+        assertTrue(MarkdownEditor("1. run").formatting(3, 3).numbered)
+        assertEquals(CoachText.Edit("run", 3, 3), MarkdownEditor("- run").list(5, 5, false))
+        assertEquals("run\nwalk", MarkdownEditor("1. run\n2. walk").list(0, 14, true).text)
+    }
+
     @Test fun listsAndLinks() {
         val list = MarkdownEditor("one\ntwo").list(0, 7, true)
         assertEquals("1. one\n2. two", list.text)
@@ -71,6 +88,8 @@ class MarkdownEditorTest {
         val edit = MarkdownEditor("**Go**\n[here](https://example.org)").photo(6, id)
         val field = MarkdownEditor(edit.text)
         assertEquals("**Go**\n▣\n[here](https://example.org)", field.text)
+        assertTrue(field.isPicture(7))
+        assertFalse(MarkdownEditor("▣").isPicture(0))
         assertEquals(9, field.fieldOffset(edit.start))
         assertEquals(edit.text, field.typed(field.text.removeRange(8, 9), 8))
         assertEquals(listOf(id), CoachText.inlinePhotoIds(field.typed(field.text.replace("▣", "▣a"), 9)))

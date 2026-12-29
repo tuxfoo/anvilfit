@@ -118,7 +118,7 @@ fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             ListDetail(wide, open != null, list = {
                 Column {
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+                    error?.let { ErrorNotice(it, Modifier.padding(16.dp)) }
                     val l = list
                     when {
                         l == null -> CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
@@ -127,8 +127,8 @@ fun GroupChatScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                             items(l, key = { it.groupId }) { c ->
                                 val shown = wide && c.groupId == openId
                                 ListItem(
-                                    headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
-                                    supportingContent = { Text(listOfNotNull(c.coaches.takeIf { it.isNotEmpty() }?.let { cs -> stringResource(R.string.schedule_with, cs.joinToString(", ") { it.name }) }, pluralStringResource(R.plurals.chat_members, c.members, c.members)).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    headlineContent = { Text(c.name, fontWeight = if (c.unread > 0) FontWeight.SemiBold else null) },
+                                    supportingContent = { Text(listOfNotNull(c.coaches.takeIf { it.isNotEmpty() }?.let { cs -> stringResource(R.string.schedule_with, cs.joinToString(", ") { it.name }) }, pluralStringResource(R.plurals.chat_members, c.members, c.members)).joinToString(" · ")) },
                                     trailingContent = {
                                         if (c.unread > 0) {
                                             val label = pluralStringResource(R.plurals.chat_new, c.unread, c.unread)
@@ -251,39 +251,41 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
         vm.react(account, c.groupId, m.id, emoji, on)?.let { error = it } ?: changed()
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Column {
-                MessageComposer(vm, account, draft, stringResource(R.string.chat_write, c.name), busy,
-                    max = MAX_CHAT_BODY, sendLabel = R.string.chat_post) {
-                    write(null, draft.text, draft.pictures, draft.files, draft::sent)
+    Column(Modifier.fillMaxSize()) {
+        error?.let { ErrorNotice(it, Modifier.padding(12.dp)) }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Column {
+                    MessageComposer(vm, account, draft, stringResource(R.string.chat_write, c.name), busy,
+                        max = MAX_CHAT_BODY, sendLabel = R.string.chat_post) {
+                        write(null, draft.text, draft.pictures, draft.files, draft::sent)
+                    }
                 }
             }
-        }
-        error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }
-        when {
-            shown == null -> item { CircularProgressIndicator(Modifier.size(32.dp)) }
-            shown.isEmpty() && error == null -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
-            else -> items(shown, key = { it.id }) { p ->
-                Post(vm, account, avatars, p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
-                    onReport = { m ->
-                        report(ReportTarget("chat", m.id, res.getString(if (m.id == p.id) R.string.report_post else R.string.report_comment, m.author.name), m.author.id, m.author.name))
-                    },
-                    onComment = { body, photos, files, done -> write(p.id, body, photos, files, done) }, photo = { m, thumb -> vm.photo(account, m, thumb) }, voice = { vm.media(account, it) })
-            }
-        }
-        if (more) item {
-            // Not while a refresh after a change sets the pages, nor twice at once.
-            OutlinedButton(enabled = !refreshing && !loadingOlder, onClick = {
-                if (refreshing || loadingOlder) return@OutlinedButton
-                val oldest = shown?.lastOrNull()?.createdAt ?: return@OutlinedButton
-                val g = gen[0]
-                loadingOlder = true
-                scope.launch {
-                    val got = try { vm.chat(account, c.groupId, oldest) } finally { if (g == gen[0]) loadingOlder = false }
-                    if (g == gen[0]) got.fold({ p -> older = older + p.posts.filter { n -> older.none { it.id == n.id } }; more = p.more }, { error = res.errorText(it, R.string.chat_load_failed) })
+            when {
+                shown == null -> item { CircularProgressIndicator(Modifier.size(32.dp)) }
+                shown.isEmpty() && error == null -> item { Text(stringResource(R.string.chat_empty), style = MaterialTheme.typography.bodyMedium) }
+                else -> items(shown, key = { it.id }) { p ->
+                    Post(vm, account, avatars, p, zone, busy, c.isCoach, onReact = { e -> react(p, e) }, onReactComment = { m, e -> react(m, e) }, onEdit = { editing = it.id }, onDelete = { deleting = it },
+                        onReport = { m ->
+                            report(ReportTarget("chat", m.id, res.getString(if (m.id == p.id) R.string.report_post else R.string.report_comment, m.author.name), m.author.id, m.author.name))
+                        },
+                        onComment = { body, photos, files, done -> write(p.id, body, photos, files, done) }, photo = { m, thumb -> vm.photo(account, m, thumb) }, voice = { vm.media(account, it) })
                 }
-            }) { Text(stringResource(R.string.chat_older)) }
+            }
+            if (more) item {
+                // Not while a refresh after a change sets the pages, nor twice at once.
+                OutlinedButton(enabled = !refreshing && !loadingOlder, onClick = {
+                    if (refreshing || loadingOlder) return@OutlinedButton
+                    val oldest = shown?.lastOrNull()?.createdAt ?: return@OutlinedButton
+                    val g = gen[0]
+                    loadingOlder = true
+                    scope.launch {
+                        val got = try { vm.chat(account, c.groupId, oldest) } finally { if (g == gen[0]) loadingOlder = false }
+                        if (g == gen[0]) got.fold({ p -> older = older + p.posts.filter { n -> older.none { it.id == n.id } }; more = p.more }, { error = res.errorText(it, R.string.chat_load_failed) })
+                    }
+                }) { Text(stringResource(R.string.chat_older)) }
+            }
         }
     }
 
@@ -351,19 +353,20 @@ private fun Post(
                 val tooLong = body.length > MAX_CHAT_BODY
                 var files by rememberFiles(p.id)
                 var pictures by rememberSaveable(p.id) { mutableStateOf(emptyList<String>()) }
-                FileChips(files, vm.fileReader(account)) { if (!busy) files = files - it }
-                PickedPictures(pictures) { if (!busy) pictures = it }
+                FileChips(files, vm.fileReader(account), !busy) { files = files - it }
+                PickedPictures(pictures, !busy) { pictures = it }
+                OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.chat_comment_hint)) },
+                    singleLine = true, isError = tooLong)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AttachmentButtons(vm, account, !busy, pictures, files, { pictures = it }, { files = it })
-                    OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy,
-                        modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) },
-                        singleLine = true, isError = tooLong)
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     IconButton(enabled = (reply.isNotBlank() || files.isNotEmpty() || pictures.isNotEmpty()) && !busy && !tooLong,
                         onClick = { onComment(body, pictures, files) { reply = ""; replying = false } }) {
                         Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_comment))
                     }
                 }
-                if (tooLong) Text(stringResource(R.string.format_limit, MAX_CHAT_BODY), color = MaterialTheme.colorScheme.error)
+                if (tooLong) ErrorNotice(stringResource(R.string.format_limit, MAX_CHAT_BODY))
             }
         }
     }
@@ -372,18 +375,20 @@ private fun Post(
 @Composable
 private fun MessageBody(read: FileReader, avatars: Avatars, m: ChatMessageRow, zone: java.time.ZoneId, photo: suspend (String, Boolean) -> android.graphics.Bitmap?, voice: suspend (String) -> ByteArray?) {
     val res = LocalResources.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Avatar(avatars, m.author.id, m.author.picture, m.author.name)
-        Text(
-            listOfNotNull(m.author.name + if (m.author.coach) " · " + stringResource(R.string.chat_coach) else "", res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "),
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    if (m.body.isNotBlank()) RichText(m.body, photo)
-    FileChips(m.files, read)
     val gallery = CoachText.galleryPhotos(m.photos, m.body)
-    if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(R.string.messages_picture))
-    m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
+    Column(Modifier.messageItem(gallery.size, m.files, m.voice != null), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Avatar(avatars, m.author.id, m.author.picture, m.author.name)
+            Text(
+                listOfNotNull(m.author.name + if (m.author.coach) " · " + stringResource(R.string.chat_coach) else "", res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (m.body.isNotBlank()) RichText(m.body, photo)
+        FileChips(m.files, read)
+        if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(R.string.messages_picture))
+        m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
+    }
 }
 
 /** Your own messages can be changed and deleted, others' reported, and a group's coaches can delete any. */
@@ -401,8 +406,14 @@ private fun Reactions(m: ChatMessageRow, onTap: (String) -> Unit, extra: @Compos
     var choosing by remember { mutableStateOf(false) }
     val used = m.reactions.filter { it.count > 0 }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-        for (r in used) FilterChip(selected = r.mine, onClick = { onTap(r.emoji) }, label = { Text("${r.emoji} ${r.count}") })
-        if (choosing) for (e in REACTIONS.filter { e -> used.none { it.emoji == e } }) FilterChip(selected = false, onClick = { choosing = false; onTap(e) }, label = { Text(e) })
+        for (r in used) FilterChip(selected = r.mine, onClick = { onTap(r.emoji) }, label = {
+            val label = stringResource(R.string.reaction_count, r.emoji, r.count)
+            Text("${r.emoji} ${r.count}", Modifier.semantics { contentDescription = label })
+        })
+        if (choosing) for (e in REACTIONS.filter { e -> used.none { it.emoji == e } }) FilterChip(selected = false, onClick = { choosing = false; onTap(e) }, label = {
+            val label = stringResource(R.string.reaction_add, e)
+            Text(e, Modifier.semantics { contentDescription = label })
+        })
         else TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.chat_react), style = MaterialTheme.typography.labelMedium) }
         extra()
     }

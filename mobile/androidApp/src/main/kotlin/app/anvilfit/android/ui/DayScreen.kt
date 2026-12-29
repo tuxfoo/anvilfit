@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import app.anvilfit.core.model.Provenance
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -225,13 +226,14 @@ fun DayScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (Stri
     }
 }
 
-/** Tiles in two equal columns; each row as tall as its tallest tile (an odd last tile takes one column). */
+/** Tiles in one or two equal columns; each row as tall as its tallest tile (an odd last tile takes one column). */
 @Composable
 internal fun TileGrid(content: @Composable () -> Unit) {
     androidx.compose.ui.layout.Layout(content) { measurables, constraints ->
         val gap = 8.dp.roundToPx()
-        val w = ((constraints.maxWidth - gap) / 2).coerceAtLeast(0)
-        val rows = measurables.chunked(2).map { row ->
+        val columns = if (constraints.maxWidth >= (300.dp * fontScale).roundToPx()) 2 else 1
+        val w = if (columns == 1) constraints.maxWidth else (constraints.maxWidth - gap) / 2
+        val rows = measurables.chunked(columns).map { row ->
             val h = row.maxOf { it.minIntrinsicHeight(w) }
             row.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(w, h)) }
         }
@@ -247,8 +249,13 @@ internal fun TileGrid(content: @Composable () -> Unit) {
 }
 
 @Composable
+internal fun statDescription(label: String, value: String, note: String? = null): String =
+    listOfNotNull(label, if (value == "—") stringResource(R.string.trends_no_data) else value, note).joinToString(", ")
+
+@Composable
 internal fun Tile(label: String, value: String, note: String? = null, onDelete: (() -> Unit)? = null) {
-    Card(Modifier.widthIn(min = 150.dp).fillMaxSize()) {
+    val spoken = statDescription(label, value, note)
+    Card(Modifier.widthIn(min = 150.dp).fillMaxSize().semantics(mergeDescendants = true) { contentDescription = spoken }) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))

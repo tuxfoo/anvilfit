@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -209,25 +210,31 @@ private fun RecordLine(r: RecordRow, units: UnitSystem, zone: java.time.ZoneId, 
     val res = LocalResources.current
     var open by rememberSaveable { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.workoutLink(r.best.workoutId, onWorkout),
+    val distance = res.distanceName(r.distanceM)
+    fun description(e: EffortRow): String {
+        val seconds = Math.round(e.seconds)
+        val time = res.getString(R.string.record_time, seconds / 3600, seconds / 60 % 60, seconds % 60)
+        return listOf(res.sportName(r.sport), distance, time, effortLine(res, r, e, units, zone)).joinToString(", ")
+    }
+    val best = description(r.best)
+    Row(Modifier.workoutLink(r.best.workoutId, onWorkout).semantics(mergeDescendants = true) { contentDescription = best },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(res.distanceName(r.distanceM), style = MaterialTheme.typography.bodyMedium)
+            Text(distance, style = MaterialTheme.typography.bodyMedium)
+            Text(duration(r.best.seconds), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(effortLine(res, r, r.best, units, zone), style = MaterialTheme.typography.bodySmall, color = muted)
         }
-        Text(duration(r.best.seconds), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         val state = stringResource(if (open) R.string.common_expanded else R.string.common_collapsed)
         IconButton(onClick = { open = !open }, modifier = Modifier.semantics { stateDescription = state }) {
-            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, stringResource(R.string.records_history))
+            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, stringResource(R.string.record_history_for, distance))
         }
     }
     if (open) Column(Modifier.padding(start = 8.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (e in r.history.ifEmpty { listOf(r.best) }) {
-            Row(Modifier.workoutLink(e.workoutId, onWorkout), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(duration(e.seconds), style = MaterialTheme.typography.bodyMedium)
-                    Text(effortLine(res, r, e, units, zone), style = MaterialTheme.typography.bodySmall, color = muted)
-                }
+            val details = description(e)
+            Column(Modifier.workoutLink(e.workoutId, onWorkout).semantics(mergeDescendants = true) { contentDescription = details }) {
+                Text(duration(e.seconds), style = MaterialTheme.typography.bodyMedium)
+                Text(effortLine(res, r, e, units, zone), style = MaterialTheme.typography.bodySmall, color = muted)
                 TextButton(onClick = { onRemove(e) }) { Text(stringResource(if (e.source == EffortSource.MANUAL) R.string.records_delete else R.string.records_leave_out)) }
             }
         }

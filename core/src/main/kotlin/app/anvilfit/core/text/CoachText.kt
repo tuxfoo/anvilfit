@@ -67,7 +67,7 @@ object CoachText {
 
     private val heading = Regex("^#{1,4}\\s+")
     private val bullet = Regex("^\\s*[-*]\\s+")
-    private val inline = Regex(
+    internal val inline = Regex(
         """\\([\\*`_\[\]()#.!-])|`([^`]+)`|\[((?:\\.|[^\]\\])++)]\((https?://[^\s)]+)\)|(https?://[^\s<)]+)|\*\*((?:\\.|[^*\\])++)\*\*|\*((?!\s)(?:\\.|[^*\\])++)\*"""
     )
 

@@ -20,6 +20,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -66,6 +71,8 @@ internal fun FormattingField(
         focus.requestFocus()
     }
 
+    val picture = stringResource(R.string.inline_picture_label)
+    val transformation = remember(editor, picture) { pictureTransformation(editor, picture) }
     OutlinedTextField(value, { next ->
         if (!plain && start == end && next.selection.start == start + 1 &&
             next.text.length == value.text.length + 1 && next.text.getOrNull(start) == '\n' &&
@@ -81,9 +88,9 @@ internal fun FormattingField(
             field = next
             if (md != text) onChange(md, null)
         }
-    }, Modifier.fillMaxWidth().focusRequester(focus), enabled = enabled, isError = tooLong,
+    }, Modifier.fillMaxWidth().focusRequester(focus), enabled = enabled, isError = tooLong, visualTransformation = transformation,
         label = { Text(label) }, singleLine = plain, minLines = if (coach) 3 else 1, maxLines = if (coach || autofocus) 10 else 5)
-    if (tooLong) Text(stringResource(R.string.format_limit, max), color = MaterialTheme.colorScheme.error)
+    if (tooLong) ErrorNotice(stringResource(R.string.format_limit, max))
 
     if (plain) return
     val upload = rememberUpload()
@@ -94,23 +101,27 @@ internal fun FormattingField(
             applyEdit(editor.photo(start, photo), photo)
         }
     }
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
-        @Composable fun action(icon: ImageVector, name: Int, available: Boolean = true, run: () -> Unit) {
-            IconButton(onClick = run, modifier = Modifier.size(48.dp), enabled = enabled && available) {
+    val state = remember(editor, start, end) { editor.formatting(start, end) }
+    Row(Modifier.semantics { isTraversalGroup = true }.horizontalScroll(rememberScrollState())) {
+        @Composable fun action(icon: ImageVector, name: Int, available: Boolean = true, checked: Boolean? = null, run: () -> Unit) {
+            if (checked != null) IconToggleButton(checked, onCheckedChange = { run() },
+                modifier = Modifier.size(48.dp).semantics { role = Role.Button }, enabled = enabled && available) {
+                Icon(icon, stringResource(name))
+            } else IconButton(onClick = run, modifier = Modifier.size(48.dp), enabled = enabled && available) {
                 Icon(icon, stringResource(name))
             }
         }
-        action(Icons.Default.FormatBold, R.string.coach_bold) { applyEdit(editor.emphasis(start, end, true)) }
-        action(Icons.Default.FormatItalic, R.string.coach_italic) { applyEdit(editor.emphasis(start, end, false)) }
-        action(Icons.AutoMirrored.Filled.FormatListBulleted, R.string.coach_bullet) { applyEdit(editor.list(start, end, false)) }
-        action(Icons.Default.FormatListNumbered, R.string.coach_numbered) { applyEdit(editor.list(start, end, true)) }
+        action(Icons.Default.FormatBold, R.string.coach_bold, checked = state.bold) { applyEdit(editor.emphasis(start, end, true)) }
+        action(Icons.Default.FormatItalic, R.string.coach_italic, checked = state.italic) { applyEdit(editor.emphasis(start, end, false)) }
+        action(Icons.AutoMirrored.Filled.FormatListBulleted, R.string.coach_bullet, checked = state.bullet) { applyEdit(editor.list(start, end, false)) }
+        action(Icons.Default.FormatListNumbered, R.string.coach_numbered, checked = state.numbered) { applyEdit(editor.list(start, end, true)) }
         action(Icons.Default.Link, R.string.coach_link) { linking = true }
         action(Icons.Default.AddPhotoAlternate, R.string.insert_photo, canInsert) {
             if (fixedPhotos != null) choosing = true
             else picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
         if (coach) action(Icons.Default.Title, R.string.coach_heading) { applyEdit(editor.heading(start, end)) }
-        action(Icons.Default.Visibility, R.string.coach_format) { preview = !preview }
+        action(Icons.Default.Visibility, R.string.coach_format, checked = preview) { preview = !preview }
     }
     if (preview) {
         Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
@@ -148,5 +159,34 @@ internal fun FormattingField(
                     })
             },
             confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.common_cancel)) } })
+    }
+}
+
+/** TalkBack and sighted readers get the same label. The IME still edits one atomic character. */
+internal fun pictureTransformation(editor: MarkdownEditor, label: String): VisualTransformation {
+    val positions = editor.text.indices.filter(editor::isPicture)
+    if (positions.isEmpty()) return VisualTransformation.None
+    val extra = label.length - 1
+    return VisualTransformation { input ->
+        // Material also transforms empty text when measuring the label.
+        if (input.text != editor.text) TransformedText(input, OffsetMapping.Identity)
+        else {
+            val display = buildString {
+                input.text.forEachIndexed { i, c -> if (editor.isPicture(i)) append(label) else append(c) }
+            }
+            TransformedText(AnnotatedString(display), object : OffsetMapping {
+                override fun originalToTransformed(offset: Int) = offset + extra * positions.count { it < offset }
+
+                override fun transformedToOriginal(offset: Int): Int {
+                    var pos = offset
+                    for (start in positions) {
+                        if (pos <= start) break
+                        if (pos <= start + extra) return if (pos - start <= label.length / 2) start else start + 1
+                        pos -= extra
+                    }
+                    return pos
+                }
+            })
+        }
     }
 }

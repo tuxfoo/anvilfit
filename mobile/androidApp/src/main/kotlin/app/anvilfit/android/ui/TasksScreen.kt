@@ -72,6 +72,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -233,26 +235,28 @@ private fun TaskCard(
     val task = t.task
     val ctx = LocalResources.current
     val card = if (onOpen != null) Modifier.opens(R.string.tasks_open, onClick = onOpen) else Modifier
+    val gallery = CoachText.galleryPhotos(task.photos, task.details)
     Card(card.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(task.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (t.notShared) Text(stringResource(R.string.member_day_not_shared))
-                else if (readOnly && !t.done) Text(stringResource(R.string.coach_pending))
-                else if (t.done) Text(stringResource(R.string.tasks_done), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Column(Modifier.messageItem(gallery.size, task.files), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(task.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    if (t.notShared) Text(stringResource(R.string.member_day_not_shared))
+                    else if (readOnly && !t.done) Text(stringResource(R.string.coach_pending))
+                    else if (t.done) Text(stringResource(R.string.tasks_done), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                }
+                Text(
+                    listOfNotNull(
+                        if (task.personal) stringResource(R.string.tasks_your_own) else task.createdBy?.let { stringResource(R.string.tasks_from, it.name) },
+                        ctx.repeatLabel(task),
+                        t.streak?.takeIf { it > 0 }?.let { ctx.streakLabel(task, it) },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                task.details?.takeIf { it.isNotBlank() }?.let { RichText(it, photo) }
+                if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(if (task.personal) R.string.messages_picture else R.string.tasks_picture_from_coach))
+                FileChips(task.files, read)
             }
-            Text(
-                listOfNotNull(
-                    if (task.personal) stringResource(R.string.tasks_your_own) else task.createdBy?.let { stringResource(R.string.tasks_from, it.name) },
-                    ctx.repeatLabel(task),
-                    t.streak?.takeIf { it > 0 }?.let { ctx.streakLabel(task, it) },
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            task.details?.takeIf { it.isNotBlank() }?.let { RichText(it, photo) }
-            val gallery = CoachText.galleryPhotos(task.photos, task.details)
-            if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(if (task.personal) R.string.messages_picture else R.string.tasks_picture_from_coach))
-            FileChips(task.files, read)
 
             when {
                 t.notShared -> Unit
@@ -382,7 +386,9 @@ private fun InlinePhoto(id: String, alt: String, load: suspend (String, Boolean)
     val loaded by produceState<LoadedPhoto?>(null, id) { value = LoadedPhoto(load(id, false)) }
     val label = alt.ifBlank { stringResource(R.string.messages_picture) }
     Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().heightIn(min = 48.dp, max = 360.dp).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.CenterStart) {
-        loaded?.bitmap?.let { Image(it.asImageBitmap(), label, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart) }
+        loaded?.bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().clearAndSetSemantics {
+                text = androidx.compose.ui.text.AnnotatedString(label)
+            }, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart) }
             ?: if (loaded == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else Text(stringResource(R.string.food_photo_failed), color = MaterialTheme.colorScheme.error)
     }
@@ -404,7 +410,7 @@ internal fun Photos(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(onClickLabel = openLabel) { if (onSelect == null) open = m else onSelect(m) }
+                    .clickable(role = Role.Button, onClickLabel = openLabel) { if (onSelect == null) open = m else onSelect(m) }
                     .semantics { contentDescription = ctx.getString(R.string.tasks_picture_n, i + 1, ids.size) },
                 contentAlignment = Alignment.Center,
             ) {

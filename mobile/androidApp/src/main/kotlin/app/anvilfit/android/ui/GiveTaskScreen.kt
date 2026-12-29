@@ -87,7 +87,7 @@ fun CoachTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onMember:
             MemberRead({ vm.coachTasks(id) }) { list ->
                 if (list.isEmpty()) Hint(stringResource(R.string.coach_no_tasks))
                 for (t in list) key(t.id) {
-                    Card(Modifier.fillMaxWidth().opens(R.string.own_change, enabled = !busy) { onEdit(t.id) }) {
+                    Card(Modifier.fillMaxWidth().messageItem(t.photos.size, t.files).opens(R.string.own_change, enabled = !busy) { onEdit(t.id) }) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(t.title, style = MaterialTheme.typography.titleMedium)
                             Text((t.recipientGroups.map { it.name } + t.recipients.map { it.name }).joinToString(", "))
@@ -157,7 +157,7 @@ private fun AssignPlan(vm: AppViewModel, id: String, close: () -> Unit) {
 
     AccountPage(R.string.coach_plans, close) {
         AudiencePicker(vm, id, Audience(), !busy) { audience ->
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            error?.let { ErrorNotice(it) }
             if (!audience.selected) Hint(stringResource(R.string.announce_choose_who))
             MemberRead({ vm.workoutsAndPrograms(id) }) { (workouts, programs, _) ->
                 Text(stringResource(R.string.workouts_title), style = MaterialTheme.typography.titleMedium)

@@ -1118,7 +1118,8 @@
     <string name="records_by_hand">entered by hand</string>
     <string name="records_from_route">from the GPS route</string>
     <string name="records_from_distance">from the watch\'s distance</string>
-    <string name="records_history">History</string>
+    <string name="record_history_for">History for %1$s</string>
+    <string name="record_time">%1$d h %2$d min %3$d s</string>
     <string name="records_how_title">How each time is worked out</string>
     <string name="records_how_intro">When a workout has more than one of these, the most reliable is used.</string>
     <string name="records_how_route_name">GPS route</string>
@@ -1316,7 +1317,6 @@
     <string name="voice_stop">Stop</string>
     <string name="voice_ready">Voice note %1$s, ready to send</string>
     <string name="voice_record_failed">Couldn\'t start recording.</string>
-    <string name="pictures_n">Picture %1$d of %2$d to send</string>
     <string name="pictures_remove">Take out picture %1$d</string>
     <string name="voice_note">Voice note</string>
     <string name="voice_from">Voice note from %1$s</string>
@@ -1871,7 +1871,7 @@
     <string name="coach_bold">Bold</string>
     <string name="coach_italic">Italic</string>
     <string name="coach_heading">Heading</string>
-    <string name="coach_bullet">Bullet</string>
+    <string name="coach_bullet">Bulleted list</string>
     <string name="coach_numbered">Numbered list</string>
     <string name="coach_link">Link</string>
     <string name="coach_video_hint">Select text to format it. Paste a video URL on its own line to add a video link.</string>
@@ -1886,4 +1886,25 @@
     <string name="insert_photo">Insert picture into text</string>
     <string name="inline_too_long">Shorten the text before inserting a picture.</string>
     <string name="inline_missing">A picture in the text is missing. Remove its line or insert the picture again.</string>
+    <string name="inline_picture_label">[Picture]</string>
+    <string name="file_remove">Remove %1$s</string>
+    <string name="file_options">Open or save %1$s, %2$s</string>
+    <plurals name="attachment_limit">
+        <item quantity="one">Only %1$d attachment is allowed. Extra pictures were skipped.</item>
+        <item quantity="other">Only %1$d attachments are allowed. Extra pictures were skipped.</item>
+    </plurals>
+    <string name="attachment_full">Attachment limit reached. Remove an attachment to add another.</string>
+    <string name="attachment_uploading">Uploading attachment</string>
+    <plurals name="attached_pictures">
+        <item quantity="one">%1$d picture</item>
+        <item quantity="other">%1$d pictures</item>
+    </plurals>
+    <string name="attached_files">Attached files: %1$s</string>
+    <string name="author_self">You</string>
+    <string name="author_unavailable">Unknown author</string>
+    <string name="reaction_count">React with %1$s, %2$d</string>
+    <string name="reaction_add">React with %1$s</string>
+    <string name="file_save">Save to device</string>
+    <string name="chart_previous">Previous value</string>
+    <string name="chart_next">Next value</string>
 </resources>
