@@ -13,7 +13,6 @@
   import { session, tz, units, type PersonRef } from '../lib/session.svelte';
   import { audienceLabel, autoLabel, formatResult, repeatLabel, streakLabel, type Group, type Task, type TaskProgress } from '../lib/tasks';
   import AudiencePicker from './AudiencePicker.svelte';
-  import PhotoAttach from './PhotoAttach.svelte';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
   import RichEditor from './RichEditor.svelte';
 
@@ -111,8 +110,7 @@
     <div class="details"><span class="lbl">{tr('coachTasks.detailsOptional')}</span>
       {#key editing}<RichEditor bind:value={form.details} bind:photos={fields.photos} maxPhotos={4 - fields.files.length} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} />{/key}</div>
     <div class="row">
-      <PhotoAttach bind:photos={fields.photos} label={tr('coachTasks.addPicture')} max={4 - fields.files.length} disabled={busy || uploading} />
-      {#key editing}<FileAttach bind:files={fields.files} photos={fields.photos.length} bind:uploading disabled={busy} />{/key}
+      {#key editing}<FileAttach bind:files={fields.files} bind:photos={fields.photos} bind:uploading disabled={busy} />{/key}
     </div>
     {#if error}<p class="error small" id="coachTasks-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{tr('common.reload')}</button></p>{/if}
     <p class="small" role="status" class:sr-only={!saved}>{saved}</p>

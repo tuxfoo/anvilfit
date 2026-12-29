@@ -26,7 +26,6 @@
   import { clock, closestWeight, targetText } from '../lib/workouts';
   import { calendarDate, weightUnit, fromKg } from '../lib/format';
   import { equipmentLabel, type ExerciseView } from '../lib/exercises';
-  import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
   import { galleryPhotos } from '../lib/markdown';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
@@ -273,8 +272,7 @@
         </div>
         <TaskFields bind:form={ownFields} />
         <div class="row">
-          <PhotoAttach bind:photos={ownFields.photos} max={4 - ownFields.files.length} disabled={ownBusy || uploading} />
-          {#key ownEditing}<FileAttach bind:files={ownFields.files} photos={ownFields.photos.length} bind:uploading disabled={ownBusy} />{/key}
+          {#key ownEditing}<FileAttach bind:files={ownFields.files} bind:photos={ownFields.photos} bind:uploading disabled={ownBusy} />{/key}
         </div>
         <div class="row">
           <button class="primary" disabled={uploading || ownBusy}>{ownEditing ? tr('tasks.today.saveChanges') : tr('tasks.today.add')}</button>

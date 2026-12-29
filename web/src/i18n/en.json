@@ -1,6 +1,6 @@
 {
   "files": {
-    "add": "Attach file",
+    "add": "Attach",
     "uploading": "Uploading file… {percent}%",
     "failed": "Could not upload the file.",
     "large": "The file is too large.",
@@ -714,7 +714,6 @@
     "showMore": "Show more ({count} older)",
     "title": "Comments",
     "couldNotLoad": "Could not load comments",
-    "couldNotUpload": "Could not upload the photo",
     "couldNotPost": "Could not post the comment",
     "confirmDeleteOwn": "Delete your comment?",
     "confirmDeleteOther": "Delete {name}'s comment from your entry?",
@@ -733,7 +732,6 @@
     "newLabel": "New comment",
     "photoToAttach": "Photo to attach",
     "removePhoto": "Remove photo",
-    "addPhoto": "Attach picture",
     "post": "Post",
     "titleCount": "{title} ({count})",
     "badgeNew": {
@@ -985,12 +983,9 @@
   },
   "photos": {
     "poseOn": "{pose} on {date}",
-    "add": "Attach picture",
-    "couldNotUpload": "Could not upload the picture",
     "toAttach": "Picture to attach",
     "remove": "Remove picture",
     "uploading": "Uploading…",
-    "addLabel": "{label}",
     "picture": "Picture",
     "open": "Open {name} {n} of {count}",
     "notAvailable": "Photo not available",
@@ -1952,7 +1947,6 @@
     "confirmDelete": "Delete the task \"{title}\"? It disappears for everyone it was for.",
     "editing": "Editing <strong>{title}</strong>. Days already ticked off stay ticked off.",
     "details": "Task details",
-    "addPicture": "Attach a picture (e.g. how it should look)",
     "saveChanges": "Save changes",
     "setTask": "Set task",
     "doneOf": "{done} of {count} done",
