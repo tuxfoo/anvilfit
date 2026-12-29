@@ -86,14 +86,15 @@ direct message contacts and admins can see it. Tap **Remove picture** to show in
 ## Formatting text
 
 In messages, record and day comments, group posts, tasks and announcements, select text or place
-the cursor and tap **Bold**, **Italic**, a list button or **Link**. Tap the same style again to remove it
-from a selection. Links need an address starting with `https://` or `http://`. Tap the eye to preview
+the cursor and tap **Bold**, **Italic**, a list button or **Link**. The text shows bold, italic, as a
+list or as a link while you write, as on the website: there's no Markdown to learn. Tap the same style
+again to remove it from a selection. Links need an address starting with `https://` or `http://`. Tap the eye to preview
 the result. Group chat replies stay plain and single-line.
 
 ## Pictures and files
 
 In direct messages, comments on records or days, group chat posts and replies, tasks (your own or a
-coach’s) and announcements, you can attach **four pictures and files in total**. Use the picture button
+coach’s) and announcements, you can attach **four pictures and files in total**. Use **Attach picture**
 for photos or the paperclip (**Attach file**) for a document, audio or video. Android’s system picker
 shares only what you choose. Files upload when you pick them. Tap the × to remove a file from a draft.
 
@@ -103,8 +104,8 @@ shares only what you choose. Files upload when you pick them. Tap the × to remo
 
 Tap a file’s name to **Open** it in another app or **Save** a copy where you choose.
 
-To put a picture between paragraphs, place the cursor and tap **Insert picture into text** on the
-formatting bar. The picture uploads immediately and appears as ▣ in the editor. When editing a group
+To put a picture between paragraphs, place the cursor and tap **Picture in text** on the
+formatting bar. The picture uploads immediately and appears as [Picture] in the editor. When editing a group
 post, choose from the pictures already attached to it. Removing a picture from a task or announcement’s
 attachments also removes it from the text.
 
