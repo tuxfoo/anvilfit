@@ -12,11 +12,12 @@ it**, and never turn demo mode on for a real server: `seed-demo` empties the who
 |---|---|---|
 | `admin@demo.example` | admin | Server admin: branding, sign-ups, accounts, reports, community rules |
 | `coach@demo.example` | coach | Members, coaching (tasks, groups, announcements), messages |
-| `riley@demo.example`, `jordan@demo.example`, `casey@demo.example`, `morgan@demo.example` | members | Today, sleep, heart rate, calories and weight, tasks, messages |
+| `riley@demo.example`, `jordan@demo.example`, `casey@demo.example`, `morgan@demo.example` | members | Today, sleep, heart rate, mood, calories and weight, tasks, messages |
 
 All use the password `anvilfit demo`, and the sign-in page lists them. Each member has 90 days of
 fake data from the generator (steps from a watch and a phone, split nights, runs with routes, food,
-weigh-ins four days a week). There's a group with tasks and past results, a fitness test in parts,
+weigh-ins four days a week), plus evening mood check-ins on most of the last 60 days that follow
+how well they slept. There's a group with tasks and past results, a fitness test in parts,
 a member's own task, an announcement, a group chat with posts, comments and reactions, messages
 and a coach's comment on a workout.
 
