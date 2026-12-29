@@ -46,7 +46,7 @@ export function stub() {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     const raw = Buffer.concat(chunks)
-    const body = raw.length && path !== '/me/picture' && path !== '/media/files' && JSON.parse(raw.toString())
+    const body = raw.length && path !== '/me/picture' && path !== '/media/files' && path !== '/media' && JSON.parse(raw.toString())
     if (process.env.TRACE) console.log(req.method, req.url)
     if (route === 'GET /branding') return { name: 'Oak Club' }
     if (route === 'GET /auth/registration') return { open: true, firstUser: false }
@@ -68,6 +68,19 @@ export function stub() {
       handle.attachment = raw
       res.statusCode = 201
       return { id: 'notes', name: query.get('name'), type: 'text/plain', size: raw.length }
+    }
+    // A picture pasted into a message: kept as uploaded and served back for the text.
+    if (route === 'POST /media') {
+      assert.equal(query.get('member'), member.id)
+      assert.ok(raw.subarray(1, 4).toString() === 'PNG', 'Expected the pasted PNG')
+      handle.picture = raw
+      res.statusCode = 201
+      return { id: '0c0ffee0-0000-4000-8000-00000000beef', width: 1, height: 1 }
+    }
+    if (route === 'GET /media/0c0ffee0-0000-4000-8000-00000000beef') {
+      assert.equal(query.get('member'), member.id)
+      res.setHeader('Content-Type', 'image/png')
+      return handle.picture
     }
     if (route === 'GET /media/files/notes') {
       assert.equal(query.get('member'), member.id)
@@ -156,7 +169,7 @@ export function stub() {
         return messages
       case 'POST /comments': {
         assert.equal(body.recordId, 'thread')
-        const message = { ...body, author, id: 'sent', mine: true, createdAt: '2026-12-16T11:59:00Z' }
+        const message = { ...body, author, id: messages.some(m => m.id === 'sent') ? 'sent-' + messages.length : 'sent', mine: true, createdAt: '2026-12-16T11:59:00Z' }
         messages.push(message)
         return message
       }
@@ -260,5 +273,5 @@ export function stub() {
       default: throw Error('Unexpected API request: ' + route)
     }
   }
-  return Object.assign(handle, { addOlderPosts, writes: [], loggedOut: false, expire: false, rejectPost: false, postAttempts: 0 })
+  return Object.assign(handle, { addOlderPosts, messages, writes: [], loggedOut: false, expire: false, rejectPost: false, postAttempts: 0 })
 }
