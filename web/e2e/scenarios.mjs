@@ -179,16 +179,16 @@ export const scenarios = {
     await open(t, 'groups')
     await t.click('.list button')
     await t.wait("document.activeElement === $('main .layout h2') && !!$('main .layout h2')")
-    await t.fill('.compose textarea', 'Sunrise walk')
+    await t.fill('.compose [role=textbox]', 'Sunrise walk')
     t.api.rejectPost = true
     await t.click('.compose .primary')
     await t.wait("$('main [role=alert]')?.innerText.includes('Please retry this post')")
-    await t.wait("document.getElementById($('.compose textarea').getAttribute('aria-describedby'))?.textContent.includes('Please retry this post')")
-    assert.equal(await t.evaluate("$('.compose textarea').value"), 'Sunrise walk')
+    await t.wait("document.getElementById($('.compose [role=textbox]').getAttribute('aria-describedby'))?.textContent.includes('Please retry this post')")
+    assert.equal(await t.evaluate("$('.compose [role=textbox]').innerText.trim()"), 'Sunrise walk')
     assert.equal(t.api.postAttempts, 1)
     await t.click('.compose .primary', true)
     await t.wait("$('.post .avatar img')?.naturalWidth === 1")
-    await t.wait("$('.post')?.innerText.includes('Sunrise walk') && !$('.compose textarea').value")
+    await t.wait("$('.post')?.innerText.includes('Sunrise walk') && !$('.compose [role=textbox]').innerText.trim()")
     await t.settle()
     assert.equal(t.api.postAttempts, 2, 'Double click should add only one retry')
     assert.equal(await t.evaluate("document.querySelectorAll('.post').length"), 1)
@@ -206,7 +206,7 @@ export const scenarios = {
     await t.click('.older')
     await t.wait("document.querySelectorAll('.post').length === 3 && !$('.older')")
     await t.click('.post:last-child .tools .link')
-    await t.fill('.post:last-child .edit textarea', 'Older walk, changed')
+    await t.fill('.post:last-child .edit [role=textbox]', 'Older walk, changed')
     // Returning to a visible tab runs the same poll as the timer. Trigger it while the
     // edit refresh is fetching its second page, before that page can be applied.
     await t.evaluate(`{
@@ -262,9 +262,13 @@ export const scenarios = {
     await t.wait("$('.thread .new [role=alert]')?.innerText.includes('up to 5 MB')")
     await attachNotes(t, '.thread')
     await t.wait("$('.thread .new .file-chip')?.innerText.includes('session notes.txt')")
-    await t.fill('.thread .new textarea', 'Meet at noon')
+    await t.fill('.thread .new [role=textbox]', 'Meet at noon')
+    // Formatting without Markdown: select the text, press Bold, and it arrives bold.
+    await t.evaluate(`{ const box = $('.thread .new [role=textbox]'); box.focus(); const r = document.createRange(); r.selectNodeContents(box)
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); box.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })) }`)
+    await t.click('.thread .new .bar button[aria-pressed]')
     await t.click('.thread .new .primary')
-    await t.wait("$('.comment.mine')?.innerText.includes('Meet at noon')")
+    await t.wait("$('.comment.mine')?.innerText.includes('Meet at noon') && $('.comment.mine .md strong')?.innerText === 'Meet at noon'")
     // Capture the actual blob offered to Firefox without saving into the user's Downloads folder.
     await t.evaluate(`HTMLAnchorElement.prototype.click = function () {
       const name = this.download
@@ -273,10 +277,10 @@ export const scenarios = {
     await t.click('.comment.mine .download')
     await t.wait("window.downloaded === 'session notes.txt|Walk together'")
     await t.click('.comment.mine .acts button.link')
-    await t.wait("document.activeElement === $('.comment.mine textarea')")
-    await t.fill('.comment.mine textarea', 'Meet at one')
+    await t.wait("document.activeElement === $('.comment.mine [role=textbox]')")
+    await t.fill('.comment.mine [role=textbox]', 'Meet at one')
     await t.click('.comment.mine .primary')
-    await t.wait("$('.comment.mine')?.innerText.includes('Meet at one') && !$('.comment.mine textarea')")
+    await t.wait("$('.comment.mine')?.innerText.includes('Meet at one') && !$('.comment.mine [role=textbox]')")
     await t.click('.comment.mine .add')
     await t.evaluate('audit()')
     await t.key('\uE004')

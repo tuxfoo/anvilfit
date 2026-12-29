@@ -5,7 +5,6 @@
   import FileChip from './FileChip.svelte';
   import type { StoredFile } from '../lib/attachments';
   import FileAttach from './FileAttach.svelte';
-  import { focusOnOpen } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { commentKey, keepDraft } from '../lib/recovery.svelte';
   import { latestOnly } from '../lib/latest';
@@ -16,6 +15,8 @@
   import { dateTime } from '../lib/format';
   import { MAX_COMMENT_PHOTOS, type Comment } from '../lib/comments';
   import Markdown from './Markdown.svelte';
+  import RichEditor from './RichEditor.svelte';
+  import { galleryPhotos } from '../lib/markdown';
   import { uploadPhoto } from '../lib/media';
   import { session, tz } from '../lib/session.svelte';
   import Photo from './Photo.svelte';
@@ -195,13 +196,13 @@
           </span>
         </div>
         {#if editing === c.id}
-          <textarea use:focusOnOpen aria-describedby={error && errorField === 'edit' ? errorId : undefined} bind:value={editBody} rows="3" maxlength="4000" aria-label={t('comments.editLabel')}></textarea>
+          <RichEditor compact autofocus errorId={error && errorField === 'edit' ? errorId : undefined} bind:value={editBody} rows={3} maxlength={4000} label={t('comments.editLabel')} {memberId} />
           <div class="row"><button type="button" onclick={() => (editing = null)}>{t('common.cancel')}</button><button type="button" class="primary" disabled={busy} onclick={() => saveEdit(c)}>{t('common.save')}</button></div>
         {:else}
-          {#if c.body}<Markdown source={c.body} />{/if}
+          {#if c.body}<Markdown source={c.body} {memberId} />{/if}
         {/if}
-        {#if c.photos.length}
-          <div class="photos">{#each c.photos as p (p)}<Photo id={p} thumb alt={t('comments.photoIn')} size={96} {memberId} />{/each}</div>
+        {#if galleryPhotos(c.photos, c.body).length}
+          <div class="photos">{#each galleryPhotos(c.photos, c.body) as p (p)}<Photo id={p} thumb alt={t('comments.photoIn')} size={96} {memberId} />{/each}</div>
         {/if}
         {#each c.files ?? [] as file (file.id)}<FileChip {file} {memberId} />{/each}
         {#if c.voice}<VoiceNote id={c.voice} {memberId} label={t('voice.from', { name: who(c) })} />{/if}
@@ -211,10 +212,11 @@
       <p class="small muted">{empty ?? (viewing ? t('comments.emptyViewing', { name: viewing.displayName || viewing.email }) : t('comments.empty'))}</p>
     {/each}
     <form class="new" onsubmit={send}>
-      <textarea aria-describedby={error && errorField === 'new' ? errorId : undefined} bind:value={body} rows="2" maxlength="4000" placeholder={placeholder ?? (viewing ? t('comments.placeholderViewing') : t('comments.placeholder'))} aria-label={t('comments.newLabel')}></textarea>
-      {#if photos.length}
+      <RichEditor compact errorId={error && errorField === 'new' ? errorId : undefined} bind:value={body} bind:photos maxPhotos={MAX_COMMENT_PHOTOS - files.length} {memberId} asMember={!memberId && !!viewing}
+        rows={2} maxlength={4000} placeholder={placeholder ?? (viewing ? t('comments.placeholderViewing') : t('comments.placeholder'))} label={t('comments.newLabel')} />
+      {#if galleryPhotos(photos, body).length}
         <div class="photos">
-          {#each photos as p (p)}
+          {#each galleryPhotos(photos, body) as p (p)}
             <span class="pending"><Photo id={p} thumb alt={t('comments.photoToAttach')} size={64} {memberId} /><button type="button" class="x" aria-label={t('comments.removePhoto')} onclick={() => (photos = photos.filter((x) => x !== p))}>✕</button></span>
           {/each}
         </div>
@@ -248,7 +250,6 @@
   .photos { display: flex; gap: 6px; flex-wrap: wrap; }
   .new { display: grid; gap: 6px; }
   .adds { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
   .link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent-text); font-size: inherit; }
   .link.danger { color: var(--danger, #c0392b); }
   .attach { position: relative; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }

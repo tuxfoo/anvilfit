@@ -913,6 +913,31 @@ class SecurityTest {
     }
 
     @Test
+    fun picturesInCommentsAndChatMustBeTheirOwn() = testApplication {
+        val client = setup()
+        val coach = client.person("coach-inline2")
+        val member = client.person("member-inline2")
+        CoachAssignments(ds).assign(coach, member, coach)
+        val mine = UUID.randomUUID().toString()
+        val other = UUID.randomUUID().toString()
+        val comments = Comments(ds)
+        val thread = Conversations(ds, comments).getOrCreate(coach, member)
+        val msg = comments.add(member, thread, member, CommentInput("Look:\n![](photo:$mine)", photos = listOf(mine)))
+        assertFailsWith<CommentException> { comments.add(member, thread, member, CommentInput("Look:\n![](photo:$other)", photos = listOf(mine))) }
+        assertFailsWith<CommentException> { comments.edit(member, UUID.fromString(msg.id), member, CommentInput("Now:\n![](photo:$other)", photos = listOf(mine))) }
+
+        val id = group(coach, member)
+        val chat = GroupChat(ds)
+        val post = chat.add(chat.access(coach, id)!!, coach, ChatInput("Look:\n![](photo:$mine)", photos = listOf(mine)))
+        assertFailsWith<ChatException> { chat.add(chat.access(coach, id)!!, coach, ChatInput("![](photo:$other)", photos = listOf(mine))) }
+        // An edit keeps the message's pictures: showing one of them is fine, a new one isn't.
+        assertTrue(chat.edit(post, coach, ChatInput("Again:\n![](photo:$mine)")))
+        assertFailsWith<ChatException> { chat.edit(post, coach, ChatInput("![](photo:$other)")) }
+        // Someone else's message is still just "not found".
+        assertFalse(chat.edit(post, member, ChatInput("![](photo:$mine)")))
+    }
+
+    @Test
     fun reactionsRequireRules() = testApplication {
         val client = setup()
         val coach = client.person("coach")

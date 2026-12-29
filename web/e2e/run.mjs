@@ -131,7 +131,10 @@ async function run(call, fail, check, inflight) {
         async function fill(selector, value) {
           const target = '$(' + JSON.stringify(selector) + ')'
           await wait(target + '?.getClientRects().length && !' + target + '.readOnly && !' + target + '.disabled')
-          await evaluate(`{ const el = ${target}; el.focus(); el.value = ${JSON.stringify(value)}
+          // The rich editor is a contenteditable box: replace its text as typing would.
+          await evaluate(`{ const el = ${target}; el.focus()
+            if (el.isContentEditable) { document.execCommand('selectAll'); document.execCommand('insertText', false, ${JSON.stringify(value)}) }
+            else el.value = ${JSON.stringify(value)}
             el.dispatchEvent(new Event('input', { bubbles: true }))
             el.dispatchEvent(new Event('change', { bubbles: true })) }`)
         }

@@ -5,7 +5,7 @@
   import FileChip from '../components/FileChip.svelte';
   import type { StoredFile } from '../lib/attachments';
   import FileAttach from '../components/FileAttach.svelte';
-  import { selectConversation, focusConversation, focusOnOpen, reactionPicker } from '../lib/focus';
+  import { selectConversation, focusConversation, reactionPicker } from '../lib/focus';
   import Avatar from '../components/Avatar.svelte';
   import { keepDraft } from '../lib/recovery.svelte';
   import { poll, onceWhileBusy } from '../lib/resilience';
@@ -19,6 +19,8 @@
   import { session } from '../lib/session.svelte';
   import { MAX_CHAT_BODY, REACTIONS, type ChatMessage, type ChatPage, type ChatSummary } from '../lib/chat';
   import Markdown from '../components/Markdown.svelte';
+  import RichEditor from '../components/RichEditor.svelte';
+  import { galleryPhotos } from '../lib/markdown';
   import PhotoAttach from '../components/PhotoAttach.svelte';
   import VoiceNote from '../components/VoiceNote.svelte';
   import VoiceRecorder from '../components/VoiceRecorder.svelte';
@@ -203,13 +205,13 @@
   </div>
   {#if editing?.id === m.id}
     <div class="edit">
-      <textarea use:focusOnOpen aria-describedby={description('edit-' + m.id)} bind:value={editing.body} rows="3" maxlength={MAX_CHAT_BODY} aria-label={t('groups.editMessage')}></textarea>
+      <RichEditor compact autofocus errorId={description('edit-' + m.id)} bind:value={editing.body} rows={3} maxlength={MAX_CHAT_BODY} label={t('groups.editMessage')} />
       <div class="row"><button class="primary small-btn" disabled={busy} onclick={saveEdit}>{t('common.save')}</button><button class="small-btn" onclick={() => (editing = null)}>{t('common.cancel')}</button></div>
     </div>
   {:else}
     {#if m.body}<Markdown source={m.body} />{/if}
   {/if}
-  {#if m.photos.length}<PhotoGallery photos={m.photos} alt={t('groups.pictureFrom', { name: m.author.name })} size={isPost ? 140 : 80} />{/if}
+  {#if galleryPhotos(m.photos, m.body).length}<PhotoGallery photos={galleryPhotos(m.photos, m.body)} alt={t('groups.pictureFrom', { name: m.author.name })} size={isPost ? 140 : 80} />{/if}
   {#each m.files ?? [] as file (file.id)}<FileChip {file} />{/each}
   {#if m.voice}<VoiceNote id={m.voice} label={t('voice.from', { name: m.author.name })} />{/if}
   <div class="tools small">
@@ -261,7 +263,7 @@
             <p class="banner small"><Trans key="groups.noNameHint">{#snippet link(s: string)}<a href="#/account">{s}</a>{/snippet}</Trans></p>
           {/if}
           <form class="compose" onsubmit={post}>
-            <textarea aria-describedby={description('post')} disabled={busy} bind:value={draft.body} rows="3" maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} aria-label={t('groups.newPost')}></textarea>
+            <RichEditor compact errorId={description('post')} disabled={busy} bind:value={draft.body} bind:photos={draft.photos} maxPhotos={4 - draft.files.length} rows={3} maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} label={t('groups.newPost')} />
             <div class="spread">
               <span class="adds"><PhotoAttach bind:photos={draft.photos} max={4 - draft.files.length} disabled={busy || uploading} />
                 {#key selectedId}<FileAttach bind:files={draft.files} bind:uploading photos={draft.photos.length} disabled={busy} />{/key}
