@@ -40,5 +40,8 @@ class AdminTest {
         assertEquals(s.copy(coachQuotaMb = 2000, adminQuotaMb = 3000), s.withQuotas("100", "2000", "3000"))
         assertNull(s.withQuotas("", "0", "0"))
         assertNull(s.withQuotas("100", "lots", ""))
+        assertEquals(7, s.withQuotas("100", "", "", "7")?.fileLimitMb)
+        assertEquals(7, s.copy(fileLimitMb = 7).withQuotas("100", "", "")?.fileLimitMb)
+        for (bad in listOf("", "0", "26", "1.5")) assertNull(s.withQuotas("100", "", "", bad))
     }
 }

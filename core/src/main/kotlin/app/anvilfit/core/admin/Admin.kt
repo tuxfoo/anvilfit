@@ -99,11 +99,12 @@ data class AdminSettings(
     fun withQuota(value: String) = quota(value)?.let { copy(photoQuotaMb = it) }
 
     /** Members' limit must be a number; coaches' and admins' may be left empty (same as the role below). */
-    fun withQuotas(members: String, coaches: String, admins: String): AdminSettings? {
+    fun withQuotas(members: String, coaches: String, admins: String, fileLimit: String = fileLimitMb.toString()): AdminSettings? {
         val m = quota(members) ?: return null
+        val limit = fileLimit.trim().toIntOrNull()?.takeIf { it in 1..25 } ?: return null
         val c = if (coaches.isBlank()) null else quota(coaches) ?: return null
         val a = if (admins.isBlank()) null else quota(admins) ?: return null
-        return copy(photoQuotaMb = m, coachQuotaMb = c, adminQuotaMb = a)
+        return copy(photoQuotaMb = m, coachQuotaMb = c, adminQuotaMb = a, fileLimitMb = limit)
     }
 
     private fun quota(value: String) = value.trim().toIntOrNull()?.takeIf { it in 0..10_000_000 }

@@ -18,6 +18,7 @@ internal fun InstanceSettings(api: PortalApi, actions: AdminActions) {
             var quota by remember { mutableStateOf(original.photoQuotaMb.toString()) }
             var coachQuota by remember { mutableStateOf(original.coachQuotaMb?.toString().orEmpty()) }
             var adminQuota by remember { mutableStateOf(original.adminQuotaMb?.toString().orEmpty()) }
+            var fileLimit by remember { mutableStateOf(original.fileLimitMb.toString()) }
             SwitchRow(stringResource(R.string.admin_registration), stringResource(R.string.admin_registration_hint),
                 draft.registrationOpen, !actions.busy) { draft = draft.copy(registrationOpen = it) }
             SwitchRow(stringResource(R.string.admin_bookings), null, draft.bookings, !actions.busy) {
@@ -28,8 +29,9 @@ internal fun InstanceSettings(api: PortalApi, actions: AdminActions) {
             AdminField(R.string.admin_quota, quota, actions) { quota = it }
             AdminField(R.string.admin_quota_coaches, coachQuota, actions) { coachQuota = it }
             AdminField(R.string.admin_quota_admins, adminQuota, actions) { adminQuota = it }
+            AdminField(R.string.admin_file_limit, fileLimit, actions) { fileLimit = it }
             Hint(stringResource(R.string.admin_limit))
-            val updated = draft.withQuotas(quota, coachQuota, adminQuota)
+            val updated = draft.withQuotas(quota, coachQuota, adminQuota, fileLimit)
             val prompt = stringResource(R.string.admin_settings_confirm, api.base)
             Button(enabled = !actions.busy && updated != null && updated != original, onClick = {
                 if (updated != null) actions.confirm(R.string.common_save, prompt) {
