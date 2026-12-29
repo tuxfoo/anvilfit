@@ -1118,7 +1118,8 @@
     <string name="records_by_hand">entered by hand</string>
     <string name="records_from_route">from the GPS route</string>
     <string name="records_from_distance">from the watch\'s distance</string>
-    <string name="records_history">History</string>
+    <string name="record_history_for">History for %1$s</string>
+    <string name="record_time">%1$d h %2$d min %3$d s</string>
     <string name="records_how_title">How each time is worked out</string>
     <string name="records_how_intro">When a workout has more than one of these, the most reliable is used.</string>
     <string name="records_how_route_name">GPS route</string>
@@ -1316,7 +1317,6 @@
     <string name="voice_stop">Stop</string>
     <string name="voice_ready">Voice note %1$s, ready to send</string>
     <string name="voice_record_failed">Couldn\'t start recording.</string>
-    <string name="pictures_n">Picture %1$d of %2$d to send</string>
     <string name="pictures_remove">Take out picture %1$d</string>
     <string name="voice_note">Voice note</string>
     <string name="voice_from">Voice note from %1$s</string>
