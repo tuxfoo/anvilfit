@@ -110,7 +110,7 @@ jobs:
             build-mode: manual
             category: /language:java-kotlin
             dir: .
-            tasks: ':core:compileKotlin :server:compileKotlin'
+            tasks: ':core:compileKotlinJvm :server:compileKotlin'
           # The Android app, as its own analysis (so its findings don't replace the server's).
           - language: java-kotlin
             build-mode: manual

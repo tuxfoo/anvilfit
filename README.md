@@ -94,7 +94,7 @@ Requires JDK 17+.
 
 ```sh
 ./gradlew build      # build and test the Kotlin modules
-./gradlew :core:test # core library tests only
+./gradlew :core:jvmTest # core library tests only
 ```
 
 Web dashboard development (use Node 24+ for the full web test suite). Use fake data only.
