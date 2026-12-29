@@ -7,6 +7,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -217,6 +219,7 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Bubble(
     m: MessageRow, zone: java.time.ZoneId, read: FileReader, avatars: Avatars, voice: suspend (String) -> ByteArray? = { null },
@@ -233,18 +236,24 @@ internal fun Bubble(
                 .background(if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            if (m.author == null) {
-                Text(stringResource(if (mine) R.string.author_self else R.string.author_unavailable), style = MaterialTheme.typography.labelMedium)
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Avatar(avatars, m.author.id, m.author.picture, m.author.name)
-                    Text(m.author.name, style = MaterialTheme.typography.labelMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (m.author == null) {
+                        Text(stringResource(if (mine) R.string.author_self else R.string.author_unavailable), style = MaterialTheme.typography.labelMedium)
+                    } else {
+                        Avatar(avatars, m.author.id, m.author.picture, m.author.name)
+                        Text(m.author.name, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(listOfNotNull(res.clock(zone, m.createdAt, withDay = true), m.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "), modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall,
-                    color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-                menu?.invoke()
+                Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+                    val time = res.clock(zone, m.createdAt, withDay = true)
+                    val edited = m.editedAt?.let { stringResource(R.string.message_edited) }
+                    Text(listOfNotNull(time, edited).joinToString(" · "), modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                    menu?.invoke()
+                }
             }
             if (m.body.isNotBlank()) RichText(m.body, photo)
             FileChips(m.files, read)

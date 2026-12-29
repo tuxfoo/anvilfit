@@ -65,8 +65,8 @@ object CoachText {
     internal val escape = Regex("""\\([\\*`_\[\]()#.!-])""")
     private fun unescape(text: String) = escape.replace(text) { it.groupValues[1] }
 
-    private val heading = Regex("^#{1,4}\\s+")
-    private val bullet = Regex("^\\s*[-*]\\s+")
+    internal val heading = Regex("^#{1,4}\\s+")
+    internal val bullet = Regex("^\\s*[-*]\\s+")
     internal val inline = Regex(
         """\\([\\*`_\[\]()#.!-])|`([^`]+)`|\[((?:\\.|[^\]\\])++)]\((https?://[^\s)]+)\)|(https?://[^\s<)]+)|\*\*((?:\\.|[^*\\])++)\*\*|\*((?!\s)(?:\\.|[^*\\])++)\*"""
     )

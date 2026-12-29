@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
 const val MAX_PICTURES = app.anvilfit.core.media.Attachments.MAX
 
 /**
- * An "Add pictures" button (the system photo picker, no storage permission) for a message box.
+ * An "Attach picture" button (the system photo picker, no storage permission) for a message box.
  * [picked] is what's chosen so far; [onPicked] gets the new list (at most [MAX_PICTURES]).
  */
 @Composable

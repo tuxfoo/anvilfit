@@ -43,7 +43,7 @@ class FileApiTest {
             api.comment("group", "post", "", listOf("photo"), listOf(file))
             assertTrue(requests.last().contains(Json.encodeToString(StoredFile.serializer(), file)))
             val photo = "0b8f3c1e-2d4a-4b6c-8e9f-0a1b2c3d4e5f"
-            val caption = MarkdownEditor("**Run**").photo(7, photo).text.trim()
+            val caption = MarkdownEditor("**Run**").photo(3, photo).text.trim()
             api.comment("day", caption, listOf(photo), member = "athlete", files = listOf(file))
             assertTrue(requests.last().contains("/comments?member=athlete "))
             api.post("group", caption, listOf(photo), files = listOf(file))
