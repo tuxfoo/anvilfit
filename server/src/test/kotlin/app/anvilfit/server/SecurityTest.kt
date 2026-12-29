@@ -60,6 +60,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -894,6 +895,21 @@ class SecurityTest {
         Moderation(ds).block(coach, member)
         assertFalse(media.sharedWith(member, photo) || media.sharedWith(member, voice))
         assertTrue(tasks.announcementsFor(member).isEmpty())
+    }
+
+    @Test
+    fun picturesInTheTextMustBeThePostsOwn() = testApplication {
+        val client = setup()
+        val coach = client.person("coach-inline")
+        val member = client.person("member-inline")
+        val tasks = Tasks(ds)
+        val mine = UUID.randomUUID().toString()
+        val someoneElses = UUID.randomUUID().toString()
+        // Shown in the text and attached: fine. Shown but not attached (someone else's picture): refused.
+        tasks.announce(coach, app.anvilfit.server.tasks.AnnouncementInput("Look:\n![](photo:$mine)", memberIds = listOf("$member"), photos = listOf(mine))) { true }
+        assertFailsWith<app.anvilfit.server.tasks.TaskException> {
+            tasks.announce(coach, app.anvilfit.server.tasks.AnnouncementInput("Look:\n![](photo:$someoneElses)", memberIds = listOf("$member"), photos = listOf(mine))) { true }
+        }
     }
 
     @Test

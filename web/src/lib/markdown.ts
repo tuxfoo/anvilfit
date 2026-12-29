@@ -2,7 +2,8 @@ import { t } from './i18n.svelte';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A small, safe Markdown subset for notes, comments, tasks and announcements: paragraphs, line breaks,
 // ## headings, - and 1. lists, **bold**, *italic*, `code`, [links](https://…), \-escapes, and a video
-// (YouTube, Vimeo, PeerTube) when its link is alone on a line. Text is HTML-escaped first, and only
+// (YouTube, Vimeo, PeerTube) when its link is alone on a line, and a picture ![alt](photo:<id>) of the post's own
+// on a line of its own (the id must also be in the post's photos, which the server checks). Text is HTML-escaped first, and only
 // http(s) links are made, so a note can never inject markup or scripts.
 //
 // Videos are not loaded until someone presses play: nothing is fetched from the video site before
@@ -12,6 +13,25 @@ const escape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const unescape = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/** A picture of the post's own, on a line by itself: ![alt](photo:<uuid>). */
+const PHOTO_LINE = /^\s*!\[([^\]\n]{0,200})\]\(photo:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)\s*$/;
+
+/** The pictures shown in the text itself, in order (each once). */
+export function inlinePhotoIds(src: string): string[] {
+  const ids: string[] = [];
+  for (const line of src.split('\n')) { const m = PHOTO_LINE.exec(line); if (m && !ids.includes(m[2])) ids.push(m[2]); }
+  return ids;
+}
+
+/** The pictures to show under the text: the ones it doesn't already show. */
+export const galleryPhotos = (photos: string[] | undefined, src: string | null | undefined) => {
+  const inline = inlinePhotoIds(src ?? '');
+  return (photos ?? []).filter((id) => !inline.includes(id));
+};
+
+/** Markdown for a picture in the text. */
+export const photoMarkdown = (id: string, alt = '') => `![${alt.replace(/[\]\n\r]/g, ' ').trim().slice(0, 200)}](photo:${id})`;
 
 export interface Video { provider: 'YouTube' | 'Vimeo' | 'PeerTube'; embed: string; url: string }
 
@@ -88,8 +108,16 @@ export function renderMarkdown(src: string, opts: RenderOptions = {}): string {
     const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
     const heading = /^#{1,4}\s+(.*)$/.exec(line);
     const video = /^\s*https?:\/\/\S+\s*$/.test(line) ? videoFor(unescape(line)) : null;
+    const photo = PHOTO_LINE.exec(line);
     const item = ul ?? ol;
-    if (video || heading) {
+    if (photo) {
+      flushPara(); flushList();
+      // The alt text is already escaped (the whole line was); the id is a UUID.
+      const alt = photo[1].trim() || escape(t('photos.picture'));
+      out.push(opts.editor
+        ? `<div class="photo-chip" contenteditable="false" data-photo="${photo[2]}" data-alt="${photo[1].trim()}"><img alt="${alt}"></div>`
+        : `<figure class="inline-photo" data-photo="${photo[2]}"><img alt="${alt}"></figure>`);
+    } else if (video || heading) {
       flushPara(); flushList();
       out.push(video ? videoHtml(video, !!opts.editor) : `<h3>${inline(heading![1])}</h3>`);
     } else if (item) {
@@ -113,7 +141,7 @@ export function renderMarkdown(src: string, opts: RenderOptions = {}): string {
 
 /** Markdown with the formatting taken out, for one-line previews (notifications, lists). */
 export function plainText(src: string): string {
-  return src.replace(/\\([\\*`_[\]()#\-.!])/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*`]/g, '').replace(/^#{1,4}\s+/gm, '').replace(/\s+/g, ' ').trim();
+  return src.replace(/^\s*!\[[^\]\n]*\]\(photo:[0-9a-f-]+\)\s*$/gm, '').replace(/\\([\\*`_[\]()#\-.!])/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*`]/g, '').replace(/^#{1,4}\s+/gm, '').replace(/\s+/g, ' ').trim();
 }
 
 // ---- the editor's side: its HTML back to Markdown ----
@@ -149,6 +177,12 @@ function inlineMd(node: Node): string {
 
 const BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'LI', 'TABLE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER']);
 
+/** A picture chip back to Markdown; only a well-formed id counts (pasted HTML can't make one up into a path). */
+function photoChip(n: HTMLElement): string | null {
+  const id = n.dataset.photo ?? '';
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) ? photoMarkdown(id, n.dataset.alt ?? '') : null;
+}
+
 /** The editor's (or pasted) HTML as Markdown. */
 export function htmlToMarkdown(root: Node): string {
   const blocks: string[] = [];
@@ -169,11 +203,13 @@ export function htmlToMarkdown(root: Node): string {
     for (const n of parent.childNodes) {
       if (!(n instanceof HTMLElement) || !BLOCKS.has(n.tagName)) {
         if (n instanceof HTMLElement && n.classList.contains('video-chip')) { flushLoose(); blocks.push(n.dataset.url ?? ''); continue; }
+        if (n instanceof HTMLElement && n.classList.contains('photo-chip')) { flushLoose(); const md = photoChip(n); if (md) blocks.push(md); continue; }
         loose.push(n); continue;
       }
       flushLoose();
       const tag = n.tagName;
       if (n.classList.contains('video-chip')) blocks.push(n.dataset.url ?? '');
+      else if (n.classList.contains('photo-chip')) { const md = photoChip(n); if (md) blocks.push(md); }
       else if (/^H[1-6]$/.test(tag)) { const t = inlineMd(n).replace(/\n/g, ' ').trim(); if (t) blocks.push(`## ${t}`); }
       else if (tag === 'UL' || tag === 'OL') {
         const items = [...n.children].filter((c) => c.tagName === 'LI')
@@ -181,7 +217,7 @@ export function htmlToMarkdown(root: Node): string {
         if (items.length) blocks.push(items.join('\n'));
       } else if (tag === 'DIV' || tag === 'SECTION' || tag === 'ARTICLE' || tag === 'BLOCKQUOTE' || tag === 'HEADER' || tag === 'FOOTER' || tag === 'TABLE') {
         // Containers (and Chrome's one-div-per-line): recurse, so nested blocks stay blocks.
-        if ([...n.children].some((c) => BLOCKS.has(c.tagName) || c.classList.contains('video-chip'))) walk(n);
+        if ([...n.children].some((c) => BLOCKS.has(c.tagName) || c.classList.contains('video-chip') || c.classList.contains('photo-chip'))) walk(n);
         else { const t = inlineMd(n).replace(/^\n+|\n+$/g, ''); if (t.trim()) blocks.push(para(t)); }
       } else { const t = inlineMd(n).replace(/^\n+|\n+$/g, ''); if (t.trim()) blocks.push(para(t)); }
     }

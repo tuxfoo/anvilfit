@@ -1,11 +1,28 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- Shows Markdown (see lib/markdown.ts). A video becomes a player only when someone presses play. -->
+<!-- Shows Markdown (see lib/markdown.ts). A video becomes a player only when someone presses play. Pictures in the
+     text are the post's own photos, fetched with the sign-in like the gallery's ([memberId]: whose account they're in). -->
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { renderMarkdown } from '../lib/markdown';
+  import { photoUrl } from '../lib/media';
 
-  let { source, class: cls = '' }: { source: string; class?: string } = $props();
+  let { source, class: cls = '', memberId }: { source: string; class?: string; memberId?: string } = $props();
   const html = $derived(renderMarkdown(source));
+  let root: HTMLDivElement;
+
+  // Each render makes new <img>s: load them, and free the blob URLs when they go.
+  $effect(() => {
+    void html;
+    const urls: string[] = [];
+    let live = true;
+    for (const fig of root.querySelectorAll<HTMLElement>('figure.inline-photo[data-photo]')) {
+      const img = fig.querySelector('img');
+      if (!img) continue;
+      photoUrl(fig.dataset.photo!, false, memberId).then((u) => { if (live) { urls.push(u); img.src = u; } else URL.revokeObjectURL(u); },
+        () => { fig.classList.add('missing'); img.alt = t('photos.notAvailable'); });
+    }
+    return () => { live = false; urls.forEach((u) => URL.revokeObjectURL(u)); };
+  });
 
   function play(e: MouseEvent) {
     const btn = (e.target as HTMLElement).closest('.video-play');
@@ -24,7 +41,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the play buttons inside are real buttons) -->
-<div class="md {cls}" onclick={play}>{@html html}</div>
+<div class="md {cls}" bind:this={root} onclick={play}>{@html html}</div>
 
 <style>
   .md :global(p) { margin: 0.3em 0; }
@@ -41,4 +58,7 @@
   .md :global(.video-icon) { font-size: 2rem; width: 64px; height: 64px; border-radius: 50%; background: rgba(255, 255, 255, 0.15); display: grid; place-content: center; transition: transform 0.1s; }
   .md :global(.video-note) { font-size: 0.75rem; opacity: 0.75; }
   .md :global(.video-link) { font-size: 0.8rem; justify-self: start; }
+  .md :global(.inline-photo) { margin: 0.5em 0; }
+  .md :global(.inline-photo img) { display: block; max-width: min(100%, 560px); max-height: 70vh; height: auto; border-radius: 8px; background: var(--surface-2); min-height: 48px; }
+  .md :global(.inline-photo.missing img) { min-height: 0; padding: 8px; font-size: 0.85rem; color: var(--text-secondary); }
 </style>

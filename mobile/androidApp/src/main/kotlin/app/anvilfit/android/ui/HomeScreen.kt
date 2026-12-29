@@ -231,8 +231,9 @@ private fun AnnouncementsCard(posts: List<app.anvilfit.android.net.AnnouncementR
                     listOf(who, p.group?.name ?: stringResource(R.string.announcements_to_you), ago(Instant.ofEpochMilli(p.createdAt.toEpochMilliseconds()))).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                RichText(p.body)
-                if (p.photos.isNotEmpty()) Photos(p.photos, photo)
+                RichText(p.body, photo)
+                val gallery = app.anvilfit.core.text.CoachText.galleryPhotos(p.photos, p.body)
+                if (gallery.isNotEmpty()) Photos(gallery, photo)
                 p.author?.let { author ->
                     val label = stringResource(R.string.announcements_reply_to, who)
                     val reported = stringResource(R.string.report_announcement, who)

@@ -109,7 +109,7 @@
     </div>
     <TaskFields bind:form={fields} allowParts />
     <div class="details"><span class="lbl">{tr('coachTasks.detailsOptional')}</span>
-      <RichEditor bind:value={form.details} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
+      <RichEditor bind:value={form.details} bind:photos={fields.photos} maxPhotos={4 - fields.files.length} label={tr('coachTasks.details')} rows={3} maxlength={10000} placeholder={tr('coachTasks.eGHipOpeners')} /></div>
     <div class="row">
       <PhotoAttach bind:photos={fields.photos} label={tr('coachTasks.addPicture')} max={4 - fields.files.length} disabled={busy || uploading} />
       {#key editing}<FileAttach bind:files={fields.files} photos={fields.photos.length} bind:uploading disabled={busy} />{/key}

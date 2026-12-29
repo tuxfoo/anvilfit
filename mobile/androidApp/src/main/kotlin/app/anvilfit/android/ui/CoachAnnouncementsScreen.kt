@@ -49,8 +49,10 @@ fun CoachAnnouncementsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                             val ago = android.text.format.DateUtils.getRelativeTimeSpanString(a.createdAt.toEpochMilliseconds())
                             Text(listOfNotNull(stringResource(R.string.announce_to_line, who, ago), a.author?.name,
                                 a.editedAt?.let { stringResource(R.string.message_edited) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                            RichText(a.body)
-                            if (a.photos.isNotEmpty()) Photos(a.photos, { m, thumb -> vm.photo(id, m, thumb) })
+                            val load: suspend (String, Boolean) -> android.graphics.Bitmap? = { m, thumb -> vm.photo(id, m, thumb) }
+                            RichText(a.body, load)
+                            val gallery = app.anvilfit.core.text.CoachText.galleryPhotos(a.photos, a.body)
+                            if (gallery.isNotEmpty()) Photos(gallery, load)
                             Row {
                                 TextButton(enabled = !busy, onClick = { editing = a.id }) { Text(stringResource(R.string.common_edit)) }
                                 TextButton(enabled = !busy, onClick = { deleting = a }) { Text(stringResource(R.string.chat_delete), color = MaterialTheme.colorScheme.error) }

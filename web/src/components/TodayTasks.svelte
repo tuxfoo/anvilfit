@@ -28,6 +28,7 @@
   import { equipmentLabel, type ExerciseView } from '../lib/exercises';
   import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
+  import { galleryPhotos } from '../lib/markdown';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
 
   let uploading = $state(false);
@@ -320,7 +321,7 @@
           </div>
           {#if t.task.details}<div class="md small"><Markdown source={t.task.details} /></div>{/if}
           {#each t.task.files ?? [] as file (file.id)}<FileChip {file} />{/each}
-          <PhotoGallery photos={t.task.photos ?? []} alt={tr('tasks.today.picture')} size={88} />
+          <PhotoGallery photos={galleryPhotos(t.task.photos, t.task.details)} alt={tr('tasks.today.picture')} size={88} />
 
           {#if t.task.measure && !parts.length}
             <div class="body">{@render resultEntry(t, '', t.task.measure)}</div>

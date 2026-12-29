@@ -19,6 +19,7 @@
   import RichEditor from './RichEditor.svelte';
   import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
+  import { galleryPhotos } from '../lib/markdown';
 
   let uploading = $state(false);
 
@@ -83,7 +84,7 @@
   <form class="form" onsubmit={send} bind:this={formEl}>
     <AudiencePicker errorId={error === t('coachAnnouncements.chooseWho') ? 'coachAnnouncements-error' : undefined} {members} {groups} bind:memberIds bind:groupIds label={t('coachAnnouncements.to')} />
     <RichEditor required errorId={error === t('coachAnnouncements.writeFirst') || error === t('coachAnnouncements.tooLong') ? 'coachAnnouncements-error' : undefined}
-      bind:value={body} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
+      bind:value={body} bind:photos maxPhotos={4 - files.length} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
     <div class="row">
       <PhotoAttach bind:photos max={4 - files.length} disabled={busy || uploading} />
       {#key editing}<FileAttach bind:files={files} photos={photos.length} bind:uploading disabled={busy} />{/key}
@@ -114,7 +115,7 @@
           </div>
           <Markdown source={a.body} />
           {#each a.files ?? [] as file (file.id)}<FileChip {file} />{/each}
-          <PhotoGallery photos={a.photos ?? []} alt={t('coachAnnouncements.pictureAnnouncement')} size={72} />
+          <PhotoGallery photos={galleryPhotos(a.photos, a.body)} alt={t('coachAnnouncements.pictureAnnouncement')} size={72} />
         </li>
       {/each}
     </ul>
