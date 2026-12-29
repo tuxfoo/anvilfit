@@ -70,6 +70,13 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Build shared core for iPhone and simulator
+        run: ./gradlew :core:assembleAnvilFitCoreDebugXCFramework --console=plain
       - run: brew install xcodegen
       - run: cd mobile/iosApp && xcodegen generate
       - name: Build for the iOS simulator
@@ -78,7 +85,9 @@ jobs:
           cd mobile/iosApp
           xcodebuild -project AnvilFit.xcodeproj -target AnvilFit -sdk iphonesimulator -configuration Debug \
             MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            CODE_SIGNING_ALLOWED=NO build
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      - name: Run shared core tests on the simulator
+        run: ./gradlew :core:iosSimulatorArm64Test --console=plain
   # Published advisories for the server's, the app's and the website's dependencies (OSV.dev, npm).
   # Also weekly, since new advisories appear for unchanged dependencies.
   audit:
@@ -110,7 +119,7 @@ jobs:
             build-mode: manual
             category: /language:java-kotlin
             dir: .
-            tasks: ':core:compileKotlin :server:compileKotlin'
+            tasks: ':core:compileKotlinJvm :server:compileKotlin'
           # The Android app, as its own analysis (so its findings don't replace the server's).
           - language: java-kotlin
             build-mode: manual

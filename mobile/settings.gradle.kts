@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The phone apps: a separate build (so the server's build never needs the Android SDK) that shares
-// the `core` module and the root version catalog with the server. Android is in androidApp/; an
-// iPhone app would sit beside it in iosApp/, sharing core once core becomes Kotlin Multiplatform.
+// the `core` module and the root version catalog with the server. The iPhone app in iosApp/
+// links the framework built by the root Gradle build.
 
 pluginManagement {
     repositories {

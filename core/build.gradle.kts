@@ -1,30 +1,52 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
+
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    kotlin("multiplatform")
     alias(libs.plugins.kotlin.serialization)
-    `java-library`
 }
 
 kotlin {
     jvmToolchain(17)
+    jvm()
+
+    if (System.getProperty("os.name").startsWith("Mac")) {
+        val framework = XCFramework("AnvilFitCore")
+        listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+            target.binaries.framework {
+                baseName = "AnvilFitCore"
+                isStatic = true
+                framework.add(this)
+            }
+        }
+    }
+
     compilerOptions {
         optIn.add("kotlin.time.ExperimentalTime")
     }
+
+    sourceSets {
+        commonMain.dependencies {
+            api(libs.kotlinx.datetime)
+            api(libs.kotlinx.serialization.json)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+        jvmTest.dependencies {
+            implementation(project.dependencies.platform(libs.junit.bom))
+            implementation(libs.junit.jupiter)
+            runtimeOnly(libs.junit.launcher)
+        }
+    }
 }
 
-dependencies {
-    api(libs.kotlinx.datetime)
-    api(libs.kotlinx.serialization.json)
-
-    testImplementation(kotlin("test"))
-    testImplementation(platform(libs.junit.bom))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.launcher)
-}
-
-tasks.test {
+tasks.named<Test>("jvmTest") {
     useJUnitPlatform()
-    // HrInsightsTest checks the website's English for insights against the server's.
+    // Number formatting tests expect English decimal separators.
+    systemProperty("user.language", "en")
+    systemProperty("user.country", "US")
+    // Compare the website's English with the server's insights and calorie breakdowns.
     inputs.file(file("../web/src/i18n/en.json")).withPropertyName("webMessages")
 }

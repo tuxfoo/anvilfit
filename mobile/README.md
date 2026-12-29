@@ -3,7 +3,7 @@
 | Path | What it is |
 |---|---|
 | `androidApp/` | The Android app (below). |
-| `iosApp/` | Not started: see "iPhone" at the end. |
+| `iosApp/` | SwiftUI placeholder linked to core. See "iPhone" below. |
 | `../core/` | Shared with the server and every app: data model, sync protocol, the sync loop (`SyncSession`), share rules (`SharePolicy`). |
 
 The apps should behave the same. Anything that isn't about the platform (what gets shared, how syncing
@@ -107,10 +107,11 @@ can use the website in Safari, but it can't read Apple Health.
 
 ### How far the Android code carries over
 
-- **`core`** (sync protocol, day totals, units, Markdown, tasks, food, routes and more) is plain Kotlin:
-  only 2 of its 60 files use Java-only APIs (a GPX/TCX reader and the fake-data generator). Making it a
-  Kotlin Multiplatform module (JVM for the server and Android, iOS for the iPhone app) is mostly build
-  configuration.
+- **`core`** is now a [Kotlin Multiplatform](https://kotlinlang.org/docs/multiplatform.html) module.
+  The server and Android use its JVM target. The iPhone app links the same logic through
+  `AnvilFitCore.xcframework` for ARM64 devices and simulators. The sync protocol, day totals, units,
+  Markdown, tasks, food, FIT and GeoJSON live in `commonMain`, with shared tests in `commonTest`.
+  GPX, TCX, KML and KMZ import still needs an iOS reader. The JVM reader uses Java XML and ZIP APIs.
 - **The screens** are Compose but tied to Android today: most use Android types for pictures, files and
   links, and their text comes from Android resources (`R.string`). Sharing them means moving them into a
   shared module, with their text in Compose Multiplatform resources and the Android-only parts behind small
@@ -121,16 +122,21 @@ can use the website in Safari, but it can't read Apple Health.
 
 ### The placeholder
 
-[`iosApp/`](iosApp/) is a one-screen SwiftUI app that says the app isn't ready and links here. Its Xcode
-project is generated from [`iosApp/project.yml`](iosApp/project.yml) by
-[XcodeGen](https://github.com/yonaskolb/XcodeGen), so no hand-edited project lives in git. The `ios` job in
-`.github/workflows/ci.yml` generates it and builds it for the simulator, unsigned, with the version from
-`gradle.properties`. On a Mac:
+[`iosApp/`](iosApp/) is a one-screen SwiftUI app that says the app isn't ready and links here. Its
+title comes from `CoachText.shared.plainText(source:)` in the shared framework.
+[XcodeGen](https://github.com/yonaskolb/XcodeGen) generates the Xcode project from
+[`iosApp/project.yml`](iosApp/project.yml). The `ios` CI job builds the debug framework, builds the
+unsigned simulator app with the version from `gradle.properties`, then runs the shared simulator tests.
+
+On an Apple silicon Mac with Xcode and JDK 17, start at the repo root and run
 
 ```sh
 brew install xcodegen
+./gradlew :core:assembleAnvilFitCoreDebugXCFramework
 cd mobile/iosApp && xcodegen generate && open AnvilFit.xcodeproj
 ```
 
-Suggested order: turn `core` into a Kotlin Multiplatform module and call it from the placeholder, then
-move screens over one at a time (sign-in and Home first), then HealthKit.
+Rerun the framework task after changing core. To run the shared tests on the simulator, use
+`./gradlew :core:iosSimulatorArm64Test` from the repo root. Linux builds skip the iOS targets.
+
+Next, move screens over one at a time (sign-in and Home first), then add HealthKit.
