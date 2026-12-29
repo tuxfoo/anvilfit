@@ -12,10 +12,12 @@
   import { ApiError } from '../lib/api';
 
   let { value = $bindable(''), label, placeholder = '', maxlength = 10000, rows = 6, required = false, errorId,
-    photos = $bindable(), maxPhotos = 4, memberId, asMember = false }: {
+    photos = $bindable(), maxPhotos = 4, memberId, asMember = false, compact = false, autofocus = false, disabled = false }: {
     value?: string; label: string; placeholder?: string; maxlength?: number; rows?: number; required?: boolean; errorId?: string;
     /** The post's pictures; given, pictures can go in the text too. */
     photos?: string[]; maxPhotos?: number; memberId?: string; asMember?: boolean;
+    /** For messages and comments: a shorter toolbar (no headings or video). */
+    compact?: boolean; autofocus?: boolean; disabled?: boolean;
   } = $props();
   let pictureInput = $state<HTMLInputElement>();
   let uploading = $state(0);
@@ -42,7 +44,7 @@
       photoUrl(chip.dataset.photo!, true, memberId).then((u) => { img.src = u; }, () => { img.alt = t('photos.notAvailable'); });
     }
   }
-  onMount(() => { load(value); });
+  onMount(() => { load(value); if (autofocus) box.focus(); });
   $effect(() => { if (value !== last && box) load(value); });
 
   function sync() {
@@ -163,17 +165,21 @@
   const over = $derived(value.length > maxlength);
 </script>
 
-<div class="editor" class:over>
+<div class="editor" class:over class:compact class:disabled>
   <div class="bar" role="group" aria-label={t('editor.toolbar', { label })}>
     <button type="button" class:on={active.bold} aria-pressed={active.bold} aria-label={t('editor.boldCtrlB')} title={t('editor.boldCtrlB')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('bold')}><b>{t('editor.boldIcon')}</b></button>
     <button type="button" class:on={active.italic} aria-pressed={active.italic} aria-label={t('editor.italicCtrlI')} title={t('editor.italicCtrlI')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('italic')}><i>{t('editor.italicIcon')}</i></button>
+{#if !compact}
     <button type="button" class:on={active.h} aria-pressed={active.h} aria-label={t('editor.heading')} title={t('editor.heading')} onmousedown={(e) => e.preventDefault()} onclick={heading}>{t('editor.headingIcon')}</button>
+{/if}
     <span class="sep" aria-hidden="true"></span>
     <button type="button" class:on={active.ul} aria-pressed={active.ul} title={t('editor.bulletedList')} aria-label={t('editor.bulletedList')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertUnorderedList')}>{t('editor.nbspList')}</button>
     <button type="button" class:on={active.ol} aria-pressed={active.ol} title={t('editor.numberedList')} aria-label={t('editor.numberedList')} onmousedown={(e) => e.preventDefault()} onclick={() => cmd('insertOrderedList')}>{t('editor.n1NbspList')}</button>
     <span class="sep" aria-hidden="true"></span>
     <button type="button" class:on={tool === 'link'} aria-expanded={tool === 'link'} title={t('editor.linkCtrlK')} onmousedown={(e) => e.preventDefault()} onclick={() => openTool('link')}>{t('editor.link')}</button>
+{#if !compact}
     <button type="button" class:on={tool === 'video'} aria-expanded={tool === 'video'} title={t('editor.videoFromYoutubeVimeo')} onmousedown={(e) => e.preventDefault()} onclick={() => openTool('video')}>{t('editor.nbspVideo')}</button>
+{/if}
     {#if photos}
       <button type="button" title={t('editor.pictureHint')} disabled={photos.length >= maxPhotos} onmousedown={(e) => e.preventDefault()} onclick={() => { keep(); pictureInput?.click(); }}>{t('editor.picture')}</button>
       <input bind:this={pictureInput} type="file" accept="image/*" multiple hidden tabindex="-1" aria-hidden="true"
@@ -193,7 +199,7 @@
       {:else if tool === 'video'}<span class="small muted">{t('editor.membersSeePlayButton')}</span>{/if}
     </div>
   {/if}
-  <div bind:this={box} class="box md" contenteditable="true" role="textbox" aria-multiline="true" aria-required={required} aria-invalid={over || !!errorId} aria-describedby={errorId ?? uid + "-count"} aria-label={label} tabindex="0"
+  <div bind:this={box} class="box md" contenteditable={disabled ? "false" : "true"} aria-disabled={disabled || undefined} role="textbox" aria-multiline="true" aria-required={required} aria-invalid={over || !!errorId} aria-describedby={errorId ?? uid + "-count"} aria-label={label} tabindex="0"
     data-placeholder={placeholder} style:min-height={`${rows * 1.5}em`}
     oninput={sync} onkeyup={() => { keep(); refresh(); }} onmouseup={() => { keep(); refresh(); }} onblur={keep} onfocus={onFocus} onpaste={onPaste} ondrop={onDrop} onkeydown={onKey}></div>
   <div class="foot small muted"><span id={uid + "-count"} class:error={over}>{#if over}<span role="alert">{t('common.overLimit')} </span>{/if}{value.length.toLocaleString(intlLocale())} / {maxlength.toLocaleString(intlLocale())}</span></div>
@@ -222,4 +228,7 @@
   .box :global(.photo-chip) { display: block; margin: 6px 0; user-select: none; }
   .box :global(.photo-chip img) { display: block; max-width: min(100%, 320px); max-height: 240px; border-radius: 8px; background: var(--surface-2); min-height: 48px; min-width: 48px; }
   .foot { display: flex; justify-content: flex-end; padding: 2px 8px 4px; }
+  .compact .bar { padding: 2px; }
+  .compact .box { max-height: 40vh; }
+  .disabled { opacity: 0.7; }
 </style>
