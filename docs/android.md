@@ -67,7 +67,7 @@ Use HTTPS. Plain HTTP on a local network exposes your password and data to other
   chart. On the chart, workouts are hatched and sleep is shaded; tap one to open it. In **Trends**, tap a
   resting heart rate bar to open that day.
 - Under **Members**, coaches can create, edit or delete **Coach tasks** and **Announcements** for any mix
-  of members and groups, with up to four pictures. Tap a picture to see it full size. **Coach tasks** also
+  of members and groups. Tap a picture to see it full size. **Coach tasks** also
   shows today’s progress and lets you assign a workout or program. On a member’s day, open a task to see
   results and history or leave a comment. Only the member can record results.
 - From **Members** you can also message someone, view workouts, nights and check-ins, and add measurements
@@ -83,6 +83,21 @@ Open **Settings → your account → Choose picture** to upload a PNG or JPEG wi
 The server crops it to a square for chats, messages and member lists. Your groups, assigned coaches and members,
 direct message contacts and admins can see it. Tap **Remove picture** to show initials again.
 
+## Pictures and files
+
+In direct messages, comments on records or days, group chat posts and replies, tasks (your own or a
+coach’s) and announcements, you can attach **four pictures and files in total**. Use the picture button
+for photos or the paperclip (**Attach file**) for a document, audio or video. Android’s system picker
+shares only what you choose. Files upload when you pick them. Tap the × to remove a file from a draft.
+
+- Documents can be PDF, TXT, CSV, DOCX, XLSX, PPTX, ODT, ODS or ODP.
+- Audio can be MP3, AAC, M4A, OGG or Opus. Video can be MP4 or WebM.
+- Your server checks the contents, the size per file (up to 25 MB) and your remaining storage.
+
+Tap a file’s name to **Open** it in another app or **Save** a copy where you choose.
+In a task or announcement, place the cursor where a picture belongs and choose **Insert picture into text**.
+The editor adds a line for the picture. Removing the picture from the attachments removes its lines too.
+
 ## Server admin
 
 Open **Settings → your account → Server admin** while online. Only administrators see this option.
@@ -90,7 +105,8 @@ Review open and handled reports, search accounts, manage roles and sign-in, remo
 photo storage or delete accounts. Share a one-time password reset link only with the verified account owner.
 You can also issue or revoke invites, assign members or groups to coaches and change entry notifications.
 
-**Server settings** controls registration, bookings, barcode lookup and the photo quota. **Community rules**
+**Server settings** controls registration, bookings, barcode lookup, storage quotas by role
+and the size limit for each file (1–25 MB). **Community rules**
 lets you publish changes and ask everyone to agree again. Use **Open the website** for branding,
 email delivery (SMTP) and map tiles.
 
