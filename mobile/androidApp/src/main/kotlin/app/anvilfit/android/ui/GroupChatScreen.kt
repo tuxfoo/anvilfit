@@ -2,7 +2,6 @@
 package app.anvilfit.android.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.core.net.toUri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -41,16 +39,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -63,6 +61,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.anvilfit.core.text.CoachText
+import app.anvilfit.core.text.MarkdownEditor
 import app.anvilfit.android.R
 import app.anvilfit.android.errorText
 import app.anvilfit.android.net.ChatMessageRow
@@ -169,10 +169,7 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     var more by remember(c.groupId) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
-    var text by rememberSaveable(c.groupId) { mutableStateOf("") }
-    var files by rememberFiles(c.groupId)
-    var pictures by rememberSaveable(c.groupId) { mutableStateOf(listOf<String>()) }
-    val voice = rememberVoiceRecorder()
+    val draft = rememberMessageDraft(c.groupId)
     var busy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ChatMessageRow?>(null) }
     var editing by rememberSaveable(c.groupId) { mutableStateOf<String?>(null) }
@@ -243,7 +240,8 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     fun write(post: String?, body: String, photos: List<String>, attachments: List<StoredFile>, done: () -> Unit) {
         busy = true
         scope.launch {
-            val e = vm.writeInChat(account, c.groupId, post, body.trim(), photos.map { it.toUri() }, if (post == null) voice.ready else null, attachments)
+            val e = vm.writeInChat(account, c.groupId, post, body.trim(), photos,
+                if (post == null) draft.voice.ready else null, attachments, if (post == null) draft.inline else emptyList())
             busy = false
             if (e != null) error = e else { done(); changed() }
         }
@@ -256,14 +254,9 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column {
-                FileChips(files, vm.fileReader(account)) { if (!busy) files = files - it }
-                PickedPictures(pictures) { if (!busy) pictures = it }
-                VoiceRecorderBar(voice)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AttachmentButtons(vm, account, !busy, pictures, files, { pictures = it }, { files = it })
-                    RecordVoiceButton(voice, !busy)
-                    OutlinedTextField(text, { text = it.take(MAX_CHAT_BODY) }, enabled = !busy, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_write, c.name)) }, maxLines = 6)
-                    IconButton(enabled = (text.isNotBlank() || pictures.isNotEmpty() || files.isNotEmpty() || voice.ready != null) && !busy && !voice.recording, onClick = { write(null, text, pictures, files) { text = ""; pictures = emptyList(); files = emptyList(); voice.sent() } }) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_post)) }
+                MessageComposer(vm, account, draft, stringResource(R.string.chat_write, c.name), busy,
+                    max = MAX_CHAT_BODY, sendLabel = R.string.chat_post) {
+                    write(null, draft.text, draft.pictures, draft.files, draft::sent)
                 }
             }
         }
@@ -295,7 +288,8 @@ private fun Feed(vm: AppViewModel, account: String, c: ChatRow, onRead: () -> Un
     }
 
     editing?.let { e -> shown?.firstNotNullOfOrNull { p -> if (p.id == e) p else p.comments.firstOrNull { it.id == e } } }?.let { m ->
-        EditMessageDialog(m.id, m.body, m.photos.isNotEmpty() || m.files.isNotEmpty() || m.voice != null, max = MAX_CHAT_BODY, save = { newBody ->
+        EditMessageDialog(vm, account, m.id, m.body, m.photos, m.files.size, m.voice != null,
+            group = true, reply = shown?.none { it.id == m.id } == true, max = MAX_CHAT_BODY, save = { newBody, _ ->
             vm.editChatMessage(account, c.groupId, m, newBody).also { failed ->
                 if (failed == null) {
                     // Keep a confirmed edit even if the first page cannot be fetched again.
@@ -353,17 +347,23 @@ private fun Post(
                 }
             }
             if (replying) {
+                val body = remember(reply) { MarkdownEditor("").typed(reply, reply.length) }
+                val tooLong = body.length > MAX_CHAT_BODY
                 var files by rememberFiles(p.id)
                 var pictures by rememberSaveable(p.id) { mutableStateOf(emptyList<String>()) }
                 FileChips(files, vm.fileReader(account)) { if (!busy) files = files - it }
                 PickedPictures(pictures) { if (!busy) pictures = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AttachmentButtons(vm, account, !busy, pictures, files, { pictures = it }, { files = it })
-                    OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy, modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) }, maxLines = 4)
-                    IconButton(enabled = (reply.isNotBlank() || files.isNotEmpty() || pictures.isNotEmpty()) && !busy, onClick = { onComment(reply, pictures, files) { reply = ""; replying = false } }) {
+                    OutlinedTextField(reply, { reply = it.take(MAX_CHAT_BODY) }, enabled = !busy,
+                        modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.chat_comment_hint)) },
+                        singleLine = true, isError = tooLong)
+                    IconButton(enabled = (reply.isNotBlank() || files.isNotEmpty() || pictures.isNotEmpty()) && !busy && !tooLong,
+                        onClick = { onComment(body, pictures, files) { reply = ""; replying = false } }) {
                         Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_comment))
                     }
                 }
+                if (tooLong) Text(stringResource(R.string.format_limit, MAX_CHAT_BODY), color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -379,9 +379,10 @@ private fun MessageBody(read: FileReader, avatars: Avatars, m: ChatMessageRow, z
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (m.body.isNotBlank()) RichText(m.body)
+    if (m.body.isNotBlank()) RichText(m.body, photo)
     FileChips(m.files, read)
-    if (m.photos.isNotEmpty()) Photos(m.photos, photo, fullLabel = stringResource(R.string.messages_picture))
+    val gallery = CoachText.galleryPhotos(m.photos, m.body)
+    if (gallery.isNotEmpty()) Photos(gallery, photo, fullLabel = stringResource(R.string.messages_picture))
     m.voice?.let { VoiceNote(it, stringResource(R.string.voice_from, m.author.name), voice) }
 }
 

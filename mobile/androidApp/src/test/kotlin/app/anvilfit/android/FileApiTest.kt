@@ -3,6 +3,10 @@ package app.anvilfit.android
 
 import app.anvilfit.android.net.PortalApi
 import app.anvilfit.core.media.StoredFile
+import app.anvilfit.core.text.MarkdownEditor
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import com.sun.net.httpserver.HttpServer
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
@@ -38,6 +42,17 @@ class FileApiTest {
             assertEquals("Bearer token GET /api/v1/media/files/${file.id}?member=m%2B1 ", requests[1])
             api.comment("group", "post", "", listOf("photo"), listOf(file))
             assertTrue(requests.last().contains(Json.encodeToString(StoredFile.serializer(), file)))
+            val photo = "0b8f3c1e-2d4a-4b6c-8e9f-0a1b2c3d4e5f"
+            val caption = MarkdownEditor("**Run**").photo(7, photo).text.trim()
+            api.comment("day", caption, listOf(photo), member = "athlete", files = listOf(file))
+            assertTrue(requests.last().contains("/comments?member=athlete "))
+            api.post("group", caption, listOf(photo), files = listOf(file))
+            for (request in requests.takeLast(2)) {
+                val payload = Json.parseToJsonElement(request.split(" ", limit = 5).last()).jsonObject
+                assertEquals(caption, payload.getValue("body").jsonPrimitive.content)
+                assertEquals(photo, payload.getValue("photos").jsonArray.single().jsonPrimitive.content)
+                assertEquals(file.id, payload.getValue("files").jsonArray.single().jsonObject.getValue("id").jsonPrimitive.content)
+            }
             assertFailsWith<java.io.EOFException> { api.downloadFile(file.copy(size = 4), null, out) }
         } finally {
             server.stop(0)

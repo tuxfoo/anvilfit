@@ -95,7 +95,7 @@ class AppPushService : PushService() {
             val n = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(push.title)
-                .setContentText(push.n?.let { pushText(context, it) } ?: push.body)
+                .setContentText(push.n?.let { pushText(context, it) } ?: app.anvilfit.core.text.CoachText.plainText(push.body))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build()

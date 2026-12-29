@@ -606,10 +606,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { apiFor(id).editMessage(member?.takeUnless { it == meId(id) }, m, body) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
     suspend fun deleteMessage(id: String, member: String?, message: String): String? =
         runCatching { apiFor(id).deleteMessage(member?.takeUnless { it == meId(id) }, message) }.exceptionOrNull()?.let { err(it, R.string.error_save) }
-    suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null, files: List<StoredFile>): String? = runCatching {
+    suspend fun sendMessage(id: String, c: app.anvilfit.android.net.ConversationRow, body: String, pictures: List<String> = emptyList(), voice: java.io.File? = null, files: List<StoredFile>, inline: List<String>): String? = runCatching {
         val me = meId(id)
         val member = c.memberId.takeIf { it != me }
-        apiFor(id).send(c, me, body, uploadPictures(id, pictures, member), uploadVoice(id, voice, member), files)
+        apiFor(id).send(c, me, body, attachmentIds(id, inline, pictures, body, files, member), uploadVoice(id, voice, member), files)
     }.exceptionOrNull()?.let(::sendError)
 
     /** Mood over [from]..[to] (the website's Mood page, worked out by core): by day, the averages and the comparisons. */
@@ -729,8 +729,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             buf.toByteArray()
         } ?: throw java.io.FileNotFoundException(uri.toString())
     }
-    suspend fun uploadInlinePicture(id: String, uri: android.net.Uri): String =
-        apiFor(id).uploadPhoto(readPicture(uri, 2048)).id
+    suspend fun uploadInlinePicture(id: String, uri: android.net.Uri, member: String? = null): String =
+        apiFor(id).uploadPhoto(readPicture(uri, 2048), member?.takeUnless { it == meId(id) }).id
 
     suspend fun uploadAttachment(id: String, uri: android.net.Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val resolver = a.contentResolver
@@ -754,10 +754,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Existing media IDs stay on the record. Only new picker URIs need uploading. */
-    private suspend fun attachmentIds(id: String, retained: List<String>, picked: List<String>, text: String?, files: List<StoredFile>): List<String> {
+    private suspend fun attachmentIds(id: String, retained: List<String>, picked: List<String>, text: String?, files: List<StoredFile>, member: String? = null): List<String> {
         if (!retained.containsAll(app.anvilfit.core.text.CoachText.inlinePhotoIds(text))) throw AppError(R.string.inline_missing)
         require(retained.size + picked.size + files.size <= MAX_PICTURES) { str(R.string.error_save) }
-        return retained + uploadPictures(id, picked.map { it.toUri() })
+        return retained + uploadPictures(id, picked.map { it.toUri() }, member)
     }
 
     /** Uploads picked pictures for a message or post; [member]: whose account they go in, when it isn't the writer's. */
@@ -888,15 +888,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val count = api.commentCount(record, member)
         DayThread(record, if (count.total > 0) api.comments(record, member) else emptyList(), coached = true, count.unread, member)
     }
-    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null, member: String? = null, files: List<StoredFile>): String? =
-        runCatching { apiFor(id).comment(thread, body, uploadPictures(id, pictures, member), uploadVoice(id, voice, member), member, files) }.exceptionOrNull()?.let(::sendError)
+    suspend fun commentOnDay(id: String, thread: String, body: String, pictures: List<String> = emptyList(), voice: java.io.File? = null, member: String? = null, files: List<StoredFile>, inline: List<String>): String? =
+        runCatching { apiFor(id).comment(thread, body, attachmentIds(id, inline, pictures, body, files, member), uploadVoice(id, voice, member), member, files) }.exceptionOrNull()?.let(::sendError)
 
     suspend fun chats(id: String): Result<List<app.anvilfit.android.net.ChatRow>> = runCatching { apiFor(id).chats() }
     suspend fun chat(id: String, chat: String, before: kotlin.time.Instant? = null): Result<app.anvilfit.android.net.ChatPageRow> = runCatching { apiFor(id).chat(chat, before) }
     /** Writes a post, or a comment on [post]; an error to show, or null. */
-    suspend fun writeInChat(id: String, chat: String, post: String?, body: String, pictures: List<android.net.Uri> = emptyList(), voice: java.io.File? = null, files: List<StoredFile>): String? = runCatching {
-        if (post == null) apiFor(id).post(chat, body, uploadPictures(id, pictures), uploadVoice(id, voice), files)
-        else apiFor(id).comment(chat, post, body, uploadPictures(id, pictures), files)
+    suspend fun writeInChat(id: String, chat: String, post: String?, body: String, pictures: List<String> = emptyList(), voice: java.io.File? = null, files: List<StoredFile>, inline: List<String>): String? = runCatching {
+        if (post == null) apiFor(id).post(chat, body, attachmentIds(id, inline, pictures, body, files), uploadVoice(id, voice), files)
+        else apiFor(id).comment(chat, post, body, uploadPictures(id, pictures.map { it.toUri() }), files)
     }.exceptionOrNull()?.let(::sendError)
     suspend fun react(id: String, chat: String, message: String, emoji: String, on: Boolean): String? =
         runCatching { apiFor(id).react(chat, message, emoji, on) }.exceptionOrNull()?.let { err(it, R.string.error_save) }

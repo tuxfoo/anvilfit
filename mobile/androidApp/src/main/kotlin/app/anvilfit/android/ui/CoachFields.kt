@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.anvilfit.android.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,9 +17,6 @@ import androidx.compose.ui.unit.dp
 import app.anvilfit.android.R
 import app.anvilfit.core.tasks.Audience
 import app.anvilfit.core.media.StoredFile
-import app.anvilfit.core.text.CoachText
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 
 /** Keep the selected IDs independently of the filter and of directory reloads. */
 @Composable
@@ -101,64 +95,5 @@ internal fun Tick(label: String, on: Boolean, enabled: Boolean, onChange: (Boole
     ) {
         Checkbox(on, null, enabled = enabled)
         Text(label, Modifier.padding(start = 12.dp))
-    }
-}
-
-/** Edit the same Markdown that members read, keeping the selection when a formatting button is pressed. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun CoachTextField(
-    vm: AppViewModel, id: String, text: String, label: Int, enabled: Boolean, canInsert: Boolean,
-    onChange: (String, String?) -> Unit,
-) {
-    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(text))
-    }
-    // Removing an attachment can also remove one or more lines outside this field.
-    LaunchedEffect(text) {
-        if (field.text != text) field = TextFieldValue(text, TextRange(field.selection.start.coerceAtMost(text.length)))
-    }
-    var formatting by rememberSaveable { mutableStateOf(false) }
-    fun change(next: TextFieldValue) {
-        if (next.text.length <= 10_000) {
-            field = next
-            if (next.text != text) onChange(next.text, null)
-        }
-    }
-    OutlinedTextField(field, ::change, Modifier.fillMaxWidth(), enabled = enabled,
-        label = { Text(stringResource(label)) }, minLines = 3, maxLines = 10)
-    val upload = rememberUpload()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null && enabled && canInsert) upload {
-            val cursor = field.selection.min
-            val trial = CoachText.insertPhoto(field.text, cursor, "0".repeat(36))
-            if (trial.text.length > 10_000) throw app.anvilfit.android.AppError(R.string.inline_too_long)
-            val photo = vm.uploadInlinePicture(id, uri)
-            val edit = CoachText.insertPhoto(field.text, cursor, photo)
-            field = TextFieldValue(edit.text, TextRange(edit.start))
-            onChange(edit.text, photo)
-        }
-    }
-    TextButton(enabled = enabled && canInsert, onClick = {
-        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    }) { Text(stringResource(R.string.insert_photo)) }
-    TextButton(onClick = { formatting = !formatting }) { Text(stringResource(R.string.coach_format)) }
-    if (formatting) {
-        FlowRow {
-            @Composable fun option(name: Int, prefix: String, suffix: String = "") {
-                TextButton(enabled = enabled, onClick = {
-                    val edit = CoachText.format(field.text, field.selection.min, field.selection.max, prefix, suffix)
-                    change(TextFieldValue(edit.text, TextRange(edit.start, edit.end)))
-                }) { Text(stringResource(name)) }
-            }
-            option(R.string.coach_bold, "**", "**")
-            option(R.string.coach_italic, "*", "*")
-            option(R.string.coach_heading, "## ")
-            option(R.string.coach_bullet, "- ")
-            option(R.string.coach_numbered, "1. ")
-            option(R.string.coach_link, "[", "](https://)")
-        }
-        Hint(stringResource(R.string.coach_video_hint))
-        if (text.isNotBlank()) RichText(text) { media, thumb -> vm.photo(id, media, thumb) }
     }
 }
