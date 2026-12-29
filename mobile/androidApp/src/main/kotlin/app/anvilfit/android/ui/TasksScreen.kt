@@ -393,9 +393,10 @@ private fun InlinePhoto(id: String, alt: String, load: suspend (String, Boolean)
 internal fun Photos(
     ids: List<String>, load: suspend (String, Boolean) -> Bitmap?, fullLabel: String = stringResource(R.string.tasks_picture_from_coach),
     captions: List<String>? = null, canDelete: (String) -> Boolean = { true }, deleteLabel: String = stringResource(R.string.photos_delete), onDelete: ((String) -> Unit)? = null,
+    onSelect: ((String) -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf<String?>(null) }
-    val openLabel = stringResource(R.string.tasks_open_picture)
+    val openLabel = stringResource(if (onSelect == null) R.string.tasks_open_picture else R.string.insert_photo)
     val ctx = LocalResources.current
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ids.forEachIndexed { i, m ->
@@ -403,7 +404,7 @@ internal fun Photos(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(onClickLabel = openLabel) { open = m }
+                    .clickable(onClickLabel = openLabel) { if (onSelect == null) open = m else onSelect(m) }
                     .semantics { contentDescription = ctx.getString(R.string.tasks_picture_n, i + 1, ids.size) },
                 contentAlignment = Alignment.Center,
             ) {

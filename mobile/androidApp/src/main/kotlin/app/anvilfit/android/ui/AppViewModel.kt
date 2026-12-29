@@ -729,8 +729,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             buf.toByteArray()
         } ?: throw java.io.FileNotFoundException(uri.toString())
     }
-    suspend fun uploadInlinePicture(id: String, uri: android.net.Uri): String =
-        apiFor(id).uploadPhoto(readPicture(uri, 2048)).id
+    suspend fun uploadInlinePicture(id: String, uri: android.net.Uri, member: String? = null): String =
+        apiFor(id).uploadPhoto(readPicture(uri, 2048), member?.takeUnless { it == meId(id) }).id
 
     suspend fun uploadAttachment(id: String, uri: android.net.Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val resolver = a.contentResolver
