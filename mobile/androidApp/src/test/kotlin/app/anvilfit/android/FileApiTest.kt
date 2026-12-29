@@ -12,7 +12,7 @@ import kotlinx.serialization.json.Json
 import kotlin.test.*
 
 class FileApiTest {
-    @Test fun authenticatedRoundTrip() = runBlocking {
+    @Test fun authenticatedRoundTrip() = runBlocking<Unit> {
         val file = StoredFile("12345678-1234-1234-1234-123456789abc", "hi +é.txt", "text/plain", 3)
         val requests = CopyOnWriteArrayList<String>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
