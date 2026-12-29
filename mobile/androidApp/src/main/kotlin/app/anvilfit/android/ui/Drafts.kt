@@ -6,6 +6,7 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import app.anvilfit.android.routeParts
+import kotlinx.coroutines.launch
 
 private class Drafts(val holder: SaveableStateHolder, val keys: ArrayList<String>)
 private val LocalDrafts = staticCompositionLocalOf<Drafts> { error("DraftHost missing") }
@@ -40,6 +41,21 @@ internal fun DraftPlace(account: String, vararg place: String, content: @Composa
         content {
             drafts.holder.removeState(key)
             drafts.keys.remove(key)
+        }
+    }
+}
+
+/** Only update a still-mounted form and prevent double taps while SQLite is writing. */
+@Composable
+internal fun rememberEntrySave(): (write: () -> kotlinx.coroutines.Deferred<Boolean>, saved: () -> Unit) -> Unit {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    return { write, saved ->
+        if (!busy) {
+            busy = true
+            scope.launch {
+                try { if (write().await()) saved() } finally { busy = false }
+            }
         }
     }
 }

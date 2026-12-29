@@ -114,6 +114,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onSaved:
     val context = LocalContext.current
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
+    val save = rememberEntrySave()
     var meal by rememberSaveable(accountId) { mutableStateOf(mealNow()) }
     var name by rememberSaveable(accountId) { mutableStateOf("") }
     var brand by rememberSaveable(accountId) { mutableStateOf("") }
@@ -365,8 +366,7 @@ fun FoodScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onSaved:
                             kcal = kcalValue ?: 0.0, proteinG = num(protein), carbsG = num(carbs), fatG = num(fat),
                             name = name.trim().ifEmpty { null }, brand = brand.trim().ifEmpty { null }, mealType = meal, barcode = barcode,
                         ).let { e -> packagePhoto?.takeIf { barcode != null }?.let { ph -> e.copy(photos = listOf(ph.id), photoCredits = mapOf(ph.id to ph.credit)) } ?: e }
-                        vm.addFood(accountId, entry)
-                        onSaved()
+                        save({ vm.addFood(accountId, entry) }, onSaved)
                     },
                     enabled = kcalValue != null && !tooLarge && name.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
