@@ -319,7 +319,7 @@
             {t.task.personal ? tr('tasks.today.ownTask') : tr('tasks.today.from', { name: t.task.createdBy?.displayName || t.task.createdBy?.email || tr('tasks.today.aCoach') })}{t.task.group ? ` · ${t.task.group.name}` : ''}
             {#if t.task.auto}· {t.auto ? tr('tasks.today.doneAuto') : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{tr('tasks.today.soFar', { count: t.progress })}{/if}{/if}
           </div>
-          {#if t.task.details}<div class="md small"><Markdown source={t.task.details} /></div>{/if}
+          {#if t.task.details}<div class="md small"><Markdown source={t.task.details} photos={t.task.photos} /></div>{/if}
           {#each t.task.files ?? [] as file (file.id)}<FileChip {file} />{/each}
           <PhotoGallery photos={galleryPhotos(t.task.photos, t.task.details)} alt={tr('tasks.today.picture')} size={88} />
 

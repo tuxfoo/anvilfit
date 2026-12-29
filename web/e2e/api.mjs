@@ -21,6 +21,8 @@ export function stub() {
     body: i ? 'Walk number ' + i : 'First walk',
     createdAt: new Date(Date.UTC(2026, 11, 16, 9, i)).toISOString(),
   }))
+  // A stale inline reference has no matching attachment. Any media request for it fails the stub.
+  messages[49].body += '\n![Old photo](photo:00000000-0000-4000-8000-000000000001)'
   let unread = 1
   const reactions = {}
   const members = [member, ...Array.from({ length: 9 }, (_, i) => ({

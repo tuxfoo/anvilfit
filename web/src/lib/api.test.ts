@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, test } from './testSupport';
+import { uploadPhoto } from './media';
 import { api, auth, setUnauthorizedHandler, viewAs, withMember } from './api';
 
 test('explicit member reads do not inherit another member', () => {
@@ -70,5 +71,22 @@ test('409s keep the server\'s reason; a save over a newer version offers a reloa
     else Reflect.deleteProperty(globalThis, 'confirm');
     if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
     else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
+test('photo uploads use the selected account, with explicit member taking precedence', async () => {
+  const upload = api.upload;
+  const paths: string[] = [];
+  api.upload = async <T>(path: string) => { paths.push(path); return {} as T; };
+  try {
+    const file = new Blob(['photo']);
+    await uploadPhoto(file);
+    viewAs.memberId = 'viewed';
+    await uploadPhoto(file, { asMember: true });
+    await uploadPhoto(file, { asMember: true, memberId: 'thread member' });
+    assert.deepEqual(paths, ['/media', '/media?member=viewed', '/media?member=thread%20member']);
+  } finally {
+    api.upload = upload;
+    viewAs.memberId = null;
   }
 });

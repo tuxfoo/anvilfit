@@ -49,3 +49,29 @@ test('pictures in the text: their own line, a real id, escaped alt text', () => 
   // Quotes in the alt text stay inside the attribute.
   assert.doesNotMatch(renderMarkdown(`![x" onerror="y](photo:${id})`), /onerror="/);
 });
+
+test('link labels and destinations stay separate in both modes', () => {
+  for (const editor of [true, false]) {
+    const html = renderMarkdown('[A \\[1\\] & B](https://example.test/"x"?a=1&b=2)', { editor });
+    assert.match(html, /^<p><a href="https:\/\/example.test\/&quot;x&quot;\?a=1&amp;b=2"/);
+    assert.match(html, />A \[1\] &amp; B<\/a><\/p>$/);
+    assert.equal(html.includes('target='), !editor);
+    assert.equal(renderMarkdown('A\0B &lt;C&gt;', { editor }), '<p>A�B &amp;lt;C&amp;gt;</p>');
+  }
+});
+
+test('picture length is measured before HTML escaping', () => {
+  const md = photoMarkdown('0b8f3c1e-2d4a-4b6c-8e9f-0a1b2c3d4e5f', '&'.repeat(200));
+  for (const editor of [true, false]) {
+    assert.ok(renderMarkdown(md, { editor }).includes(`<img alt="${'&amp;'.repeat(200)}">`));
+  }
+});
+
+test('links and players require absolute web URLs without credentials', () => {
+  for (const url of ['https://', 'https://person@youtu.be/abcdefghijk', 'https://example.test:99999']) {
+    assert.equal(videoFor(url), null);
+    assert.doesNotMatch(renderMarkdown(url), /href=/);
+  }
+  assert.equal(videoFor('https://vimeo.com/123456')?.provider, 'Vimeo');
+  assert.equal(videoFor('https://video.example/w/abcdefghijklmnopqrstuv')?.provider, 'PeerTube');
+});

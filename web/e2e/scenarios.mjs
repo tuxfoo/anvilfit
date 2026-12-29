@@ -257,6 +257,23 @@ export const scenarios = {
     await t.click('.list button')
     await t.wait("document.activeElement === $('main .layout h2') && !!$('main .layout h2')")
     await t.wait("$('.thread')?.innerText.includes('Walk number 50') && !$('.list .unread')")
+    await t.wait("$('.thread figure.inline-photo img[alt^=Old]') && !$('.thread figure.inline-photo img[src]')")
+    // External formatting survives both import routes. Media and editor-only
+    // metadata stay out of the live document (off-host requests fail this suite).
+    for (const type of ['paste', 'drop']) {
+      await t.evaluate(`{
+        const box = $('.thread .new [role=textbox]')
+        box.focus()
+        getSelection().selectAllChildren(box)
+        const data = new DataTransfer()
+        data.setData('text/html', '<strong>Walk</strong><img src="https://example.test/walk.png"><div class="photo-chip" data-photo="00000000-0000-4000-8000-000000000001"></div>')
+        const event = new Event('${type}', { bubbles: true, cancelable: true })
+        Object.defineProperty(event, '${type === 'paste' ? 'clipboardData' : 'dataTransfer'}', { value: data })
+        if (box.dispatchEvent(event)) throw Error('Native import was not cancelled')
+        if (!box.querySelector('strong, b') || box.querySelector('img, [data-photo]')) throw Error('Unexpected import result')
+      }`)
+    }
+
     t.api.rejectFile = true
     await attachNotes(t, '.thread')
     await t.wait("$('.thread .new [role=alert]')?.innerText.includes('up to 5 MB')")

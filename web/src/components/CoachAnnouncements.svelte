@@ -83,8 +83,8 @@
   <p class="small muted">{t('coachAnnouncements.showsTheirTodayPage')}</p>
   <form class="form" onsubmit={send} bind:this={formEl}>
     <AudiencePicker errorId={error === t('coachAnnouncements.chooseWho') ? 'coachAnnouncements-error' : undefined} {members} {groups} bind:memberIds bind:groupIds label={t('coachAnnouncements.to')} />
-    <RichEditor required errorId={error === t('coachAnnouncements.writeFirst') || error === t('coachAnnouncements.tooLong') ? 'coachAnnouncements-error' : undefined}
-      bind:value={body} bind:photos maxPhotos={4 - files.length} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
+    {#key editing}<RichEditor required errorId={error === t('coachAnnouncements.writeFirst') || error === t('coachAnnouncements.tooLong') ? 'coachAnnouncements-error' : undefined}
+      bind:value={body} bind:photos maxPhotos={4 - files.length} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />{/key}
     <div class="row">
       <PhotoAttach bind:photos max={4 - files.length} disabled={busy || uploading} />
       {#key editing}<FileAttach bind:files={files} photos={photos.length} bind:uploading disabled={busy} />{/key}
@@ -113,7 +113,7 @@
               <button class="small-btn danger" onclick={() => remove(a)}>{t('common.delete')}</button>
             </span>
           </div>
-          <Markdown source={a.body} />
+          <Markdown source={a.body} photos={a.photos} />
           {#each a.files ?? [] as file (file.id)}<FileChip {file} />{/each}
           <PhotoGallery photos={galleryPhotos(a.photos, a.body)} alt={t('coachAnnouncements.pictureAnnouncement')} size={72} />
         </li>

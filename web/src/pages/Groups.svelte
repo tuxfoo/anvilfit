@@ -205,11 +205,11 @@
   </div>
   {#if editing?.id === m.id}
     <div class="edit">
-      <RichEditor compact autofocus errorId={description('edit-' + m.id)} bind:value={editing.body} rows={3} maxlength={MAX_CHAT_BODY} label={t('groups.editMessage')} />
+      <RichEditor compact autofocus existingPhotos={m.photos} errorId={description('edit-' + m.id)} bind:value={editing.body} rows={3} maxlength={MAX_CHAT_BODY} label={t('groups.editMessage')} />
       <div class="row"><button class="primary small-btn" disabled={busy} onclick={saveEdit}>{t('common.save')}</button><button class="small-btn" onclick={() => (editing = null)}>{t('common.cancel')}</button></div>
     </div>
   {:else}
-    {#if m.body}<Markdown source={m.body} />{/if}
+    {#if m.body}<Markdown source={m.body} photos={m.photos} />{/if}
   {/if}
   {#if galleryPhotos(m.photos, m.body).length}<PhotoGallery photos={galleryPhotos(m.photos, m.body)} alt={t('groups.pictureFrom', { name: m.author.name })} size={isPost ? 140 : 80} />{/if}
   {#each m.files ?? [] as file (file.id)}<FileChip {file} />{/each}
@@ -263,7 +263,7 @@
             <p class="banner small"><Trans key="groups.noNameHint">{#snippet link(s: string)}<a href="#/account">{s}</a>{/snippet}</Trans></p>
           {/if}
           <form class="compose" onsubmit={post}>
-            <RichEditor compact errorId={description('post')} disabled={busy} bind:value={draft.body} bind:photos={draft.photos} maxPhotos={4 - draft.files.length} rows={3} maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} label={t('groups.newPost')} />
+            {#key selectedId}<RichEditor compact errorId={description('post')} disabled={busy} bind:value={draft.body} bind:photos={draft.photos} maxPhotos={4 - draft.files.length} rows={3} maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} label={t('groups.newPost')} />{/key}
             <div class="spread">
               <span class="adds"><PhotoAttach bind:photos={draft.photos} max={4 - draft.files.length} disabled={busy || uploading} />
                 {#key selectedId}<FileAttach bind:files={draft.files} bind:uploading photos={draft.photos.length} disabled={busy} />{/key}
