@@ -83,6 +83,13 @@ Open **Settings → your account → Choose picture** to upload a PNG or JPEG wi
 The server crops it to a square for chats, messages and member lists. Your groups, assigned coaches and members,
 direct message contacts and admins can see it. Tap **Remove picture** to show initials again.
 
+## Formatting text
+
+In messages, record and day comments, group posts, tasks and announcements, select text or place
+the cursor and tap **Bold**, **Italic**, a list button or **Link**. Tap the same style again to remove it
+from a selection. Links need an address starting with `https://` or `http://`. Tap the eye to preview
+the result. Group chat replies stay plain and single-line.
+
 ## Pictures and files
 
 In direct messages, comments on records or days, group chat posts and replies, tasks (your own or a
@@ -95,8 +102,11 @@ shares only what you choose. Files upload when you pick them. Tap the × to remo
 - Your server checks the contents, the size per file (up to 25 MB) and your remaining storage.
 
 Tap a file’s name to **Open** it in another app or **Save** a copy where you choose.
-In a task or announcement, place the cursor where a picture belongs and choose **Insert picture into text**.
-The editor adds a line for the picture. Removing the picture from the attachments removes its lines too.
+
+To put a picture between paragraphs, place the cursor and tap **Insert picture into text** on the
+formatting bar. The picture uploads immediately and appears as ▣ in the editor. When editing a group
+post, choose from the pictures already attached to it. Removing a picture from a task or announcement’s
+attachments also removes it from the text.
 
 ## Server admin
 
