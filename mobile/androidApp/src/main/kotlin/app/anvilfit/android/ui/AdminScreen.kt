@@ -48,10 +48,10 @@ internal fun AdminScreen(vm: AppViewModel, route: AdminRoute, go: (String) -> Un
                 }
                 AdminSection.USERS -> AdminUsers(api, self, actions, rememberAvatars(vm, route.account))
                 AdminSection.REPORTS -> AdminReports(api, self, actions)
-                AdminSection.INVITES -> AdminInvites(api, actions)
-                AdminSection.ASSIGNMENTS -> AdminAssignments(api, actions)
-                AdminSection.SETTINGS -> InstanceSettings(api, actions)
-                AdminSection.RULES -> AdminRules(api, actions)
+                AdminSection.INVITES -> DraftPlace(route.account, "admin", route.section.name) { AdminInvites(api, actions) }
+                AdminSection.ASSIGNMENTS -> DraftPlace(route.account, "admin", route.section.name) { AdminAssignments(api, actions) }
+                AdminSection.SETTINGS -> DraftPlace(route.account, "admin", route.section.name) { InstanceSettings(api, actions) }
+                AdminSection.RULES -> DraftPlace(route.account, "admin", route.section.name) { AdminRules(api, actions) }
             }
         }
     }

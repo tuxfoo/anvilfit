@@ -72,6 +72,7 @@ data class InviteInput(
     val maxUses: Int, val days: Int,
 )
 
+@Serializable
 data class InviteDraft(
     val role: AdminRole = AdminRole.MEMBER, val coachId: String? = null, val group: AdminGroup? = null,
     val email: String = "", val note: String = "", val uses: String = "1", val days: String = "14",

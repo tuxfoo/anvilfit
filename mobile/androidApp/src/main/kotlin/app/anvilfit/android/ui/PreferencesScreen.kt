@@ -101,7 +101,7 @@ fun PreferencesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onGoals:
     var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
     var nutrient by rememberSaveable { mutableStateOf<String?>(null) }
     var choosing by rememberSaveable { mutableStateOf(false) }
-    val saver = rememberSaver(vm, id) { settings = it }
+    val saver = rememberSaver(vm, id) { settings = it; asking = null; nutrient = null }
     LaunchedEffect(id, reload) { error = null; vm.settings(id).fold({ settings = it }) { error = res.errorText(it, R.string.error_load) } }
 
     AccountPage(R.string.prefs_title, onBack) {
@@ -181,7 +181,7 @@ fun PreferencesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onGoals:
 
     val s = settings ?: return
     val close = { asking = null }
-    fun save(change: JsonObject) { asking = null; saver.save(change) }
+    fun save(change: JsonObject) { saver.save(change) }
     when (asking) {
         null -> {}
         Asking.BMR -> NumberDialog(R.string.prefs_bmr, R.string.prefs_bmr_hint, R.string.prefs_bmr_range, s.profile?.measuredBmr, 500.0..5000.0, optional = true, onCancel = close) { v -> save(mergeInto("profile", mapOf("measuredBmr" to (v?.let(::JsonPrimitive) ?: JsonNull)))) }
@@ -215,7 +215,7 @@ fun PreferencesScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onGoals:
         confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.common_cancel)) } },
     )
     nutrient?.let { NutrientCatalog.byKey[it] }?.let { n ->
-        NutrientDialog(n.label, n.unit, s.macros.goals[n.key], s.macros.limits[n.key], { nutrient = null }) { goal, limit -> nutrient = null; saver.save(nutrientChange(s.macros, n.key, goal, limit)) }
+        NutrientDialog(n.label, n.unit, s.macros.goals[n.key], s.macros.limits[n.key], { nutrient = null }) { goal, limit -> saver.save(nutrientChange(s.macros, n.key, goal, limit)) }
     }
 }
 

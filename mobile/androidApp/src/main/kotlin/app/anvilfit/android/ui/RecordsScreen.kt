@@ -93,7 +93,7 @@ fun RecordsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onWorkout: (
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var removing by remember { mutableStateOf<EffortRow?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(reload) {
         error = null
         vm.records(id).fold({ (r, u) -> data = r.records; leftOut = r.excluded; units = u }, { error = res.errorText(it, R.string.records_load_failed) })
@@ -292,11 +292,11 @@ fun Resources.distanceName(m: Int): String = when (m) {
 private fun AddRecordDialog(zone: java.time.ZoneId, onDismiss: () -> Unit, onSave: suspend (ManualRecord) -> String?) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
-    var sport by remember { mutableStateOf(RecordSport.RUN) }
-    var distance by remember { mutableIntStateOf(RecordSport.RUN.distances[2]) }
-    var time by remember { mutableStateOf("") }
-    var day by remember { mutableStateOf(LocalDate.now(zone)) }
-    var picking by remember { mutableStateOf(false) }
+    var sport by rememberSaveable { mutableStateOf(RecordSport.RUN) }
+    var distance by rememberSaveable { mutableIntStateOf(RecordSport.RUN.distances[2]) }
+    var time by rememberSaveable { mutableStateOf("") }
+    var day by rememberSaveable { mutableStateOf(LocalDate.now(zone)) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val seconds = TaskResults.parse(Measure("time"), time, UnitSystem.METRIC)?.takeIf { it >= 1 && it < 7 * 86400.0 }

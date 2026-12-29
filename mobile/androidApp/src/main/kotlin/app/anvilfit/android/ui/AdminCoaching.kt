@@ -4,6 +4,9 @@ package app.anvilfit.android.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
+import kotlinx.serialization.json.Json
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -13,7 +16,7 @@ import app.anvilfit.core.admin.*
 
 @Composable
 internal fun AdminInvites(api: PortalApi, actions: AdminActions) {
-    var creating by remember { mutableStateOf(false) }
+    var creating by rememberSaveable { mutableStateOf(false) }
     Button(enabled = !actions.busy, onClick = { creating = !creating }) {
         Text(stringResource(if (creating) R.string.common_cancel else R.string.admin_new_invite))
     }
@@ -52,7 +55,10 @@ internal fun AdminInvites(api: PortalApi, actions: AdminActions) {
 
 @Composable
 private fun InviteForm(api: PortalApi, actions: AdminActions, coaches: List<AdminUser>, groups: List<AdminGroup>, done: () -> Unit) {
-    var draft by remember { mutableStateOf(InviteDraft()) }
+    var draft by rememberSaveable(stateSaver = Saver<InviteDraft, String>(
+        save = { Json.encodeToString(InviteDraft.serializer(), it) },
+        restore = { Json.decodeFromString(InviteDraft.serializer(), it) },
+    )) { mutableStateOf(InviteDraft()) }
     AdminChoice(R.string.admin_role, draft.role, listOf(AdminRole.MEMBER, AdminRole.COACH), { stringResource(it.title) }) {
         draft = draft.copy(role = it)
     }
@@ -90,9 +96,10 @@ private fun GroupChoice(groups: List<AdminGroup>, selected: AdminGroup?, select:
 @Composable
 internal fun AdminAssignments(api: PortalApi, actions: AdminActions) {
     MemberRead({ runCatching { api.adminCoaches() to api.adminGroups() } }) { (coaches, groups) ->
-        var coach by remember { mutableStateOf<AdminUser?>(null) }
+        var coachId by rememberSaveable { mutableStateOf<String?>(null) }
+        val coach = coaches.find { it.id == coachId }
         AdminChoice(R.string.admin_coach, coach, listOf(null) + coaches,
-            { it?.label ?: stringResource(R.string.admin_select) }) { coach = it }
+            { it?.label ?: stringResource(R.string.admin_select) }) { coachId = it?.id }
         coach?.let { selected ->
             key(selected.id, actions.revision) {
                 MemberRead({ runCatching { api.assignments().filter { it.coach.id == selected.id } } }) { assigned ->
@@ -106,12 +113,13 @@ internal fun AdminAssignments(api: PortalApi, actions: AdminActions) {
 @Composable
 private fun AssignmentEditor(api: PortalApi, actions: AdminActions, coach: AdminUser, groups: List<AdminGroup>, assigned: List<CoachAssignment>) {
     val res = LocalResources.current
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     SwitchRow(stringResource(R.string.admin_add_members), null, adding, !actions.busy) { adding = it }
     key(adding) {
-        var picked by remember { mutableStateOf(emptySet<String>()) }
-        var group by remember { mutableStateOf<AdminGroup?>(null) }
-        var notify by remember { mutableStateOf(true) }
+        var picked by rememberSaveable { mutableStateOf(emptySet<String>()) }
+        var groupId by rememberSaveable { mutableStateOf<String?>(null) }
+        val group = groups.find { it.id == groupId }
+        var notify by rememberSaveable { mutableStateOf(true) }
         fun toggle(id: String, on: Boolean) { picked = if (on) picked + id else picked - id }
         @Composable fun AssignmentButton(label: Int, action: AssignmentAction, notifications: Boolean) {
             val change = AssignmentChange(coach.id, picked.toList(), listOfNotNull(group?.id), notifications)
@@ -123,7 +131,7 @@ private fun AssignmentEditor(api: PortalApi, actions: AdminActions, coach: Admin
         }
         if (adding) {
             Hint(stringResource(R.string.admin_access))
-            GroupChoice(groups, group) { group = it }
+            GroupChoice(groups, group) { groupId = it?.id }
             SwitchRow(stringResource(R.string.admin_notify), null, notify, !actions.busy) { notify = it }
             AssignmentButton(R.string.admin_assign, AssignmentAction.BULK, notify)
             Text(stringResource(R.string.admin_picked, picked.size))
