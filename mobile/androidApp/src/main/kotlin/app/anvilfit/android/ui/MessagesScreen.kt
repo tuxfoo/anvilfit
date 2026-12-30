@@ -63,6 +63,7 @@ import app.anvilfit.android.R
 import app.anvilfit.android.errorText
 import app.anvilfit.android.net.ConversationRow
 import app.anvilfit.android.net.MessageRow
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -169,21 +170,39 @@ private fun preview(res: android.content.res.Resources, c: ConversationRow): Str
     return if (m.mine) res.getString(R.string.messages_you, text) else text
 }
 
+internal class MessageThreadState {
+    var messages by mutableStateOf<List<MessageRow>?>(null)
+        private set
+    var error by mutableStateOf<String?>(null)
+
+    suspend fun applyLoad(result: Result<List<MessageRow>>, describe: (Throwable) -> String) {
+        // A send or edit restarts polling. The old request can still return a failure via runCatching.
+        currentCoroutineContext().ensureActive()
+        result.fold(
+            onSuccess = { messages = it; error = null },
+            onFailure = {
+                error = describe(it)
+                if (messages == null) messages = emptyList()
+            },
+        )
+    }
+}
+
 /** One conversation: messages oldest first (refreshed every 15 s while open) and a box to write. */
 @Composable
 private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: ConversationRow, onBlocked: () -> Unit, onRead: () -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
-    var messages by remember(c.id) { mutableStateOf<List<MessageRow>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val thread = remember(account, c.id) { MessageThreadState() }
+    val messages = thread.messages
     val draft = rememberMessageDraft(c.id)
     var sending by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     val state = rememberLazyListState()
     val zone = vm.zoneOf(account)
-    LaunchedEffect(c.id, tick) {
+    LaunchedEffect(thread, tick) {
         while (true) {
-            vm.messages(account, c).fold({ messages = it; error = null }, { error = res.errorText(it, R.string.messages_load_failed); messages = messages ?: emptyList() })
+            thread.applyLoad(vm.messages(account, c)) { res.errorText(it, R.string.messages_load_failed) }
             delay(15_000)
         }
     }
@@ -191,6 +210,7 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
     LaunchedEffect(latest) { if (latest != null) onRead() }
     LaunchedEffect(messages?.size) { messages?.size?.takeIf { it > 0 }?.let { state.scrollToItem(it - 1) } }
 
+    val error = thread.error
     val menus = rememberMessageMenus(vm, account, c.memberId, messages, onBlocked) { tick++ }
     Column(Modifier.fillMaxSize()) {
         error?.let { ErrorNotice(it, Modifier.padding(16.dp)) }
@@ -208,9 +228,9 @@ private fun Thread(vm: AppViewModel, avatars: Avatars, account: String, c: Conve
             MessageComposer(vm, account, draft, stringResource(R.string.messages_write, c.with.name), sending, c.memberId) {
                 sending = true
                 scope.launch {
-                    error = vm.sendMessage(account, c, draft.text.trim(), draft.pictures, draft.voice.ready, draft.files, draft.inline)
+                    thread.error = vm.sendMessage(account, c, draft.text.trim(), draft.pictures, draft.voice.ready, draft.files, draft.inline)
                     sending = false
-                    if (error == null) { draft.sent(); tick++ }
+                    if (thread.error == null) { draft.sent(); tick++ }
                 }
             }
         }
