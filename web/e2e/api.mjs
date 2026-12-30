@@ -58,7 +58,7 @@ export function stub() {
       signedIn = true
       return { token: 'test-token' }
     }
-    assert.ok(signedIn && req.headers.authorization === 'Bearer test-token', 'Unauthenticated ' + route)
+    assert.ok(signedIn && ['Bearer test-token', 'Bearer renewed-token', 'Bearer other-token'].includes(req.headers.authorization), 'Unauthenticated ' + route)
     if (route === 'POST /media/files') {
       assert.equal(query.get('name'), 'session notes.txt')
       assert.equal(raw.toString(), 'Walk together')
@@ -111,7 +111,9 @@ export function stub() {
         handle.loggedOut = true
         return {}
       case 'GET /version': return { version: '9.9.9', commit: 'fedcba9876543' }
-      case 'GET /me': return { userId: 'kit', picture: author.picture, email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }
+      case 'GET /me':
+        if (req.headers.authorization === 'Bearer other-token') return { userId: 'other', email: 'other@example.test', role: 'MEMBER', isStaff: false, isAdmin: false }
+        return { userId: 'kit', picture: author.picture, email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }
       case 'POST /sync/changes': {
         if (handle.expire) {
           handle.expire = signedIn = false

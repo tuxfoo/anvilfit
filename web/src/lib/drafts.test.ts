@@ -93,3 +93,18 @@ test('quota failure keeps the in-memory copy and signals an unsafe reload', () =
   assert.equal(store.flush(), false);
   assert.equal(store.take('message'), 'retry');
 });
+
+test('a replacement sign-in can recover a live tab only for the verified owner', () => {
+  for (const account of ['alice', 'bob']) {
+    const tab = createDraftStore<string>();
+    tab.resume('alice');
+    tab.register(() => ['message', 'still typing']);
+    tab.capture('alice', 'messages');
+    assert.equal(tab.take('message'), undefined);
+    const same = account === 'alice';
+    assert.equal(tab.resume(account), same ? 'messages' : undefined);
+    assert.equal(tab.take('message'), same ? 'still typing' : undefined);
+    tab.resume('alice');
+    assert.equal(tab.take('message'), undefined);
+  }
+});

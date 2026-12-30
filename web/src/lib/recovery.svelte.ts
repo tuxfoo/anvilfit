@@ -20,12 +20,6 @@ window.addEventListener('beforeunload', (event) => {
   }
 });
 window.addEventListener('pagehide', drafts.flush);
-window.addEventListener('storage', (event) => {
-  if (event.key === 'anvilfit.token' || event.key === null) {
-    clearDrafts();
-    location.reload();
-  }
-});
 export const recovery = $state({ visible: false, dialog: '' });
 
 export function clearDrafts() {

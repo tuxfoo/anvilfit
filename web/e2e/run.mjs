@@ -159,13 +159,13 @@ async function run(call, fail, check, inflight) {
           await wait(`innerWidth===${width} && innerHeight===${height}`)
           const tab = {
             evaluate, wait, click, fill, key, settle, api,
-            async withSecondTab(run) {
+            async withSecondTab(run, signedIn = true) {
               const first = context
               context = (await call('browsingContext.create', { type: 'tab' })).context
               try {
                 await call('browsingContext.setViewport', { context, viewport: { width, height } })
                 await call('browsingContext.navigate', { context, url: url + '?shared', wait: 'complete' })
-                await wait("$('#content h1')")
+                await wait(signedIn ? "$('#content h1')" : "$('input[type=password]')")
                 await run(tab)
                 await settle()
               } finally {

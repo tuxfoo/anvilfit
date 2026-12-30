@@ -421,6 +421,24 @@ export const scenarios = {
     await open(t, 'coaching')
     await t.wait("$('main .card [role=textbox]') && !$('main .card [role=textbox]').innerText.trim()")
   },
+  async tabRecovery(t) {
+    await login(t)
+    await open(t, 'log')
+    t.api.expire = true
+    await addFood(t)
+    await t.wait("document.body.innerText.includes('Your session expired')")
+    await t.withSecondTab(login, false)
+    await t.wait(`$('${foodName}')?.value === 'Pear toast' && $('${calories}').value === '321'`)
+    await t.fill(foodName, 'Live draft')
+    await t.withSecondTab(a => a.evaluate("localStorage.setItem('anvilfit.token', 'renewed-token')"))
+    await t.wait(`$('${foodName}')?.value === 'Live draft'`)
+    await t.withSecondTab(a => a.evaluate("localStorage.setItem('anvilfit.token', 'other-token')"))
+    await t.wait("$('nav .who')?.textContent.includes('other@example.test') && $('main h1')")
+    assert.equal(await t.evaluate("!!$('dialog[open]')"), false)
+    await t.withSecondTab(a => a.evaluate("localStorage.setItem('anvilfit.token', 'test-token')"))
+    await t.wait("$('nav .who')?.textContent.includes('kit@example.test') && $('main h1')")
+    assert.equal(await t.evaluate("!!$('dialog[open]')"), false)
+  },
   async recovery(t) {
     await login(t)
     await open(t, 'log')

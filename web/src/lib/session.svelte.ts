@@ -102,7 +102,7 @@ function resetViewing() {
 
 export const sessionIssue = $state({ error: '', expired: false });
 
-export function expireSession() {
+function suspendSession() {
   if (session.me && session.ready && !signingOut) {
     // Public routes can contain a password reset or invitation token.
     const hash = /^#\/?(reset|verify-email|join)\b/.test(location.hash) ? '#/today' : location.hash;
@@ -115,9 +115,28 @@ export function expireSession() {
   session.settings = null;
   rulesPrompt.open = false;
   sessionIssue.error = '';
+}
+
+export function expireSession() {
+  suspendSession();
   sessionIssue.expired = true;
   disablePush().catch(() => {});
 }
+
+window.addEventListener('storage', (event) => {
+  if (event.storageArea !== localStorage) return;
+  const change = auth.storageChange(event);
+  if (change === 'signOut') {
+    clearDrafts();
+    location.reload();
+  } else if (change === 'signIn' && event.newValue === auth.token) {
+    // Lock live fields before the new token can be used with the previous account's UI.
+    // An already expired tab keeps its original snapshot and deadline. Only /me can unlock it.
+    suspendSession();
+    session.ready = false;
+    void loadSession();
+  }
+});
 
 export async function loadSession() {
   const token = auth.token;
