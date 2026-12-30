@@ -154,6 +154,11 @@ internal val ATTACH_TYPES = arrayOf(
     "application/vnd.oasis.opendocument.presentation",
 )
 
+internal fun isPictureType(type: String?, fromName: () -> String?): Boolean {
+    val mime = if (type.isNullOrBlank() || type.equals("application/octet-stream", true)) fromName() else type
+    return mime?.startsWith("image/", ignoreCase = true) == true
+}
+
 /**
  * One Attach button for pictures and files alike. Pictures go to [onPictures] (sent as photos: shrunk, location removed);
  * anything else is uploaded as a file and goes to [onFiles].
@@ -178,13 +183,16 @@ internal fun AttachmentButtons(
         val room = Attachments.remaining(retained + latestPictures.size, latestFiles.size)
         overflow = uris.size > room
         val chosen = uris.take(room)
-        val (images, others) = chosen.partition { context.contentResolver.getType(it)?.startsWith("image/") == true }
-        // Pictures are read when the message is sent, which can be after the app was in the background.
-        for (u in images) runCatching {
-            context.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        if (images.isNotEmpty()) onPictures((latestPictures + images.map { it.toString() }).distinct())
-        if (others.isNotEmpty()) upload {
+        upload {
+            val (images, others) = withContext(Dispatchers.IO) {
+                chosen.partition(vm::isPictureAttachment).also { (pictures, _) ->
+                    // Some providers only grant temporary access. Keep that grant usable for this session.
+                    for (u in pictures) runCatching {
+                        context.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+            }
+            if (images.isNotEmpty()) onPictures((latestPictures + images.map { it.toString() }).distinct())
             var added = latestFiles
             for (u in others) { added = added + vm.uploadAttachment(account, u); onFiles(added) }
         }
