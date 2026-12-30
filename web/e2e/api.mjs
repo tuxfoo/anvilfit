@@ -160,8 +160,10 @@ export function stub() {
       case 'POST /chats/oak/posts/post-0/comments':
         posts[0].comments.push({ ...post('reply-' + posts[0].comments.length, body.body), files: body.files })
         return posts[0].comments.at(-1)
-      case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) }]
+      case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) },
+        { id: 'second', with: members[1], memberId: members[1].id, unread: 0 }]
       case 'GET /comments':
+        if (query.get('record') === 'second') return []
         if (query.get('record') === 'day-thread' || query.get('record') === 'left-drive' || records.has(query.get('record'))) return []
         assert.equal(query.get('record'), 'thread')
         assert.equal(query.get('member'), member.id)
