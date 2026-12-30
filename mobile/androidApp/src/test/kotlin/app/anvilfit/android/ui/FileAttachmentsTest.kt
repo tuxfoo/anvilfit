@@ -2,6 +2,7 @@
 package app.anvilfit.android.ui
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -20,5 +21,11 @@ class FileAttachmentsTest {
         }
         assertTrue(isPictureType("Image/PNG") { error("Already typed") })
         assertFalse(isPictureType("text/plain") { error("Already typed") })
+    }
+
+    @Test fun reselectingAPictureDoesNotDisplaceANewDocumentOrTriggerOverflow() {
+        val picked = listOf("photo", "notes.pdf")
+        assertEquals(listOf("notes.pdf") to false, attachmentSelection(picked, listOf("photo"), 1))
+        assertEquals(listOf("notes.pdf") to true, attachmentSelection(picked + "extra.txt", listOf("photo"), 1))
     }
 }

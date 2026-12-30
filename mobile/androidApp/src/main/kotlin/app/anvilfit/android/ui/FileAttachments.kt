@@ -154,6 +154,12 @@ internal val ATTACH_TYPES = arrayOf(
     "application/vnd.oasis.opendocument.presentation",
 )
 
+// A reselected picture is already counted in the draft. It must not displace a new file.
+internal fun <T> attachmentSelection(uris: List<T>, pictures: List<String>, room: Int): Pair<List<T>, Boolean> {
+    val fresh = uris.distinct().filterNot { it.toString() in pictures }
+    return fresh.take(room) to (fresh.size > room)
+}
+
 internal fun isPictureType(type: String?, fromName: () -> String?): Boolean {
     val mime = if (type.isNullOrBlank() || type.equals("application/octet-stream", true)) fromName() else type
     return mime?.startsWith("image/", ignoreCase = true) == true
@@ -181,8 +187,9 @@ internal fun AttachmentButtons(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (!canAdd || uris.isEmpty()) return@rememberLauncherForActivityResult
         val room = Attachments.remaining(retained + latestPictures.size, latestFiles.size)
-        overflow = uris.size > room
-        val chosen = uris.take(room)
+        val (chosen, skipped) = attachmentSelection(uris, latestPictures, room)
+        overflow = skipped
+        if (chosen.isEmpty()) return@rememberLauncherForActivityResult
         upload {
             val (images, others) = withContext(Dispatchers.IO) {
                 chosen.partition(vm::isPictureAttachment).also { (pictures, _) ->
