@@ -26,7 +26,9 @@ description: How AnvilFit protects data, and what it leaves to you.
 - **Uploads are limited in size,** and photos, voice notes and route files are checked and rebuilt or parsed before use.
   The storage quota (if you set one) is checked as each file is stored, so uploads sent together can't exceed it.
 - **File attachments** must match an allowed extension and content signature. The server checks
-  UTF-8 text for NULs and common HTML or SVG signatures at the start of the file. It limits archive
+  UTF-8 text for NULs and common HTML or SVG signatures at the start of the file. For PDFs it
+  checks only for a versioned header and an `%%EOF` marker in the last 4 KiB. PDF readers handle
+  cross-reference errors, and document streams can contain literal markup. The server limits archive
   expansion and checks Office and OpenDocument package entries. It uses generated IDs for
   storage and cleans filenames for download.
   Authenticated downloads check the current audience and use a fixed MIME type, attachment
