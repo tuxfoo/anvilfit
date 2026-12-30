@@ -45,7 +45,7 @@
         picture = file.type.startsWith('image/');
         // The editor can finish an inline picture while this upload is in flight.
         if (picture) {
-          const id = (await uploadPhoto(file, memberId ? { memberId } : { asMember })).id;
+          const id = (await uploadPhoto(file, { memberId, asMember, signal: controller.signal })).id;
           if (controller.signal.aborted || !hasRoom()) return;
           photos = [...photos, id];
         } else {
@@ -54,7 +54,9 @@
           files = [...files, stored];
         }
       }
-    } catch (e) { error = e instanceof Error ? e.message : t('files.failed'); }
+    } catch (e) {
+      if (!controller.signal.aborted) error = e instanceof Error ? e.message : t('files.failed');
+    }
     finally { if (!controller.signal.aborted) uploading = false; }
   }
 </script>

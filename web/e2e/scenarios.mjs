@@ -351,9 +351,23 @@ export const scenarios = {
     await attachPhoto(t, '.thread .new', '.list .avatar img')
     await t.wait("$('.thread .new .photos .pending') && document.querySelectorAll('.thread .new .file-chip').length === 1")
     await t.fill('.thread .new [role=textbox]', 'Meet at noon')
+    // Switch threads with another photo still uploading.
+    await t.evaluate(`{
+      const original = window.fetch
+      window.fetch = (url, init) => {
+        if (init?.method !== 'POST' || !url.startsWith('/api/v1/media')) return original(url, init)
+        window.fetch = original
+        window.pictureSignal = init.signal
+        return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal.reason)))
+      }
+    }`)
+    await attachPhoto(t, '.thread .new', '.list .avatar img')
+    await t.wait("$('.thread .new .primary:disabled') && $('.thread .new .file-add input:disabled')")
     if (Number(await t.evaluate('innerWidth')) <= 760) await t.click('main .chat .back')
     await t.click('.list li:nth-child(2) button')
     await t.wait("location.hash.includes('second') && $('.thread .new [role=textbox]') && !$('.thread .new [role=textbox]').innerText.trim() && !$('.thread .new .photos .pending') && !$('.thread .new .file-chip')")
+    assert.equal(await t.evaluate('window.pictureSignal?.aborted'), true)
+    await t.wait("$('.thread .new .file-add input:enabled') && !$('.thread .new [role=alert]')")
     await t.fill('.thread .new [role=textbox]', 'Other conversation')
     await open(t, 'log')
     await open(t, 'messages')

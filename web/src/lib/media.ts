@@ -26,9 +26,9 @@ function mediaUrl(base: string, memberId: string | undefined, missing: string): 
 }
 
 /** Uploads a photo. The server turns it upright, shrinks it and strips its metadata (including location). */
-export function uploadPhoto(file: Blob, opts: { asMember?: boolean; memberId?: string } = {}) {
+export function uploadPhoto(file: Blob, opts: { asMember?: boolean; memberId?: string; signal?: AbortSignal } = {}) {
   const path = opts.memberId ? `/media?member=${encodeURIComponent(opts.memberId)}` : opts.asMember ? forMember('/media') : '/media';
-  return api.upload<StoredImage>(path, file);
+  return api.upload<StoredImage>(path, file, opts.signal);
 }
 
 /** Longest recording in seconds (the server takes up to 3 minutes; this leaves room for the encoder's lead-in). */
