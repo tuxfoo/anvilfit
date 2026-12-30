@@ -33,9 +33,9 @@ const foodName = 'dialog[open] input[maxlength="200"]'
 const calories = 'dialog[open] input[max="20000"]'
 const saveFood = 'dialog[open] button.primary'
 
-async function attachPhoto(t, form, avatar) {
+async function attachPhoto(t, form, avatar, picker = '.file-add input') {
   await t.evaluate(`(async () => {
-    const input = $('${form} .file-add input')
+    const input = $('${form} ${picker}')
     const transfer = new DataTransfer()
     transfer.items.add(new File([await (await fetch($('${avatar}').src)).blob()], 'walk.png', { type: 'image/png' }))
     input.files = transfer.files
@@ -292,6 +292,29 @@ export const scenarios = {
     await open(t, 'meal-plans')
     assert.equal(await t.evaluate("!!$('.editor')"), false)
     await open(t, 'settings')
+  },
+  async attachmentRace(t) {
+    await login(t)
+    await open(t, 'messages')
+    await t.click('.list button')
+    await t.wait("$('.thread .new .file-add input') && $('.list .avatar img')?.naturalWidth === 1")
+    await attachNotes(t, '.thread', 3)
+    await t.wait("document.querySelectorAll('.thread .new .file-chip').length === 3")
+    // Let the editor finish a picture while the picker is uploading the fourth file.
+    await t.evaluate(`{
+      const send = XMLHttpRequest.prototype.send
+      XMLHttpRequest.prototype.send = function (body) {
+        XMLHttpRequest.prototype.send = send
+        window.resumeFile = () => send.call(this, body)
+      }
+    }`)
+    await attachNotes(t, '.thread')
+    await t.wait("window.resumeFile && $('.thread .new .primary:disabled')")
+    await attachPhoto(t, '.thread .new', '.list .avatar img', 'input[type=file][hidden]')
+    await t.wait("$('.thread .new .photo-chip img')?.naturalWidth === 1")
+    await t.evaluate('resumeFile()')
+    await t.wait("$('.thread .new .primary:enabled') && $('.thread .new [role=alert]')?.innerText.includes('up to 4')")
+    assert.equal(await t.evaluate("document.querySelectorAll('.thread .new .file-chip').length"), 3)
   },
   async messages(t) {
     await login(t)

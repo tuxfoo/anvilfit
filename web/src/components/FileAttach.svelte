@@ -43,13 +43,14 @@
         if (!hasRoom()) break;
         percent = 0;
         picture = file.type.startsWith('image/');
+        // The editor can finish an inline picture while this upload is in flight.
         if (picture) {
           const id = (await uploadPhoto(file, memberId ? { memberId } : { asMember })).id;
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || !hasRoom()) return;
           photos = [...photos, id];
         } else {
           const stored = await uploadFile(file, p => percent = p, controller.signal);
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || !hasRoom()) return;
           files = [...files, stored];
         }
       }
