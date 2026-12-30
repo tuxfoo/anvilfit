@@ -18,7 +18,6 @@
   import AudiencePicker from './AudiencePicker.svelte';
   import Markdown from './Markdown.svelte';
   import RichEditor from './RichEditor.svelte';
-  import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
   import { galleryPhotos } from '../lib/markdown';
 
@@ -90,11 +89,10 @@
   <p class="small muted">{t('coachAnnouncements.showsTheirTodayPage')}</p>
   <form class="form" onsubmit={send} bind:this={formEl}>
     <AudiencePicker errorId={error === t('coachAnnouncements.chooseWho') ? 'coachAnnouncements-error' : undefined} {members} {groups} bind:memberIds bind:groupIds label={t('coachAnnouncements.to')} />
-    <RichEditor required errorId={error === t('coachAnnouncements.writeFirst') || error === t('coachAnnouncements.tooLong') ? 'coachAnnouncements-error' : undefined}
-      bind:value={body} bind:photos maxPhotos={4 - files.length} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />
+    {#key editing}<RichEditor required errorId={error === t('coachAnnouncements.writeFirst') || error === t('coachAnnouncements.tooLong') ? 'coachAnnouncements-error' : undefined}
+      bind:value={body} bind:photos maxPhotos={4 - files.length} label={t('coachAnnouncements.label')} placeholder={t('coachAnnouncements.eGCheckIns')} maxlength={MAX} />{/key}
     <div class="row">
-      <PhotoAttach bind:photos max={4 - files.length} disabled={busy || uploading} />
-      {#key editing}<FileAttach bind:files={files} photos={photos.length} bind:uploading disabled={busy} />{/key}
+      {#key editing}<FileAttach bind:files={files} bind:photos bind:uploading disabled={busy} />{/key}
     </div>
     {#if error}<p class="error small" id="coachAnnouncements-error" role="alert">{error} <button type="button" onclick={() => { error = ''; load(); }}>{t('common.reload')}</button></p>{/if}
     <p class="small" role="status" class:sr-only={!saved}>{saved}</p>
@@ -120,7 +118,7 @@
               <button class="small-btn danger" onclick={() => remove(a)}>{t('common.delete')}</button>
             </span>
           </div>
-          <Markdown source={a.body} />
+          <Markdown source={a.body} photos={a.photos} />
           {#each a.files ?? [] as file (file.id)}<FileChip {file} />{/each}
           <PhotoGallery photos={galleryPhotos(a.photos, a.body)} alt={t('coachAnnouncements.pictureAnnouncement')} size={72} />
         </li>

@@ -33,6 +33,16 @@ const foodName = 'dialog[open] input[maxlength="200"]'
 const calories = 'dialog[open] input[max="20000"]'
 const saveFood = 'dialog[open] button.primary'
 
+async function attachPhoto(t, form, avatar) {
+  await t.evaluate(`(async () => {
+    const input = $('${form} .file-add input')
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([await (await fetch($('${avatar}').src)).blob()], 'walk.png', { type: 'image/png' }))
+    input.files = transfer.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+}
+
 async function attachNotes(t, selector) {
   await t.evaluate(`(() => {
       const input = $('${selector} .file-add input')
@@ -76,6 +86,13 @@ async function checkDialog(t, opener, selector = 'dialog[open]') {
   await t.wait('document.activeElement === stops.at(-1)')
   await t.key('\uE00C') // Escape
   await t.wait(`!$('${selector}') && document.activeElement === $('${opener}')`)
+}
+
+/** One Attach button in a composer, and its picker shows pictures (the most common attachment) with the files. */
+async function oneAttach(b, form) {
+  const accepts = JSON.parse(await b.evaluate(`JSON.stringify([...document.querySelector('${form}').querySelectorAll('input[type=file]:not([hidden])')].map(i => i.accept))`))
+  assert.equal(accepts.length, 1, `${form} must have one Attach button`)
+  assert.match(accepts[0], /^image\/\*,.*\.pdf/, `${form} Attach must offer pictures and files, got ${accepts[0]}`)
 }
 
 export const scenarios = {
@@ -181,6 +198,7 @@ export const scenarios = {
     await open(t, 'groups')
     await t.click('.list button')
     await t.wait("document.activeElement === $('main .layout h2') && !!$('main .layout h2')")
+    await oneAttach(t, '.compose')
     await t.fill('.compose [role=textbox]', 'Sunrise walk')
     t.api.rejectPost = true
     await t.click('.compose .primary')
@@ -190,18 +208,25 @@ export const scenarios = {
     assert.equal(t.api.postAttempts, 1)
     await t.click('.compose .primary', true)
     await t.wait("$('.post .avatar img')?.naturalWidth === 1")
+    await oneAttach(t, '.reply')
     await t.wait("$('.post')?.innerText.includes('Sunrise walk') && !$('.compose [role=textbox]').innerText.trim()")
     await t.settle()
     assert.equal(t.api.postAttempts, 2, 'Double click should add only one retry')
     assert.equal(await t.evaluate("document.querySelectorAll('.post').length"), 1)
+    t.api.groupPhoto = true
+    await attachPhoto(t, '.reply', '.post .avatar img')
+    await t.wait("$('.reply .pending img')?.naturalWidth === 1")
+    await t.reload()
+    await t.wait("$('.reply .pending img')?.naturalWidth === 1")
     await attachNotes(t, '.reply')
     await t.wait("$('.reply .file-chip')?.innerText.includes('session notes.txt')")
     await t.fill('.reply input', 'Count me in')
     await t.reload()
-    await t.wait("$('.reply input')?.value === 'Count me in' && $('.reply .file-chip')?.innerText.includes('session notes.txt')")
+    await t.wait("$('.reply input')?.value === 'Count me in' && $('.reply .pending') && $('.reply .file-chip')?.innerText.includes('session notes.txt')")
     await t.click('.reply > button')
     await t.wait("$('.post .comments')?.innerText.includes('Count me in') && !$('.reply input').value")
-    await t.wait("$('.post .comments .file-chip')?.innerText.includes('session notes.txt') && !$('.reply .file-chip')")
+    await t.wait("$('.post .comments .file-chip')?.innerText.includes('session notes.txt') && !$('.reply .file-chip') && !$('.reply .pending')")
+    assert.deepEqual(t.api.replyPhotos, ['0c0ffee0-0000-4000-8000-00000000beef'])
     // A change to a post behind "Show older posts" shows straight away.
     t.api.addOlderPosts()
     await t.fill('.reply input', 'Me too')
@@ -271,30 +296,52 @@ export const scenarios = {
     await t.click('.list button')
     await t.wait("document.activeElement === $('main .layout h2') && !!$('main .layout h2')")
     await t.wait("$('.thread')?.innerText.includes('Walk number 50') && !$('.list .unread')")
+    await t.wait("$('.thread figure.inline-photo img[alt^=Old]') && !$('.thread figure.inline-photo img[src]')")
+    // External formatting survives both import routes. Media and editor-only
+    // metadata stay out of the live document (off-host requests fail this suite).
+    for (const type of ['paste', 'drop']) {
+      await t.evaluate(`{
+        const box = $('.thread .new [role=textbox]')
+        box.focus()
+        getSelection().selectAllChildren(box)
+        const data = new DataTransfer()
+        data.setData('text/html', '<strong>Walk</strong><img src="https://example.test/walk.png"><div class="photo-chip" data-photo="00000000-0000-4000-8000-000000000001"></div>')
+        const event = new Event('${type}', { bubbles: true, cancelable: true })
+        Object.defineProperty(event, '${type === 'paste' ? 'clipboardData' : 'dataTransfer'}', { value: data })
+        if (box.dispatchEvent(event)) throw Error('Native import was not cancelled')
+        if (!box.querySelector('strong, b') || box.querySelector('img, [data-photo]')) throw Error('Unexpected import result')
+      }`)
+    }
+
     t.api.rejectFile = true
     await attachNotes(t, '.thread')
     await t.wait("$('.thread .new [role=alert]')?.innerText.includes('up to 5 MB')")
     await attachNotes(t, '.thread')
     await t.wait("$('.thread .new .file-chip')?.innerText.includes('session notes.txt')")
+    // The same Attach button takes a picture, which goes up as a photo (shrunk, location removed), not as a file.
+    await oneAttach(t, '.thread .new')
+    await attachPhoto(t, '.thread .new', '.list .avatar img')
+    await t.wait("$('.thread .new .photos .pending') && document.querySelectorAll('.thread .new .file-chip').length === 1")
     await t.fill('.thread .new [role=textbox]', 'Meet at noon')
     if (Number(await t.evaluate('innerWidth')) <= 760) await t.click('main .chat .back')
     await t.click('.list li:nth-child(2) button')
-    await t.wait("location.hash.includes('second') && $('.thread .new [role=textbox]') && !$('.thread .new [role=textbox]').innerText.trim() && !$('.thread .new .file-chip')")
+    await t.wait("location.hash.includes('second') && $('.thread .new [role=textbox]') && !$('.thread .new [role=textbox]').innerText.trim() && !$('.thread .new .photos .pending') && !$('.thread .new .file-chip')")
     await t.fill('.thread .new [role=textbox]', 'Other conversation')
     await open(t, 'log')
     await open(t, 'messages')
     await t.click('.list button')
     await t.wait("$('.thread .new [role=textbox]')?.innerText === 'Meet at noon'")
     await t.reload()
-    await t.wait("$('.thread .new [role=textbox]')?.innerText === 'Meet at noon' && $('.thread .new .file-chip')?.innerText.includes('session notes.txt')")
+    await t.wait("$('.thread .new [role=textbox]')?.innerText === 'Meet at noon' && $('.thread .new .photos .pending') && $('.thread .new .file-chip')?.innerText.includes('session notes.txt')")
     // Formatting without Markdown: select the text, press Bold, and it arrives bold.
     await t.evaluate(`{ const box = $('.thread .new [role=textbox]'); box.focus(); const r = document.createRange(); r.selectNodeContents(box)
       const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); box.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })) }`)
     await t.click('.thread .new .bar button[aria-pressed]')
     await t.click('.thread .new .primary')
     await t.wait("$('.comment.mine')?.innerText.includes('Meet at noon') && $('.comment.mine .md strong')?.innerText === 'Meet at noon'")
+    assert.deepEqual([t.api.messages.at(-1).photos, t.api.messages.at(-1).files.map(f => f.name)], [['0c0ffee0-0000-4000-8000-00000000beef'], ['session notes.txt']])
     await t.reload()
-    await t.wait("$('.comment.mine') && !$('.thread .new [role=textbox]').innerText.trim() && !$('.thread .new .file-chip')")
+    await t.wait("$('.comment.mine') && !$('.thread .new [role=textbox]').innerText.trim() && !$('.thread .new .photos .pending') && !$('.thread .new .file-chip')")
     // Capture the actual blob offered to Firefox without saving into the user's Downloads folder.
     await t.evaluate(`HTMLAnchorElement.prototype.click = function () {
       const name = this.download

@@ -4,24 +4,17 @@
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
   import { renderMarkdown } from '../lib/markdown';
+  import { loadInlinePhotos } from '../lib/inlinePhotos';
   import { photoUrl } from '../lib/media';
 
-  let { source, class: cls = '', memberId }: { source: string; class?: string; memberId?: string } = $props();
+  let { source, class: cls = '', photos, memberId }: { source: string; class?: string; photos?: string[]; memberId?: string } = $props();
   const html = $derived(renderMarkdown(source));
   let root: HTMLDivElement;
 
   // Each render makes new <img>s: load them, and free the blob URLs when they go.
   $effect(() => {
     void html;
-    const urls: string[] = [];
-    let live = true;
-    for (const fig of root.querySelectorAll<HTMLElement>('figure.inline-photo[data-photo]')) {
-      const img = fig.querySelector('img');
-      if (!img) continue;
-      photoUrl(fig.dataset.photo!, false, memberId).then((u) => { if (live) { urls.push(u); img.src = u; } else URL.revokeObjectURL(u); },
-        () => { fig.classList.add('missing'); img.alt = t('photos.notAvailable'); });
-    }
-    return () => { live = false; urls.forEach((u) => URL.revokeObjectURL(u)); };
+    return loadInlinePhotos(root, photos, (id) => photoUrl(id, false, memberId));
   });
 
   function play(e: MouseEvent) {

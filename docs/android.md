@@ -94,9 +94,10 @@ the result. Group chat replies stay plain and single-line.
 ## Pictures and files
 
 In direct messages, comments on records or days, group chat posts and replies, tasks (your own or a
-coach’s) and announcements, you can attach **four pictures and files in total**. Use **Attach picture**
-for photos or the paperclip (**Attach file**) for a document, audio or video. Android’s system picker
-shares only what you choose. Files upload when you pick them. Tap the × to remove a file from a draft.
+coach’s) and announcements, you can attach **four pictures and files in total**. Tap the paperclip
+(**Attach**) and choose pictures, documents, audio or video, several at once if you like. Pictures are
+sent as photos (made smaller, with their location removed). Android’s system picker shares only what you
+choose. Files upload when you pick them. Tap the × to remove a file from a draft.
 
 - Documents can be PDF, TXT, CSV, DOCX, XLSX, PPTX, ODT, ODS or ODP.
 - Audio can be MP3, AAC, M4A, OGG or Opus. Video can be MP4 or WebM.

@@ -21,6 +21,8 @@ export function stub() {
     body: i ? 'Walk number ' + i : 'First walk',
     createdAt: new Date(Date.UTC(2026, 11, 16, 9, i)).toISOString(),
   }))
+  // A stale inline reference has no matching attachment. Any media request for it fails the stub.
+  messages[49].body += '\n![Old photo](photo:00000000-0000-4000-8000-000000000001)'
   let unread = 1
   const reactions = {}
   const members = [member, ...Array.from({ length: 9 }, (_, i) => ({
@@ -69,16 +71,16 @@ export function stub() {
       res.statusCode = 201
       return { id: 'notes', name: query.get('name'), type: 'text/plain', size: raw.length }
     }
-    // A picture pasted into a message: kept as uploaded and served back for the text.
+    // Group pictures belong to the sender. Direct messages use the conversation member.
     if (route === 'POST /media') {
-      assert.equal(query.get('member'), member.id)
+      assert.equal(query.get('member'), handle.groupPhoto ? null : member.id)
       assert.ok(raw.subarray(1, 4).toString() === 'PNG', 'Expected the pasted PNG')
       handle.picture = raw
       res.statusCode = 201
       return { id: '0c0ffee0-0000-4000-8000-00000000beef', width: 1, height: 1 }
     }
     if (route === 'GET /media/0c0ffee0-0000-4000-8000-00000000beef') {
-      assert.equal(query.get('member'), member.id)
+      assert.equal(query.get('member'), handle.groupPhoto ? null : member.id)
       res.setHeader('Content-Type', 'image/png')
       return handle.picture
     }
@@ -158,7 +160,8 @@ export function stub() {
         posts.unshift(post('post-' + posts.length, body.body))
         return posts[0]
       case 'POST /chats/oak/posts/post-0/comments':
-        posts[0].comments.push({ ...post('reply-' + posts[0].comments.length, body.body), files: body.files })
+        handle.replyPhotos = body.photos
+        posts[0].comments.push({ ...post('reply-' + posts[0].comments.length, body.body), files: body.files, photos: body.photos })
         return posts[0].comments.at(-1)
       case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) },
         { id: 'second', with: members[1], memberId: members[1].id, unread: 0 }]

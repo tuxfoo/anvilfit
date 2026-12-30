@@ -17,7 +17,6 @@
   import Markdown from './Markdown.svelte';
   import RichEditor from './RichEditor.svelte';
   import { galleryPhotos } from '../lib/markdown';
-  import { uploadPhoto } from '../lib/media';
   import { session, tz } from '../lib/session.svelte';
   import Photo from './Photo.svelte';
   import VoiceNote from './VoiceNote.svelte';
@@ -123,17 +122,6 @@
     untrack(() => load(true));
   });
 
-  async function addPhotos(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const selected = [...(input.files ?? [])].slice(0, MAX_COMMENT_PHOTOS - photos.length - files.length);
-    input.value = '';
-    if (busy) return;
-    busy = true; error = ''; errorField = '';
-    try { for (const f of selected) photos = [...photos, (await uploadPhoto(f, memberId ? { memberId } : { asMember: !!viewing })).id]; }
-    catch (err) { errorField = 'photo'; error = err instanceof Error ? err.message : t('comments.couldNotUpload'); }
-    finally { busy = false; }
-  }
-
   async function send(e: SubmitEvent) {
     e.preventDefault();
     if (uploading) return;
@@ -193,10 +181,10 @@
           </span>
         </div>
         {#if editing === c.id}
-          <RichEditor compact autofocus errorId={error && errorField === 'edit' ? errorId : undefined} bind:value={editBody} rows={3} maxlength={4000} label={t('comments.editLabel')} {memberId} />
+          <RichEditor compact autofocus existingPhotos={c.photos} errorId={error && errorField === 'edit' ? errorId : undefined} bind:value={editBody} rows={3} maxlength={4000} label={t('comments.editLabel')} {memberId} />
           <div class="row"><button type="button" onclick={() => (editing = null)}>{t('common.cancel')}</button><button type="button" class="primary" disabled={busy} onclick={() => saveEdit(c)}>{t('common.save')}</button></div>
         {:else}
-          {#if c.body}<Markdown source={c.body} {memberId} />{/if}
+          {#if c.body}<Markdown source={c.body} photos={c.photos} {memberId} />{/if}
         {/if}
         {#if galleryPhotos(c.photos, c.body).length}
           <div class="photos">{#each galleryPhotos(c.photos, c.body) as p (p)}<Photo id={p} thumb alt={t('comments.photoIn')} size={96} {memberId} />{/each}</div>
@@ -209,8 +197,8 @@
       <p class="small muted">{empty ?? (viewing ? t('comments.emptyViewing', { name: viewing.displayName || viewing.email }) : t('comments.empty'))}</p>
     {/each}
     <form class="new" onsubmit={send}>
-      <RichEditor compact errorId={error && errorField === 'new' ? errorId : undefined} bind:value={body} bind:photos maxPhotos={MAX_COMMENT_PHOTOS - files.length} {memberId} asMember={!memberId && !!viewing}
-        rows={2} maxlength={4000} placeholder={placeholder ?? (viewing ? t('comments.placeholderViewing') : t('comments.placeholder'))} label={t('comments.newLabel')} />
+      {#key threadId}<RichEditor compact errorId={error && errorField === 'new' ? errorId : undefined} bind:value={body} bind:photos maxPhotos={MAX_COMMENT_PHOTOS - files.length} {memberId} asMember={!memberId && !!viewing}
+        rows={2} maxlength={4000} placeholder={placeholder ?? (viewing ? t('comments.placeholderViewing') : t('comments.placeholder'))} label={t('comments.newLabel')} />{/key}
       {#if galleryPhotos(photos, body).length}
         <div class="photos">
           {#each galleryPhotos(photos, body) as p (p)}
@@ -220,11 +208,7 @@
       {/if}
       <div class="spread">
         <span class="adds">
-        <label class="attach small" class:disabled={busy || uploading || photos.length + files.length >= MAX_COMMENT_PHOTOS}>
-          {t('comments.addPhoto')}
-          <input aria-describedby={error && errorField === 'photo' ? errorId : undefined} type="file" accept="image/*" multiple onchange={addPhotos} disabled={busy || uploading || photos.length + files.length >= MAX_COMMENT_PHOTOS} />
-        </label>
-        {#key threadId}<FileAttach bind:files bind:uploading photos={photos.length} disabled={busy} />{/key}
+        {#key threadId}<FileAttach bind:files bind:photos bind:uploading max={MAX_COMMENT_PHOTOS} previews={false} {memberId} asMember={!memberId && !!viewing} disabled={busy} />{/key}
         <VoiceRecorder bind:voice disabled={busy} {memberId} asMember={!memberId && !!viewing} />
         </span>
         <button class="primary" disabled={busy || uploading || (!body.trim() && !photos.length && !files.length && !voice)}>{t('comments.post')}</button>
@@ -249,11 +233,6 @@
   .adds { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent-text); font-size: inherit; }
   .link.danger { color: var(--danger, #c0392b); }
-  /* The same look as Attach file beside it. */
-  .attach { position: relative; display: inline-flex; align-items: center; min-height: var(--target); padding: 6px 10px; border: 1px dashed var(--border); border-radius: 8px; cursor: pointer; }
-  .attach.disabled { opacity: 0.5; cursor: default; }
-  .attach input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  .attach:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .pending { position: relative; }
   .x { position: absolute; top: 2px; right: 2px; border: 0; border-radius: 50%; width: 20px; height: 20px; padding: 0; font-size: 0.7rem; background: rgba(0,0,0,0.6); color: #fff; cursor: pointer; }
 </style>

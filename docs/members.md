@@ -108,16 +108,18 @@ There are two ways to add a picture:
 
 - **Picture in text** puts it in the text where the cursor is. You can also paste a picture
   (for example a screenshot) or drop one into the text.
-- **Attach picture** adds it under the message instead.
+- **Attach** adds it under the message instead.
 
 Either way it counts toward the four pictures and files a message can have. On Android, the
 formatting bar works the same way.
 
-## Attach a file on the web
+## Attach pictures and files on the web
 
-Choose **Attach file** beside **Attach picture** in Messages, record and day comments,
-tasks and their comments, announcements, and Social posts and replies. You can mix up to
-four pictures and files. Each file uses your storage and can be up to 25 MB, or less if
+Choose **Attach** in Messages, record and day comments, tasks and their comments,
+announcements, and Social posts and replies. The picker shows pictures and the file types
+below together, and you can choose several at once. Pictures are attached as photos (made
+smaller, with their location removed); anything else is attached as a file. You can mix up
+to four pictures and files. Each file uses your storage and can be up to 25 MB, or less if
 your admin has set a lower limit.
 
 - Documents can be PDF, UTF-8 TXT or CSV, DOCX, XLSX, PPTX, ODT, ODS or ODP.

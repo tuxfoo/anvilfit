@@ -21,7 +21,6 @@
   import Markdown from '../components/Markdown.svelte';
   import RichEditor from '../components/RichEditor.svelte';
   import { galleryPhotos } from '../lib/markdown';
-  import PhotoAttach from '../components/PhotoAttach.svelte';
   import VoiceNote from '../components/VoiceNote.svelte';
   import VoiceRecorder from '../components/VoiceRecorder.svelte';
   import PhotoGallery from '../components/PhotoGallery.svelte';
@@ -45,6 +44,7 @@
   let replyLimits = $state<Record<string, number>>({});
   let replyFiles = $state<Record<string, StoredFile[]>>({});
   let replyUploads = $state<Record<string, boolean>>({});
+  let replyPhotos = $state<Record<string, string[]>>({});
   let replies = $state<Record<string, string>>({});
   let edits = $state<Record<string, { id: string; body: string }>>({});
   const editing = $derived(edits[selectedId ?? '']);
@@ -53,9 +53,12 @@
 
   keepDraft('groups', () => {
     const composing = Object.values(drafts).some((d) => d.body || d.files.length || d.photos.length || d.voice);
-    if (composing || Object.values(replyFiles).some(f => f.length) || Object.keys(edits).length || Object.values(replies).some(Boolean)) return { drafts, replies, replyFiles, edits };
+    const attachments = Object.values(replyFiles).some(f => f.length) || Object.values(replyPhotos).some(p => p.length);
+    if (composing || attachments || Object.keys(edits).length || Object.values(replies).some(Boolean)) {
+      return { drafts, replies, replyFiles, replyPhotos, edits };
+    }
   }, (fields) => {
-    ({ drafts, replies, replyFiles, edits } = fields);
+    ({ drafts, replies, replyFiles, replyPhotos = {}, edits } = fields);
     if (selectedId) drafts[selectedId] ??= { body: '', photos: [], files: [], voice: null };
   });
 
@@ -158,9 +161,11 @@
   async function reply(p: ChatMessage) {
     const body = replies[p.id]?.trim() ?? '';
     const files = replyFiles[p.id] ?? [];
-    if (!selectedId || replyUploads[p.id] || (!body && !files.length)) return;
-    await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body, files }), () => {
+    const photos = replyPhotos[p.id] ?? [];
+    if (!selectedId || replyUploads[p.id] || (!body && !files.length && !photos.length)) return;
+    await act(() => api.post(`${base(selectedId)}/posts/${p.id}/comments`, { body, files, photos }), () => {
       replyFiles[p.id] = [];
+      replyPhotos[p.id] = [];
       if (replies[p.id]?.trim() === body) replies[p.id] = '';
     }, 'reply-' + p.id);
   }
@@ -208,11 +213,11 @@
   </div>
   {#if editing?.id === m.id}
     <div class="edit">
-      <RichEditor compact autofocus errorId={description('edit-' + m.id)} bind:value={editing.body} rows={3} maxlength={MAX_CHAT_BODY} label={t('groups.editMessage')} />
+      <RichEditor compact autofocus existingPhotos={m.photos} errorId={description('edit-' + m.id)} bind:value={editing.body} rows={3} maxlength={MAX_CHAT_BODY} label={t('groups.editMessage')} />
       <div class="row"><button class="primary small-btn" disabled={busy} onclick={saveEdit}>{t('common.save')}</button><button class="small-btn" onclick={() => (delete edits[selectedId!])}>{t('common.cancel')}</button></div>
     </div>
   {:else}
-    {#if m.body}<Markdown source={m.body} />{/if}
+    {#if m.body}<Markdown source={m.body} photos={m.photos} />{/if}
   {/if}
   {#if galleryPhotos(m.photos, m.body).length}<PhotoGallery photos={galleryPhotos(m.photos, m.body)} alt={t('groups.pictureFrom', { name: m.author.name })} size={isPost ? 140 : 80} />{/if}
   {#each m.files ?? [] as file (file.id)}<FileChip {file} />{/each}
@@ -266,10 +271,9 @@
             <p class="banner small"><Trans key="groups.noNameHint">{#snippet link(s: string)}<a href="#/account">{s}</a>{/snippet}</Trans></p>
           {/if}
           <form class="compose" onsubmit={post}>
-            <RichEditor compact errorId={description('post')} disabled={busy} bind:value={draft.body} bind:photos={draft.photos} maxPhotos={4 - draft.files.length} rows={3} maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} label={t('groups.newPost')} />
+            {#key selectedId}<RichEditor compact errorId={description('post')} disabled={busy} bind:value={draft.body} bind:photos={draft.photos} maxPhotos={4 - draft.files.length} rows={3} maxlength={MAX_CHAT_BODY} placeholder={t('groups.shareSomethingGroup')} label={t('groups.newPost')} />{/key}
             <div class="spread">
-              <span class="adds"><PhotoAttach bind:photos={draft.photos} max={4 - draft.files.length} disabled={busy || uploading} />
-                {#key selectedId}<FileAttach bind:files={draft.files} bind:uploading photos={draft.photos.length} disabled={busy} />{/key}
+              <span class="adds">{#key selectedId}<FileAttach bind:files={draft.files} bind:photos={draft.photos} bind:uploading disabled={busy} />{/key}
                 <VoiceRecorder bind:voice={draft.voice} disabled={busy} /></span>
               <button class="primary" disabled={busy || uploading || (!draft.body.trim() && !draft.photos.length && !draft.files.length && !draft.voice)}>{t('groups.post')}</button>
             </div>
@@ -288,8 +292,8 @@
             {/if}
             <form class="reply" onsubmit={(e) => { e.preventDefault(); reply(p); }}>
               <input aria-describedby={description('reply-' + p.id)} bind:value={replies[p.id]} maxlength={MAX_CHAT_BODY} placeholder={t('groups.writeComment')} aria-label={t('groups.commentOn', { name: p.author.name })} />
-              <FileAttach bind:files={() => replyFiles[p.id] ?? [], v => replyFiles[p.id] = v} bind:uploading={() => replyUploads[p.id] ?? false, v => replyUploads[p.id] = v} disabled={busy} />
-              <button disabled={busy || replyUploads[p.id] || (!replies[p.id]?.trim() && !replyFiles[p.id]?.length)}>{t('groups.reply')}</button>
+              <FileAttach bind:files={() => replyFiles[p.id] ?? [], v => replyFiles[p.id] = v} bind:photos={() => replyPhotos[p.id] ?? [], v => replyPhotos[p.id] = v} bind:uploading={() => replyUploads[p.id] ?? false, v => replyUploads[p.id] = v} disabled={busy} />
+              <button disabled={busy || replyUploads[p.id] || (!replies[p.id]?.trim() && !replyFiles[p.id]?.length && !replyPhotos[p.id]?.length)}>{t('groups.reply')}</button>
             </form>
           </article>
         {/each}

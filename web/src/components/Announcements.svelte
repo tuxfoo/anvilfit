@@ -30,7 +30,7 @@
     {#each posts as p (p.id)}
       <article>
         <div class="small muted">{p.author?.displayName || p.author?.email || t('announcements.coach')} · {p.group?.name ?? t('announcements.toYou')} · {relativeTime(p.createdAt)}</div>
-        <Markdown source={p.body} />
+        <Markdown source={p.body} photos={p.photos} />
         {#each p.files ?? [] as file (file.id)}<FileChip {file} />{/each}
         <PhotoGallery photos={galleryPhotos(p.photos, p.body)} alt={t('announcements.picture')} size={120} />
         {#if !session.viewing && p.author}

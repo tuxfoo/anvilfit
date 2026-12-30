@@ -26,7 +26,6 @@
   import { clock, closestWeight, targetText } from '../lib/workouts';
   import { calendarDate, weightUnit, fromKg } from '../lib/format';
   import { equipmentLabel, type ExerciseView } from '../lib/exercises';
-  import PhotoAttach from './PhotoAttach.svelte';
   import PhotoGallery from './PhotoGallery.svelte';
   import { galleryPhotos } from '../lib/markdown';
   import TaskFields, { blankFields, fieldsBody, fieldsFrom, type TaskFieldsForm } from './TaskFields.svelte';
@@ -283,8 +282,7 @@
         </div>
         <TaskFields bind:form={ownFields} />
         <div class="row">
-          <PhotoAttach bind:photos={ownFields.photos} max={4 - ownFields.files.length} disabled={ownBusy || uploading} />
-          {#key ownEditing}<FileAttach bind:files={ownFields.files} photos={ownFields.photos.length} bind:uploading disabled={ownBusy} />{/key}
+          {#key ownEditing}<FileAttach bind:files={ownFields.files} bind:photos={ownFields.photos} bind:uploading disabled={ownBusy} />{/key}
         </div>
         <div class="row">
           <button class="primary" disabled={uploading || ownBusy}>{ownEditing ? tr('tasks.today.saveChanges') : tr('tasks.today.add')}</button>
@@ -329,7 +327,7 @@
             {t.task.personal ? tr('tasks.today.ownTask') : tr('tasks.today.from', { name: t.task.createdBy?.displayName || t.task.createdBy?.email || tr('tasks.today.aCoach') })}{t.task.group ? ` · ${t.task.group.name}` : ''}
             {#if t.task.auto}· {t.auto ? tr('tasks.today.doneAuto') : autoLabel(t.task.auto)}{#if t.task.auto.kind === 'steps' && t.progress != null}{tr('tasks.today.soFar', { count: t.progress })}{/if}{/if}
           </div>
-          {#if t.task.details}<div class="md small"><Markdown source={t.task.details} /></div>{/if}
+          {#if t.task.details}<div class="md small"><Markdown source={t.task.details} photos={t.task.photos} /></div>{/if}
           {#each t.task.files ?? [] as file (file.id)}<FileChip {file} />{/each}
           <PhotoGallery photos={galleryPhotos(t.task.photos, t.task.details)} alt={tr('tasks.today.picture')} size={88} />
 

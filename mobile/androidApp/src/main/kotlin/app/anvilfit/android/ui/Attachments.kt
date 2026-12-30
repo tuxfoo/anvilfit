@@ -4,15 +4,9 @@ package app.anvilfit.android.ui
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Text
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -50,30 +42,6 @@ import kotlinx.coroutines.withContext
 
 /** Pictures to send with a message or post: up to 4, kept as Uri strings (so they survive rotation). */
 const val MAX_PICTURES = app.anvilfit.core.media.Attachments.MAX
-
-/**
- * An "Attach picture" button (the system photo picker, no storage permission) for a message box.
- * [picked] is what's chosen so far; [onPicked] gets the new list (at most [MAX_PICTURES]).
- */
-@Composable
-internal fun AddPicturesButton(picked: List<String>, enabled: Boolean, limit: Int, onPicked: (List<String>) -> Unit) {
-    var overflow by remember { mutableStateOf(false) }
-    if (overflow) AlertDialog(onDismissRequest = { overflow = false },
-        text = { ErrorNotice(pluralStringResource(R.plurals.attachment_limit, MAX_PICTURES, MAX_PICTURES)) },
-        confirmButton = { TextButton(onClick = { overflow = false }) { Text(stringResource(android.R.string.ok)) } })
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICTURES)) { uris ->
-        if (enabled && uris.isNotEmpty()) {
-            val all = (picked + uris.map { it.toString() }).distinct()
-            overflow = all.size > limit
-            onPicked(all.take(limit))
-        }
-    }
-    val full = stringResource(R.string.attachment_full)
-    IconButton(modifier = Modifier.semantics { if (picked.size >= limit) stateDescription = full },
-        enabled = enabled && picked.size < limit, onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-        Icon(Icons.Outlined.AddPhotoAlternate, stringResource(R.string.pictures_add))
-    }
-}
 
 /** The pictures chosen for a message, each with a button to take it out again. */
 @Composable

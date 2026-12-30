@@ -7,15 +7,16 @@
   import { focusOnOpen } from '../lib/focus';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
-  import { htmlToMarkdown, inlinePhotoIds, photoMarkdown, renderMarkdown, videoFor } from '../lib/markdown';
+  import { htmlToMarkdown, inlinePhotoIds, photoMarkdown, renderMarkdown, videoFor, webUrl } from '../lib/markdown';
+  import { loadInlinePhotos } from '../lib/inlinePhotos';
   import { photoUrl, uploadPhoto } from '../lib/media';
-  import { ApiError } from '../lib/api';
+  import { ApiError, viewAs } from '../lib/api';
 
   let { value = $bindable(''), label, placeholder = '', maxlength = 10000, rows = 6, required = false, errorId,
-    photos = $bindable(), maxPhotos = 4, memberId, asMember = false, compact = false, autofocus = false, disabled = false }: {
+    photos = $bindable(), existingPhotos, maxPhotos = 4, memberId, asMember = false, compact = false, autofocus = false, disabled = false }: {
     value?: string; label: string; placeholder?: string; maxlength?: number; rows?: number; required?: boolean; errorId?: string;
     /** The post's pictures; given, pictures can go in the text too. */
-    photos?: string[]; maxPhotos?: number; memberId?: string; asMember?: boolean;
+    photos?: string[]; existingPhotos?: string[]; maxPhotos?: number; memberId?: string; asMember?: boolean;
     /** For messages and comments: a shorter toolbar (no headings or video). */
     compact?: boolean; autofocus?: boolean; disabled?: boolean;
   } = $props();
@@ -23,7 +24,7 @@
   let uploading = $state(0);
   let pictureError = $state('');
   /** Pictures in the text when it was last read, so one taken out can leave [photos] too. */
-  let inText: string[] = [];
+  let inText = $state.raw<string[]>([]);
 
   let box: HTMLDivElement;
   let saved: Range | null = null;
@@ -35,25 +36,28 @@
   /** The Markdown the box last produced: when value changes to something else, the box is reloaded. */
   let last = '';
 
-  const load = (md: string) => { box.innerHTML = renderMarkdown(md, { editor: true }); last = md; inText = inlinePhotoIds(md); showChips(); };
-  /** Chips show the picture itself (fetched with the sign-in). */
-  function showChips() {
-    for (const chip of box.querySelectorAll<HTMLElement>('.photo-chip[data-photo]')) {
-      const img = chip.querySelector('img');
-      if (!img || img.src) continue;
-      photoUrl(chip.dataset.photo!, true, memberId).then((u) => { img.src = u; }, () => { img.alt = t('photos.notAvailable'); });
-    }
+  let revision = 0;
+  function load(md: string) {
+    revision++;
+    saved = null;
+    box.innerHTML = renderMarkdown(md, { editor: true });
+    last = md;
+    inText = inlinePhotoIds(md);
   }
+  $effect(() => {
+    void inText; // Rebind after a reload or a change to the set of chips.
+    return loadInlinePhotos(box, photos ?? existingPhotos, (id) => photoUrl(id, true, memberId));
+  });
   onMount(() => { load(value); if (autofocus) box.focus(); });
   $effect(() => { if (value !== last && box) load(value); });
 
   function sync() {
-    last = htmlToMarkdown(box);
+    last = htmlToMarkdown(box, true);
     value = last;
-    if (photos) {
-      const now = inlinePhotoIds(last);
+    const now = inlinePhotoIds(last);
+    if (now.length !== inText.length || now.some((id, i) => id !== inText[i])) {
       const removed = inText.filter((id) => !now.includes(id));
-      photos = [...photos.filter((id) => !removed.includes(id)), ...now.filter((id) => !photos!.includes(id))];
+      if (photos && removed.length) photos = photos.filter((id) => !removed.includes(id));
       inText = now;
     }
     refresh();
@@ -61,30 +65,44 @@
 
   async function addPictures(files: File[]) {
     const images = files.filter((f) => f.type.startsWith('image/'));
-    if (!images.length || !photos) return;
+    if (!images.length || !photos || disabled) return;
+    // An upload batch belongs to the draft and account that started it.
+    const target = () => memberId || (asMember ? viewAs.memberId : undefined);
+    const account = target();
+    if (account === null) return;
+    const draft = revision;
+    const current = () => box?.isConnected && revision === draft && target() === account;
     pictureError = '';
-    const room = maxPhotos - photos.length;
+    const room = maxPhotos - photos.length - uploading;
     if (images.length > room) pictureError = t('editor.tooManyPictures', { count: maxPhotos });
     for (const file of images.slice(0, Math.max(0, room))) {
       uploading++;
       try {
+        if (!current()) return;
         const stored = await uploadPhoto(file, { asMember, memberId });
+        if (!current()) return;
+        if (photos.length >= maxPhotos) {
+          pictureError = t('editor.tooManyPictures', { count: maxPhotos });
+          return;
+        }
+        // Only an upload can add an attachment. Text can never grant access.
+        photos = [...photos, stored.id];
         restore();
         document.execCommand('insertHTML', false, `${renderMarkdown(photoMarkdown(stored.id), { editor: true })}<p><br></p>`);
-        keep(); sync(); showChips();
+        keep(); sync();
       } catch (e) {
+        if (!current()) return;
         pictureError = e instanceof ApiError && e.code === 'storage_full' ? t('editor.storageFull') : e instanceof Error ? e.message : t('editor.pictureFailed');
       } finally { uploading--; }
     }
   }
   function onDrop(e: DragEvent) {
-    const files = [...(e.dataTransfer?.files ?? [])];
-    if (!photos || !files.some((f) => f.type.startsWith('image/'))) return;
     e.preventDefault();
-    // Put it where it was dropped.
+    if (!e.dataTransfer || disabled) return;
     const at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
     if (at && box.contains(at.startContainer)) saved = at;
-    void addPictures(files);
+    restore();
+    insertTransfer(e.dataTransfer);
   }
   function refresh() {
     try {
@@ -119,11 +137,11 @@
   function applyTool() {
     const url = toolUrl.trim();
     if (tool === 'link') {
-      if (!/^https?:\/\/\S+$/.test(url)) { toolError = t('editor.linkError'); return; }
+      if (!webUrl(url)) { toolError = t('editor.linkError'); return; }
       restore();
       const sel = getSelection();
       if (sel && !sel.isCollapsed) document.execCommand('createLink', false, url);
-      else document.execCommand('insertHTML', false, renderMarkdown(url.replace(/([\\*`[\]])/g, '\\$1'), { editor: true }).replace(/^<p>|<\/p>$/g, ''));
+      else document.execCommand('insertHTML', false, renderMarkdown(url, { editor: true }).replace(/^<p>|<\/p>$/g, ''));
     } else if (tool === 'video') {
       const v = videoFor(url);
       if (!v) { toolError = t('editor.pasteVideo'); return; }
@@ -137,20 +155,24 @@
   }
 
   function onPaste(e: ClipboardEvent) {
-    const data = e.clipboardData;
-    if (!data) return;
     e.preventDefault();
+    if (e.clipboardData && !disabled) insertTransfer(e.clipboardData);
+  }
+
+  function insertTransfer(data: DataTransfer) {
     const pasted = [...data.files].filter((f) => f.type.startsWith('image/'));
     if (pasted.length && photos) { keep(); void addPictures(pasted); return; }
     const text = data.getData('text/plain');
     if (videoFor(text) && !text.trim().includes('\n')) { insertVideo(text.trim()); sync(); return; }
     const html = data.getData('text/html');
     if (html) {
-      // Parsed in a separate document (nothing runs), turned into Markdown, then shown from that.
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      const md = htmlToMarkdown(doc.body);
-      document.execCommand('insertHTML', false, renderMarkdown(md, { editor: true }));
-    } else document.execCommand('insertText', false, text);
+      // Keep every imported node in inert template contents. Only our renderer
+      // writes HTML to the editor, and clipboard classes never confer chip status.
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      const md = htmlToMarkdown(template.content);
+      if (md) document.execCommand('insertHTML', false, renderMarkdown(md, { editor: true }));
+    } else if (text) document.execCommand('insertText', false, text);
     sync();
   }
   function onKey(e: KeyboardEvent) {
