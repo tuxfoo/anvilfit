@@ -1890,8 +1890,8 @@
     <string name="file_remove">Remove %1$s</string>
     <string name="file_options">Open or save %1$s, %2$s</string>
     <plurals name="attachment_limit">
-        <item quantity="one">Only %1$d attachment is allowed. Extra pictures were skipped.</item>
-        <item quantity="other">Only %1$d attachments are allowed. Extra pictures were skipped.</item>
+        <item quantity="one">Only %1$d attachment is allowed. Extra attachments were skipped.</item>
+        <item quantity="other">Only %1$d attachments are allowed. Extra attachments were skipped.</item>
     </plurals>
     <string name="attachment_full">Attachment limit reached. Remove an attachment to add another.</string>
     <string name="attachment_uploading">Uploading attachment</string>

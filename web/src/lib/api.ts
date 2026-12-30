@@ -71,7 +71,7 @@ export function checkSession(status: number, token: string | null, path: string)
   }
 }
 
-async function response(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<Response> {
+async function response(method: string, path: string, body?: unknown, raw?: BodyInit, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = {};
   const token = auth.token;
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -84,7 +84,7 @@ async function response(method: string, path: string, body?: unknown, raw?: Body
   const res = await reach(`/api/v1${path}`, {
     // Also bypass older, long-lived cached member photos after sharing is revoked.
     cache: /[?&]member=/.test(path) ? 'no-store' : 'default',
-    signal: method === 'GET' && !path.startsWith('/account/export') ? AbortSignal.timeout?.(45_000) : undefined,
+    signal: method === 'GET' && !path.startsWith('/account/export') ? AbortSignal.timeout?.(45_000) : signal,
     method,
     headers,
     body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
@@ -105,8 +105,8 @@ async function response(method: string, path: string, body?: unknown, raw?: Body
   return res;
 }
 
-async function request<T>(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<T> {
-  const res = await response(method, path, body, raw);
+async function request<T>(method: string, path: string, body?: unknown, raw?: BodyInit, signal?: AbortSignal): Promise<T> {
+  const res = await response(method, path, body, raw, signal);
   if (res.status === 204) return undefined as T;
   try { return await res.json() as T; }
   catch { throw new ApiError(res.status, t('common.somethingWrong')); }
@@ -117,7 +117,7 @@ export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
-  upload: <T>(path: string, file: Blob) => request<T>('POST', path, undefined, file),
+  upload: <T>(path: string, file: Blob, signal?: AbortSignal) => request<T>('POST', path, undefined, file, signal),
   putFile: <T>(path: string, file: Blob) => request<T>('PUT', path, undefined, file),
   del: <T>(path: string) => request<T>('DELETE', path),
 

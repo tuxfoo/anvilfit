@@ -23,31 +23,42 @@
   const controller = new AbortController();
   onDestroy(() => { controller.abort(); uploading = false; });
   // Pictures first: they are what people attach most.
-  const accept = 'image/*,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.odt,.ods,.odp,.mp3,.m4a,.aac,.ogg,.opus,.mp4,.webm';
+  const pictureExtensions = ['.png', '.jpg', '.jpeg', '.jfif', '.gif', '.bmp'];
+  const accept = 'image/*,' + pictureExtensions.join(',') + ',.pdf,.txt,.csv,.docx,.xlsx,.pptx,.odt,.ods,.odp,.mp3,.m4a,.aac,.ogg,.opus,.mp4,.webm';
   let picture = $state(false);
   const full = $derived(photos.length + files.length >= max);
 
+  function hasRoom() {
+    if (full) error = t('files.overflow', { count: max });
+    return !full;
+  }
+
   async function add(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
-    const selected = [...(input.files ?? [])].slice(0, max - photos.length - files.length);
+    const selected = [...(input.files ?? [])];
     input.value = '';
     if (uploading || disabled) return;
     uploading = true; error = '';
     try {
       for (const file of selected) {
+        if (!hasRoom()) break;
         percent = 0;
-        picture = file.type.startsWith('image/');
+        picture = file.type.startsWith('image/') ||
+          ((!file.type || file.type === 'application/octet-stream') && pictureExtensions.some(ext => file.name.toLowerCase().endsWith(ext)));
+        // The editor can finish an inline picture while this upload is in flight.
         if (picture) {
-          const id = (await uploadPhoto(file, memberId ? { memberId } : { asMember })).id;
-          if (controller.signal.aborted) return;
+          const id = (await uploadPhoto(file, { memberId, asMember, signal: controller.signal })).id;
+          if (controller.signal.aborted || !hasRoom()) return;
           photos = [...photos, id];
         } else {
           const stored = await uploadFile(file, p => percent = p, controller.signal);
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || !hasRoom()) return;
           files = [...files, stored];
         }
       }
-    } catch (e) { error = e instanceof Error ? e.message : t('files.failed'); }
+    } catch (e) {
+      if (!controller.signal.aborted) error = e instanceof Error ? e.message : t('files.failed');
+    }
     finally { if (!controller.signal.aborted) uploading = false; }
   }
 </script>

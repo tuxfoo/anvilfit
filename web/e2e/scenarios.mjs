@@ -33,21 +33,21 @@ const foodName = 'dialog[open] input[maxlength="200"]'
 const calories = 'dialog[open] input[max="20000"]'
 const saveFood = 'dialog[open] button.primary'
 
-async function attachPhoto(t, form, avatar) {
+async function attachPhoto(t, form, avatar, picker = '.file-add input', type = 'image/png') {
   await t.evaluate(`(async () => {
-    const input = $('${form} .file-add input')
+    const input = $('${form} ${picker}')
     const transfer = new DataTransfer()
-    transfer.items.add(new File([await (await fetch($('${avatar}').src)).blob()], 'walk.png', { type: 'image/png' }))
+    transfer.items.add(new File([await (await fetch($('${avatar}').src)).blob()], 'walk.png', { type: '${type}' }))
     input.files = transfer.files
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })()`)
 }
 
-async function attachNotes(t, selector) {
+async function attachNotes(t, selector, count = 1) {
   await t.evaluate(`(() => {
       const input = $('${selector} .file-add input')
       const transfer = new DataTransfer()
-      transfer.items.add(new File(['Walk together'], 'session notes.txt', { type: 'text/plain' }))
+      for (let i = 0; i < ${count}; i++) transfer.items.add(new File(['Walk together'], 'session notes.txt', { type: 'text/plain' }))
       input.files = transfer.files
       input.dispatchEvent(new Event('change', { bubbles: true }))
     })()`)
@@ -214,12 +214,18 @@ export const scenarios = {
     assert.equal(t.api.postAttempts, 2, 'Double click should add only one retry')
     assert.equal(await t.evaluate("document.querySelectorAll('.post').length"), 1)
     t.api.groupPhoto = true
-    await attachPhoto(t, '.reply', '.post .avatar img')
+    // A file picker can supply a PNG with an empty File.type.
+    await attachPhoto(t, '.reply', '.post .avatar img', '.file-add input', '')
     await t.wait("$('.reply .pending img')?.naturalWidth === 1")
     await t.reload()
     await t.wait("$('.reply .pending img')?.naturalWidth === 1")
-    await attachNotes(t, '.reply')
-    await t.wait("$('.reply .file-chip')?.innerText.includes('session notes.txt')")
+    // The restored picture leaves three slots. Warn about the fourth file.
+    await attachNotes(t, '.reply', 4)
+    await t.wait("$('.reply [role=alert]')?.innerText.includes('up to 4') && !$('.reply .file-add')")
+    assert.equal(await t.evaluate("document.querySelectorAll('.reply .file-chip').length"), 3)
+    await t.click('.reply .file-chip button')
+    await t.click('.reply .file-chip button')
+    await oneAttach(t, '.reply')
     await t.fill('.reply input', 'Count me in')
     await t.reload()
     await t.wait("$('.reply input')?.value === 'Count me in' && $('.reply .pending') && $('.reply .file-chip')?.innerText.includes('session notes.txt')")
@@ -288,6 +294,29 @@ export const scenarios = {
     assert.equal(await t.evaluate("!!$('.editor')"), false)
     await open(t, 'settings')
   },
+  async attachmentRace(t) {
+    await login(t)
+    await open(t, 'messages')
+    await t.click('.list button')
+    await t.wait("$('.thread .new .file-add input') && $('.list .avatar img')?.naturalWidth === 1")
+    await attachNotes(t, '.thread', 3)
+    await t.wait("document.querySelectorAll('.thread .new .file-chip').length === 3")
+    // Let the editor finish a picture while the picker is uploading the fourth file.
+    await t.evaluate(`{
+      const send = XMLHttpRequest.prototype.send
+      XMLHttpRequest.prototype.send = function (body) {
+        XMLHttpRequest.prototype.send = send
+        window.resumeFile = () => send.call(this, body)
+      }
+    }`)
+    await attachNotes(t, '.thread')
+    await t.wait("window.resumeFile && $('.thread .new .primary:disabled')")
+    await attachPhoto(t, '.thread .new', '.list .avatar img', 'input[type=file][hidden]')
+    await t.wait("$('.thread .new .photo-chip img')?.naturalWidth === 1")
+    await t.evaluate('resumeFile()')
+    await t.wait("$('.thread .new .primary:enabled') && $('.thread .new [role=alert]')?.innerText.includes('up to 4')")
+    assert.equal(await t.evaluate("document.querySelectorAll('.thread .new .file-chip').length"), 3)
+  },
   async messages(t) {
     await login(t)
     await open(t, 'messages')
@@ -323,9 +352,23 @@ export const scenarios = {
     await attachPhoto(t, '.thread .new', '.list .avatar img')
     await t.wait("$('.thread .new .photos .pending') && document.querySelectorAll('.thread .new .file-chip').length === 1")
     await t.fill('.thread .new [role=textbox]', 'Meet at noon')
+    // Switch threads with another photo still uploading.
+    await t.evaluate(`{
+      const original = window.fetch
+      window.fetch = (url, init) => {
+        if (init?.method !== 'POST' || !url.startsWith('/api/v1/media')) return original(url, init)
+        window.fetch = original
+        window.pictureSignal = init.signal
+        return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal.reason)))
+      }
+    }`)
+    await attachPhoto(t, '.thread .new', '.list .avatar img')
+    await t.wait("$('.thread .new .primary:disabled') && $('.thread .new .file-add input:disabled')")
     if (Number(await t.evaluate('innerWidth')) <= 760) await t.click('main .chat .back')
     await t.click('.list li:nth-child(2) button')
     await t.wait("location.hash.includes('second') && $('.thread .new [role=textbox]') && !$('.thread .new [role=textbox]').innerText.trim() && !$('.thread .new .photos .pending') && !$('.thread .new .file-chip')")
+    assert.equal(await t.evaluate('window.pictureSignal?.aborted'), true)
+    await t.wait("$('.thread .new .file-add input:enabled') && !$('.thread .new [role=alert]')")
     await t.fill('.thread .new [role=textbox]', 'Other conversation')
     await open(t, 'log')
     await open(t, 'messages')

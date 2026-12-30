@@ -144,14 +144,26 @@ private fun FileActions(file: StoredFile, read: FileReader, close: () -> Unit) {
 }
 
 /** What the one Attach button offers: pictures first (the most common), then the file types the server keeps. */
-private val ATTACH_TYPES = arrayOf(
+internal val ATTACH_TYPES = arrayOf(
     "image/*", "application/pdf", "text/plain", "text/csv", "audio/*", "video/mp4", "video/webm",
+    "application/ogg", "application/mp4",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.spreadsheet",
     "application/vnd.oasis.opendocument.presentation",
 )
+
+// A reselected picture is already counted in the draft. It must not displace a new file.
+internal fun <T> attachmentSelection(uris: List<T>, pictures: List<String>, room: Int): Pair<List<T>, Boolean> {
+    val fresh = uris.distinct().filterNot { it.toString() in pictures }
+    return fresh.take(room) to (fresh.size > room)
+}
+
+internal fun isPictureType(type: String?, fromName: () -> String?): Boolean {
+    val mime = if (type.isNullOrBlank() || type.equals("application/octet-stream", true)) fromName() else type
+    return mime?.startsWith("image/", ignoreCase = true) == true
+}
 
 /**
  * One Attach button for pictures and files alike. Pictures go to [onPictures] (sent as photos: shrunk, location removed);
@@ -175,15 +187,19 @@ internal fun AttachmentButtons(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (!canAdd || uris.isEmpty()) return@rememberLauncherForActivityResult
         val room = Attachments.remaining(retained + latestPictures.size, latestFiles.size)
-        overflow = uris.size > room
-        val chosen = uris.take(room)
-        val (images, others) = chosen.partition { context.contentResolver.getType(it)?.startsWith("image/") == true }
-        // Pictures are read when the message is sent, which can be after the app was in the background.
-        for (u in images) runCatching {
-            context.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        if (images.isNotEmpty()) onPictures((latestPictures + images.map { it.toString() }).distinct())
-        if (others.isNotEmpty()) upload {
+        val (chosen, skipped) = attachmentSelection(uris, latestPictures, room)
+        overflow = skipped
+        if (chosen.isEmpty()) return@rememberLauncherForActivityResult
+        upload {
+            val (images, others) = withContext(Dispatchers.IO) {
+                chosen.partition(vm::isPictureAttachment).also { (pictures, _) ->
+                    // Some providers only grant temporary access. Keep that grant usable for this session.
+                    for (u in pictures) runCatching {
+                        context.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+            }
+            if (images.isNotEmpty()) onPictures((latestPictures + images.map { it.toString() }).distinct())
             var added = latestFiles
             for (u in others) { added = added + vm.uploadAttachment(account, u); onFiles(added) }
         }

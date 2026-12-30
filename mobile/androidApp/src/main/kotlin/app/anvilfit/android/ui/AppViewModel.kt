@@ -743,12 +743,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun uploadInlinePicture(id: String, uri: android.net.Uri, member: String? = null): String =
         apiFor(id).uploadPhoto(readPicture(uri, 2048), member?.takeUnless { it == meId(id) }).id
 
-    suspend fun uploadAttachment(id: String, uri: android.net.Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    private fun attachmentName(uri: android.net.Uri): String {
         val resolver = a.contentResolver
         val column = android.provider.OpenableColumns.DISPLAY_NAME
-        val raw = runCatching {
+        return runCatching {
             resolver.query(uri, arrayOf(column), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+    }
+
+    fun isPictureAttachment(uri: android.net.Uri) = isPictureType(a.contentResolver.getType(uri)) {
+        val extension = attachmentName(uri).substringAfterLast('.', "").lowercase()
+        android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+    }
+
+    suspend fun uploadAttachment(id: String, uri: android.net.Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val resolver = a.contentResolver
+        val raw = attachmentName(uri)
         val name = Attachments.filename(raw) ?: throw AppError(R.string.file_type)
         val chunks = try {
             val input = resolver.openInputStream(uri) ?: throw AppError(R.string.file_read)
