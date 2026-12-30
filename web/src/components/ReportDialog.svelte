@@ -23,6 +23,10 @@
 
   const REASONS = $derived((['harassment', 'inappropriate', 'spam', 'self-harm', 'other'] as const).map((r) => [r, t(`report.reason.${r}`)] as const));
 
+  function discard() {
+    return reported || !details.trim() || confirm(t('common.discardDraft'));
+  }
+
   export function open(t: { kind: Kind; id: string; label: string; person?: PersonRef | null }) {
     reported = false; target = t; reason = 'harassment'; details = ''; alsoBlock = false; error = ''; done = '';
     showDialog(dialog);
@@ -47,15 +51,15 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby={headingId}>
+<dialog oncancel={(e) => { if (!discard()) e.preventDefault(); }} bind:this={dialog} aria-labelledby={headingId}>
   <div class="spread">
     <h2 tabindex="-1" id={headingId}>{t('report.title', { what: target?.label ?? '' })}</h2>
-    <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
+    <button type="button" class="icon" aria-label={t('common.close')} onclick={() => { if (discard()) dialog.close(); }}>✕</button>
   </div>
   {#if done}
     <p role="status">{done}</p>
     <p class="small muted">{t('report.ifSomeoneDangerRight')}</p>
-    <div class="row"><button class="primary" onclick={() => dialog.close()}>{t('common.close')}</button></div>
+    <div class="row"><button class="primary" onclick={() => { if (discard()) dialog.close(); }}>{t('common.close')}</button></div>
   {:else}
     <form onsubmit={send}>
       <p class="small muted">{t('report.reportsGoServersAdmins')}</p>
@@ -69,7 +73,7 @@
       {/if}
       {#if error}<p class="error small" role="alert">{error}</p>{/if}
       <div class="row">
-        <button type="button" onclick={() => dialog.close()}>{t('common.cancel')}</button>
+        <button type="button" onclick={() => { if (discard()) dialog.close(); }}>{t('common.cancel')}</button>
         <button class="primary" disabled={busy}>{reported ? t('common.retry') : t('report.sendReport')}</button>
       </div>
     </form>

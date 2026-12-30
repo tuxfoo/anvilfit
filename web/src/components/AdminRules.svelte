@@ -2,6 +2,7 @@
 <!-- The community rules people agree to before writing to each other. Admins replace the default text,
      and choose whether a change is big enough to ask everyone to agree again. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { dateTime } from '../lib/format';
@@ -17,7 +18,8 @@
   let message = $state('');
   let error = $state('');
 
-  const load = () => loadRules().then((r) => { rules = r; text = r.text; }).catch((e) => (error = e.message));
+  let restored = false;
+  const load = () => loadRules().then((r) => { rules = r; if (!restored) text = r.text; }).catch((e) => (error = e.message));
   load();
 
   async function save(body: { text: string | null; askAgain: boolean }) {
@@ -25,12 +27,17 @@
     busy = true; error = ''; message = '';
     try {
       rules = await api.put<CommunityRules>('/admin/rules', body);
-      text = rules.text; askAgain = false;
+      text = rules.text; askAgain = restored = false;
       message = body.askAgain ? t('rules.admin.savedAsk') : t('rules.admin.saved');
     } catch (e) { error = e instanceof Error ? e.message : t('common.couldNotSave'); }
     finally { busy = false; }
   }
   const submit = (e: SubmitEvent) => { e.preventDefault(); save({ text, askAgain }); };
+
+  keepDraft('AdminRules', () => restored || (rules && (text !== rules.text || askAgain)) ? { text, askAgain } : undefined, (draft) => {
+    ({ text, askAgain } = draft);
+    restored = true;
+  });
 </script>
 
 <section class="card">

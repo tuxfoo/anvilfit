@@ -2,6 +2,7 @@
 <!-- The exercise library: search and read it; coaches add their own, copy and adapt bundled ones,
      and choose which ones members see. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { focusFirstField } from '../lib/focus';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -172,6 +173,10 @@
       s.equipment.length ? s.equipment.map(equipmentLabel).join(', ') : t('exercises.bodyweight'),
       s.category !== 'strength' ? categoryLabel(s.category) : '',
     ].filter(Boolean).join(' · ');
+
+  keepDraft(() => 'exercise:' + (openId ?? ''), () => editing ? { editing } : undefined, (draft) => {
+    ({ editing } = draft);
+  });
 </script>
 
 {#snippet chips(list: string[], options: readonly string[], label: (s: string) => string, legend: string)}

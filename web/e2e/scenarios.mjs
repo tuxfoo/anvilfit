@@ -33,6 +33,16 @@ const foodName = 'dialog[open] input[maxlength="200"]'
 const calories = 'dialog[open] input[max="20000"]'
 const saveFood = 'dialog[open] button.primary'
 
+async function attachPhoto(t, form, avatar) {
+  await t.evaluate(`(async () => {
+    const input = $('${form} .file-add input')
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([await (await fetch($('${avatar}').src)).blob()], 'walk.png', { type: 'image/png' }))
+    input.files = transfer.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+}
+
 async function attachNotes(t, selector) {
   await t.evaluate(`(() => {
       const input = $('${selector} .file-add input')
@@ -142,8 +152,10 @@ export const scenarios = {
       assert.deepEqual(a.api.savedSettings.hiddenFromCoaches, ['food'])
     })
 
-    await b.evaluate("window.saveStatus = $('form [role=status]')")
     await b.fill('main input[max="240"]', '180')
+    await b.reload()
+    await b.wait(`$('main input[max="240"]')?.value === '180'`)
+    await b.evaluate("window.saveStatus = $('form [role=status]')")
     await b.click('form .writes .primary')
     await b.wait("saveStatus?.isConnected && saveStatus.textContent.trim() === 'Settings saved.'")
     assert.equal(b.api.savedSettings.maxHrOverride, 180)
@@ -201,12 +213,20 @@ export const scenarios = {
     await t.settle()
     assert.equal(t.api.postAttempts, 2, 'Double click should add only one retry')
     assert.equal(await t.evaluate("document.querySelectorAll('.post').length"), 1)
+    t.api.groupPhoto = true
+    await attachPhoto(t, '.reply', '.post .avatar img')
+    await t.wait("$('.reply .pending img')?.naturalWidth === 1")
+    await t.reload()
+    await t.wait("$('.reply .pending img')?.naturalWidth === 1")
     await attachNotes(t, '.reply')
     await t.wait("$('.reply .file-chip')?.innerText.includes('session notes.txt')")
     await t.fill('.reply input', 'Count me in')
+    await t.reload()
+    await t.wait("$('.reply input')?.value === 'Count me in' && $('.reply .pending') && $('.reply .file-chip')?.innerText.includes('session notes.txt')")
     await t.click('.reply > button')
     await t.wait("$('.post .comments')?.innerText.includes('Count me in') && !$('.reply input').value")
-    await t.wait("$('.post .comments .file-chip')?.innerText.includes('session notes.txt') && !$('.reply .file-chip')")
+    await t.wait("$('.post .comments .file-chip')?.innerText.includes('session notes.txt') && !$('.reply .file-chip') && !$('.reply .pending')")
+    assert.deepEqual(t.api.replyPhotos, ['0c0ffee0-0000-4000-8000-00000000beef'])
     // A change to a post behind "Show older posts" shows straight away.
     t.api.addOlderPosts()
     await t.fill('.reply input', 'Me too')
@@ -255,7 +275,17 @@ export const scenarios = {
     assert.equal(await t.evaluate(`!!$('nav a[href="#/settings"]')`), false)
     await open(t, 'meal-plans')
     assert.equal(t.api.planMember, 'river')
+    await t.click('main .head button.primary')
+    await t.fill('.editor input[maxlength="100"]', 'River breakfast')
+    await t.reload()
+    await t.wait("$('.editor input')?.value === 'River breakfast'")
+    await open(t, 'checkins')
+    await t.fill('main input[max="700"]', '81.2')
     await t.click('.viewing button')
+    await open(t, 'checkins')
+    assert.equal(await t.evaluate(`$('main input[max="700"]').value`), '')
+    await open(t, 'meal-plans')
+    assert.equal(await t.evaluate("!!$('.editor')"), false)
     await open(t, 'settings')
   },
   async messages(t) {
@@ -290,15 +320,19 @@ export const scenarios = {
     await t.wait("$('.thread .new .file-chip')?.innerText.includes('session notes.txt')")
     // The same Attach button takes a picture, which goes up as a photo (shrunk, location removed), not as a file.
     await oneAttach(t, '.thread .new')
-    await t.evaluate(`(async () => {
-      const input = $('.thread .new .file-add input')
-      const transfer = new DataTransfer()
-      transfer.items.add(new File([await (await fetch($('.list .avatar img').src)).blob()], 'walk.png', { type: 'image/png' }))
-      input.files = transfer.files
-      input.dispatchEvent(new Event('change', { bubbles: true }))
-    })()`)
+    await attachPhoto(t, '.thread .new', '.list .avatar img')
     await t.wait("$('.thread .new .photos .pending') && document.querySelectorAll('.thread .new .file-chip').length === 1")
     await t.fill('.thread .new [role=textbox]', 'Meet at noon')
+    if (Number(await t.evaluate('innerWidth')) <= 760) await t.click('main .chat .back')
+    await t.click('.list li:nth-child(2) button')
+    await t.wait("location.hash.includes('second') && $('.thread .new [role=textbox]') && !$('.thread .new [role=textbox]').innerText.trim() && !$('.thread .new .photos .pending') && !$('.thread .new .file-chip')")
+    await t.fill('.thread .new [role=textbox]', 'Other conversation')
+    await open(t, 'log')
+    await open(t, 'messages')
+    await t.click('.list button')
+    await t.wait("$('.thread .new [role=textbox]')?.innerText === 'Meet at noon'")
+    await t.reload()
+    await t.wait("$('.thread .new [role=textbox]')?.innerText === 'Meet at noon' && $('.thread .new .photos .pending') && $('.thread .new .file-chip')?.innerText.includes('session notes.txt')")
     // Formatting without Markdown: select the text, press Bold, and it arrives bold.
     await t.evaluate(`{ const box = $('.thread .new [role=textbox]'); box.focus(); const r = document.createRange(); r.selectNodeContents(box)
       const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); box.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })) }`)
@@ -306,6 +340,8 @@ export const scenarios = {
     await t.click('.thread .new .primary')
     await t.wait("$('.comment.mine')?.innerText.includes('Meet at noon') && $('.comment.mine .md strong')?.innerText === 'Meet at noon'")
     assert.deepEqual([t.api.messages.at(-1).photos, t.api.messages.at(-1).files.map(f => f.name)], [['0c0ffee0-0000-4000-8000-00000000beef'], ['session notes.txt']])
+    await t.reload()
+    await t.wait("$('.comment.mine') && !$('.thread .new [role=textbox]').innerText.trim() && !$('.thread .new .photos .pending') && !$('.thread .new .file-chip')")
     // Capture the actual blob offered to Firefox without saving into the user's Downloads folder.
     await t.evaluate(`HTMLAnchorElement.prototype.click = function () {
       const name = this.download
@@ -316,6 +352,8 @@ export const scenarios = {
     await t.click('.comment.mine .acts button.link')
     await t.wait("document.activeElement === $('.comment.mine [role=textbox]')")
     await t.fill('.comment.mine [role=textbox]', 'Meet at one')
+    await t.reload()
+    await t.wait("$('.comment.mine [role=textbox]')?.innerText === 'Meet at one'")
     await t.click('.comment.mine .primary')
     await t.wait("$('.comment.mine')?.innerText.includes('Meet at one') && !$('.comment.mine [role=textbox]')")
     await t.click('.comment.mine .add')
@@ -342,6 +380,8 @@ export const scenarios = {
       const paste = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(paste, 'clipboardData', { value: data })
       box.dispatchEvent(paste) }`)
     await t.wait("$('.thread .new .photo-chip img')?.naturalWidth === 1")
+    await t.reload()
+    await t.wait("$('.thread .new .photo-chip img')?.naturalWidth === 1")
     await t.click('.thread .new .primary')
     await t.wait("[...document.querySelectorAll('.comment.mine')].at(-1)?.querySelector('figure.inline-photo img')?.naturalWidth === 1")
     const sent = t.api.messages.at(-1)
@@ -363,6 +403,41 @@ export const scenarios = {
     await t.click('.wizard button.primary')
     await t.wait("document.activeElement === $('.wizard h2') && !!$('.wizard input[type=date]')")
     await t.evaluate('audit()')
+  },
+  async drafts(t) {
+    await login(t)
+    await open(t, 'coaching')
+    await t.fill('main .card [role=textbox]', 'First announcement')
+    await t.click('main .tabs button:nth-child(2)')
+    await t.fill('main form input[maxlength="120"]', 'Long walk')
+    await t.click('main .tabs button:first-child')
+    await t.wait("$('main .card [role=textbox]')?.innerText === 'First announcement'")
+    await t.click('main .tabs button:nth-child(2)')
+    await t.wait(`$('main form input[maxlength="120"]')?.value === 'Long walk'`)
+    await t.evaluate("$('nav .who button').click()")
+    await t.wait("$('input[type=password]')")
+    await t.wait(() => t.api.loggedOut)
+    await login(t)
+    await open(t, 'coaching')
+    await t.wait("$('main .card [role=textbox]') && !$('main .card [role=textbox]').innerText.trim()")
+  },
+  async tabRecovery(t) {
+    await login(t)
+    await open(t, 'log')
+    t.api.expire = true
+    await addFood(t)
+    await t.wait("document.body.innerText.includes('Your session expired')")
+    await t.withSecondTab(login, false)
+    await t.wait(`$('${foodName}')?.value === 'Pear toast' && $('${calories}').value === '321'`)
+    await t.fill(foodName, 'Live draft')
+    await t.withSecondTab(a => a.evaluate("localStorage.setItem('anvilfit.token', 'renewed-token')"))
+    await t.wait(`$('${foodName}')?.value === 'Live draft'`)
+    await t.withSecondTab(a => a.evaluate("localStorage.setItem('anvilfit.token', 'other-token')"))
+    await t.wait("$('nav .who')?.textContent.includes('other@example.test') && $('main h1')")
+    assert.equal(await t.evaluate("!!$('dialog[open]')"), false)
+    await t.withSecondTab(a => a.evaluate("localStorage.setItem('anvilfit.token', 'test-token')"))
+    await t.wait("$('nav .who')?.textContent.includes('kit@example.test') && $('main h1')")
+    assert.equal(await t.evaluate("!!$('dialog[open]')"), false)
   },
   async recovery(t) {
     await login(t)
@@ -401,6 +476,8 @@ export const scenarios = {
     assert.equal(t.api.writes.at(-1).payload.volumeMl, 375)
     await t.fill('.sleep-form input', '2026-12-15T22:30')
     await t.fill('.sleep-form label:nth-of-type(2) input', '2026-12-16T06:45')
+    await t.reload()
+    await t.wait("$('.sleep-form input')?.value === '2026-12-15T22:30'")
     await t.click('.sleep-form .primary')
     await t.wait("$('main button.entry')")
     const sleep = t.api.writes.at(-1)

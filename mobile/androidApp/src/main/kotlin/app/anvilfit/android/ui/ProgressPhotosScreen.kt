@@ -130,7 +130,11 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit, membe
         val f = java.io.File.createTempFile("progress", ".jpg", dir)
         return FileProvider.getUriForFile(context, context.packageName + ".photos", f)
     }
-    fun clearCameraFiles() = java.io.File(context.cacheDir, "photos").listFiles()?.forEach { it.delete() }
+    fun clearCameraFiles(sent: Collection<String>) {
+        java.io.File(context.cacheDir, "photos").listFiles()?.forEach { f ->
+            if (FileProvider.getUriForFile(context, context.packageName + ".photos", f).toString() in sent) f.delete()
+        }
+    }
     // The app declares the camera permission (for barcodes), and then Android won't start the camera
     // app for it until that's granted: ask first. Without a camera app, say so instead of failing.
     fun startCamera() {
@@ -188,9 +192,10 @@ fun ProgressPhotosScreen(vm: AppViewModel, id: String, onBack: () -> Unit, membe
                         Button(enabled = picked.isNotEmpty() && !saving, onClick = {
                             saving = true; error = null
                             scope.launch {
-                                val e = vm.addProgressPhotos(id, picked.mapKeys { Payloads.Pose.valueOf(it.key) }.mapValues { it.value.toUri() }, zone, member)
+                                val sent = picked
+                                val e = vm.addProgressPhotos(id, sent.mapKeys { Payloads.Pose.valueOf(it.key) }.mapValues { it.value.toUri() }, zone, member)
                                 saving = false
-                                if (e != null) error = e else { picked = emptyMap(); withContext(Dispatchers.IO) { clearCameraFiles() }; reload++ }
+                                if (e != null) error = e else { picked = emptyMap(); withContext(Dispatchers.IO) { clearCameraFiles(sent.values) }; reload++ }
                             }
                         }) {
                             if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)

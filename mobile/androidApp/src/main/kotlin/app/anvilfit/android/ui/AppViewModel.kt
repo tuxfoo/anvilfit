@@ -141,6 +141,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val writes = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1)
     private fun entry(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) = viewModelScope.launch(writes, block = block)
 
+    /** Success means the phone committed the outbox transaction. Network sync can retry later. */
+    private fun formEntry(block: () -> Unit) = viewModelScope.async(writes) {
+        try {
+            block()
+            true
+        } catch (e: Exception) {
+            message.value = err(e, R.string.error_save)
+            false
+        }
+    }
+
     /** The person doesn't want [id]'s route sent: it isn't asked about again. */
     fun skipRoute(id: String) = viewModelScope.launch {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.engine.skipRoute(id) }
@@ -763,11 +774,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Uploads picked pictures for a message or post; [member]: whose account they go in, when it isn't the writer's. */
     private suspend fun uploadPictures(id: String, pictures: List<android.net.Uri>, member: String? = null): List<String> =
         pictures.take(MAX_PICTURES).map { apiFor(id).uploadPhoto(readPicture(it, 2048), member).id }
-    /** Uploads a recorded voice note (then deletes the phone's file); its id, or null when there's none. */
+    /** Uploads a recorded voice note (the composer deletes it only on successful send); its id, or null when there's none. */
     private suspend fun uploadVoice(id: String, voice: java.io.File?, member: String? = null): String? {
         if (voice == null) return null
         val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { voice.readBytes() }
-        return apiFor(id).uploadVoice(bytes, member).id.also { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { voice.delete() } }
+        return apiFor(id).uploadVoice(bytes, member).id
     }
     /**
      * Route files to workouts, one at a time, then a sync brings them to the phone. Per file: its name and
@@ -960,7 +971,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Logs food for an account now (kept on the phone until it's sent, like water). */
-    fun addFood(id: String, food: Payloads.Nutrition) = entry {
+    fun addFood(id: String, food: Payloads.Nutrition) = formEntry {
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.NUTRITION, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Nutrition.serializer(), food)))
         message.value = food.name?.let { str(R.string.food_added, it) } ?: str(R.string.food_added_unnamed)
@@ -969,18 +980,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A weigh-in now, in kg. */
     /** A check-in: measurements taken together (weight in kg, lengths in cm), now or earlier. */
-    fun addCheckIn(id: String, at: kotlin.time.Instant, values: Map<MeasurementType, Double>) = entry {
-        if (values.isEmpty()) return@entry
-        values.forEach { (type, v) ->
-            record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), at,
-                payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(type, v))))
+    fun addCheckIn(id: String, at: kotlin.time.Instant, values: Map<MeasurementType, Double>) = formEntry {
+        require(values.isNotEmpty())
+        val changes = values.map { (type, v) ->
+            SyncChange(UUID.randomUUID().toString(), RecordKinds.BODY_MEASUREMENT, Provenance.anvilfit(), at,
+                payload = Payloads.encode(Payloads.Measurement.serializer(), Payloads.Measurement(type, v)))
         }
+        a.db.enqueue(id, changes)
+        localChanges.value++
         syncNow()
     }
 
     /** How the person feels now, 1 (awful) to 5 (great). */
-    fun addMood(id: String, mood: Payloads.Mood) = entry {
-        if (mood.problem() != null) return@entry
+    fun addMood(id: String, mood: Payloads.Mood) = formEntry {
+        require(mood.problem() == null)
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.MOOD, Provenance.anvilfit(), Clock.System.now(),
             payload = Payloads.encode(Payloads.Mood.serializer(), mood)))
         message.value = str(R.string.mood_saved)
@@ -988,7 +1001,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A night (or nap) slept, entered by hand. */
-    fun addSleep(id: String, start: kotlin.time.Instant, end: kotlin.time.Instant) = entry {
+    fun addSleep(id: String, start: kotlin.time.Instant, end: kotlin.time.Instant) = formEntry {
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.SLEEP_SESSION, Provenance.anvilfit(), start, end,
             payload = Payloads.encode(Payloads.Sleep.serializer(), Payloads.Sleep())))
         message.value = str(R.string.sleep_saved)
@@ -996,7 +1009,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A workout typed in by hand (for members without a tracker app); works offline, like sleep. */
-    fun addWorkout(id: String, start: kotlin.time.Instant, end: kotlin.time.Instant, session: Payloads.Session) = entry {
+    fun addWorkout(id: String, start: kotlin.time.Instant, end: kotlin.time.Instant, session: Payloads.Session) = formEntry {
         record(id, SyncChange(UUID.randomUUID().toString(), RecordKinds.EXERCISE_SESSION, Provenance.anvilfit(), start, end,
             payload = Payloads.encode(Payloads.Session.serializer(), session)))
         message.value = str(R.string.log_workout_saved)
@@ -1174,15 +1187,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Saves the food form over an entry, whichever app made it (another app's is then kept as the
      * person's own, like on the website). Works offline.
      */
-    fun editFood(id: String, recordId: String, form: app.anvilfit.core.food.FoodEdit.Form) = entry {
-        val r = current(id, recordId)?.takeUnless { it.deleted } ?: return@entry
+    fun editFood(id: String, recordId: String, form: app.anvilfit.core.food.FoodEdit.Form) = formEntry {
+        val r = current(id, recordId)?.takeUnless { it.deleted } ?: throw AppError(R.string.error_save)
         val zone = zoneOf(id)
         val change = app.anvilfit.core.food.FoodEdit.change(r, form) { meal ->
             app.anvilfit.core.food.FoodEdit.MEAL_CLOCK[meal]?.let { (h, m) ->
                 val day = java.time.Instant.ofEpochMilli(r.startTime.toEpochMilliseconds()).atZone(zone).toLocalDate()
                 kotlin.time.Instant.fromEpochMilliseconds(day.atTime(h, m).atZone(zone).toInstant().toEpochMilli())
             }
-        } ?: return@entry
+        } ?: throw AppError(R.string.error_save)
         record(id, change)
         message.value = str(R.string.food_entry_saved)
         syncNow()
@@ -1196,8 +1209,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncNow()
     }
     /** Another type, title or route sharing for a workout, whichever app made it. Works offline. */
-    fun editWorkout(id: String, recordId: String, type: app.anvilfit.core.model.ExerciseType, title: String, shareRoute: Boolean) = entry {
-        val change = current(id, recordId)?.takeUnless { it.deleted }?.let { app.anvilfit.core.activity.WorkoutEdit.change(it, type, title, shareRoute) } ?: return@entry
+    fun editWorkout(id: String, recordId: String, type: app.anvilfit.core.model.ExerciseType, title: String, shareRoute: Boolean) = formEntry {
+        val change = current(id, recordId)?.takeUnless { it.deleted }?.let { app.anvilfit.core.activity.WorkoutEdit.change(it, type, title, shareRoute) } ?: throw AppError(R.string.error_save)
         record(id, change)
         message.value = str(R.string.log_workout_saved)
         syncNow()

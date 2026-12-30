@@ -16,6 +16,10 @@ export class ApiError extends Error {
 }
 
 export const auth = {
+  storageChange(event: Pick<StorageEvent, 'key' | 'newValue'>) {
+    if (event.key !== TOKEN_KEY && event.key !== null) return;
+    return event.key === null || event.newValue === null ? 'signOut' : 'signIn';
+  },
   get token(): string | null { return localStorage.getItem(TOKEN_KEY); },
   set(token: string) { localStorage.setItem(TOKEN_KEY, token); },
   clear() { localStorage.removeItem(TOKEN_KEY); },

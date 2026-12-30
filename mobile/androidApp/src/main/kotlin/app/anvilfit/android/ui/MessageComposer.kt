@@ -31,7 +31,7 @@ internal class MessageDraft(
         inline = emptyList()
         pictures = emptyList()
         files = emptyList()
-        voice.sent()
+        voice.clear()
     }
 }
 

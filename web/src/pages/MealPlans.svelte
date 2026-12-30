@@ -2,6 +2,7 @@
 <!-- Meal plans: write them (members, and coaches for their members), follow one at a time, and, for
      coaches, give a copy of one of their own to a member or another coach. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { latestOnly } from '../lib/latest';
   import Resource from '../components/Resource.svelte';
   import { focusFirstField } from '../lib/focus';
@@ -140,6 +141,10 @@
     return t('mealPlans.dayTotal', { kcal: num(tot.kcal), p: num(tot.proteinG), c: num(tot.carbsG), f: num(tot.fatG) });
   };
   const kcalOf = (items: { kcal?: number | null }[]) => items.reduce((a, f) => a + (f.kcal ?? 0), 0);
+
+  keepDraft('MealPlans', () => editing || following || giving ? { editing, dayIdx, following, giving } : undefined, (draft) => {
+    ({ editing, dayIdx, following, giving } = draft);
+  });
 </script>
 
 {#if session.me?.isStaff && !session.viewing}

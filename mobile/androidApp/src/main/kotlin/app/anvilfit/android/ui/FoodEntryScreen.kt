@@ -69,6 +69,7 @@ fun FoodEntryScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -
     // Unknown until read; then the entry, or null once deleted.
     val loaded by produceState<Pair<SyncRecord?, Boolean>>(null to false, id, recordId, changes, syncing) { value = vm.foodRecord(id, recordId) to true }
     val (r, ready) = loaded
+    val save = rememberEntrySave()
     var editing by rememberSaveable(recordId) { mutableStateOf(false) }
     var deleting by rememberSaveable(recordId) { mutableStateOf(false) }
 
@@ -126,7 +127,7 @@ fun FoodEntryScreen(vm: AppViewModel, id: String, recordId: String, onBack: () -
         }
 
         if (writable) {
-            if (editing) EditCard(r, external, onCancel = { editing = false }) { f -> vm.editFood(id, recordId, f); editing = false }
+            if (editing) EditCard(r, external, onCancel = { editing = false }) { f -> save({ vm.editFood(id, recordId, f) }) { editing = false } }
             else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { editing = true }) { Text(stringResource(R.string.common_edit)) }
                 OutlinedButton(onClick = { deleting = true }) { Text(stringResource(R.string.chat_delete)) }

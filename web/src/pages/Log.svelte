@@ -96,9 +96,9 @@
   const types = ['RUNNING', 'WALKING', 'HIKING', 'BIKING', 'STRENGTH_TRAINING', 'HIIT', 'YOGA', 'PILATES', 'GROUP_FITNESS', 'SWIMMING', 'ROWING', 'ELLIPTICAL', 'OTHER'];
 
   // Update in place so the date effect doesn't reset restored times.
-  const waterForm = trackForm('water', () => water, (fields) => Object.assign(water, fields));
-  const workoutForm = trackForm('workout', () => workout, (fields) => Object.assign(workout, fields));
-  const sleepForm = trackForm('sleep', () => sleep, (fields) => Object.assign(sleep, fields));
+  const waterForm = trackForm(() => 'water:' + date, () => water, (fields) => Object.assign(water, fields));
+  const workoutForm = trackForm(() => 'workout:' + date, () => workout, (fields) => Object.assign(workout, fields));
+  const sleepForm = trackForm(() => 'sleep:' + date, () => sleep, (fields) => Object.assign(sleep, fields));
 
   const gate = latestOnly();
   async function load() {
@@ -136,7 +136,9 @@
   }
   $effect(() => {
     void date;
-    water.at = workout.at = defaultTime();
+    waterForm.saved(); workoutForm.saved(); sleepForm.saved();
+    water = { ml: 250, at: defaultTime() };
+    workout = { type: 'RUNNING', title: '', at: defaultTime(), minutes: 30, activeKcal: null, distanceKm: null };
     sleep = { bed: `${addDays(date, -1)}T23:00`, wake: `${date}T07:00` };
     countsGate.start();
     records = []; counts = {}; targetKcal = macroTargets = null;

@@ -43,8 +43,11 @@ internal fun EditMessageDialog(
     val mayBeEmpty = photos.isNotEmpty() || fileCount > 0 || hasVoice
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    fun cancel() { if (text != body || added.isNotEmpty()) leaving = true else close() }
+    if (leaving) Ask(stringResource(R.string.we_discard), R.string.we_discard_yes, { leaving = false }, close)
     AlertDialog(
-        onDismissRequest = { if (!busy) close() },
+        onDismissRequest = { if (!busy) cancel() },
         title = { Text(stringResource(R.string.message_edit)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -64,7 +67,7 @@ internal fun EditMessageDialog(
                 scope.launch { error = save(text.trim(), photos + added); busy = false; if (error == null) close() }
             }) { Text(stringResource(R.string.common_save)) }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = close) { Text(stringResource(R.string.common_cancel)) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = ::cancel) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 

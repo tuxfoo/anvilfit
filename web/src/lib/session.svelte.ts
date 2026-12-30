@@ -63,7 +63,7 @@ export async function viewMember(m: PersonRef) {
   try { settings = await api.get<MemberSettings>(`/settings?member=${encodeURIComponent(m.id)}`); }
   catch (e) { if (run !== viewRun) return false; throw e; }
   if (run !== viewRun) return false;
-  if (session.ready && session.viewing?.id !== m.id) clearDrafts();
+
   viewAs.memberId = m.id;
   session.memberSettings = settings;
   session.viewing = m;
@@ -89,7 +89,6 @@ export function enteredByLabel(enteredBy: string | undefined, coaches: PersonRef
 }
 
 export function stopViewing() {
-  clearDrafts();
   resetViewing();
 }
 
@@ -103,9 +102,11 @@ function resetViewing() {
 
 export const sessionIssue = $state({ error: '', expired: false });
 
-export function expireSession() {
+function suspendSession() {
   if (session.me && session.ready && !signingOut) {
-    drafts.capture(session.me.userId, { hash: location.hash, viewing: $state.snapshot(session.viewing) });
+    // Public routes can contain a password reset or invitation token.
+    const hash = /^#\/?(reset|verify-email|join)\b/.test(location.hash) ? '#/today' : location.hash;
+    drafts.capture(session.me.userId, { hash, viewing: $state.snapshot(session.viewing) });
   }
   recovery.visible = false;
   recovery.dialog = '';
@@ -114,9 +115,28 @@ export function expireSession() {
   session.settings = null;
   rulesPrompt.open = false;
   sessionIssue.error = '';
+}
+
+export function expireSession() {
+  suspendSession();
   sessionIssue.expired = true;
   disablePush().catch(() => {});
 }
+
+window.addEventListener('storage', (event) => {
+  if (event.storageArea !== localStorage) return;
+  const change = auth.storageChange(event);
+  if (change === 'signOut') {
+    clearDrafts();
+    location.reload();
+  } else if (change === 'signIn' && event.newValue === auth.token) {
+    // Lock live fields before the new token can be used with the previous account's UI.
+    // An already expired tab keeps its original snapshot and deadline. Only /me can unlock it.
+    suspendSession();
+    session.ready = false;
+    void loadSession();
+  }
+});
 
 export async function loadSession() {
   const token = auth.token;
@@ -142,8 +162,7 @@ export async function loadSession() {
     if (was) await viewMember(was).catch(() => rememberViewing(null));
     if (pending && auth.token === token) {
       // Never put a member's check-in into the coach's own form.
-      if (pending.viewing?.id !== session.viewing?.id) clearDrafts();
-      else restorePage(pending.hash);
+      if (pending.viewing?.id === session.viewing?.id) restorePage(pending.hash);
     }
   } catch (e) {
     if (token === auth.token) sessionIssue.error = e instanceof Error ? e.message : t('common.somethingWrong');

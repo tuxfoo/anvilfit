@@ -2,6 +2,7 @@
 <!-- What a member can train with (kept in their settings): tick the kinds, then give weighted
      things their weights, as separate weights or a range. Weights in the member's units. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { intlLocale, t } from '../lib/i18n.svelte';
   import { inputNumber, normalizeNumber, fromKg, toKg, weightUnit } from '../lib/format';
   import { saveSettings, session } from '../lib/session.svelte';
@@ -106,6 +107,10 @@
     }
     return '';
   };
+
+  keepDraft('EquipmentEditor', () => dirty ? { rows, dirty } : undefined, (draft) => {
+    ({ rows, dirty } = draft);
+  });
 </script>
 
 <form class="card equipment" onsubmit={save}>

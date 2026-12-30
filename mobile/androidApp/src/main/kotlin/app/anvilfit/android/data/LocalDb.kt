@@ -46,7 +46,7 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "anvilfit.db", null,
     fun enqueue(account: String, changes: List<SyncChange>) {
         if (changes.isEmpty()) return
         writableDatabase.transaction {
-            for (c in changes) insert("outbox", null, ContentValues().apply { put("account", account); put("change", json.encodeToString(SyncChange.serializer(), c)) })
+            for (c in changes) insertOrThrow("outbox", null, ContentValues().apply { put("account", account); put("change", json.encodeToString(SyncChange.serializer(), c)) })
         }
     }
 

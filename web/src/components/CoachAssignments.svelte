@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Admins: who coaches whom. Pick a coach, then tick members (searched on the server) or a whole group. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import Resource from './Resource.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
@@ -60,7 +61,7 @@
   const shownAssigned = $derived(assigned.filter((m) => `${m.displayName} ${m.email}`.toLowerCase().includes(rq.trim().toLowerCase())));
   const unpickIds = $derived(Object.keys(unpick).filter((id) => unpick[id] && assignedIds.has(id)));
 
-  function chooseCoach(id: string) { coachId = id; picked = {}; unpick = {}; q = ''; rq = ''; offset = 0; found = null; message = ''; error = ''; }
+  function chooseCoach(id: string) { coachId = id; groupId = ''; picked = {}; unpick = {}; q = ''; rq = ''; offset = 0; found = null; message = ''; error = ''; }
 
   async function bulk(path: 'bulk' | 'remove' | 'notify', body: { memberIds?: string[]; groupIds?: string[]; notify?: boolean }, done: (n: number) => string) {
     if (busy) return;
@@ -82,6 +83,10 @@
   const removePicked = () => confirm(t('assignments.confirmRemove', { count: unpickIds.length, coach: coachName })) && bulk('remove', { memberIds: unpickIds }, (n) => { unpick = {}; return t('assignments.removed', { members: plural(n), coach: coachName }); });
   const notifyPicked = (on: boolean) => bulk('notify', { memberIds: unpickIds, notify: on }, (n) => {
     unpick = {}; return t(on ? 'assignments.nowTold' : 'assignments.noLongerTold', { coach: coachName, members: plural(n) });
+  });
+
+  keepDraft('CoachAssignments', () => pickedIds.length || unpickIds.length || groupId ? { coachId, picked, unpick, notify, groupId } : undefined, (draft) => {
+    ({ coachId, picked, unpick, notify, groupId } = draft);
   });
 </script>
 

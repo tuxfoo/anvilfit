@@ -3,6 +3,7 @@
      with the efforts that held it before. A workout can be left out (a drive saved as a run), which
      brings back the record before it. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { focusOverflow } from '../lib/focus';
   import { onceWhileBusy } from '../lib/resilience';
   import { intlLocale, t, type MessageKey } from '../lib/i18n.svelte';
@@ -91,6 +92,10 @@
     finally { saving = false; }
   }
   const sportName = (s: RecordSport) => t(`records.sport.${s}` as MessageKey);
+
+  keepDraft('Records', () => adding ? { adding, form } : undefined, (draft) => {
+    ({ adding, form } = draft);
+  });
 </script>
 
 <div class="spread head">

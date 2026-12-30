@@ -58,7 +58,7 @@ export function stub() {
       signedIn = true
       return { token: 'test-token' }
     }
-    assert.ok(signedIn && req.headers.authorization === 'Bearer test-token', 'Unauthenticated ' + route)
+    assert.ok(signedIn && ['Bearer test-token', 'Bearer renewed-token', 'Bearer other-token'].includes(req.headers.authorization), 'Unauthenticated ' + route)
     if (route === 'POST /media/files') {
       assert.equal(query.get('name'), 'session notes.txt')
       assert.equal(raw.toString(), 'Walk together')
@@ -71,16 +71,16 @@ export function stub() {
       res.statusCode = 201
       return { id: 'notes', name: query.get('name'), type: 'text/plain', size: raw.length }
     }
-    // A picture pasted into a message: kept as uploaded and served back for the text.
+    // Group pictures belong to the sender. Direct messages use the conversation member.
     if (route === 'POST /media') {
-      assert.equal(query.get('member'), member.id)
+      assert.equal(query.get('member'), handle.groupPhoto ? null : member.id)
       assert.ok(raw.subarray(1, 4).toString() === 'PNG', 'Expected the pasted PNG')
       handle.picture = raw
       res.statusCode = 201
       return { id: '0c0ffee0-0000-4000-8000-00000000beef', width: 1, height: 1 }
     }
     if (route === 'GET /media/0c0ffee0-0000-4000-8000-00000000beef') {
-      assert.equal(query.get('member'), member.id)
+      assert.equal(query.get('member'), handle.groupPhoto ? null : member.id)
       res.setHeader('Content-Type', 'image/png')
       return handle.picture
     }
@@ -111,7 +111,9 @@ export function stub() {
         handle.loggedOut = true
         return {}
       case 'GET /version': return { version: '9.9.9', commit: 'fedcba9876543' }
-      case 'GET /me': return { userId: 'kit', picture: author.picture, email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }
+      case 'GET /me':
+        if (req.headers.authorization === 'Bearer other-token') return { userId: 'other', email: 'other@example.test', role: 'MEMBER', isStaff: false, isAdmin: false }
+        return { userId: 'kit', picture: author.picture, email: 'kit@example.test', role: 'ADMIN', isStaff: true, isAdmin: true, bookings: true }
       case 'POST /sync/changes': {
         if (handle.expire) {
           handle.expire = signedIn = false
@@ -160,10 +162,13 @@ export function stub() {
         posts.unshift(post('post-' + posts.length, body.body))
         return posts[0]
       case 'POST /chats/oak/posts/post-0/comments':
-        posts[0].comments.push({ ...post('reply-' + posts[0].comments.length, body.body), files: body.files })
+        handle.replyPhotos = body.photos
+        posts[0].comments.push({ ...post('reply-' + posts[0].comments.length, body.body), files: body.files, photos: body.photos })
         return posts[0].comments.at(-1)
-      case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) }]
+      case 'GET /messages': return [{ id: 'thread', with: member, memberId: member.id, unread, last: messages.at(-1) },
+        { id: 'second', with: members[1], memberId: members[1].id, unread: 0 }]
       case 'GET /comments':
+        if (query.get('record') === 'second') return []
         if (query.get('record') === 'day-thread' || query.get('record') === 'left-drive' || records.has(query.get('record'))) return []
         assert.equal(query.get('record'), 'thread')
         assert.equal(query.get('member'), member.id)

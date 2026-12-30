@@ -4,6 +4,7 @@ package app.anvilfit.android.ui
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import app.anvilfit.android.AppError
@@ -14,18 +15,23 @@ import app.anvilfit.android.net.PortalApi
 internal fun InstanceSettings(api: PortalApi, actions: AdminActions) {
     key(actions.revision) {
         MemberRead({ runCatching { api.adminSettings() } }) { original ->
-            var draft by remember { mutableStateOf(original) }
-            var quota by remember { mutableStateOf(original.photoQuotaMb.toString()) }
-            var coachQuota by remember { mutableStateOf(original.coachQuotaMb?.toString().orEmpty()) }
-            var adminQuota by remember { mutableStateOf(original.adminQuotaMb?.toString().orEmpty()) }
-            var fileLimit by remember { mutableStateOf(original.fileLimitMb.toString()) }
+            // Never put map configuration (which may include a tile key) in saved state.
+            var registration by rememberSaveable { mutableStateOf<Boolean?>(null) }
+            var bookings by rememberSaveable { mutableStateOf<Boolean?>(null) }
+            var lookup by rememberSaveable { mutableStateOf<Boolean?>(null) }
+            val draft = original.copy(registrationOpen = registration ?: original.registrationOpen,
+                bookings = bookings ?: original.bookings, foodLookup = lookup ?: original.foodLookup)
+            var quota by rememberSaveable { mutableStateOf(original.photoQuotaMb.toString()) }
+            var coachQuota by rememberSaveable { mutableStateOf(original.coachQuotaMb?.toString().orEmpty()) }
+            var adminQuota by rememberSaveable { mutableStateOf(original.adminQuotaMb?.toString().orEmpty()) }
+            var fileLimit by rememberSaveable { mutableStateOf(original.fileLimitMb.toString()) }
             SwitchRow(stringResource(R.string.admin_registration), stringResource(R.string.admin_registration_hint),
-                draft.registrationOpen, !actions.busy) { draft = draft.copy(registrationOpen = it) }
+                draft.registrationOpen, !actions.busy) { registration = it }
             SwitchRow(stringResource(R.string.admin_bookings), null, draft.bookings, !actions.busy) {
-                draft = draft.copy(bookings = it)
+                bookings = it
             }
             SwitchRow(stringResource(R.string.admin_food), stringResource(R.string.admin_food_hint),
-                draft.foodLookup, !actions.busy) { draft = draft.copy(foodLookup = it) }
+                draft.foodLookup, !actions.busy) { lookup = it }
             AdminField(R.string.admin_quota, quota, actions) { quota = it }
             AdminField(R.string.admin_quota_coaches, coachQuota, actions) { coachQuota = it }
             AdminField(R.string.admin_quota_admins, adminQuota, actions) { adminQuota = it }
@@ -48,9 +54,9 @@ internal fun InstanceSettings(api: PortalApi, actions: AdminActions) {
 internal fun AdminRules(api: PortalApi, actions: AdminActions) {
     key(actions.revision) {
         MemberRead({ runCatching { api.communityRules() } }) { rules ->
-            var text by remember { mutableStateOf(rules.text) }
-            var ask by remember { mutableStateOf(false) }
-            var preview by remember { mutableStateOf(false) }
+            var text by rememberSaveable { mutableStateOf(rules.text) }
+            var ask by rememberSaveable { mutableStateOf(false) }
+            var preview by rememberSaveable { mutableStateOf(false) }
             if (rules.isDefault) Hint(stringResource(R.string.admin_default))
             if (preview) RichText(text)
             else OutlinedTextField(text, { text = it.take(10000) }, Modifier.fillMaxWidth(), minLines = 8,

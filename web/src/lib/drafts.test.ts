@@ -63,3 +63,48 @@ test('drop drafts after 30 minutes, including when background timers are delayed
   t.mock.timers.setTime(Date.now() + 30 * 60_000);
   assert.equal(slow.take('food'), undefined);
 });
+
+test('navigation, reload, success and sign-out respect the original scope', () => {
+  let raw: string | null = null;
+  const storage = { getItem: () => raw, setItem: (_: string, value: string) => { raw = value; }, removeItem: () => { raw = null; } };
+  const tab = createDraftStore(storage);
+  tab.resume('alice');
+  tab.register(() => ['member-a', { body: 'hello', photos: ['p'] }])();
+  tab.register(() => ['member-b', 'other']);
+  assert.equal(tab.flush(), true);
+  const reload = createDraftStore(storage);
+  reload.resume('alice');
+  assert.deepEqual(reload.take('member-a'), { body: 'hello', photos: ['p'] });
+  reload.register(() => ['member-a', undefined])();
+  assert.equal(reload.has('member-a'), false);
+  assert.equal(reload.take('member-b'), 'other');
+  const leave = reload.register(() => ['member-a', 'stale']);
+  reload.discard();
+  reload.resume('bob');
+  leave();
+  assert.equal(reload.has('member-a'), false);
+  assert.equal(raw, null);
+});
+
+test('quota failure keeps the in-memory copy and signals an unsafe reload', () => {
+  const store = createDraftStore({ getItem: () => null, removeItem() {}, setItem() { throw Error('full'); } });
+  store.resume('alice');
+  store.register(() => ['message', 'retry']);
+  assert.equal(store.flush(), false);
+  assert.equal(store.take('message'), 'retry');
+});
+
+test('a replacement sign-in can recover a live tab only for the verified owner', () => {
+  for (const account of ['alice', 'bob']) {
+    const tab = createDraftStore<string>();
+    tab.resume('alice');
+    tab.register(() => ['message', 'still typing']);
+    tab.capture('alice', 'messages');
+    assert.equal(tab.take('message'), undefined);
+    const same = account === 'alice';
+    assert.equal(tab.resume(account), same ? 'messages' : undefined);
+    assert.equal(tab.take('message'), same ? 'still typing' : undefined);
+    tab.resume('alice');
+    assert.equal(tab.take('message'), undefined);
+  }
+});

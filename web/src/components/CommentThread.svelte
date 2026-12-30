@@ -56,10 +56,7 @@
   let busy = $state(false);
   let editing = $state<string | null>(null);
   let editBody = $state('');
-  let section: HTMLElement;
   keepDraft(() => commentKey(recordId, memberId), () => {
-    // Native dialogs can stay mounted after Cancel.
-    if (section.closest('dialog')?.open === false) return;
     if (body || files.length || photos.length || voice || editing) return { body, photos, files, voice, editing, editBody };
   }, (fields) => {
     ({ body, photos, files, voice, editing, editBody } = fields);
@@ -160,7 +157,7 @@
   let reportDialog: ReportDialog;
 </script>
 
-<section bind:this={section} class="thread" aria-label={t('comments.title')}>
+<section class="thread" aria-label={t('comments.title')}>
   <div class="spread head">
     <h3>{comments.length ? t('comments.titleCount', { title, count: comments.length }) : title}</h3>
     {#if !loading && reactToThread}<ReactionBar targetId={recordId} reactions={reactions.get(recordId)} {memberId} />{/if}
@@ -178,7 +175,7 @@
           <strong>{who(c)}</strong>
           <span class="muted">{dateTime(c.createdAt, tz())}{c.editedAt ? t('comments.edited') : ''}</span>
           <span class="acts">
-            {#if c.mine && editing !== c.id}<button type="button" class="link" onclick={() => { editing = c.id; editBody = c.body; }}>{t('common.edit')}</button>{/if}
+            {#if c.mine && editing !== c.id}<button type="button" class="link" onclick={() => { if (!editing || confirm(t('common.discardDraft'))) { editing = c.id; editBody = c.body; } }}>{t('common.edit')}</button>{/if}
             {#if c.mine || (ownEntry && !senderOnly)}<button type="button" class="link danger" onclick={() => remove(c)}>{t('common.delete')}</button>{/if}
             {#if !c.mine && c.author}<button type="button" class="link" onclick={() => reportDialog.open({ kind: 'comment', id: c.id, label: t('comments.reportLabel', { name: who(c) }), person: c.author })}>{t('comments.report')}</button>{/if}
           </span>

@@ -46,16 +46,20 @@
   let replyUploads = $state<Record<string, boolean>>({});
   let replyPhotos = $state<Record<string, string[]>>({});
   let replies = $state<Record<string, string>>({});
-  let editing = $state<{ id: string; body: string } | null>(null);
+  let edits = $state<Record<string, { id: string; body: string }>>({});
+  const editing = $derived(edits[selectedId ?? '']);
   let picking = $state<string | null>(null);
   let reportDialog: ReportDialog;
 
   keepDraft('groups', () => {
     const composing = Object.values(drafts).some((d) => d.body || d.files.length || d.photos.length || d.voice);
-    if (composing || Object.values(replyFiles).some(f => f.length) || Object.values(replyPhotos).some(f => f.length) || editing || Object.values(replies).some(Boolean)) return { drafts, replies, replyFiles, replyPhotos, editing };
+    const attachments = Object.values(replyFiles).some(f => f.length) || Object.values(replyPhotos).some(p => p.length);
+    if (composing || attachments || Object.keys(edits).length || Object.values(replies).some(Boolean)) {
+      return { drafts, replies, replyFiles, replyPhotos, edits };
+    }
   }, (fields) => {
-    ({ drafts, replies, replyFiles, editing } = fields);
-    replyPhotos = fields.replyPhotos ?? {};
+    ({ drafts, replies, replyFiles, replyPhotos = {}, edits } = fields);
+    if (selectedId) drafts[selectedId] ??= { body: '', photos: [], files: [], voice: null };
   });
 
   const base = (g: string) => `/chats/${encodeURIComponent(g)}`;
@@ -126,7 +130,7 @@
   $effect(() => {
     const id = selectedId;
     if (id) untrack(() => { drafts[id] ??= { body: '', photos: [], files: [], voice: null }; });
-    error = ''; editing = null; replyLimits = {}; loadPage();
+    error = ''; replyLimits = {}; loadPage();
   });
   // New posts from others show up while the page is open.
   onDestroy(poll(30_000, async () => {
@@ -167,10 +171,11 @@
   }
   async function saveEdit() {
     if (!selectedId || !editing) return;
+    const group = selectedId;
     const e = editing;
     const body = e.body;
     await act(() => api.put(`${base(selectedId)}/messages/${e.id}`, { body }), () => {
-      if (editing === e && editing.body === body) editing = null;
+      if (edits[group] === e && e.body === body) delete edits[group];
     }, 'edit-' + e.id);
   }
   async function remove(m: ChatMessage, isPost: boolean) {
@@ -209,7 +214,7 @@
   {#if editing?.id === m.id}
     <div class="edit">
       <RichEditor compact autofocus existingPhotos={m.photos} errorId={description('edit-' + m.id)} bind:value={editing.body} rows={3} maxlength={MAX_CHAT_BODY} label={t('groups.editMessage')} />
-      <div class="row"><button class="primary small-btn" disabled={busy} onclick={saveEdit}>{t('common.save')}</button><button class="small-btn" onclick={() => (editing = null)}>{t('common.cancel')}</button></div>
+      <div class="row"><button class="primary small-btn" disabled={busy} onclick={saveEdit}>{t('common.save')}</button><button class="small-btn" onclick={() => (delete edits[selectedId!])}>{t('common.cancel')}</button></div>
     </div>
   {:else}
     {#if m.body}<Markdown source={m.body} photos={m.photos} />{/if}
@@ -231,7 +236,7 @@
         }}>{e}</button>{/each}</span>
       {/if}
     </span>
-    {#if m.mine}<button class="link" onclick={() => (editing = { id: m.id, body: m.body })}>{t('common.edit')}</button>{/if}
+    {#if m.mine}<button class="link" onclick={() => { if (!editing || confirm(t('common.discardDraft'))) edits[selectedId!] = { id: m.id, body: m.body }; }}>{t('common.edit')}</button>{/if}
     {#if m.mine || page?.chat.isCoach}<button class="link danger" onclick={() => remove(m, isPost)}>{t('common.delete')}</button>{/if}
     {#if !m.mine}<button class="link" onclick={() => report(m, isPost)}>{t('groups.report')}</button>{/if}
   </div>

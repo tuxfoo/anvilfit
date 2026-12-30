@@ -21,11 +21,11 @@ import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
 @Composable
-fun GiveTaskScreen(vm: AppViewModel, id: String, member: String?, task: String?, onBack: () -> Unit) {
+fun GiveTaskScreen(vm: AppViewModel, id: String, member: String?, task: String?, onBack: () -> Unit, onSaved: () -> Unit) {
     AccountPage(if (task == null) R.string.give_task_title else R.string.own_change, onBack) {
-        if (task == null) CoachTaskForm(vm, id, member, null, onBack)
+        if (task == null) CoachTaskForm(vm, id, member, null, onSaved)
         else MemberRead({ vm.coachTasks(id).mapCatching { list -> list.first { it.id == task } } }) {
-            CoachTaskForm(vm, id, null, it, onBack)
+            CoachTaskForm(vm, id, null, it, onSaved)
         }
     }
 }

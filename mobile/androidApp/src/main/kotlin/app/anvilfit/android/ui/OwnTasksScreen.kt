@@ -83,13 +83,13 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     var reload by remember { mutableIntStateOf(0) }
     // The form: null is the list, "" a new task, else the task being changed. The answers are kept as JSON over a rotation.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    var draftJson by rememberSaveable { mutableStateOf("") }
+    var initialJson by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<TaskInfo?>(null) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(id, reload) {
         vm.ownTasks(id).fold({ tasks = it; error = null }) { error = res.errorText(it, R.string.tasks_load_failed) }
     }
-    fun open(task: String, draft: OwnTask) { draftJson = Json.encodeToString(OwnTask.serializer(), draft); error = null; editing = task }
+    fun open(task: String, draft: OwnTask) { initialJson = Json.encodeToString(OwnTask.serializer(), draft); error = null; editing = task }
     fun back() { if (editing != null) { editing = null; error = null } else onBack() }
     BackHandler { back() }
 
@@ -106,18 +106,21 @@ fun OwnTasksScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             ) {
                 val task = editing
                 if (task != null) {
-                    val draft = remember(draftJson) { Json.decodeFromString(OwnTask.serializer(), draftJson) }
-                    var picked by rememberSaveable(task) { mutableStateOf(emptyList<String>()) }
-                    fun change(t: OwnTask) { if (!busy) draftJson = Json.encodeToString(OwnTask.serializer(), t) }
-                    PictureAttachments(vm, id, draft.photos, picked, draft.files, busy, { change(draft.copy(files = it)) }, { photo ->
-                        change(draft.copy(photos = draft.photos - photo, details = CoachText.removePhoto(draft.details.orEmpty(), photo).ifEmpty { null }))
-                    }, { picked = it })
-                    TaskForm(vm, id, picked.size, draft, busy, error, ::change) { done ->
-                        busy = true; error = null
-                        scope.launch {
-                            error = vm.saveOwnTask(id, task.ifEmpty { null }, done, picked)
-                            busy = false
-                            if (error == null) { editing = null; reload++ }
+                    DraftPlace(id, "ownTask", task) { clear ->
+                        var draftJson by rememberSaveable { mutableStateOf(initialJson) }
+                        val draft = remember(draftJson) { Json.decodeFromString(OwnTask.serializer(), draftJson) }
+                        var picked by rememberSaveable(task) { mutableStateOf(emptyList<String>()) }
+                        fun change(t: OwnTask) { if (!busy) draftJson = Json.encodeToString(OwnTask.serializer(), t) }
+                        PictureAttachments(vm, id, draft.photos, picked, draft.files, busy, { change(draft.copy(files = it)) }, { photo ->
+                            change(draft.copy(photos = draft.photos - photo, details = CoachText.removePhoto(draft.details.orEmpty(), photo).ifEmpty { null }))
+                        }, { picked = it })
+                        TaskForm(vm, id, picked.size, draft, busy, error, ::change) { done ->
+                            busy = true; error = null
+                            scope.launch {
+                                error = vm.saveOwnTask(id, task.ifEmpty { null }, done, picked)
+                                busy = false
+                                if (error == null) { clear(); editing = null; reload++ }
+                            }
                         }
                     }
                     return@Column

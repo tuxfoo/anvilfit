@@ -46,6 +46,7 @@ internal fun WorkoutMenu(vm: AppViewModel, id: String, r: SyncRecord, s: Payload
     ))
     when (open) {
         "edit" -> {
+            val save = rememberEntrySave()
             var type by rememberSaveable(r.id) { mutableStateOf(s.type.name) }
             var title by rememberSaveable(r.id) { mutableStateOf(s.title.orEmpty()) }
             var share by rememberSaveable(r.id) { mutableStateOf(s.shareRoute == true) }
@@ -62,7 +63,7 @@ internal fun WorkoutMenu(vm: AppViewModel, id: String, r: SyncRecord, s: Payload
                         if (external) Hint(stringResource(R.string.wd_edit_kept, app))
                     }
                 },
-                confirmButton = { TextButton(onClick = { close(); vm.editWorkout(id, r.id, ExerciseType.valueOf(type), title, share) }) { Text(stringResource(R.string.common_save)) } },
+                confirmButton = { TextButton(onClick = { save({ vm.editWorkout(id, r.id, ExerciseType.valueOf(type), title, share) }, close) }) { Text(stringResource(R.string.common_save)) } },
                 dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.common_cancel)) } },
             )
         }

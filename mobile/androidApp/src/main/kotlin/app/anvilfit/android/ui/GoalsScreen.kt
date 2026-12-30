@@ -139,7 +139,7 @@ private fun Resources.stepText(s: BreakdownStep, estimated: Boolean): String = w
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GoalsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+fun GoalsScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSaved: () -> Unit) {
     val accounts by vm.accounts.collectAsState()
     if (accounts.none { it.id == id }) { onBack(); return }
     val res = LocalResources.current
@@ -279,7 +279,7 @@ fun GoalsScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         if (s is AppViewModel.GoalSave.Saving) return@LaunchedEffect
         vm.goalSave.value = null
         if (s.id != id) return@LaunchedEffect
-        if (s is AppViewModel.GoalSave.Failed) error = res.errorText(s.error, R.string.goals_save_failed) else onBack()
+        if (s is AppViewModel.GoalSave.Failed) error = res.errorText(s.error, R.string.goals_save_failed) else onSaved()
     }
     fun back() { if (index == 0) onBack() else step = visible[index - 1] }
 

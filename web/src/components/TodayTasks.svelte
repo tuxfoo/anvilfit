@@ -6,7 +6,7 @@
   import FileChip from './FileChip.svelte';
   import FileAttach from './FileAttach.svelte';
   import { focusOverflow } from '../lib/focus';
-  import { commentKey, drafts } from '../lib/recovery.svelte';
+  import { commentKey, hasDraft, keepDraft } from '../lib/recovery.svelte';
   import { onceWhileBusy } from '../lib/resilience';
   import { latestOnly } from '../lib/latest';
   import Trans from './Trans.svelte';
@@ -48,7 +48,7 @@
       const got = await api.get<TaskDay[]>(`/tasks/day?date=${date}`);
       if (gate.stale(run)) return;
       items = got;
-      const thread = got.find((item) => drafts.has(commentKey(item.id)));
+      const thread = got.find((item) => hasDraft(commentKey(item.id)));
       if (thread) open = thread.id;
       loaded = true;
       loadCounts();
@@ -184,7 +184,7 @@
   }
   async function openOwn() {
     ownOpen = !ownOpen;
-    if (ownOpen) { ownFields = blankFields(date); await loadOwn(); }
+    if (ownOpen) await loadOwn();
   }
   async function saveOwn(e: SubmitEvent) {
     e.preventDefault();
@@ -200,12 +200,22 @@
     } catch (err) { error = err instanceof Error ? err.message : tr('common.couldNotSave'); }
     finally { ownBusy = false; }
   }
-  function editOwn(t: Task) { ownEditing = t; ownTitle = t.title; ownDetails = t.details ?? ''; ownFields = fieldsFrom(t); ownMsg = ''; }
+  function editOwn(t: Task) {
+    if (hasWork() && !confirm(tr('common.discardDraft'))) return;
+    ownEditing = t; ownTitle = t.title; ownDetails = t.details ?? ''; ownFields = fieldsFrom(t); ownMsg = ''; }
   function resetOwn() { ownEditing = null; ownTitle = ''; ownDetails = ''; ownFields = blankFields(date); }
   const removeOwn = onceWhileBusy(async (t: Task) => {
     if (!confirm(tr('tasks.today.confirmDeleteOwn', { title: t.title }))) return;
     try { await api.del(`/tasks/mine/${t.id}`); ownGate.start(); own = own.filter((x) => x.id !== t.id); await load(); }
     catch (err) { error = err instanceof Error ? err.message : tr('common.couldNotDelete'); }
+  });
+
+  const initialDate = untrack(() => date);
+  const hasWork = () => ownEditing || ownTitle || ownDetails || ownFields.parts.length || ownFields.photos.length
+    || ownFields.files.length || ownFields.measure.kind || ownFields.until || ownFields.repeat !== 'ONCE' || ownFields.date !== initialDate;
+  keepDraft('TodayTasks', () => hasWork() || Object.values(typed).some(Boolean) ? { ownOpen, ownTitle, ownDetails, ownFields, ownEditing, typed, editingResult } : undefined, (draft) => {
+    ({ ownOpen, ownTitle, ownDetails, ownFields, ownEditing, typed, editingResult } = draft);
+    if (ownOpen) loadOwn();
   });
 </script>
 

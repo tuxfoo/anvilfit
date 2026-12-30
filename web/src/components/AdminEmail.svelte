@@ -2,6 +2,7 @@
 <!-- The server's email (SMTP): for confirming addresses, "forgot password" links and notification
      emails members choose. The password is never shown again once saved. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/api';
   import { session } from '../lib/session.svelte';
@@ -16,9 +17,10 @@
   let message = $state('');
   let error = $state('');
 
+  let changed = false;
   const load = () => api.get<View>('/admin/email').then((v) => {
     view = v;
-    s = { ...v.settings, siteUrl: v.settings.siteUrl || location.origin };
+    if (!changed) s = { ...v.settings, siteUrl: v.settings.siteUrl || location.origin };
   }).catch((e) => (error = e.message));
   load();
 
@@ -36,7 +38,7 @@
     busy = true; error = message = '';
     try {
       view = await api.put<View>('/admin/email', { settings: s, password: clearPassword ? '' : password || null });
-      password = ''; clearPassword = false;
+      password = ''; clearPassword = changed = false;
       message = t('adminEmail.saved');
     } catch (err) { error = err instanceof Error ? err.message : t('common.couldNotSave'); }
     finally { busy = false; }
@@ -48,13 +50,18 @@
     catch (err) { error = err instanceof Error ? err.message : t('common.somethingWrong'); }
     finally { busy = false; }
   }
+
+  keepDraft('AdminEmail', () => changed && s ? { s } : undefined, (draft) => {
+    ({ s } = draft);
+    changed = true;
+  });
 </script>
 
 <section class="card">
   <h2>{t('adminEmail.title')}</h2>
   <p class="small muted">{t('adminEmail.intro')}</p>
   {#if s && view}
-    <form onsubmit={save} aria-describedby={error ? 'email-settings-error' : undefined}>
+    <form oninput={() => changed = true} onsubmit={save} aria-describedby={error ? 'email-settings-error' : undefined}>
       <label class="check"><input type="checkbox" bind:checked={s.enabled} /> {t('adminEmail.enabled')}</label>
       {#if s.enabled}
         <div class="form-grid">

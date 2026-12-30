@@ -2,6 +2,7 @@
 <!-- Announcements from a coach to any mix of members and groups: written with formatting and videos,
      shown on the members' Today page. Members reply privately (Messages). -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import FileChip from './FileChip.svelte';
   import type { StoredFile } from '../lib/attachments';
   import FileAttach from './FileAttach.svelte';
@@ -66,6 +67,7 @@
   }
   function reset() { editing = null; body = ''; photos = []; files = []; memberIds = []; groupIds = []; }
   function edit(a: Announcement) {
+    if (hasWork() && !confirm(t('common.discardDraft'))) return;
     editing = a; body = a.body; files = a.files ?? []; photos = a.photos ?? []; memberIds = a.members.map((m) => m.id); groupIds = a.groups.map((g) => g.id); saved = ''; error = '';
     formEl?.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')?.focus({ preventScroll: true });
     formEl?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
@@ -74,6 +76,11 @@
     if (!confirm(t('coachAnnouncements.confirmDelete'))) return;
     try { await api.del(`/coach/announcements/${a.id}`); if (editing?.id === a.id) reset(); await load(); }
     catch (err) { error = err instanceof Error ? err.message : t('common.couldNotDelete'); }
+  });
+
+  const hasWork = () => editing || body || files.length || photos.length;
+  keepDraft('announcement:' + JSON.stringify(untrack(() => preset)), () => hasWork() ? { body, photos, files, memberIds, groupIds, editing } : undefined, (draft) => {
+    ({ body, photos, files, memberIds, groupIds, editing } = draft);
   });
 </script>
 

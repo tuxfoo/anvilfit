@@ -90,3 +90,13 @@ test('photo uploads use the selected account, with explicit member taking preced
     viewAs.memberId = null;
   }
 });
+
+test('another tab signing in with a replacement token requests account verification, not sign-out', () => {
+  assert.equal(auth.storageChange({ key: 'anvilfit.token', newValue: 'replacement' }), 'signIn');
+  assert.equal(auth.storageChange({ key: 'other', newValue: null }), undefined);
+});
+
+test('removing the token or clearing local storage in another tab signs out', () => {
+  assert.equal(auth.storageChange({ key: 'anvilfit.token', newValue: null }), 'signOut');
+  assert.equal(auth.storageChange({ key: null, newValue: null }), 'signOut');
+});

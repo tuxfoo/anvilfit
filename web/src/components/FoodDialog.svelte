@@ -308,14 +308,18 @@
     if (!record) loadRecent();
     loadFavourites();
   }, open);
+  function discard() {
+    const changed = note !== (record ? payloadOf(record).note ?? '' : '') || photos.some(id => !record || !payloadOf(record).photos?.includes(id));
+    return !changed || confirm(t('common.discardDraft'));
+  }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="food-dialog-title">
+<dialog oncancel={(e) => { if (!discard()) e.preventDefault(); }} bind:this={dialog} aria-labelledby="food-dialog-title">
   <DraftNotice dialog="foodDialog" />
   <form onsubmit={save}>
     <div class="spread">
       <h2 tabindex="-1" id="food-dialog-title">{record ? t('food.editFood') : t('food.addFood')}</h2>
-      <button type="button" class="icon" aria-label={t('common.close')} onclick={() => dialog.close()}>✕</button>
+      <button type="button" class="icon" aria-label={t('common.close')} onclick={() => { if (discard()) dialog.close(); }}>✕</button>
     </div>
     {#if external && record}
       <p class="small muted">
@@ -509,7 +513,7 @@
         {/if}
       </div>
       <div class="row">
-        <button type="button" onclick={() => dialog.close()}>{t('common.cancel')}</button>
+        <button type="button" onclick={() => { if (discard()) dialog.close(); }}>{t('common.cancel')}</button>
         <button class="primary" disabled={busy || uploading > 0}>{record ? t('food.saveChanges') : t('food.addFood')}</button>
       </div>
     </div>

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Tasks a coach sets for any mix of members and groups (details with formatting and videos), and today's progress on them. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import FileChip from './FileChip.svelte';
   import FileAttach from './FileAttach.svelte';
   import { latestOnly } from '../lib/latest';
@@ -66,6 +67,7 @@
     finally { busy = false; }
   }
   function startEdit(t: Task) {
+    if (hasWork() && !confirm(tr('common.discardDraft'))) return;
     editing = t; saved = ''; error = '';
     memberIds = (t.members ?? (t.member ? [t.member] : [])).map((m) => m.id);
     groupIds = (t.groups ?? (t.group ? [t.group] : [])).map((g) => g.id);
@@ -90,6 +92,12 @@
     return `${m.displayName || m.email}${extra ? ` (${extra})` : ''}`;
   }).join(', ');
   const shape = (t: Task) => t.parts?.length ? tr('coachTasks.parts', { count: t.parts.length }) : t.measure ? tr('coachTasks.recordsResult') : '';
+
+  const hasWork = () => editing || form.title || form.details || fields.parts.length || fields.photos.length || fields.files.length
+    || fields.measure.kind || fields.until || fields.repeat !== 'ONCE' || fields.date !== todayIn(tz()) || form.auto;
+  keepDraft('task:' + JSON.stringify(untrack(() => preset)), () => hasWork() ? { form, fields, memberIds, groupIds, editing } : undefined, (draft) => {
+    ({ form, fields, memberIds, groupIds, editing } = draft);
+  });
 </script>
 
 <section class="card">

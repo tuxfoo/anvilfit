@@ -74,6 +74,7 @@ import kotlin.time.Instant
 @Composable
 fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: (LocalDate, Instant, String) -> Unit, onSleep: (LocalDate) -> Unit,
     onCheckIn: (Instant) -> Unit, onHistory: () -> Unit, onPhotos: () -> Unit) {
+    val save = rememberEntrySave()
     val zone = vm.zoneOf(accountId)
     val units = vm.unitsOf(accountId)
     val imperial = units == UnitSystem.IMPERIAL
@@ -195,9 +196,10 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: 
                 Button(
                     onClick = {
                         val at = takenAt?.atZone(zone)?.toInstant()?.toEpochMilli()?.let { Instant.fromEpochMilliseconds(it) } ?: kotlin.time.Clock.System.now()
-                        vm.addCheckIn(accountId, at, values)
-                        info = ctx.getQuantityString(R.plurals.log_checkin_saved, values.size, values.size)
-                        weight = ""; bodyFat = ""; tape = emptyMap(); takenAt = null
+                        save({ vm.addCheckIn(accountId, at, values) }) {
+                            info = ctx.getQuantityString(R.plurals.log_checkin_saved, values.size, values.size)
+                            weight = ""; bodyFat = ""; tape = emptyMap(); takenAt = null
+                        }
                     },
                     enabled = values.isNotEmpty() && bad.isEmpty() && !checkFuture,
                     modifier = Modifier.fillMaxWidth(),
@@ -226,9 +228,10 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: 
                     }
                     OutlinedTextField(moodNote, { moodNote = it.take(2000) }, label = { Text(stringResource(R.string.mood_note)) }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
                     Button(onClick = {
-                        vm.addMood(accountId, app.anvilfit.core.sync.Payloads.Mood(m, energy, stress, symptoms, moodNote.trim().ifEmpty { null }))
-                        info = ctx.getString(R.string.log_mood_saved, ctx.moodName(m))
-                        mood = null; energy = null; stress = null; symptoms = emptyList(); moodNote = ""
+                        save({ vm.addMood(accountId, app.anvilfit.core.sync.Payloads.Mood(m, energy, stress, symptoms, moodNote.trim().ifEmpty { null })) }) {
+                            info = ctx.getString(R.string.log_mood_saved, ctx.moodName(m))
+                            mood = null; energy = null; stress = null; symptoms = emptyList(); moodNote = ""
+                        }
                     }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.mood_save)) }
                 }
 
@@ -262,9 +265,10 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: 
                 if (future) Text(stringResource(R.string.log_waking_up_future), color = MaterialTheme.colorScheme.error)
                 Button(
                     onClick = {
-                        vm.addSleep(accountId, Instant.fromEpochMilliseconds(bedAt.atZone(zone).toInstant().toEpochMilli()),
-                            Instant.fromEpochMilliseconds(wakeAt.atZone(zone).toInstant().toEpochMilli()))
-                        info = ctx.getString(R.string.log_sleep_saved, ctx.hm(slept.toMinutes()))
+                        save({ vm.addSleep(accountId, Instant.fromEpochMilliseconds(bedAt.atZone(zone).toInstant().toEpochMilli()),
+                            Instant.fromEpochMilliseconds(wakeAt.atZone(zone).toInstant().toEpochMilli())) }) {
+                            info = ctx.getString(R.string.log_sleep_saved, ctx.hm(slept.toMinutes()))
+                        }
                     },
                     enabled = !tooLong && !future && !slept.isZero,
                     modifier = Modifier.fillMaxWidth(),
@@ -300,10 +304,11 @@ fun LogScreen(vm: AppViewModel, accountId: String, onDone: () -> Unit, onHeart: 
                     onClick = {
                         val start = Instant.fromEpochMilliseconds(wAt.atZone(zone).toInstant().toEpochMilli())
                         val distanceM = dist?.takeIf { it > 0 }?.let { if (imperial) it * 1609.344 else it * 1000 }
-                        vm.addWorkout(accountId, start, start + kotlin.time.Duration.parse("${minutes}m"), app.anvilfit.core.sync.Payloads.Session(
-                            app.anvilfit.core.model.ExerciseType.valueOf(wType), wTitle.trim().ifEmpty { null }, activeKcal = kcal?.takeIf { it > 0 }, distanceM = distanceM))
-                        info = ctx.getString(R.string.log_workout_saved_detail, ctx.exerciseName(wType), ctx.hm(minutes!!.toLong()))
-                        wTitle = ""; wKcal = ""; wDistance = ""
+                        save({ vm.addWorkout(accountId, start, start + kotlin.time.Duration.parse("${minutes}m"), app.anvilfit.core.sync.Payloads.Session(
+                            app.anvilfit.core.model.ExerciseType.valueOf(wType), wTitle.trim().ifEmpty { null }, activeKcal = kcal?.takeIf { it > 0 }, distanceM = distanceM)) }) {
+                            info = ctx.getString(R.string.log_workout_saved_detail, ctx.exerciseName(wType), ctx.hm(minutes!!.toLong()))
+                            wTitle = ""; wKcal = ""; wDistance = ""
+                        }
                     },
                     enabled = minutes != null && !wFuture && (wKcal.isBlank() || kcal != null) && (wDistance.isBlank() || dist != null),
                     modifier = Modifier.fillMaxWidth(),

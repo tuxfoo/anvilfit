@@ -2,6 +2,7 @@
 <!-- Workouts (library exercises with sets, reps, weights…) and programs (workouts over weeks). Put
      them on Today as tasks: for yourself, or (coaches) for members and groups. -->
 <script lang="ts">
+  import { keepDraft } from '../lib/recovery.svelte';
   import { latestOnly } from '../lib/latest';
   import Resource from '../components/Resource.svelte';
   import { focusFirstField } from '../lib/focus';
@@ -257,6 +258,10 @@
   /** What a workout needs that the reader hasn't listed (for their own Today). */
   const missing = (v: WorkoutView) => v.equipment.filter((k) => !myKinds.has(k));
   const needsLine = (v: WorkoutView) => (v.equipment.length ? v.equipment.map(equipmentLabel).join(', ') : t('exercises.bodyweight'));
+
+  keepDraft('Workouts', () => editingW || editingP || assigning || giving ? { editingW, editingP, weekIdx, assigning, giving } : undefined, (draft) => {
+    ({ editingW, editingP, weekIdx, assigning, giving } = draft);
+  });
 </script>
 
 {#if session.me?.isStaff}

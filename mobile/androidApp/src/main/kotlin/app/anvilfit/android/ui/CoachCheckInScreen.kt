@@ -63,7 +63,7 @@ internal fun checkInValues(texts: Map<MeasurementType, String>, units: UnitSyste
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CoachCheckInScreen(vm: AppViewModel, id: String, member: String, onBack: () -> Unit) {
+fun CoachCheckInScreen(vm: AppViewModel, id: String, member: String, onBack: () -> Unit, onSaved: () -> Unit) {
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     val units = vm.unitsOf(id)
@@ -108,7 +108,7 @@ fun CoachCheckInScreen(vm: AppViewModel, id: String, member: String, onBack: () 
                 busy = false
                 if (error == null) {
                     vm.message.value = name?.let { res.getString(R.string.coach_checkin_done, it) } ?: res.getString(R.string.coach_checkin_done_plain)
-                    onBack()
+                    onSaved()
                 }
             }
         }) { Text(stringResource(R.string.common_save)) }
