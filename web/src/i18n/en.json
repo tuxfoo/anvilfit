@@ -1,6 +1,7 @@
 {
   "files": {
     "add": "Attach",
+    "overflow": "You can attach up to {count} pictures and files in total. Extra selections were skipped.",
     "uploading": "Uploading file… {percent}%",
     "failed": "Could not upload the file.",
     "large": "The file is too large.",

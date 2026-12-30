@@ -23,6 +23,7 @@ export function stub() {
   }))
   // A stale inline reference has no matching attachment. Any media request for it fails the stub.
   messages[49].body += '\n![Old photo](photo:00000000-0000-4000-8000-000000000001)'
+  let uploadedFiles = 0
   let unread = 1
   const reactions = {}
   const members = [member, ...Array.from({ length: 9 }, (_, i) => ({
@@ -69,7 +70,7 @@ export function stub() {
       }
       handle.attachment = raw
       res.statusCode = 201
-      return { id: 'notes', name: query.get('name'), type: 'text/plain', size: raw.length }
+      return { id: ++uploadedFiles === 1 ? 'notes' : 'notes-' + uploadedFiles, name: query.get('name'), type: 'text/plain', size: raw.length }
     }
     // Group pictures belong to the sender. Direct messages use the conversation member.
     if (route === 'POST /media') {

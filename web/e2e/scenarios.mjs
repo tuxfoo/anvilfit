@@ -43,11 +43,11 @@ async function attachPhoto(t, form, avatar) {
   })()`)
 }
 
-async function attachNotes(t, selector) {
+async function attachNotes(t, selector, count = 1) {
   await t.evaluate(`(() => {
       const input = $('${selector} .file-add input')
       const transfer = new DataTransfer()
-      transfer.items.add(new File(['Walk together'], 'session notes.txt', { type: 'text/plain' }))
+      for (let i = 0; i < ${count}; i++) transfer.items.add(new File(['Walk together'], 'session notes.txt', { type: 'text/plain' }))
       input.files = transfer.files
       input.dispatchEvent(new Event('change', { bubbles: true }))
     })()`)
@@ -218,8 +218,13 @@ export const scenarios = {
     await t.wait("$('.reply .pending img')?.naturalWidth === 1")
     await t.reload()
     await t.wait("$('.reply .pending img')?.naturalWidth === 1")
-    await attachNotes(t, '.reply')
-    await t.wait("$('.reply .file-chip')?.innerText.includes('session notes.txt')")
+    // The restored picture leaves three slots. Warn about the fourth file.
+    await attachNotes(t, '.reply', 4)
+    await t.wait("$('.reply [role=alert]')?.innerText.includes('up to 4') && !$('.reply .file-add')")
+    assert.equal(await t.evaluate("document.querySelectorAll('.reply .file-chip').length"), 3)
+    await t.click('.reply .file-chip button')
+    await t.click('.reply .file-chip button')
+    await oneAttach(t, '.reply')
     await t.fill('.reply input', 'Count me in')
     await t.reload()
     await t.wait("$('.reply input')?.value === 'Count me in' && $('.reply .pending') && $('.reply .file-chip')?.innerText.includes('session notes.txt')")

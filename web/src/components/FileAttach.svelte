@@ -27,14 +27,20 @@
   let picture = $state(false);
   const full = $derived(photos.length + files.length >= max);
 
+  function hasRoom() {
+    if (full) error = t('files.overflow', { count: max });
+    return !full;
+  }
+
   async function add(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
-    const selected = [...(input.files ?? [])].slice(0, max - photos.length - files.length);
+    const selected = [...(input.files ?? [])];
     input.value = '';
     if (uploading || disabled) return;
     uploading = true; error = '';
     try {
       for (const file of selected) {
+        if (!hasRoom()) break;
         percent = 0;
         picture = file.type.startsWith('image/');
         if (picture) {
