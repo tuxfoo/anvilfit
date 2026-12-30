@@ -52,14 +52,45 @@ class AttachmentsTest {
         }
     }
 
+    // Linearized-style layout. The final startxref points back to the first table at byte 96.
+    private val pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n".padEnd(95) + "\n" +
+        "xref\n1 3\n0000000009 00000 n \n0000000227 00000 n \n0000000284 00000 n \n" +
+        "trailer\n<< /Size 4 /Root 1 0 R /Prev 371 >>\nstartxref\n0\n%%EOF\n" +
+        "2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n" +
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> >>\nendobj\n" +
+        "xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 4 >>\nstartxref\n96\n%%EOF\n"
+
+    @Test fun pdfAcceptsTwoStartxrefSections() {
+        check("pdf", pdf.toByteArray(), "application/pdf")
+    }
+
+    @Test fun pdfAcceptsOffByOneStartxref() {
+        assertEquals(96, pdf.indexOf("xref"))
+        check("pdf", pdf.replace("startxref\n96", "startxref\n97").toByteArray(), "application/pdf")
+    }
+
+    @Test fun pdfAcceptsTrailingBytes() {
+        check("pdf", pdf.toByteArray() + ByteArray(2048) { 1 }, "application/pdf")
+    }
+
+    @Test fun pdfAcceptsMarkupInUncompressedStream() {
+        val stream = "%PDF-1.7\n1 0 obj\n<< /Length 14 >>\nstream\nBT (<html>) Tj\nendstream\nendobj\n"
+        val offset = stream.length
+        val document = stream + "xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \nstartxref\n$offset\n%%EOF"
+        check("pdf", document.toByteArray(), "application/pdf")
+    }
+
+    @Test fun pdfRejectsRenamedFilesAndMissingSignatures() {
+        for (data in listOf("notes", "<html>%%EOF", "%PDF-bad\n%%EOF", "%PDF-1.7\nnotes")) {
+            assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.pdf", data.toByteArray()) }
+        }
+    }
+
     @Test fun signatures() {
         check("txt", "ātāhua".toByteArray(), "text/plain")
         check("csv", "a,b".toByteArray(), "text/csv")
         for (target in listOf("xref\n0 1\n0000000000 65535 f ", "1 0 obj\n<</Type /XRef>>\nendobj")) {
             check("pdf", "%PDF-1.7\n$target\nstartxref\n9\n%%EOF".toByteArray(), "application/pdf")
-        }
-        for (body in listOf("notes", "xref\nstartxref\n9999999999", "notes\nstartxref\n9")) {
-            assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.pdf", "%PDF-1.7\n$body\n%%EOF".toByteArray()) }
         }
         check("mp3", "ID3\u0004".toByteArray() + ByteArray(6), "audio/mpeg")
         check("mp3", byteArrayOf(-1, -5, -112) + ByteArray(8), "audio/mpeg")
@@ -71,7 +102,6 @@ class AttachmentsTest {
             val fixture = if (video) "tone.webm" else "tone.ogg"
             check(ext, javaClass.getResourceAsStream("/voice/$fixture")!!.readBytes(), if (video) "video/webm" else "audio/ogg")
         }
-        assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.pdf", "%PDF-1.7\n<html><script>alert(1)</script>%%EOF".toByteArray()) }
         assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.webm", byteArrayOf(26, 69, -33, -93) + "webm".toByteArray()) }
         for (bad in listOf(byteArrayOf(-1), byteArrayOf(0))) {
             assertFailsWith<UnsupportedFile> { Attachments.validate(id, "a.txt", bad) }

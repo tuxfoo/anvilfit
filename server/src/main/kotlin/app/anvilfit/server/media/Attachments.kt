@@ -32,9 +32,7 @@ internal object Attachments {
     private val odf = mapOf("odt" to "text", "ods" to "spreadsheet", "odp" to "presentation")
     private val unsafe = Regex("""[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>:"|?*]""")
 
-    private val pdfHeader = Regex("""%PDF-[12][.][0-9][\r\n]""")
-    private val pdfEnd = Regex("""startxref\s+([0-9]{1,10})\s+%%EOF\s*\z""")
-    private val xrefTarget = Regex("""^(?:xref\s|\d+\s+\d+\s+obj\b)""")
+    private val pdfHeader = Regex("""%PDF-[12][.][0-9]\s""")
     private val activeMarkup = Regex("""(?i)<(?:!doctype\s+html|html|script|svg|iframe|body)\b""")
 
     // Reject oversized declarations before opening the stream. Still count the actual bytes in read().
@@ -69,10 +67,9 @@ internal object Attachments {
                     starts("%PDF-") || starts("#!") || starts("PK\u0003\u0004")) throw UnsupportedFile()
                 if (ext == "csv") "text/csv" else "text/plain"
             }
-            "pdf" -> if (starts("%PDF-") && bytes.size > 8 &&
-                pdfHeader.matches(bytes.decodeToString(0, 9)) &&
-                hasCrossReference(bytes) &&
-                !activeMarkup.containsMatchIn(bytes.toString(Charsets.ISO_8859_1))) "application/pdf" else null
+            // Readers can repair xref offsets, and PDF streams can contain literal markup.
+            "pdf" -> if (bytes.size >= 9 && pdfHeader.matches(bytes.decodeToString(0, 9)) &&
+                "%%EOF" in bytes.decodeToString(maxOf(0, bytes.size - 4096))) "application/pdf" else null
             "mp3" -> if (bytes.size >= 10 && (starts("ID3") && head[3] in 2..4 ||
                 head[0] == 255 && head[1] and 0xe6 == 0xe2 && head[1] and 24 != 8 &&
                 head[2] shr 4 in 1..14 && head[2] and 12 != 12)) "audio/mpeg" else null
@@ -93,14 +90,6 @@ internal object Attachments {
             else -> null
         } ?: throw UnsupportedFile()
         return StoredFile(id.toString(), "$stem.$ext", type, bytes.size)
-    }
-
-    // Both classic xref tables and newer cross-reference streams have a byte offset at the end.
-    private fun hasCrossReference(bytes: ByteArray): Boolean {
-        val tail = bytes.decodeToString(maxOf(0, bytes.size - 1024))
-        val offset = pdfEnd.find(tail)?.groupValues?.get(1)?.toIntOrNull() ?: return false
-        if (offset !in 9 until bytes.size) return false
-        return xrefTarget.containsMatchIn(bytes.decodeToString(offset, minOf(offset + 64, bytes.size)))
     }
 
     /** Bound actual expansion, even when ZIP size fields lie. Never extract entries to disk. */
