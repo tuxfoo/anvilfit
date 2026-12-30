@@ -33,11 +33,11 @@ const foodName = 'dialog[open] input[maxlength="200"]'
 const calories = 'dialog[open] input[max="20000"]'
 const saveFood = 'dialog[open] button.primary'
 
-async function attachPhoto(t, form, avatar, picker = '.file-add input') {
+async function attachPhoto(t, form, avatar, picker = '.file-add input', type = 'image/png') {
   await t.evaluate(`(async () => {
     const input = $('${form} ${picker}')
     const transfer = new DataTransfer()
-    transfer.items.add(new File([await (await fetch($('${avatar}').src)).blob()], 'walk.png', { type: 'image/png' }))
+    transfer.items.add(new File([await (await fetch($('${avatar}').src)).blob()], 'walk.png', { type: '${type}' }))
     input.files = transfer.files
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })()`)
@@ -214,7 +214,8 @@ export const scenarios = {
     assert.equal(t.api.postAttempts, 2, 'Double click should add only one retry')
     assert.equal(await t.evaluate("document.querySelectorAll('.post').length"), 1)
     t.api.groupPhoto = true
-    await attachPhoto(t, '.reply', '.post .avatar img')
+    // A file picker can supply a PNG with an empty File.type.
+    await attachPhoto(t, '.reply', '.post .avatar img', '.file-add input', '')
     await t.wait("$('.reply .pending img')?.naturalWidth === 1")
     await t.reload()
     await t.wait("$('.reply .pending img')?.naturalWidth === 1")

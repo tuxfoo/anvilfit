@@ -23,7 +23,8 @@
   const controller = new AbortController();
   onDestroy(() => { controller.abort(); uploading = false; });
   // Pictures first: they are what people attach most.
-  const accept = 'image/*,.pdf,.txt,.csv,.docx,.xlsx,.pptx,.odt,.ods,.odp,.mp3,.m4a,.aac,.ogg,.opus,.mp4,.webm';
+  const pictureExtensions = ['.png', '.jpg', '.jpeg', '.jfif', '.gif', '.bmp'];
+  const accept = 'image/*,' + pictureExtensions.join(',') + ',.pdf,.txt,.csv,.docx,.xlsx,.pptx,.odt,.ods,.odp,.mp3,.m4a,.aac,.ogg,.opus,.mp4,.webm';
   let picture = $state(false);
   const full = $derived(photos.length + files.length >= max);
 
@@ -42,7 +43,8 @@
       for (const file of selected) {
         if (!hasRoom()) break;
         percent = 0;
-        picture = file.type.startsWith('image/');
+        picture = file.type.startsWith('image/') ||
+          ((!file.type || file.type === 'application/octet-stream') && pictureExtensions.some(ext => file.name.toLowerCase().endsWith(ext)));
         // The editor can finish an inline picture while this upload is in flight.
         if (picture) {
           const id = (await uploadPhoto(file, { memberId, asMember, signal: controller.signal })).id;
