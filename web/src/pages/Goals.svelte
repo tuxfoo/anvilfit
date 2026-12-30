@@ -86,7 +86,7 @@
   // "Keep" clears an existing target even if the saved weekly change was already zero.
   let savedGoal = false;
   const initialAim = saved.goals.weeklyChangeKg < 0 ? 'lose' : saved.goals.weeklyChangeKg > 0 ? 'gain' : 'keep';
-  let loaded = { ...draft(), goalWeightKg: saved.goalWeightKg };
+  const loaded = { ...draft(), goalWeightKg: saved.goalWeightKg };
   const gate = latestOnly();
   async function refresh() {
     const run = gate.start();
@@ -161,8 +161,8 @@
   const fullDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const stepTitle = (s: Step) => t(`goals.step.${s}` as MessageKey);
 
-  keepDraft('Goals', () => !savedGoal && (step !== 'aim' || aim !== initialAim) ? { step, aim, profile, weightNow, goalWeight, pace, activityFactor, mode, earnBack, floorType, floorKcal, macrosOn, proteinPerWeight, loaded } : undefined, (draft) => {
-    ({ step, aim, profile, weightNow, goalWeight, pace, activityFactor, mode, earnBack, floorType, floorKcal, macrosOn, proteinPerWeight, loaded } = draft);
+  keepDraft('Goals', () => !savedGoal && (step !== 'aim' || aim !== initialAim) ? { step, aim, profile, weightNow, goalWeight, pace, activityFactor, mode, earnBack, floorType, floorKcal, macrosOn, proteinPerWeight } : undefined, (draft) => {
+    ({ step, aim, profile, weightNow, goalWeight, pace, activityFactor, mode, earnBack, floorType, floorKcal, macrosOn, proteinPerWeight } = draft);
     if (step === 'review') refresh();
   });
 </script>

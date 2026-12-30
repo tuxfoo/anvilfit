@@ -14,21 +14,21 @@
   const current = session.settings!;
   let s = $state<UserSettings>({ fasting: { enabled: false, goalHours: 16 }, ...structuredClone($state.snapshot(current)) });
   const fasting = $derived(s.fasting!);
-  let hasProfile = $state(s.profile != null);
-  let profile = $state(s.profile ?? { sex: 'MALE' as const, birthDate: '1985-01-01', heightCm: 175, measuredBmr: null });
-  let mode = $state(s.goals.activityMode.type);
-  let earnBack = $state(s.goals.activityMode.type === 'earn_back' ? s.goals.activityMode.percent : 50);
-  let floorType = $state(s.goals.floor.type);
-  let floorKcal = $state(s.goals.floor.type === 'custom' ? s.goals.floor.kcal : 1500);
+  let hasProfile = $state(current.profile != null);
+  let profile = $state(current.profile ? { ...current.profile } : { sex: 'MALE' as const, birthDate: '1985-01-01', heightCm: 175, measuredBmr: null });
+  let mode = $state(current.goals.activityMode.type);
+  let earnBack = $state(current.goals.activityMode.type === 'earn_back' ? current.goals.activityMode.percent : 50);
+  let floorType = $state(current.goals.floor.type);
+  let floorKcal = $state(current.goals.floor.type === 'custom' ? current.goals.floor.kcal : 1500);
   // Protein per body weight is stored as g/kg; imperial users enter g/lb.
   const LB_PER_KG = 2.20462;
-  let proteinBasis = $state<'percent' | 'weight'>(s.macros.proteinGPerKg != null ? 'weight' : 'percent');
-  let proteinPerWeight = $state(s.macros.proteinGPerKg != null
-    ? Number((s.units === 'IMPERIAL' ? s.macros.proteinGPerKg / LB_PER_KG : s.macros.proteinGPerKg).toFixed(2))
-    : s.units === 'IMPERIAL' ? 0.8 : 1.8);
+  let proteinBasis = $state<'percent' | 'weight'>(current.macros.proteinGPerKg != null ? 'weight' : 'percent');
+  let proteinPerWeight = $state(current.macros.proteinGPerKg != null
+    ? Number((current.units === 'IMPERIAL' ? current.macros.proteinGPerKg / LB_PER_KG : current.macros.proteinGPerKg).toFixed(2))
+    : current.units === 'IMPERIAL' ? 0.8 : 1.8);
   // Goals (reach at least) and limits (stay under) for any nutrient except the calorie-split macros.
-  let nutrientGoals = $state<Record<string, number | null>>({ ...(s.macros.goals ?? {}) });
-  let nutrientLimits = $state<Record<string, number | null>>({ ...(s.macros.limits ?? {}) });
+  let nutrientGoals = $state<Record<string, number | null>>({ ...(current.macros.goals ?? {}) });
+  let nutrientLimits = $state<Record<string, number | null>>({ ...(current.macros.limits ?? {}) });
   const cleanMap = (m: Record<string, number | null>) =>
     Object.fromEntries(Object.entries(m).filter(([, v]) => v != null && !Number.isNaN(v) && v > 0)) as Record<string, number>;
   const goalGroups = $derived((['MACROS', 'FATS', 'MINERALS', 'VITAMINS', 'OTHER'] as const).map((g) => ({
@@ -37,7 +37,7 @@
   })).filter((g) => g.items.length));
   const setCount = (keys: string[]) => keys.filter((k) => nutrientGoals[k] || nutrientLimits[k]).length;
   const pctSum = $derived((s.macros.proteinPct ?? 0) + (s.macros.carbsPct ?? 0) + (s.macros.fatPct ?? 0));
-  let goalWeight = $state(s.goalWeightKg != null ? Number(fromKg(s.goalWeightKg, s.units).toFixed(1)) : null);
+  let goalWeight = $state(current.goalWeightKg != null ? Number(fromKg(current.goalWeightKg, current.units).toFixed(1)) : null);
   let message = $state('');
   // About: this website's build and the server's (a stale website, kept by the browser, shows a different commit).
   const site = { version: __ANVILFIT_VERSION__, commit: __ANVILFIT_COMMIT__ };
@@ -50,7 +50,7 @@
   let dirty = $state(false);
 
   // Chromium's list omits plain "UTC"; always offer it and whatever zone is saved.
-  const zones = [...new Set(['UTC', s.timeZone, ...(Intl.supportedValuesOf?.('timeZone') ?? [])])].sort();
+  const zones = [...new Set(['UTC', current.timeZone, ...(Intl.supportedValuesOf?.('timeZone') ?? [])])].sort();
   const activity = [
     [1.2, 'settings.activity.sedentary'], [1.375, 'settings.activity.light'],
     [1.55, 'settings.activity.moderate'], [1.725, 'settings.activity.very'], [1.9, 'settings.activity.extreme'],
@@ -95,8 +95,7 @@
   }
 
   keepDraft('Settings', () => dirty ? { s, hasProfile, profile, mode, earnBack, floorType, floorKcal, proteinBasis, proteinPerWeight, nutrientGoals, nutrientLimits, goalWeight, loaded, dirty } : undefined, (draft) => {
-    Object.assign(s, draft.s);
-    ({ hasProfile, profile, mode, earnBack, floorType, floorKcal, proteinBasis, proteinPerWeight, nutrientGoals, nutrientLimits, goalWeight, loaded, dirty } = draft);
+    ({ s, hasProfile, profile, mode, earnBack, floorType, floorKcal, proteinBasis, proteinPerWeight, nutrientGoals, nutrientLimits, goalWeight, loaded, dirty } = draft);
   });
 </script>
 
