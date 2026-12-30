@@ -144,8 +144,9 @@ private fun FileActions(file: StoredFile, read: FileReader, close: () -> Unit) {
 }
 
 /** What the one Attach button offers: pictures first (the most common), then the file types the server keeps. */
-private val ATTACH_TYPES = arrayOf(
+internal val ATTACH_TYPES = arrayOf(
     "image/*", "application/pdf", "text/plain", "text/csv", "audio/*", "video/mp4", "video/webm",
+    "application/ogg", "application/mp4",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
